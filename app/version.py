@@ -1,12 +1,17 @@
 """Versionsanzeige: Welcher Stand läuft gerade?
 
 Die Version wird nicht von Hand gepflegt. Beim Docker-Build liest ``python -m
-app.version --write <datei>`` den letzten Commit aus ``.git`` (Portainer klont das
-Repo, dabei ist ``.git`` vorhanden) und schreibt ``app/version.json``:
+app.version --write <datei>`` den letzten Commit aus ``.git`` (falls im Build-Kontext
+vorhanden) und schreibt ``app/version.json``:
 
 * ``number``: PR-Nummer aus dem Merge-Commit („… (#52)“), steigt mit jedem Merge
 * ``commit``: kurzer Commit-Hash, ``date``: Commit-Zeit, ``subject``: Commit-Titel
 * ``built``: Zeitpunkt des Builds (immer gesetzt, auch ohne ``.git``)
+
+Portainer gibt ``.git`` beim Bauen nicht mit. Deshalb schreibt die GitHub Action
+``.github/workflows/version.yml`` nach jedem Merge auf ``main`` dieselben Angaben
+(ohne ``built``) in ``app/release.json`` und committet die Datei. Der Build nimmt
+``.git``, wenn dort eine PR-Nummer steht, sonst ``release.json``.
 
 Ohne Datei (lokal gestartet) wird ``.git`` direkt gelesen, sonst gilt „dev“.
 """
@@ -45,9 +50,26 @@ def from_git(root: Path = ROOT) -> dict[str, Any]:
             "date": int(ts) if ts.isdigit() else None, "subject": subject}
 
 
+def from_release(root: Path = ROOT) -> dict[str, Any]:
+    """Von der GitHub Action geschriebene ``app/release.json``; leer, wenn sie fehlt."""
+    try:
+        data = json.loads((root / "app" / "release.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def best(root: Path = ROOT) -> dict[str, Any]:
+    """``.git`` mit PR-Nummer, sonst ``release.json``, sonst was ``.git`` hergibt."""
+    git = from_git(root)
+    if git.get("number"):
+        return git
+    return from_release(root) or git
+
+
 def build_info(root: Path = ROOT) -> dict[str, Any]:
     return {"number": None, "commit": None, "date": None, "subject": None,
-            **from_git(root), "built": int(time.time())}
+            **best(root), "built": int(time.time())}
 
 
 _CACHE: dict[str, Any] | None = None
@@ -61,7 +83,7 @@ def info() -> dict[str, Any]:
         try:
             data = json.loads(FILE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            data = {**from_git(), "built": None}
+            data = {**best(), "built": None}
         _CACHE = {"number": None, "commit": None, "date": None, "subject": None, "built": None, **data}
     return _CACHE
 
@@ -82,5 +104,9 @@ if __name__ == "__main__":
         data = build_info(root)
         Path(sys.argv[2]).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         print("printlog version:", label(data), data.get("commit") or "(kein .git)")
+    elif len(sys.argv) == 3 and sys.argv[1] == "--release":
+        data = from_git(Path.cwd())
+        Path(sys.argv[2]).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print("printlog release:", label(data))
     else:
         print(json.dumps(info(), ensure_ascii=False))

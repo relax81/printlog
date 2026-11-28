@@ -1,0 +1,34 @@
+# Schreibt nach jedem Merge auf main die Version (PR-Nummer, Commit, Titel) in
+# app/release.json. Portainer baut ohne .git, liest also diese Datei (app/version.py).
+name: Version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  release-json:
+    # Der eigene Commit der Action löst ohnehin keinen neuen Lauf aus; sicher ist sicher.
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: app/release.json schreiben
+        run: python3 -m app.version --release app/release.json
+      - name: Committen und pushen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/release.json
+          if git diff --cached --quiet; then echo "unverändert"; exit 0; fi
+          git commit -m "Version $(python3 -c 'import json;d=json.load(open("app/release.json"));print("v%s" % d["number"] if d.get("number") else d.get("commit"))') [skip ci]"
+          git push

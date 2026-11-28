@@ -423,9 +423,12 @@ plate number and the print file; with an older blueprint models are recognised b
 
 **Which version is live?** The small line at the bottom of every page shows the running version, e.g.
 `printlog v53 · 1a2b3c4 · Build 28 Nov 2026 06:31`. The number is the pull request of the last merge on `main`, so it goes
-up with every merge on its own; nothing has to be maintained by hand. It is read from `.git` while the image is built
-(Portainer and `docker compose` both build from a git checkout). Without `.git` only the build time is shown, which still
-tells you whether the redeploy has happened. Also available as `GET /api/version`.
+up with every merge on its own; nothing has to be maintained by hand. The build reads it from `.git` when the build context
+has one (`docker compose` in a clone). Portainer builds without `.git`, so a GitHub Action (`.github/workflows/version.yml`)
+writes the same details to `app/release.json` after every merge on `main` and commits it (`Version v53 [skip ci]`).
+In a fork, allow the action to push: *Settings → Actions → General → Workflow permissions → Read and write*. If Portainer
+happens to poll between the merge and that commit, the line shows the previous number for one more polling interval.
+The build time is always shown. Also available as `GET /api/version`.
 
 ### The printlog event
 
@@ -923,9 +926,12 @@ an Name und Bild.
 
 **Welche Version läuft?** Die kleine Zeile unten auf jeder Seite zeigt den laufenden Stand, z. B.
 `printlog v53 · 1a2b3c4 · Build 28.11.26 06:31`. Die Zahl ist der Pull Request des letzten Merges auf `main` und steigt
-damit bei jedem Merge von selbst; von Hand gepflegt wird nichts. Gelesen wird sie beim Bauen des Images aus `.git`
-(Portainer und `docker compose` bauen beide aus einem Git-Checkout). Ohne `.git` steht dort nur die Build-Zeit, die
-trotzdem zeigt, ob der Redeploy schon durch ist. Auch abrufbar unter `GET /api/version`.
+damit bei jedem Merge von selbst; von Hand gepflegt wird nichts. Der Build liest sie aus `.git`, wenn der Build-Kontext
+eins hat (`docker compose` in einem Klon). Portainer baut ohne `.git`, deshalb schreibt eine GitHub Action
+(`.github/workflows/version.yml`) nach jedem Merge auf `main` dieselben Angaben in `app/release.json` und committet sie
+(`Version v53 [skip ci]`). Im Fork der Action das Pushen erlauben: *Settings → Actions → General → Workflow permissions →
+Read and write*. Fragt Portainer genau zwischen Merge und diesem Commit ab, steht dort für einen Abfrage-Zyklus noch die
+vorige Nummer. Die Build-Zeit steht immer dabei. Auch abrufbar unter `GET /api/version`.
 
 ### Ablauf pro Druck im Detail
 
