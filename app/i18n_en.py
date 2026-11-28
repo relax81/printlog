@@ -1537,4 +1537,15 @@ EN: dict[str, str] = {
     'z. B. 8': 'e.g. 8',
     'Kosten je Platte': 'Cost per plate',
     'Kosten je Platte rechnet sich aus Zeit, Gramm und Drucker, du kannst sie auch selbst eintragen. Sobald ein Druck da ist, zählen dessen Werte.': 'Cost per plate is calculated from time, grams and printer, or you can enter it yourself. Once a print exists, its values count.',
+    # Lager: Tab „Drucke“
+    'Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). Antippen öffnet den Druck, der Chip „📦“ verschiebt ihn.': 'All prints with a storage location plus everything in stock. “Available” = free, i.e. not reserved for a customer (after splitting, the rest in stock; without a customer or with “No billing”, the whole quantity). Tap to open the print, the “📦” chip moves it.',
+    'Nichts gefunden.': 'Nothing found.',
+    'Noch keine Drucke im Lager. Einen Lagerort bekommt ein Druck über den Chip „📦 Lagerort“ auf der Detailseite, in der Ansicht „Vorrat“ oder für mehrere Drucke über „Auswählen“ in der Druckliste. Was beim Aufteilen keinem Kunden zugeordnet wird, erscheint hier automatisch als Vorrat.': 'No prints in storage yet. A print gets a location via the “📦 Location” chip on its detail page, in the “Stock” view, or for several prints via “Select” in the print list. Whatever is not assigned to a customer when splitting shows up here automatically as stock.',
+    'verfügbar': 'available',
+    'Drucke suchen … (Name, PL-ID, Kunde, Lagerort)': 'Search prints … (name, PL ID, customer, location)',
+    'für Kunden': 'for customers',
+    '+ {n} für Kunden': '+ {n} for customers',
+    'Verfügbar': 'Available',
+    'nicht verfügbar': 'not available',
+    'Für Kunden': 'For customers',
 }

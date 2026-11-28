@@ -322,6 +322,15 @@ def _locations(store: Store, L: Any) -> None:
     stock = [j["id"] for j in store.stock_items()]
     lg.assign_jobs(store, stock[:2], box2)
     lg.assign_jobs(store, stock[2:3], box1)
+    # Tab „Drucke“: ohne Kunde auf Vorrat gedruckt (ganze Stückzahl frei) und ein Druck, der auf Abholung wartet
+    free = [r[0] for r in store._conn.execute(  # noqa: SLF001
+        "SELECT id FROM jobs WHERE customer_id IS NULL AND kind IS NULL AND project_id IS NULL AND COALESCE(split, 0) = 0 "
+        "AND state = 'done' AND COALESCE(quantity, 1) > 1 ORDER BY start_ts DESC LIMIT 3")]
+    lg.assign_jobs(store, free, box1)
+    wait = [r[0] for r in store._conn.execute(  # noqa: SLF001
+        f"SELECT id FROM jobs WHERE customer_id IS NOT NULL AND NOT {Store.NOBILL_SQL} AND kind IS NULL AND project_id IS NULL AND COALESCE(split, 0) = 0 "
+        f"AND state = 'done' AND {Store.DELIVERED_SQL} < COALESCE(quantity, 1) ORDER BY start_ts DESC LIMIT 1")]
+    lg.assign_jobs(store, wait, box2)
 
 
 def _models(store: Store, image_dir: Path, L: Any) -> None:
@@ -484,7 +493,7 @@ def _plate_order(store: Store, cid: int, now: float, L: Any) -> None:
         (5, ("Schrauben-Clips", "Screw clips"), None, 2, 40, 12),
     ]
     fields = {k: base[k] for k in base.keys() if k not in ("id", "code", "order_item_id", "order_state", "order_cands",
-                                                          "project_id", "split", "customer_id", "model_hint", "model_cands")}
+                                                          "project_id", "split", "customer_id", "model_hint", "model_cands", "location_id")}
 
     def job(plate: tuple[Any, ...], start: float, qty: int | None = None, cust: int | None = None) -> int:
         f = dict(fields)
@@ -527,7 +536,7 @@ def _shared_parts(store: Store, cid: int, other: int, now: float, L: Any) -> Non
     if not base or not imgs:
         return
     fields = {k: base[k] for k in base.keys() if k not in ("id", "code", "order_item_id", "order_state", "order_cands",
-                                                          "project_id", "split", "customer_id", "model_hint", "model_cands")}
+                                                          "project_id", "split", "customer_id", "model_hint", "model_cands", "location_id")}
     skin = '[{"slot":1,"name":"PLA Basic","type":"PLA","color":"#F1C27D","grams":14}]'
     yellow = '[{"slot":1,"name":"PLA Basic","type":"PLA","color":"#FFD21F","grams":14}]'
     red = '[{"slot":1,"name":"PLA Basic","type":"PLA","color":"#D7263D","grams":30},{"slot":2,"name":"PLA Basic","type":"PLA","color":"#FFFFFF","grams":6}]'

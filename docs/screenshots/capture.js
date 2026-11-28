@@ -112,6 +112,7 @@ const hdr = { 'Accept-Language': lang };
   }
   // Lager: Lagerorte und Seite eines Lagerorts (der mit Drucken aus dem Vorrat)
   await shot('locations', 'storage?tab=orte', { h: 620 });
+  await shot('stored-prints', 'storage?tab=drucke', { h: 1000 });
   const loc = await p.$eval('.locc:has(img)', a => a.getAttribute('href'));
   await shot('location', loc, { h: 700 });
   // Modelle: Hinweise (Glocke) und Modellliste
