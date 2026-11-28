@@ -53,3 +53,26 @@ def test_datei_schreiben(tmp_path: Path) -> None:
     subprocess.run([sys.executable, "-m", "app.version", "--write", str(out)], cwd=repo, check=True,
                    env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PATH": "/usr/bin:/bin"})
     assert json.loads(out.read_text())["number"] == 7
+
+
+def test_release_json_ohne_git(tmp_path: Path) -> None:
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "release.json").write_text(json.dumps({"number": 57, "commit": "abc1234", "subject": "X (#57)"}))
+    v = version.build_info(tmp_path)
+    assert v["number"] == 57 and v["built"] and version.label(v) == "v57"
+
+
+def test_bot_commit_nimmt_release_json(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "Version v57 [skip ci]")
+    (repo / "app").mkdir()
+    (repo / "app" / "release.json").write_text(json.dumps({"number": 57, "commit": "abc1234"}))
+    assert version.build_info(repo)["number"] == 57
+
+
+def test_release_schreiben(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "r", "Test (#9)")
+    out = tmp_path / "release.json"
+    subprocess.run([sys.executable, "-m", "app.version", "--release", str(out)], cwd=repo, check=True,
+                   env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PATH": "/usr/bin:/bin"})
+    data = json.loads(out.read_text())
+    assert data["number"] == 9 and "built" not in data
