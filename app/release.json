@@ -1,0 +1,6 @@
+{
+ "number": 57,
+ "commit": "ee0d29f",
+ "date": 1795908565,
+ "subject": "Versionsanzeige auch ohne .git: GitHub Action schreibt app/release.json (#57)"
+}
