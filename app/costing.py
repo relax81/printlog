@@ -52,6 +52,8 @@ def parse_materials(value: Any) -> list[dict[str, Any]]:
                 "manual": bool(m.get("manual")),
                 # unter „Bearbeiten“ hinzugefügt (lässt sich dort wieder entfernen)
                 "added": bool(m.get("added")),
+                # Gramm aus den Spulen-Restmengen geschätzt (HA kannte nur die Summe)
+                "est": bool(m.get("est")),
             }
         )
     return out

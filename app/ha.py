@@ -121,6 +121,32 @@ class HomeAssistant:
             out[entity_id] = points
         return out
 
+    async def get_history_attrs(self, entity_ids: list[str], start_ts: float,
+                                end_ts: float) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
+        """Wie ``get_history``, aber mit Attributen: {entity_id: [(ts, state, attributes), ...]}."""
+        params = {
+            "filter_entity_id": ",".join(entity_ids),
+            "end_time": _iso(end_ts),
+            "significant_changes_only": "0",
+        }
+        url = f"{self.base_url}/api/history/period/{_iso(start_ts)}"
+        async with self.session.get(url, headers=self._headers, params=params) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"History-Abruf: HTTP {resp.status}")
+            data = await resp.json()
+        out: dict[str, list[tuple[float, str, dict[str, Any]]]] = {}
+        for series in data or []:
+            points = []
+            for item in series or []:
+                try:
+                    ts = datetime.fromisoformat(item.get("last_updated") or item["last_changed"]).timestamp()
+                except (KeyError, ValueError, TypeError):
+                    continue
+                points.append((ts, str(item.get("state")), item.get("attributes") or {}))
+            if series and series[0].get("entity_id"):
+                out[series[0]["entity_id"]] = points
+        return out
+
     # ---- WebSocket -------------------------------------------------------
 
     async def listen(self, handler: EventHandler,

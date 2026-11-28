@@ -30,6 +30,8 @@ import re
 import time
 from typing import Any, Awaitable, Callable
 
+from . import spools
+from .costing import compute, parse_materials
 from .db import Store
 from .ha import HomeAssistant
 from .logic import Processor
@@ -43,7 +45,8 @@ STOP_TO = {"finish", "failed"}
 
 ENERGY_LOOKBACK_S = 15 * 60     # Plug meldet etwa minütlich; so weit zurück suchen
 
-SEEN_KEY = "ha_seen_ts"          # zuletzt mit HA verbunden (Unix-Zeit)
+SEEN_KEY = "ha_seen_ts"
+SPLIT_KEY = "split_tried"         # Job-IDs, deren Filamentaufteilung schon versucht wurde          # zuletzt mit HA verbunden (Unix-Zeit)
 
 OVERLAP_S = 5 * 60               # Sicherheitsabstand vor der letzten Verbindung
 FIRST_LOOKBACK_S = 60 * 60       # ohne bekannte letzte Verbindung
@@ -86,6 +89,43 @@ class Recovery:
             return None
         history = await self.ha.get_history([entity], ts - ENERGY_LOOKBACK_S, ts + 1)
         return _value_at(history.get(entity, []), ts)
+
+    async def split_materials(self) -> int:
+        """Drucke, bei denen HA nur die Gesamtmenge kannte: Gramm pro Fach nachträglich schätzen."""
+        if not self.ha.connected:
+            return 0
+        tried = set(json.loads(self.store.settings().get(SPLIT_KEY) or "[]"))
+        cfgs = pcfg.by_key(self.store)
+        now = time.time()
+        n = 0
+        for job in self.store.done_jobs():
+            end = job.get("end_ts")
+            if job["id"] in tried or not end or not job.get("start_ts") or now - end > MAX_LOOKBACK_S + 2 * 86400:
+                continue
+            if now - end < spools.SETTLE_S + 60:
+                continue  # Restmengen der Spulen erst nach dem Druck aktuell
+            mats = parse_materials(job.get("materials"))
+            cfg = cfgs.get(job["printer"])
+            if not cfg or not spools.needs_split(mats) or job.get("material_notes"):
+                continue
+            total = mats[0]["grams"] or job.get("weight_g") or 0
+            try:
+                new = await spools.split(self.ha, cfg, job.get("printer_start_ts") or job["start_ts"], end, total)
+            except Exception:  # noqa: BLE001
+                log.exception("Aufteilung der Filamente für Job %s fehlgeschlagen", job["id"])
+                continue
+            tried.add(job["id"])
+            if new:
+                fresh = self.store.get(job["id"]) or job
+                if fresh.get("materials") == job.get("materials"):  # inzwischen nicht von Hand geändert
+                    upd = {"materials": json.dumps(new, ensure_ascii=False), "material_notes": None}
+                    self.store.update(job["id"], **upd, **compute({**fresh, **upd}, self.store))
+                    n += 1
+                    log.info("Job %s: %d Filamente aus den Spulen-Restmengen geschätzt", job["id"], len(new))
+        self.store.set_setting(SPLIT_KEY, json.dumps(sorted(tried)[-500:]))
+        if n:
+            self.store.refresh_projects()
+        return n
 
     def mark_seen(self) -> None:
         self.store.set_setting(SEEN_KEY, f"{time.time():.0f}")

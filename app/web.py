@@ -249,7 +249,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         job = store.get(_job_id(request))
         if not job:
             raise web.HTTPNotFound(text=t("Druck nicht gefunden"))
-        return _html(page_job(store, job, request.query.get("saved")))
+        saved = request.query.get("saved")
+        if request.query.get("split") == "0":
+            saved = "nosplit"
+        return _html(page_job(store, job, saved))
 
     @routes.get("/go")
     async def go(request: web.Request) -> web.Response:
@@ -672,6 +675,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                     old_g = 0.0
                 if g != old_g:
                     m["grams"], m["manual"] = g, True
+                    m.pop("est", None)
                     changed = True
             known = {m["name"]: m["type"] for m in store.material_names()}
             known.update({f["key"]: f.get("mtype") for f in store.custom_filaments()})
@@ -778,6 +782,31 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPSeeOther(f"../../job?id={job_id}&saved=1{tab}")
         job = store.get(job_id) or job
         return web.json_response({"ok": True, "per_piece": _per_piece(job)})
+
+    @routes.post("/api/jobs/{job_id:\\d+}/spools")
+    async def api_filament_split(request: web.Request) -> web.Response:
+        """Filamente aus der Fach-Zuordnung des Drucks holen, Gramm aus den Spulen-Restmengen schätzen."""
+        from . import printers as pcfg
+        from . import spools
+        job = store.get(_job_id(request))
+        if not job:
+            raise web.HTTPNotFound()
+        cfg = pcfg.by_key(store).get(job["printer"])
+        mats = parse_materials(job.get("materials"))
+        total = sum(m["grams"] or 0 for m in mats) or job.get("weight_g") or 0
+        new = None
+        if cfg and job.get("state") == "done" and job.get("end_ts") and getattr(ha_state, "connected", False):
+            try:
+                new = await spools.split(ha_state, cfg, job.get("printer_start_ts") or job["start_ts"], job["end_ts"], total)
+            except Exception:  # noqa: BLE001
+                log.exception("Aufteilung der Filamente für Job %s fehlgeschlagen", job["id"])
+        if not new:
+            raise web.HTTPSeeOther(f"../../../job?id={job['id']}&split=0#ed")
+        upd = {"materials": json.dumps(new, ensure_ascii=False), "material_notes": None}
+        store.update(job["id"], **upd)
+        store.update(job["id"], **compute(store.get(job["id"]) or job, store))
+        store.refresh_projects()
+        raise web.HTTPSeeOther(f"../../../job?id={job['id']}&saved=1#ed")
 
     @routes.post("/api/jobs/{job_id:\\d+}/handover")
     async def api_handover(request: web.Request) -> web.Response:

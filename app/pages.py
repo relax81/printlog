@@ -10,6 +10,7 @@ from datetime import datetime
 from urllib.parse import quote
 from typing import Any
 
+from . import printers as _pcfg
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
 from .db import Store, code_label
 from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge
@@ -1767,6 +1768,7 @@ DETAIL_CSS = """
 .fields .maddrow{grid-template-columns:44px minmax(140px,260px) minmax(0,1fr) 96px auto}.fields .madd>small:last-child{margin-top:8px}
 .fields .me input[type=color],.fields .maddrow input[type=color]{height:38px;padding:2px;width:44px;min-width:0}
 .fields .mf .mdel{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 4px;font-size:15px;min-height:0}.fields .mf .mdel:hover{color:var(--bad)}
+.fields .msplit{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fields .msplit small{font-size:12px}
 .fields .madd summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent)}.fields .madd>small{display:block;margin:6px 0}
 .fields .gin{display:flex;align-items:center;gap:4px}.fields .gin input{text-align:right;min-width:0;width:100%}.fields .gin small{color:var(--muted)}
 @media (max-width:760px){.fields label.mf{grid-template-columns:16px minmax(0,1fr)}.fields label.mf input{grid-column:1/-1}
@@ -2327,10 +2329,12 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         f'<span>{e(m["name"] or "?")} <span class="muted" style="font-size:13px">{e(m["type"] or "")}</span>'
         + (f'<span class="mnote">{e(mnotes[i])}</span>' if i in mnotes else "") + '</span>'
         + (f'<span class="slot">{e(t(m["slot"]))}</span>' if m["slot"] else "")
-        + f'<span class="g">{fmt_num(m["grams"], 1, "g")}'
+        + f'<span class="g">{"≈ " if m.get("est") else ""}{fmt_num(m["grams"], 1, "g")}'
         + (f' <small class="muted" title="{e(t("von Hand eingetragen"))}">✎</small>' if m.get("manual") else "") + '</span></div>'
         for i, m in enumerate(materials)
     ) or f'<span class="muted">{t("keine Angaben")}</span>'
+    if any(m.get("est") for m in materials):
+        mat_rows += (f'<p class="muted" style="margin:10px 0 0;font-size:13px">{t("≈ geschätzt: Home Assistant meldet bei diesem Drucker nur die Gesamtmenge, die Aufteilung stammt aus den Restmengen der Spulen.")}</p>')
     if job.get("state") == "done" and job.get("kind") not in ("project", "share") and not grams:
         # Die Bambu-Integration liefert manchmal 0 g (z. B. direkt nach einem abgebrochenen Druck).
         mat_rows += (f'<p class="muted" style="margin:10px 0 0;font-size:13px">{t("Home Assistant hat keine Filamentmenge gemeldet.")} '
@@ -2393,6 +2397,11 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
                       f'inputmode="decimal" placeholder="0"></label>')
     if gram_edit:
         mat_fields += _add_filament(choices)
+        pc = _pcfg.by_key(store).get(job["printer"]) or {}
+        if pc.get("ams"):
+            mat_fields += (f'<div class="full msplit"><button type="submit" class="btn sm" formaction="api/jobs/{job["id"]}/spools" '
+                           f'formmethod="post" formnovalidate>{t("↻ Filamente aus Home Assistant schätzen")}</button>'
+                           f'<small class="muted">{t("Holt die benutzten AMS-Fächer des Drucks und schätzt die Gramm aus den Restmengen der Spulen. Ersetzt die Liste oben.")}</small></div>')
         if choices["colors"]:
             mat_fields += '<datalist id="mcolors">' + "".join(f'<option value="{c}">' for c in choices["colors"]) + '</datalist>'
     cur = str(job.get("customer_id") or "")
@@ -2424,7 +2433,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         ab_tab = f'<button type="button" data-tab="ab" class="{on("ab").strip()}">{t("Abrechnung")}</button>'
         ab_pane = (f'<section class="pane{on("ab")}" data-pane="ab">'
                    f'{_deal_box(job, store.handovers(job["id"]), store.payments(job["id"]))}</section>')
-    banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
+    banner = (f'<div class="banner warn">{t("Keine Aufteilung möglich: Home Assistant kennt für diesen Druck keine Fach-Zuordnung oder keine Spulen-Restmengen mehr (Verlauf etwa 10 Tage).")}</div>'
+              if saved == "nosplit" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     unproject = (f'<form class="jdel" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '
                  f'title="{e(t("Der Druck wird wieder einzeln abgerechnet."))}">{t("📦 Aus Projekt lösen")}</button></form>') if parent else ""
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>

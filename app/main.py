@@ -97,6 +97,11 @@ async def _start_background(app: web.Application) -> None:
                     processor.sweep(await get_price())
                 except Exception:  # noqa: BLE001
                     log.exception("Sweeper-Fehler")
+                if ha.connected:
+                    try:
+                        await recovery.split_materials()
+                    except Exception:  # noqa: BLE001
+                        log.exception("Filamentaufteilung fehlgeschlagen")
                 try:
                     hints = models.recognize_pending(store, IMAGE_DIR)
                     try:
