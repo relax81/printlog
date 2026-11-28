@@ -127,6 +127,48 @@ def item_uses(store: Store, aid: int) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def stored_prints(store: Store) -> list[dict[str, Any]]:
+    """Eingelagerte Drucke/Projekte für den Tab „Drucke“: alles mit Lagerort plus alles mit Vorrat.
+
+    Jeder Eintrag bekommt ``_free`` (frei verfügbar: Stück bzw. Sätze), ``_loose`` (lose Einzelteile),
+    ``_open`` (für Kunden reserviert, noch nicht übergeben) und ``_status``:
+    ``free`` = etwas frei verfügbar, ``cust`` = nur für Kunden, ``gone`` = alles übergeben.
+    """
+    rows = [dict(r) for r in store._conn.execute(
+        f"SELECT jobs.*, customers.name AS customer_name, COALESCE(customers.no_billing, 0) AS customer_nobill, "
+        f"(SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
+        f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered FROM jobs "
+        "LEFT JOIN customers ON customers.id = jobs.customer_id "
+        "WHERE jobs.location_id IS NOT NULL AND jobs.kind IS NOT 'share' ORDER BY jobs.start_ts DESC, jobs.id DESC")]
+    seen = {r["id"] for r in rows}
+    rows += [r for r in store.stock_items() if r["id"] not in seen]
+    split = [r for r in rows if r.get("split") and "_shares" not in r]
+    if split:
+        shares = store.shares([r["id"] for r in split])
+        kids = store.children([r["id"] for r in split if r.get("kind") == "project"])
+        for r in split:
+            r["_shares"], r["_kids"] = shares.get(r["id"], []), kids.get(r["id"], [])
+            r["_stock"] = store.stock(r, r["_shares"], r["_kids"] if r.get("kind") == "project" else None)
+    for r in rows:
+        qty = r.get("quantity") or 1
+        if r.get("split"):
+            st = r["_stock"]
+            r["_free"] = max(st["units"], 0)
+            r["_loose"] = round(sum(n for n in st["loose"].values() if n > 0), 2)
+            r["_open"] = sum(max((s.get("quantity") or 0) - (s.get("delivered") or 0), 0) for s in r["_shares"]
+                             if s.get("customer_id") and not s.get("customer_nobill") and s.get("share_kind") not in ("out",))
+        elif r.get("is_scrap"):
+            r["_free"], r["_loose"], r["_open"] = 0, 0, 0
+        elif r.get("customer_id") and not r.get("customer_nobill"):
+            r["_free"], r["_loose"] = 0, 0
+            r["_open"] = max(qty - (r.get("delivered") or 0), 0)
+        else:  # ohne Kunde oder Eigenbedarf („Keine Abrechnung“): alles frei
+            r["_free"], r["_loose"], r["_open"] = qty, 0, 0
+        r["_status"] = "free" if r["_free"] > 0 or r["_loose"] > 0 else "cust" if r["_open"] > 0 else "gone"
+    rows.sort(key=lambda r: (-(r.get("start_ts") or 0), -r["id"]))
+    return rows
+
+
 # ---- Auswahlfenster (wie bei Kunden) ------------------------------------------------
 
 def picker_data(store: Store) -> str:
@@ -231,6 +273,15 @@ table.acc a.acode:hover{color:var(--accent)}
 .ifacts span{display:block;font-size:12px;color:var(--muted);font-weight:600}.ifacts b{font-size:18px}
 .ifacts .lowv b{color:var(--warn)}.ifacts .outv b{color:var(--bad)}
 .lgform.b3{grid-template-columns:repeat(3,minmax(0,180px))}.lgform.b3 input{width:100%;box-sizing:border-box}
+.lgp{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
+.lgp .r{grid-template-columns:52px minmax(0,1fr) auto 170px}.lgp .r[hidden]{display:none}
+.lgp .r .pic{display:block;width:52px;height:52px}.lgp .r .pic img,.lgp .r .pic .ph,.lgp .r .pic .mos{width:52px;height:52px;border-radius:10px;object-fit:contain}
+.lgp .nm b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lgp .nm .pid{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;font-weight:600}
+.lgp .av{text-align:right}.lgp .av b{display:block;font-size:16px}.lgp .av small{display:block;color:var(--muted);font-size:12px}
+.lgp .av.ok b{color:var(--ok)}.lgp .av.run b{color:var(--warn)}.lgp .av.gone b{color:var(--muted)}
+.lgp .av small.opn{color:var(--warn);white-space:nowrap}.lgp .r.st-gone{opacity:.65}
+@media (max-width:700px){.lgp{padding:2px 10px}.lgp .r{grid-template-columns:52px minmax(0,1fr) auto;gap:4px 10px}
+ .lgp .r .pic{grid-row:span 2}.lgp .r .lo{grid-column:2;grid-row:2;justify-self:start}.lgp .r .av{grid-column:3;grid-row:1/span 2}}
 @media (max-width:700px){
  table.acc tr{grid-template-columns:repeat(6,minmax(0,1fr))!important}
  table.acc td:nth-child(1){grid-column:span 1}table.acc td:nth-child(1):before,table.acc td:nth-child(9):before{display:none}
@@ -240,13 +291,14 @@ table.acc a.acode:hover{color:var(--accent)}
  table.acc input.num{width:100%}table.acc .lacc{max-width:100%}
  .lgbar .chs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.lgbar .chs button{white-space:nowrap}
  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media (max-width:700px){.lgform.b3{grid-template-columns:1fr 1fr}.lgform{grid-template-columns:1fr}.lgtabs{display:flex}.lgtabs a{flex:1;text-align:center}}
+@media (max-width:700px){.lgform.b3{grid-template-columns:1fr 1fr}.lgform{grid-template-columns:1fr}.lgtabs{display:flex}.lgtabs a{flex:1;text-align:center;padding:8px 6px;white-space:nowrap}}
 """
 
 TABS_JS = """
-document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new)')];
+document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new),.lgp .r')],none=document.querySelector('.lgnone');
   let g=null,l=null;
-  function apply(){const q=(s.value||'').trim().toLowerCase();rows.forEach(r=>{r.hidden=!!((q&&!r.dataset.n.includes(q))||(g!==null&&r.dataset.g!==g)||(l!==null&&r.dataset.l!==l))})}
+  function apply(){const q=(s.value||'').trim().toLowerCase();rows.forEach(r=>{r.hidden=!!((q&&!r.dataset.n.includes(q))||(g!==null&&r.dataset.g!==g)||(l!==null&&r.dataset.l!==l))});
+    if(none)none.hidden=rows.some(r=>!r.hidden)}
   s.addEventListener('input',apply);
   bar.querySelectorAll('.chs').forEach(ch=>ch.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
     ch.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
@@ -269,16 +321,73 @@ def _kpis(store: Store, accs: list[dict[str, Any]], locs: list[dict[str, Any]]) 
             f'<div class="kpi"><span>📦 {t("Lagerorte")}</span><b>{len(locs)}</b><small>{t("{n} Drucke eingelagert", n=sum(r["n_jobs"] for r in locs))}</small></div></div>')
 
 
+def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
+    """Tab „Drucke“: eingelagerte Drucke mit Suche, Filter nach Stand und Lagerort, verfügbarer Stückzahl."""
+    from .pages import _pid, _thumb, mosaic
+    from .split import stock_text, unit_word
+
+    items = stored_prints(store)
+    if not items:
+        return (f'<p class="muted">{t("Noch keine Drucke im Lager. Einen Lagerort bekommt ein Druck über den Chip „📦 Lagerort“ auf der Detailseite, "
+                "in der Ansicht „Vorrat“ oder für mehrere Drucke über „Auswählen“ in der Druckliste. Was beim Aufteilen keinem Kunden "
+                "zugeordnet wird, erscheint hier automatisch als Vorrat.")}</p>')
+    n = {k: sum(1 for r in items if r["_status"] == k) for k in ("free", "cust", "gone")}
+    sch = (f'<span class="chs" data-k="g"><button type="button" class="on">{t("Alle")} ({len(items)})</button>'
+           f'<button type="button" data-v="free">✅ {t("Verfügbar")} ({n["free"]})</button>'
+           + (f'<button type="button" data-v="cust">👤 {t("Für Kunden")} ({n["cust"]})</button>' if n["cust"] else "")
+           + (f'<button type="button" data-v="gone">{t("Übergeben")} ({n["gone"]})</button>' if n["gone"] else "") + '</span>')
+    used = [r for r in locs if any(i.get("location_id") == r["id"] for i in items)]
+    lch = (f'<span class="chs" data-k="l"><button type="button" class="on">{t("Alle Orte")}</button>'
+           + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
+           + (f'<button type="button" data-v="">{t("ohne Ort")}</button>' if any(not i.get("location_id") for i in items) else "")
+           + '</span>')
+    rows = ""
+    for j in items:
+        proj = j.get("kind") == "project"
+        pic = mosaic(j.get("_kids") or store.children([j["id"]]).get(j["id"], [])) if proj else _thumb(j)
+        sub = [fmt_date(j.get("start_ts"), "date") if j.get("start_ts") else ""]
+        if j.get("split"):
+            sub.append(t("{n} gedruckt", n=unit_word(j, j["_stock"]["total"])))
+        elif (j.get("quantity") or 1) > 1:
+            sub.append(t("{n} Stk.", n=j["quantity"]))
+        if j.get("customer_name") and not j.get("split"):
+            sub.append("👤 " + j["customer_name"])
+        if j.get("is_scrap"):
+            sub.append("⚠ " + t("Fehldruck"))
+        if j["_status"] == "free":
+            avail = stock_text(j, short=True) if j.get("split") else unit_word(j, j["_free"])
+            big, small, cls = avail, t("verfügbar"), "ok"
+        elif j["_status"] == "cust":
+            big, small, cls = unit_word(j, j["_open"]), t("für Kunden"), "run"
+        else:
+            big, small, cls = "–", t("übergeben") if not j.get("is_scrap") else t("nicht verfügbar"), "gone"
+        extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
+                 if j["_status"] == "free" and j["_open"] else "")
+        hay = " ".join(x for x in (j.get("task_name"), code_label(j.get("code")), j.get("location_name"), j.get("customer_name"),
+                                     j.get("project_title"), *(s.get("customer_name") for s in j.get("_shares") or [])) if x).casefold()
+        href = f'job?id={j["id"]}' + ("#split" if j.get("split") else "")
+        rows += (f'<div class="r st-{j["_status"]}" data-n="{e(hay)}" data-g="{j["_status"]}" data-l="{j.get("location_id") or ""}">'
+                 f'<a class="pic" href="{href}">{pic}</a>'
+                 f'<div class="nm"><b><a href="{href}">{"📦 " if proj else ""}{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
+                 f'<small>{e(" · ".join(x for x in sub if x))}</small></div>'
+                 f'<span class="lo">{loc_chip(j, "tag")}</span>'
+                 f'<div class="av {cls}"><b>{e(big)}</b><small>{e(small)}</small>{extra}</div></div>')
+    return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}</div>
+<p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). Antippen öffnet den Druck, der Chip „📦“ verschiebt ihn.")}</p>
+<div class="lgx lgp">{rows}</div><p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>"""
+
+
 def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
-    from .pages import KPICK_CSS, KPICK_JS
+    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS
     from .ui import layout
 
     accs = accessories(store)
     locs = locations(store)
-    tab = "orte" if tab == "orte" else "zubehoer"
+    tab = tab if tab in ("orte", "drucke") else "zubehoer"
     banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
     tabs = (f'<nav class="lgtabs"><a href="storage" class="{"on" if tab == "zubehoer" else ""}">🧰 {t("Zubehör")}</a>'
+            f'<a href="storage?tab=drucke" class="{"on" if tab == "drucke" else ""}">🧩 {t("Drucke")}</a>'
             f'<a href="storage?tab=orte" class="{"on" if tab == "orte" else ""}">📦 {t("Lagerorte")}</a></nav>')
     if tab == "zubehoer":
         groups = sorted({a["grp"] for a in accs if a.get("grp")}, key=str.casefold)
@@ -293,6 +402,8 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
 <p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt.")}</p>
 {inventory_rows(store)}
 <div class="lgsave"><button class="btn primary">{t("Speichern")}</button><span class="muted">{t("Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div></form>"""
+    elif tab == "drucke":
+        content = _prints_tab(store, locs)
     else:
         cards = ""
         for r in locs:
@@ -312,9 +423,10 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                   f'<button class="btn primary">{t("Anlegen")}</button></form>')
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, in der Ansicht „Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'<div class="locs">{cards}</div>')
-    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}'
+    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}'
             f'<div class="lghead"><h1>{t("Lager")}</h1></div>{_kpis(store, accs, locs)}{tabs}{content}{picker_data(store)}')
-    return layout(t("Lager"), "storage", body, KPICK_JS + LPICK_JS + TABS_JS)
+    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS if tab == "drucke" else "") + TABS_JS
+    return layout(t("Lager"), "storage", body, js)
 
 
 def _id_box(prefix: str, code: str, kind: str) -> str:

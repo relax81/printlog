@@ -99,3 +99,24 @@ def test_seiten() -> None:
     lst = page_jobs(store, _f(), True)
     assert "lbtn" in lst and 'name="loc"' in lst
     assert 'href="storage"' in page_settings(store, None)
+
+
+def test_tab_drucke_verfuegbar() -> None:
+    store = _store()
+    kiste = lg.location_by_name(store, "Kiste 3")
+    frei, kunde = _job(store, "Schlüsselanhänger"), _job(store, "Halter")
+    store.update(frei, quantity=10)
+    cid = store.customer_by_name("Tom")
+    store.update(kunde, customer_id=cid, quantity=2)
+    teil = _job(store, "Figur")
+    store.update(teil, quantity=6)
+    assert store.set_split(teil, [{"customer_id": cid, "qty": 2}]) is None
+    lg.assign_jobs(store, [frei, kunde], kiste)
+    items = {j["id"]: j for j in lg.stored_prints(store)}
+    assert items[frei]["_status"] == "free" and items[frei]["_free"] == 10
+    assert items[kunde]["_status"] == "cust" and items[kunde]["_open"] == 2
+    # aufgeteilt, ohne Lagerort: Rest im Vorrat ist verfügbar, Anteil für Tom noch offen
+    assert items[teil]["_free"] == 4 and items[teil]["_open"] == 2 and not items[teil].get("location_id")
+    html = lg.page_storage(store, "drucke", None)
+    assert "Schlüsselanhänger" in html and f'data-l="{kiste}"' in html and "storage?tab=drucke" in html
+    assert lg.page_storage(_store(), "drucke", None)  # leer: Hinweis statt Liste
