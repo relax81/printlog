@@ -61,6 +61,11 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   applies to the whole project.
 - **Your own details** – photos (camera upload, auto-resized), notes, filament notes (e.g. the exact colour name),
   MakerWorld / Printables links with their title, a local folder path, and a short project ID per print (e.g. `PL-7K3Q`).
+- **Multi-colour prints without grams per tray** – some printers/AMS units (e.g. an AMS reported with ID 32) only give
+  Home Assistant the total weight. printlog then takes the trays the print used from `…_task_name` (`ams_mapping`) and
+  estimates the grams per tray from the spool levels before and after the print (shown with ≈, about ±5 g). This runs
+  automatically about 10 minutes after a print ends, and for prints of the last days; *Edit → ↻ Estimate filaments from
+  Home Assistant* does it by hand (HA keeps about 10 days of history).
 - **Correct filaments** – under *Edit* you can change filament, colour and grams of a finished print, e.g. when the printer
   reported the wrong material (also your own filaments with brand) or 0 g (happens with the Bambu integration right after a cancelled print; the print then
   shows a hint). **＋ Add filament** adds more filaments from your settings with a colour note (e.g. a multi-colour print that only reported one),
@@ -541,6 +546,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Bei einem Projekt gilt der Kunde fürs ganze Projekt.
 - **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert), Notizen, Filament-Notizen (z. B. der
   genaue Farbname), MakerWorld-/Printables-Links mit Titel, ein lokaler Ordner und eine kurze Projekt-ID pro Druck (z. B. `PL-7K3Q`).
+- **Mehrfarbige Drucke ohne Gramm pro Fach** – manche Drucker/AMS-Einheiten (z. B. ein AMS mit der Kennung 32) melden
+  Home Assistant nur die Gesamtmenge. printlog holt dann die benutzten Fächer aus `…_task_name` (`ams_mapping`) und
+  schätzt die Gramm pro Fach aus den Restmengen der Spulen vor und nach dem Druck (mit ≈ markiert, etwa ±5 g). Das läuft
+  automatisch etwa 10 Minuten nach Druckende und für Drucke der letzten Tage; *Bearbeiten → ↻ Filamente aus Home Assistant
+  schätzen* macht es von Hand (HA hält den Verlauf etwa 10 Tage).
 - **Filamente korrigieren** – unter *Bearbeiten* lassen sich Filament, Farbe und Gramm eines fertigen Drucks ändern, z. B.
   wenn der Drucker ein falsches Material oder 0 g gemeldet hat (auch eigene Filamente mit Hersteller) (passiert bei der Bambu-Integration direkt nach einem
   abgebrochenen Druck; der Druck zeigt dann einen Hinweis). **＋ Filament hinzufügen** ergänzt weitere Filamente aus den

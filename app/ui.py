@@ -228,6 +228,7 @@ img.t{width:56px;height:56px;object-fit:contain;border-radius:6px;background:var
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px;border:1px solid var(--line)}
 .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .banner{background:var(--card);border:1px solid var(--accent);border-radius:10px;padding:8px 12px;margin-bottom:12px}
+.banner.warn{border-color:var(--warn)}
 .edit select{max-width:160px;padding:4px 6px}.edit{display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap}
 .saved{color:var(--ok);font-size:12px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:12px}
