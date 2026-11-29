@@ -53,7 +53,7 @@ from .pages import (
 )
 from .customer import page_customer
 from .stats import page_calendar, page_stats
-from .ui import HINTS, STATIC_DIR, THEME, THEMES, parse_num, printer_names
+from .ui import HINTS, SHOW_RAW, STATIC_DIR, THEME, THEMES, parse_num, printer_names
 
 log = logging.getLogger("printlog.web")
 
@@ -215,6 +215,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         token = LANG.set(resolve(cfg.get("language"), request.headers.get("Accept-Language")))
         theme = THEME.set(cfg.get("theme") if cfg.get("theme") in THEMES else "auto")
         hints = HINTS.set(mdl.hint_count(store) if request.method == "GET" else None)
+        raw = SHOW_RAW.set(cfg.get("show_raw") != "0")
         try:
             return await handler(request)
         finally:
@@ -225,6 +226,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 except Exception:  # noqa: BLE001
                     log.exception("Designkosten neu verteilen fehlgeschlagen")
             HINTS.reset(hints)
+            SHOW_RAW.reset(raw)
             THEME.reset(theme)
             LANG.reset(token)
 
@@ -374,6 +376,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_setting("stock_price", str(form["stock_price"]) if form.get("stock_price") in ("cost", "first", "ask") else "cost")
         if form.get("detail_tab") in DETAIL_TABS:
             store.set_setting("detail_tab", str(form["detail_tab"]))
+            # Häkchen im selben Tab (Ansicht): fehlt es im Formular, ist es aus
+            store.set_setting("show_raw", None if form.get("show_raw") else "0")
         if "language" in form:
             choice = str(form.get("language") or "")
             store.set_setting("language", choice if choice in LANGS else "auto")

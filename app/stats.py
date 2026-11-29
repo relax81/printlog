@@ -354,7 +354,7 @@ def page_stats(store: Store, period: str) -> str:
     ]
     kpi_html = "".join(f'<div class="kpi"><span class="muted">{e(k)}</span><b>{e(v)}</b></div>' for k, v in kpis[:-1])
     kpi_html += (f'<div class="kpi"><span class="muted">{e(kpis[-1][0])}</span><b>{e(kpis[-1][1])}</b>'
-                 f'<small class="rk">{t("Rohkosten {v}", v=fmt_num(tot["cost_energy"] + tot["cost_filament"], 2, "€"))}</small></div>')
+                 f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["cost_energy"] + tot["cost_filament"], 2, "€"))}</small></div>')
 
     printer_rows = "".join(
         f'<tr><td><span class="sw" style="background:{c}"></span>{e(lbl)}</td>'
@@ -363,7 +363,7 @@ def page_stats(store: Store, period: str) -> str:
         f'<td class="n" data-l="{e(t("Filament"))}">{fmt_num(per_printer[p]["grams"] / 1000, 2, "kg")}</td>'
         f'<td class="n" data-l="{e(t("Energie"))}">{fmt_num(per_printer[p]["kwh"], 2, "kWh")}</td>'
         f'<td class="n" data-l="{e(t("Kosten"))}">{fmt_num(per_printer[p]["cost_total"], 2, "€")}'
-        f'<small class="rk">{t("roh {v}", v=fmt_num(per_printer[p]["cost_energy"] + per_printer[p]["cost_filament"], 2, "€"))}</small></td></tr>'
+        f'<small class="rk calc">{t("roh {v}", v=fmt_num(per_printer[p]["cost_energy"] + per_printer[p]["cost_filament"], 2, "€"))}</small></td></tr>'
         for p, lbl, c in printer_series if p in per_printer
     ) or f'<tr><td colspan="7" class="muted">{t("Im Zeitraum noch keine Drucke.")}</td></tr>'
 

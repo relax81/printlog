@@ -20,6 +20,8 @@ DEMO: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_demo", def
 # Farbschema dieser Anfrage aus den Einstellungen: "auto" (System), "light" oder "dark"
 THEMES = {"auto": N_("Automatisch (wie das Gerät)"), "light": N_("Hell"), "dark": N_("Dunkel")}
 THEME: contextvars.ContextVar[str] = contextvars.ContextVar("printlog_theme", default="auto")
+# Einstellung „Rohkosten anzeigen“ (Filament + Strom klein unter den Kosten); aus = Klasse „noraw“ am <html>
+SHOW_RAW: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_show_raw", default=True)
 # Offene Hinweise (Glocke im Kopf); None = Glocke nicht zeigen
 HINTS: contextvars.ContextVar[int | None] = contextvars.ContextVar("printlog_hints", default=None)
 
@@ -188,7 +190,7 @@ nav a{text-decoration:none;font-weight:600;color:var(--muted)}nav a.on{color:var
  .top nav::-webkit-scrollbar{display:none}.top nav a{white-space:nowrap;padding:6px 0}.top nav a.on{box-shadow:inset 0 -2px var(--accent)}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}td .rk{display:block;font-size:11px;color:var(--muted);font-weight:400}.kpi .rk{display:block;font-size:12px;color:var(--muted);font-weight:400}.kpi.main b{color:var(--accent)}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.noraw :is(.rk,.rkr){display:none!important}td .rk{display:block;font-size:11px;color:var(--muted);font-weight:400}.kpi .rk{display:block;font-size:12px;color:var(--muted);font-weight:400}.kpi.main b{color:var(--accent)}
 .mini{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 12px;font-size:13px}
 form.f{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
 select,button,input,textarea{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:var(--ctl-r);padding:6px var(--ctl-px);font:inherit}
@@ -363,7 +365,8 @@ if(db){try{if(sessionStorage.getItem('pl_demobar')==='0')db.remove()}catch(_){}
 
 def theme_attr() -> str:
     th = THEME.get()
-    return f' data-theme="{th}"' if th in ("light", "dark") else ""
+    attr = f' data-theme="{th}"' if th in ("light", "dark") else ""
+    return attr + ("" if SHOW_RAW.get() else ' class="noraw"')
 
 
 def bell() -> str:
