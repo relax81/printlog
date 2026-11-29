@@ -60,6 +60,23 @@ def _period(key: str) -> tuple[float, float]:
     return 0.0, 4102444800.0  # bis 2100
 
 
+def _raw_share(store: Store, j: dict[str, Any], cache: dict[int, float | None]) -> float | None:
+    """Anteil Filament + Strom an den Kosten (0–1). Anteile tragen nur Gesamtkosten: dann vom Druck/Projekt, aus dem sie stammen."""
+    src = j
+    if j.get("kind") == "share" and j.get("cost") is None and j.get("cost_filament") is None:
+        sid = j.get("share_part") or j.get("share_of")
+        if not sid:
+            return None
+        if sid not in cache:
+            k = store.get(int(sid))
+            cache[sid] = _raw_share(store, k, cache) if k and k.get("kind") != "share" else None
+        return cache[sid]
+    total = src.get("cost_total")
+    if not total:
+        return None
+    return min(((src.get("cost") or 0) + (src.get("cost_filament") or 0)) / total, 1.0)
+
+
 def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
     """Alle Zahlen für die Kundenseite im Zeitraum (nach Druckstart)."""
     since, until = _period(period)
@@ -69,15 +86,19 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
     orders: list[dict[str, Any]] = []
     pay_days: list[float] = []
     oldest_open: float | None = None
+    raw_cache: dict[int, float | None] = {}
     for j in rows:
         cost = (price_base(j) or 0) + _extras.work_total(j)
         qty = j.get("quantity") or 1
         tot["n"] += 1
         tot["pieces"] += qty
+        # Rohkosten (nur Filament + Strom) im gleichen Verhältnis wie die berechneten Druckkosten
+        raw = (price_base(j) or 0) * (_raw_share(store, j, raw_cache) or 0)
         o = {"job": j, "price": None, "state": "none"}
         orders.append(o)
         if j.get("customer_nobill"):
             tot["own_cost"] += cost
+            tot["raw"] += raw
             o["state"] = "own"
             continue
         if j.get("state") == "done" and not no_charge(j):
@@ -103,6 +124,7 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
         tot["paid"] += paid
         tot["open"] += due - paid if paid < due - 0.005 else 0
         tot["cost"] += cost
+        tot["raw"] += raw
         tot["profit"] += price - cost
         tot["billed"] += 1
         o.update(price=price, over=over, open=max(due - paid, 0), paid=paid)
@@ -225,7 +247,8 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     pieces = int(tot["pieces"])
     kp = (f'<div><span>{t("Drucke")}</span><b>{n}</b><small>{tn(pieces, "{n} Stück", "{n} Stück")}</small></div>')
     if nobill:
-        kp += f'<div><span>{t("Kosten")}</span><b>{fmt_num(tot["own_cost"], 2, "€")}</b><small>{t("Eigenbedarf, keine Abrechnung")}</small></div>'
+        kp += f'<div><span>{t("Kosten")}</span><b>{fmt_num(tot["own_cost"], 2, "€")}</b><small>{t("Eigenbedarf, keine Abrechnung")}</small>'
+        kp += f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["raw"], 2, "€"))}</small></div>'
     else:
         avg = tot["revenue"] / tot["billed"] if tot["billed"] else None
         pct = t("{p} % auf die Selbstkosten", p=fmt_num(tot["profit"] / tot["cost"] * 100, 0)) if tot["cost"] > 0 else "–"
@@ -233,7 +256,8 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
                f'<small>{t("Ø {v} pro Druck", v=fmt_num(avg, 2, "€")) if avg is not None else "–"}</small></div>'
                f'<div><span>{t("Bezahlt")}</span><b>{fmt_num(tot["paid"], 2, "€")}</b>'
                f'<small>{t("{v} offen", v=fmt_num(tot["open"], 2, "€")) if tot["open"] >= 0.005 else t("nichts offen")}</small></div>'
-               f'<div class="calc"><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small></div>'
+               f'<div class="calc"><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small>'
+               f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["raw"], 2, "€"))}</small></div>'
                f'<div class="calc {"pos" if tot["profit"] >= 0 else "neg"}"><span>{t("Gewinn")}</span><b>{fmt_num(tot["profit"], 2, "€")}</b><small>{pct}{tip_note(tot["tip"])}</small></div>'
                + (f'<div class="pos"><span>{t("Guthaben")}</span><b>{fmt_num(balance, 2, "€")}</b>'
                   f'<small><a href="#guthaben">{t("aus zu viel Gezahltem")}</a></small></div>' if credits else "") +

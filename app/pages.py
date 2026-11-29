@@ -409,7 +409,7 @@ a.tag{color:var(--accent)}
 .jh .r{text-align:right}
 .cb{all:unset;box-sizing:border-box;display:block;width:100%;text-align:right;cursor:pointer;position:relative;padding:4px 0;-webkit-tap-highlight-color:transparent}
 .cb>b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
-.cb .pp{display:block;font-size:12px;color:var(--muted)}
+.cb .pp{display:block;font-size:12px;color:var(--muted)}.cb .rk{display:block;font-size:11px;color:var(--muted);opacity:.85}
 .bar{display:flex;gap:2px;height:7px;margin-top:6px;border-radius:4px;overflow:hidden}
 .bar i{display:block;border-radius:2px;min-width:3px}
 .c-str{background:var(--s4)}.c-fil{background:var(--s3)}.c-dru{background:var(--s7)}.c-zub{background:var(--s5)}.c-arb{background:var(--s2)}
@@ -421,7 +421,7 @@ a.tag{color:var(--accent)}
 .pop>div i{width:10px;height:10px;border-radius:3px}
 .pop>div b{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .pop small{grid-column:2/-1;margin-top:-4px;font-size:12px;color:var(--muted)}
-.pop .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}.pop .sum b{font-weight:700}
+.pop .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}.pop .rkr{color:var(--muted)}.pop .rkr b{font-weight:500}.pop .sum b{font-weight:700}
 .jp{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:3px 10px;align-items:baseline;font-size:14px}
 .jp>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jp b{text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
@@ -961,7 +961,8 @@ def results(store: Store, f: dict[str, str | None]) -> str:
     n = tot["n"] or 0
     kpis = [
         (t("Gesamtkosten"), fmt_num(tot["cost_total"], 2, "€"),
-         tn(n, "{n} Druck", "{n} Drucke") + (f' · Ø {fmt_num(tot["cost_total"] / n, 2, "€")}' if n else ""), True, True),
+         tn(n, "{n} Druck", "{n} Drucke") + (f' · Ø {fmt_num(tot["cost_total"] / n, 2, "€")}' if n else ""), True, True,
+         f'<small class="calc rk">{t("Rohkosten {v}", v=fmt_num((tot["cost"] or 0) + (tot["cost_filament"] or 0), 2, "€"))}</small>'),
         (t("⚡ Strom"), fmt_num(tot["cost"], 2, "€"), fmt_num(tot["kwh"], 2, "kWh"), False, True),
         (t("🧵 Filament"), fmt_num(tot["cost_filament"], 2, "€"), fmt_num((tot["weight"] or 0) / 1000, 2, "kg"), False, True),
         (t("🖨 Drucker"), fmt_num(tot["cost_printer"], 2, "€"), t("Abschr. + Wartung"), False, True),
@@ -1209,6 +1210,17 @@ def _bar_parts(j: dict[str, Any]) -> list[tuple[str, str, float, str]]:
     return parts
 
 
+def raw_cost(j: dict[str, Any]) -> float:
+    """Rohkosten: nur Filament + Strom, ohne Drucker (Abschreibung, Wartung), Zubehör, Arbeit und Margen."""
+    return (j.get("cost") or 0) + (j.get("cost_filament") or 0)
+
+
+def raw_line(j: dict[str, Any]) -> str:
+    """Kleine Zeile „Rohkosten …“ unter einer Kosten-Kachel (Einstellung „Rohkosten anzeigen“, sonst per CSS aus)."""
+    return (f'<small class="rk calc" title="{e(t("Rohkosten: nur Filament + Strom"))}">'
+            f'{t("Rohkosten {v}", v=fmt_num(raw_cost(j), 2, "€"))}</small>')
+
+
 def _cost_box(j: dict[str, Any], note: str = "") -> str:
     total = j.get("cost_total")
     if total is not None:
@@ -1219,12 +1231,15 @@ def _cost_box(j: dict[str, Any], note: str = "") -> str:
     bar = "".join(f'<i class="{c}" style="flex:{v:.4f}"></i>' for _, c, v, _ in parts if v)
     q = j.get("quantity")
     per = f'<span class="pp">{e(note) if note else _per_piece(j)}</span>' if note or (q and q > 1) else ""
+    raw = raw_cost(j)
+    per += f'<span class="rk calc" title="{e(t("Rohkosten: nur Filament + Strom"))}">{t("roh {v}", v=fmt_num(raw, 2, "€"))}</span>'
     rows = "".join(
         f'<div><i class="{c}"></i><span>{n}</span><b>{fmt_num(v, 2, "€")}</b><small>{e(sub)}</small></div>'
         for n, c, v, sub in parts
     )
     rows += f'<div class="sum"><i></i><span>{t("Gesamt")}</span><b>{fmt_num(total, 2, "€")}</b>'
     rows += (f'<small>{t("{pp} bei {q} Stück", pp=_per_piece(j), q=q)}</small>' if q and q > 1 else "") + "</div>"
+    rows += f'<div class="rkr calc"><i></i><span>{t("Rohkosten")}</span><b>{fmt_num(raw, 2, "€")}</b><small>{t("nur Filament + Strom")}</small></div>'
     return (f'<button type="button" class="cb" aria-label="{e(t("Kosten aufschlüsseln"))}"><b>{fmt_num(total, 2, "€")}</b>{per}'
             f'<span class="bar">{bar}</span><span class="pop">{rows}</span></button>')
 
@@ -1720,7 +1735,7 @@ DETAIL_CSS = """
 .kp{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .kp span{display:block;font-size:13px;color:var(--muted);font-weight:600}
 .kp b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
-.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85}
 .kp.main{border-color:var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent)}
 .kp.main b{color:var(--accent);font-size:32px}
 .prices{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
@@ -2282,7 +2297,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     per = (t("wird nach dem Druck berechnet") if total is None
            else t("{v} pro Stück", v=fmt_num(total / qty, 2, "€")) if qty > 1 else t("für den ganzen Druck"))
     xk = extra_kpis(job)
-    kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(total, 2, "€")}</b><small>{per}</small></div>'
+    kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(total, 2, "€")}</b><small>{per}</small>'
+            f'{raw_line(job) if total is not None else ""}</div>'
             f'<div class="kp"><span>{t("⚡ Strom")}</span><b>{fmt_num(job["cost"], 2, "€")}</b><small>{fmt_num(job["kwh"], 3, "kWh")}</small></div>'
             f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(job.get("cost_filament"), 2, "€")}</b><small>{fmt_num(grams, 1, "g")}</small></div>'
             f'<div class="kp"><span>{t("🖨 Drucker")}</span><b>{fmt_num(job.get("cost_printer"), 2, "€")}</b><small>{t("Abschr. + Wartung")}</small></div>') + xk
@@ -2657,7 +2673,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
         badges += f'<span class="bdg">{_pcs(qty)}</span>'
     sub = (t("inkl. {n} Fehldruck", n=n_fd) if n_fd == 1 else t("inkl. {n} Fehldrucke", n=n_fd)) if n_fd else \
         (t("{v} pro Stück", v=fmt_num(total / qty, 2, "€")) if qty > 1 and total is not None else tn(len(kids), "{n} Druck", "{n} Drucke"))
-    kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(None if total is None else total + _extras.work_total(p), 2, "€")}</b><small>{e(sub)}</small></div>'
+    kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(None if total is None else total + _extras.work_total(p), 2, "€")}</b><small>{e(sub)}</small>{raw_line(p) if total is not None else ""}</div>'
             f'<div class="kp"><span>{t("⚡ Strom")}</span><b>{fmt_num(p.get("cost"), 2, "€")}</b><small>{fmt_num(p.get("kwh"), 3, "kWh")}</small></div>'
             f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(p.get("cost_filament"), 2, "€")}</b><small>{fmt_num(p.get("filament_g"), 1, "g")}</small></div>'
             f'<div class="kp"><span>{t("🖨 Drucker")}</span><b>{fmt_num(p.get("cost_printer"), 2, "€")}</b>'
@@ -3152,6 +3168,9 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <small class="fhint muted">{t("Hell oder dunkel, für alle Geräte. „Automatisch“ richtet sich nach der Einstellung des Geräts.")}</small></div>
 <div class="frow"><label class="flbl" for="s_dtab">{t("Detailseite")}: {t("Start-Tab")}</label><select id="s_dtab" name="detail_tab">{"".join(opt(k, t(v), cfg.get("detail_tab") or "ov") for k, v in DETAIL_TABS.items())}</select>
 <small class="fhint muted">{t("Welcher Tab beim Öffnen eines Drucks aktiv ist. Nach dem Speichern zeigt die Seite immer die Übersicht.")}</small></div>
+<div class="frow"><span class="flbl">{t("Rohkosten")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="show_raw" value="1"{"" if cfg.get("show_raw") == "0" else " checked"}> {t("Rohkosten anzeigen")}</label></span>
+<small class="fhint muted">{t("Zeigt unter den Kosten klein „Rohkosten“: nur Filament + Strom, ohne Drucker (Abschreibung, Wartung), Zubehör, Arbeit und Margen. Steht in Druckliste, Detailseite, Statistik und auf der Kundenseite, nie auf Bon oder PDF.")}</small></div>
 <div class="frow"><label class="flbl" for="trash_days">{t("Papierkorb")}</label><span class="fctl">
 <span class="ig"><input class="num" id="trash_days" name="trash_days" inputmode="numeric" value="{e(cfg.get("trash_days") or "30")}"><i>{t("Tage")}</i></span>
 <a class="btn sm" href="trash">{t("Papierkorb öffnen ({n})", n=store.trash_count())}</a></span>

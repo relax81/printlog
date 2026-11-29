@@ -205,7 +205,7 @@ def _defect_cards(store: Store, since: float, until: float, cost_all: float) -> 
 REVENUE_CSS = """
 .rvk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}
 .rvk>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rvk span{display:block;font-size:12px;color:var(--muted)}
-.rvk b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.rvk small{font-size:12px;color:var(--muted)}
+.rvk b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.rvk small{font-size:12px;color:var(--muted)}.rvk small.rk{display:block;margin-top:1px;opacity:.85}
 .rvk .pos b{color:var(--ok)}.rvk .neg b{color:var(--bad)}
 .rvt td.pos{color:var(--ok);font-weight:600}.rvt td.neg{color:var(--bad);font-weight:600}.rvt a{color:var(--fg);font-weight:600;text-decoration:none}
 """
@@ -340,7 +340,7 @@ def page_stats(store: Store, period: str) -> str:
     tot: dict[str, float] = defaultdict(float)
     per_printer: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in rows:
-        for k in ("n", "hours", "grams", "kwh", "cost_total", "ok", "failed"):
+        for k in ("n", "hours", "grams", "kwh", "cost_total", "cost_energy", "cost_filament", "ok", "failed"):
             tot[k] += r[k] or 0
             per_printer[r["printer"]][k] += r[k] or 0
     rate = f'{tot["ok"] / (tot["ok"] + tot["failed"]) * 100:.0f} %' if tot["ok"] + tot["failed"] else "–"
@@ -352,7 +352,9 @@ def page_stats(store: Store, period: str) -> str:
         (t("Energie"), fmt_num(tot["kwh"], 1, "kWh")),
         (t("Gesamtkosten"), fmt_num(tot["cost_total"], 2, "€")),
     ]
-    kpi_html = "".join(f'<div class="kpi"><span class="muted">{e(k)}</span><b>{e(v)}</b></div>' for k, v in kpis)
+    kpi_html = "".join(f'<div class="kpi"><span class="muted">{e(k)}</span><b>{e(v)}</b></div>' for k, v in kpis[:-1])
+    kpi_html += (f'<div class="kpi"><span class="muted">{e(kpis[-1][0])}</span><b>{e(kpis[-1][1])}</b>'
+                 f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["cost_energy"] + tot["cost_filament"], 2, "€"))}</small></div>')
 
     printer_rows = "".join(
         f'<tr><td><span class="sw" style="background:{c}"></span>{e(lbl)}</td>'
@@ -360,7 +362,8 @@ def page_stats(store: Store, period: str) -> str:
         f'<td class="n" data-l="{e(t("Erfolg"))}">{(per_printer[p]["ok"] / (per_printer[p]["ok"] + per_printer[p]["failed"]) * 100) if per_printer[p]["ok"] + per_printer[p]["failed"] else 0:.0f} %</td>'
         f'<td class="n" data-l="{e(t("Filament"))}">{fmt_num(per_printer[p]["grams"] / 1000, 2, "kg")}</td>'
         f'<td class="n" data-l="{e(t("Energie"))}">{fmt_num(per_printer[p]["kwh"], 2, "kWh")}</td>'
-        f'<td class="n" data-l="{e(t("Kosten"))}">{fmt_num(per_printer[p]["cost_total"], 2, "€")}</td></tr>'
+        f'<td class="n" data-l="{e(t("Kosten"))}">{fmt_num(per_printer[p]["cost_total"], 2, "€")}'
+        f'<small class="rk calc">{t("roh {v}", v=fmt_num(per_printer[p]["cost_energy"] + per_printer[p]["cost_filament"], 2, "€"))}</small></td></tr>'
         for p, lbl, c in printer_series if p in per_printer
     ) or f'<tr><td colspan="7" class="muted">{t("Im Zeitraum noch keine Drucke.")}</td></tr>'
 

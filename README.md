@@ -175,6 +175,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - *Electricity* from a smart plug's kWh meter (start → end of cool-down), or an estimate from a fixed wattage if you have no plug.
   - *Filament* per AMS slot (grams × €/kg), priced by type (PLA, PETG …) or by exact product (e.g. "Bambu PLA Matte").
   - *Printer* depreciation and maintenance per 1000 print hours.
+  - *Raw cost* – filament + electricity only, without printer, accessories, labour and margins – appears as a small grey line
+    below the costs in the print list, print page, statistics and customer page (handy for prints just for yourself).
+    Never on receipts or PDFs; switch it off under *Settings → View → Raw cost*.
 - **Labour and accessories** – a **Labour & accessories** box on the print page adds what a print costs beyond the printer:
   - *Labour* with − / + steppers: preparation per plate (slicing, plate, starting the print), post-processing per piece
     (or once per print) and design time, each with its own hourly rate (*Settings → Labour time*).
@@ -681,6 +684,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   - *Strom* aus dem kWh-Zähler einer Steckdose (Start bis Ende der Abkühlphase) oder geschätzt über eine feste Leistung, wenn keine Steckdose da ist.
   - *Filament* pro AMS-Fach (Gramm × €/kg), Preis nach Typ (PLA, PETG …) oder nach Sorte (z. B. „Bambu PLA Matte“).
   - *Drucker*: Abschreibung und Wartung pro 1000 Druckstunden.
+  - *Rohkosten* – nur Filament + Strom, ohne Drucker, Zubehör, Arbeit und Margen – stehen als kleine graue Zeile unter den
+    Kosten in Druckliste, Detailseite, Statistik und auf der Kundenseite (praktisch für Drucke nur für dich selbst).
+    Nie auf Bon oder PDF; abschalten unter *Einstellungen → Ansicht → Rohkosten*.
 - **Arbeit & Zubehör** – ein Kasten **Arbeit & Zubehör** in der Übersicht eines Drucks rechnet ein, was über den Drucker hinaus anfällt:
   - *Arbeitszeit* mit − / + Steppern: Vorbereitung pro Platte (Slicen, Platte, Druck starten), Nachbearbeitung pro Stück
     (oder einmalig pro Druck) und Designzeit, jeweils mit eigenem Stundensatz (*Einstellungen → Arbeitszeit*).

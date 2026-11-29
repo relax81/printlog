@@ -1548,4 +1548,12 @@ EN: dict[str, str] = {
     'Verfügbar': 'Available',
     'nicht verfügbar': 'not available',
     'Für Kunden': 'For customers',
+    # Rohkosten (nur Filament + Strom)
+    'Rohkosten': 'Raw cost',
+    'Rohkosten {v}': 'Raw cost {v}',
+    'roh {v}': 'raw {v}',
+    'nur Filament + Strom': 'filament + power only',
+    'Rohkosten: nur Filament + Strom': 'Raw cost: filament + power only',
+    'Rohkosten anzeigen': 'Show raw cost',
+    'Zeigt unter den Kosten klein „Rohkosten“: nur Filament + Strom, ohne Drucker (Abschreibung, Wartung), Zubehör, Arbeit und Margen. Steht in Druckliste, Detailseite, Statistik und auf der Kundenseite, nie auf Bon oder PDF.': 'Shows a small “raw cost” line below the costs: filament + power only, without printer (depreciation, maintenance), accessories, work and margins. Appears in the print list, detail page, statistics and customer page, never on the receipt or PDF.',
 }
