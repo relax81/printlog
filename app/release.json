@@ -1,6 +1,6 @@
 {
- "number": 57,
- "commit": "ee0d29f",
- "date": 1795908565,
- "subject": "Versionsanzeige auch ohne .git: GitHub Action schreibt app/release.json (#57)"
+ "number": 59,
+ "commit": "f6499f6",
+ "date": 1795980684,
+ "subject": "Rohkosten (Filament + Strom) klein unter den Kosten, abschaltbar (#59)"
 }
