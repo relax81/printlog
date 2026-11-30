@@ -1,6 +1,6 @@
 {
- "number": 61,
- "commit": "a2dacb1",
- "date": 1796008790,
- "subject": "Zahlungshistorie: Ansicht „Zahlungen“, Kundenseite, Bon zum Zahlungstag und Quittung (#61)"
+ "number": 62,
+ "commit": "42b981b",
+ "date": 1796009810,
+ "subject": "Bon zum Zahlungstag: Übergaben und Zahlungen vom ganzen Tag mitzählen (#62)"
 }
