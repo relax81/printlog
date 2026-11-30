@@ -1,6 +1,6 @@
 {
- "number": 60,
- "commit": "f07cbe3",
- "date": 1796007966,
- "subject": "Zahlung für alle: Rest als einmaligen Rabatt abziehen („Passt so“) (#60)"
+ "number": 61,
+ "commit": "a2dacb1",
+ "date": 1796008790,
+ "subject": "Zahlungshistorie: Ansicht „Zahlungen“, Kundenseite, Bon zum Zahlungstag und Quittung (#61)"
 }
