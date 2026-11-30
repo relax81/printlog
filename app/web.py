@@ -649,6 +649,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             fields["local_path"] = clean_local_path(str(form["local_path"]))
         if "final_price" in form:
             fields["final_price"] = parse_num(form["final_price"])
+        if "discount" in form:  # Rabatt entfernen (0) oder ändern
+            fields["discount"] = parse_num(form["discount"]) or None
         if any(str(k).startswith("mnote__") for k in form):
             notes = {k[7:]: str(v).strip()[:120] for k, v in form.items()
                      if k.startswith("mnote__") and k[7:].isdigit() and str(v).strip()}
@@ -1258,12 +1260,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return web.json_response(bp.book(
             store, int(cid), _id_list(form.get("ids")), parse_num(form.get("amount")) or 0.0, str(form.get("mode") or ""),
             str(form.get("surplus") or ""), str(form.get("use_credit") or "") == "1", _day_ts(str(form.get("date") or "")),
-            str(form.get("note") or "").strip() or None))
+            str(form.get("note") or "").strip() or None, str(form.get("shortfall") or "open")))
 
     @routes.post("/api/bulkpay/undo")
     async def api_bulkpay_undo(request: web.Request) -> web.Response:
         form = await request.post()
-        bp.undo(store, _id_list(form.get("payments")), _id_list(form.get("credits")))
+        disc = [tuple(int(v) for v in x.split(":")) for x in str(form.get("discounts") or "").split(",")
+                if re.fullmatch(r"\d+:\d+", x.strip())]
+        bp.undo(store, _id_list(form.get("payments")), _id_list(form.get("credits")), disc)
         return web.json_response({"ok": True})
 
     @routes.post("/api/credits/{cid:\\d+}/delete")

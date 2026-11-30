@@ -244,6 +244,9 @@ def revenue_data(store: Store, period: str, since: float, until: float) -> dict[
         gain = price - cost
         tot["tip"] += over
         tot["tip_n"] += 1 if over else 0
+        disc = min(j.get("discount") or 0, amount_due(j, raw=True) or 0) if (j.get("discount") or 0) > 0.004 else 0
+        tot["disc"] += disc
+        tot["disc_n"] += 1 if disc else 0
         for d in (tot, c):
             d["revenue"] += price
             d["paid"] += paid
@@ -266,6 +269,13 @@ def tip_note(tip: float) -> str:
     return f'<span class="tipn">{t("inkl. {v} Trinkgeld", v=fmt_num(tip, 2, "€"))}</span>'
 
 
+def discount_note(disc: float) -> str:
+    """Zusatz unter dem Gewinn: einmalige Rabatte sind schon abgezogen."""
+    if disc < 0.005:
+        return ""
+    return f'<span class="tipn">{t("nach {v} Rabatt", v=fmt_num(disc, 2, "€"))}</span>'
+
+
 def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any]) -> str:
     tot = rv["tot"]
     if not tot["n"] and not tot["gift"]:
@@ -278,7 +288,7 @@ def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any]) -> str
           f'<small>{t("{v} offen", v=fmt_num(tot["open"], 2, "€"))}</small></div>'
           f'<div><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small></div>'
           f'<div class="{"pos" if tot["profit"] >= 0 else "neg"}"><span>{t("Gewinn")}</span><b>{fmt_num(tot["profit"], 2, "€")}</b>'
-          f'<small>{pct.lstrip(" ·") or "–"}{tip_note(tot["tip"])}</small></div>'
+          f'<small>{pct.lstrip(" ·") or "–"}{tip_note(tot["tip"])}{discount_note(tot["disc"])}</small></div>'
           + (f'<div><span>{t("Verschenkt")}</span><b>{fmt_num(tot["gift"], 2, "€")}</b><small>{t("Kosten, nicht im Gewinn")}</small></div>'
              if tot["gift"] else ""))
     series = [("cost", t("Selbstkosten"), "color-mix(in srgb,var(--fg) 28%,transparent)"), ("profit", t("Gewinn"), "var(--ok)"), ("loss", t("Verlust"), "var(--bad)")]

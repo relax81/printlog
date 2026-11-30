@@ -1323,10 +1323,15 @@ def base_due(j: dict[str, Any]) -> float | None:
     return _price(j, j.get("customer_margin") or 0, bool(j.get("customer_work")))
 
 
-def amount_due(j: dict[str, Any]) -> float | None:
-    """Was der Kunde zahlen soll: normaler Preis, bei einem berechneten Fehldruck anteilig bzw. fester Betrag."""
+def amount_due(j: dict[str, Any], raw: bool = False) -> float | None:
+    """Was der Kunde zahlen soll: normaler Preis, bei einem berechneten Fehldruck anteilig bzw. fester Betrag.
+
+    raw=True: ohne einmaligen Rabatt."""
     base = base_due(j)
-    return apply_charge(j, base) if charged(j) else base
+    due = apply_charge(j, base) if charged(j) else base
+    if due is None or raw or not j.get("discount"):
+        return due
+    return max(0.0, due - j["discount"])  # Rabatt (z. B. „passt so“ bei einer Zahlung) zählt gegen den Preis
 
 
 def _acts(title: str, items: list[tuple[str, str, dict[str, str] | None]]) -> str:
@@ -2017,6 +2022,14 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                            f'<input type="hidden" name="final_price" value="{fmt_input(round(paid, 2))}">'
                            f'<button class="btn">{t("{v} als Endpreis übernehmen", v=fmt_num(paid, 2, "€"))}</button>'
                            f'<span class="muted">{t("Dann zählt der Betrag als Preis statt als Trinkgeld.")}</span></form>')
+    disc = job.get("discount") or 0
+    if disc > 0.004 and not job.get("gift"):
+        before = amount_due(job, raw=True) or 0
+        src = t("{src} · −{v} Rabatt (statt {b})", src=src, v=fmt_num(min(disc, before), 2, "€"), b=fmt_num(before, 2, "€"))
+        price_form += (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab">'
+                       f'<input type="hidden" name="discount" value="0">'
+                       f'<span class="muted">{t("Einmaliger Rabatt {v}", v=fmt_num(min(disc, before), 2, "€"))}</span>'
+                       f'<button class="btn">{t("Rabatt entfernen")}</button></form>')
     pay_body = pay_body or (f'<div class="deal"><div><span>{e(t("{name} zahlt", name=job.get("customer_name") or t("Kunde")))}</span><b>{fmt_num(shown_due, 2, "€")}</b>'
             f'<small class="calc">{e(src)}</small></div><div><span>{t("Stand")}</span><b>{fmt_num(paid, 2, "€")}</b><small>{pay_state}</small></div></div>'
             f'{price_form}{pay_rows}{pay_form}{gift_form}')

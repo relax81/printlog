@@ -297,6 +297,7 @@ class Store:
         "project_id": "INTEGER",      # Druck gehört zu diesem Projekt (ID der Projekt-Zeile)
         "bill_base": "REAL",          # Projekt: Kostenbasis für den Preis (ohne unberechnete Fehldrucke)
         "split": "INTEGER",           # 1 = Stückzahl aufgeteilt (Anteile je Kunde, Rest im Vorrat)
+        "discount": "REAL",           # Rabatt in € (z. B. „passt so“ bei Zahlung für alle), wird vom Preis abgezogen
         "share_of": "INTEGER",        # Anteil (kind='share'): ID des aufgeteilten Drucks bzw. Projekts
         "share_part": "INTEGER",      # Anteil mit Einzelteilen eines Projekts: ID des Drucks im Projekt
         "share_kind": "TEXT",         # Anteil: split (beim Aufteilen) | stock (aus dem Vorrat) | out (ausgebucht)
@@ -351,8 +352,9 @@ class Store:
     BASE_DUE_SQL = (f"COALESCE(jobs.final_price, (COALESCE(jobs.bill_base, jobs.cost_total) + {WORK_SQL} * {WORK_ON_SQL}) * (1 + COALESCE("
                     f"(SELECT c.margin_pct FROM customers c WHERE c.id = jobs.customer_id), 0) / 100.0) + {WORK_SQL} * (1 - {WORK_ON_SQL}))")
     # Zu zahlen: normaler Preis, bei einem berechneten Fehldruck anteilig bzw. fester Betrag. Gezahlt: Summe der Zahlungen.
-    DUE_SQL = (f"(CASE WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'pct' THEN {BASE_DUE_SQL} * COALESCE(jobs.defect_value, 0) / 100.0 "
-               f"WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'amount' THEN COALESCE(jobs.defect_value, 0) ELSE {BASE_DUE_SQL} END)")
+    DUE_SQL = (f"MAX((CASE WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'pct' THEN {BASE_DUE_SQL} * COALESCE(jobs.defect_value, 0) / 100.0 "
+               f"WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'amount' THEN COALESCE(jobs.defect_value, 0) ELSE {BASE_DUE_SQL} END)"
+               f" - COALESCE(jobs.discount, 0), 0)")
     PAID_SQL = "(SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.job_id = jobs.id)"
     GIFT_SQL = "COALESCE(jobs.gift, 0) = 1"
     # Druck mit Kunde (mit Abrechnung), kein unberechneter Fehldruck, nicht verschenkt, mit Preis: dafür wird Geld erwartet.
