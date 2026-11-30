@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from .costing import hourly_rate, material_notes, parse_materials
 from .db import Store, code_label
 from .defects import apply_charge, charge_src, charge_text, charged, defect_label, no_charge
-from .i18n import N_, note as t_note, t
+from .i18n import N_, note as t_note, t, tn
 from .pages import _short, _status_of, fmt_hours, margins, price_base, print_hours, printers_of
 from .ui import STATIC_DIR, bon_tagline, fmt_date, fmt_dur, fmt_input, fmt_num, printer_names
 
@@ -91,7 +91,8 @@ def bon_logo(store: Store, image_dir: Path) -> Path:
 
 # ---- Daten ------------------------------------------------------------------
 
-def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = True, positions: bool = False) -> dict[str, Any]:
+def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = True, positions: bool = False,
+            asof: float | None = None) -> dict[str, Any]:
     """Alles, was beide Exporte brauchen, an einer Stelle berechnet.
 
     ``status=False`` lässt Zahlungs- und Übergabestand weg (Häkchen im Teilen-Menü).
@@ -158,6 +159,15 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
         due = max(0.0, due - discount)
     payable = status and billed and not gift and not nocharge and due is not None
     paid = job.get("paid") or 0.0
+    payments = store.payments(job["id"]) if status else []
+    handovers = store.handovers(job["id"]) if status else []
+    delivered = job.get("delivered") or 0
+    if asof is not None:
+        # Bon zum Zahlungstag: nur Zahlungen und Übergaben bis zu diesem Zeitpunkt
+        payments = [p for p in payments if p["ts"] <= asof + 1]
+        handovers = [h for h in handovers if h["ts"] <= asof + 1]
+        paid = round(sum(p["amount"] for p in payments), 2)
+        delivered = sum(h["qty"] for h in handovers)
 
     # Material mit Kosten je Slot (gleiche Regeln wie costing.compute)
     factor = 1.0
@@ -231,9 +241,10 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
         "paid": paid,
         "open": max(0.0, (due or 0) - paid) if payable else 0.0,
         "status_shown": status,
-        "payments": store.payments(job["id"]) if status else [],
-        "handovers": store.handovers(job["id"]) if status else [],
-        "delivered": min(job.get("delivered") or 0, qty),
+        "payments": payments,
+        "handovers": handovers,
+        "delivered": min(delivered, qty),
+        "asof": asof,
         "show_handover": status and billed and not nocharge and job.get("state") == "done",
         "materials": materials,
         "grams": grams,
@@ -564,6 +575,8 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
     b.gap(20)
     f_small = _font("mono", 24)
     b.row(_date(job.get("end_ts") or job.get("start_ts")), data["ref"], size=24, fill=MUTED, leader=False)
+    if data.get("asof"):
+        b.row(t("Stand vom"), _date(data["asof"]), size=24, fill=MUTED, leader=False)
     b.dashed(18)
     b.photo(data["photo"])
     b.center(job.get("task_name") or t("Druck"), _font("sans-b", 44), spacing=10, max_lines=3)
@@ -1049,4 +1062,41 @@ def report_pdf(data: dict[str, Any]) -> bytes:
                             bottomMargin=20 * mm, title=f'{job.get("task_name") or t("Druck")} – {t("Kostenaufstellung")}',
                             author="printlog", creator="printlog", subject=t("Druck {ref}", ref=data["ref"]))
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def receipt_png(store: Store, payments: list[dict[str, Any]], image_dir: Path) -> bytes:
+    """Quittung für eine Zahlung über mehrere Posten (Zahlung für alle): alle Posten mit Betrag, Summe, Notiz."""
+    first = min(payments, key=lambda p: (p["ts"], p["id"]))
+    b = _Bon()
+    b.logo(bon_logo(store, image_dir))
+    b.gap(20)
+    b.row(_date(first["ts"]), datetime.fromtimestamp(first["ts"]).strftime("%H:%M"), size=24, fill=MUTED, leader=False)
+    b.dashed(18)
+    b.center(t("Quittung"), _font("sans-b", 44), spacing=10, max_lines=1)
+    b.gap(2)
+    b.center(tn(len(payments), "für {n} Posten", "für {n} Posten"), _font("mono", 24), MUTED, max_lines=1)
+    b.dashed()
+    if first.get("customer_name"):
+        b.row(t("Von"), first["customer_name"])
+    b.row(t("Datum"), _date(first["ts"]))
+    b.gap(10)
+    b.section(t("Posten"))
+    for p in sorted(payments, key=lambda p: (p["ts"], p["id"])):
+        b.row(p.get("task_name") or t("Druck"), _eur(p["amount"]), size=26)
+        ref = code_label(p.get("code")) or t("Nr. {id}", id=p["job_id"])
+        b.sub(ref + (" · " + t("−{v} Rabatt", v=_eur(p["discount"])) if (p.get("discount") or 0) > 0.004 else ""), 20)
+    b.double()
+    total = round(sum(p["amount"] for p in payments), 2)
+    b.row(t("SUMME"), _eur(total), size=46, bold=True, leader=False)
+    note = first.get("note")
+    if note:
+        b.gap(4)
+        b.sub(note)
+    b.stamp(t("BEZAHLT"), OK)
+    b.dashed()
+    b.center(t("Vielen Dank!"), _font("sans-b", 34), spacing=4)
+    out = b.finish()
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
     return buf.getvalue()

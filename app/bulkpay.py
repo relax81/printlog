@@ -8,6 +8,8 @@ verteilt oder als Guthaben beim Kunden gemerkt; ein Guthaben lässt sich beim n�
 
 from __future__ import annotations
 
+import secrets
+import time
 from typing import Any
 
 from .db import Store, code_label
@@ -151,7 +153,9 @@ def book(store: Store, customer_id: int, ids: list[int], amount: float, mode: st
     if used:
         extra = t("inkl. Guthaben")
         pay_note = f"{note} · {extra}" if note else extra
-    pay_ids = [store.add_payment_id(j["id"], g / 100, ts, pay_note) for j, g in zip(items, give) if g > 0]
+    ts = ts or time.time()  # gleiche Zeit und Kennung für alle Zahlungen dieser Buchung (Historie, Quittung)
+    batch = secrets.token_hex(6)
+    pay_ids = [store.add_payment_id(j["id"], g / 100, ts, pay_note, batch) for j, g in zip(items, give) if g > 0]
     credit_ids = []
     if used:
         credit_ids.append(store.add_credit(customer_id, -used / 100, ts,

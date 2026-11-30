@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Any
 
 from . import bulkpay as _bulkpay
+from . import payhist as _payhist
 from . import extras as _extras
 from . import orders as _orders
 from .costing import parse_materials
@@ -330,10 +331,11 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         credit_card = (f'<div class="card" id="guthaben"><h3>{t("Guthaben")}: {fmt_num(balance, 2, "€")}</h3>'
                        f'<p class="muted" style="font-size:13px">{t("Zu viel Gezahltes, das bei der nächsten Zahlung mitverwendet werden kann.")}</p>'
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
-    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}</style>{head}<div class="rvk">{kp}</div>'
+    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}</style>{head}<div class="rvk">{kp}</div>'
             f'<div class="cg" style="align-items:start">{_orders.customer_card(store, cid)}{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'
             f'<div class="card"><h3>{t("Letzte Drucke")}</h3>{orders}</div>'
             f'<div class="card"><h3>{t("Filament")}</h3>{mat}</div>{credit_card}</div>'
+            f'{"" if nobill else _payhist.customer_section(store, cid)}'
             f'<p class="muted" style="font-size:13px;margin:12px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte.")}</p>')
     return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS)
