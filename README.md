@@ -60,7 +60,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Payment history** – the **Payments** view in the print list (next to *Open*) lists every payment, newest first, with
   month totals and tiles for the amount received, number of payments and customers. Month and customer filter by the payment
   date. A *Payment for all* shows as one row (“Payment for 6 items”) that opens to its items. Every payment has a **Receipt**
-  button that shows the receipt as it was on the payment day (only payments and handovers up to then); a payment for several
+  button that shows the receipt as it was on the payment day (payments and handovers up to the end of that day); a payment for several
   items also has a **Payment receipt** listing all items with amount and note. The customer page shows the latest payments too.
 - **Assign customers in two taps** – a print without a customer shows a **👤 ＋ Customer** chip right in the list (also on
   the phone and on the print page). Tap it, pick a customer, done: no Edit tab, no Save button, and an *Undo* for ten seconds.
@@ -566,7 +566,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Zahlungshistorie** – die Ansicht **Zahlungen** in der Druckliste (neben *Offen*) zeigt alle Zahlungen, neueste zuerst, mit
   Monatssummen und Kacheln für Eingenommenes, Anzahl Zahlungen und Kunden. Monat und Kunde filtern nach dem Zahlungsdatum.
   Eine *Zahlung für alle* steht als eine Zeile („Zahlung für 6 Posten“) und klappt ihre Posten auf. Zu jeder Zahlung gibt es
-  den Knopf **Bon** mit dem Stand vom Zahlungstag (nur Zahlungen und Übergaben bis dahin); eine Zahlung für mehrere Posten hat
+  den Knopf **Bon** mit dem Stand vom Zahlungstag (Zahlungen und Übergaben bis zum Ende dieses Tages); eine Zahlung für mehrere Posten hat
   zusätzlich eine **Quittung** mit allen Posten, Betrag und Notiz. Auf der Kundenseite stehen die letzten Zahlungen ebenfalls.
 - **Kunde mit zwei Tipps zuordnen** – ein Druck ohne Kunde zeigt direkt in der Liste einen Chip **👤 ＋ Kunde** (auch am
   Handy und auf der Druckseite). Antippen, Kunde wählen, fertig: kein Tab Bearbeiten, kein Speichern-Knopf, zehn Sekunden lang
