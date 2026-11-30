@@ -525,7 +525,7 @@ pills.forEach(p=>{p.querySelector('select').addEventListener('change',pillsDone)
 fclear.onclick=()=>{pills.forEach(p=>p.querySelector('select').value='');const d=form.querySelector('input[name=day]');if(d)d.remove();pillsDone();refresh()};
 if(matchMedia('(min-width:701px)').matches)form.querySelector('input[name=q]').focus();
 document.querySelectorAll('.seg a[data-view]').forEach(a=>a.onclick=ev=>{ev.preventDefault();
-  form.querySelector('input[name=view]').value=a.dataset.view;form.classList.toggle('todo',a.dataset.view==='todo'||a.dataset.view==='stock');
+  form.querySelector('input[name=view]').value=a.dataset.view;form.classList.toggle('todo',['todo','stock','pay'].includes(a.dataset.view));
   document.querySelectorAll('.seg a').forEach(x=>x.classList.toggle('on',x===a));refresh()});
 function bind(){
   bindAct(refresh);
@@ -896,8 +896,8 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount"{"" if n_open else " hidden"}>{n_open}</span>') +
-             view_link("stock", I_BOX, t("Vorrat")))
-    body = f"""<form class="f fb{" todo" if view in ("todo", "stock") else ""}" method="get" autocomplete="off">
+             view_link("pay", _payhist.I_PAY, t("Zahlungen")) + view_link("stock", I_BOX, t("Vorrat")))
+    body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}" method="get" autocomplete="off">
 <div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, Projekt-ID …"))}"></label>
 <span class="seg vseg">{views}</span>
 <button type="button" class="ib gbtn{" on" if f.get("group") else ""}" title="{e(t("Liste nach Tagen gruppieren"))}" aria-label="{e(t("Nach Tagen"))}">{I_CAL}</button>
@@ -916,7 +916,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 <button type="button" class="btn danger del" disabled title="{e(t("Löschen"))}">🗑 <span class="bl">{t("Löschen")}</span></button></div>
 {_project_dialog(store, customers)}{customer_picker(customers)}{_storage.picker_data(store)}{_bulkpay.dialog()}
 <div id="toast" hidden><span></span><button type="button">{t("Rückgängig")}</button></div>"""
-    return layout("Printlog", "jobs", f"<style>{MOS_CSS}{_models.CSS}{JOBS_CSS}{ACT_CSS}{TODO_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_storage.LOC_CSS}{_bulkpay.CSS}</style>" + body,
+    return layout("Printlog", "jobs", f"<style>{MOS_CSS}{_models.CSS}{JOBS_CSS}{ACT_CSS}{TODO_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_storage.LOC_CSS}{_bulkpay.CSS}{_payhist.CSS}</style>" + body,
                   ACT_JS + KPICK_JS + _storage.LPICK_JS + JOBS_JS + _split.SPLIT_JS + _bulkpay.BULKPAY_JS)
 
 
@@ -950,6 +950,8 @@ def results(store: Store, f: dict[str, str | None]) -> str:
         return marker + _todo_view(store, q)
     if f.get("view") == "stock":
         return marker + _split.stock_view(store, f)
+    if f.get("view") == "pay":
+        return marker + _payhist.view(store, f)
     jobs, kids, via = group_projects(store, store.list_jobs(**q))
     add_suggestions(store, jobs)
     _split.attach(store, jobs, kids)
@@ -3601,3 +3603,4 @@ from . import models as _models  # noqa: E402
 from . import storage as _storage  # noqa: E402
 from . import orders as _orders  # noqa: E402
 from . import bulkpay as _bulkpay  # noqa: E402
+from . import payhist as _payhist  # noqa: E402

@@ -30,7 +30,7 @@ from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
 from .db import Store
 from .defects import DEFECTS
-from .export import bon_png, collect, file_name, report_pdf
+from .export import bon_png, collect, file_name, receipt_png, report_pdf
 from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
 from .pages import (
@@ -270,6 +270,19 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPSeeOther(f"job?id={job_id}")
         raise web.HTTPSeeOther("./?" + urlencode({"q": q}) if q else "./")
 
+    @routes.get("/export/quittung.png")
+    async def export_receipt(request: web.Request) -> web.Response:
+        """Quittung über alle Posten einer Zahlung (Zahlung für alle), ?ids=Zahlungs-IDs."""
+        ids = _id_list(request.query.get("ids"))
+        pays = store.payment_history(ids=ids[:200]) if ids else []
+        if not pays:
+            raise web.HTTPNotFound(text=t("Zahlung nicht gefunden"))
+        body = await in_thread(receipt_png, store, pays, image_dir)
+        disp = "attachment" if request.query.get("dl") else "inline"
+        day = datetime.fromtimestamp(min(p["ts"] for p in pays)).strftime("%Y-%m-%d")
+        return web.Response(body=body, content_type="image/png", headers={
+            "Content-Disposition": f'{disp}; filename="printlog_{t("quittung")}_{day}.png"', "Cache-Control": "no-store"})
+
     @routes.get("/export/{job_id:\\d+}/{kind}")
     async def export(request: web.Request) -> web.Response:
         """Bon-Bild (für Kunden / intern) oder PDF eines Drucks; ?dl=1 als Download, ?status=0 ohne Zahlung/Übergabe."""
@@ -277,8 +290,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not job:
             raise web.HTTPNotFound(text=t("Druck nicht gefunden"))
         kind = request.match_info["kind"]
+        asof = request.query.get("asof", "")
         data = collect(store, job, image_dir, status=request.query.get("status") != "0",
-                       positions=request.query.get("pos") == "1")
+                       positions=request.query.get("pos") == "1", asof=float(asof) if asof.isdigit() else None)
         if kind in ("bon-kunde.png", "bon-intern.png"):
             variant = kind[4:-4]
             body = await in_thread(bon_png, data, variant)

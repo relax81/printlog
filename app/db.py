@@ -411,6 +411,10 @@ class Store:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN url TEXT")  # Projektlink (MakerWorld, Printables …)
         if "est_cost" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN est_cost REAL")  # Kosten pro Platte aus der Kalkulation (Freitext)
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
+        if "batch" not in have:
+            # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
+            self._conn.execute("ALTER TABLE payments ADD COLUMN batch TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(models)")}
         if "fav" not in have:
             self._conn.execute("ALTER TABLE models ADD COLUMN fav INTEGER")  # 1 = Favorit (★)
@@ -1156,12 +1160,39 @@ class Store:
             self._conn.execute("DELETE FROM payments WHERE id = ?", (payment_id,))
         return row["job_id"] if row else None
 
-    def add_payment_id(self, job_id: int, amount: float, ts: float | None = None, note: str | None = None) -> int:
+    def add_payment_id(self, job_id: int, amount: float, ts: float | None = None, note: str | None = None,
+                       batch: str | None = None) -> int:
         """Wie add_payment, gibt die ID der neuen Zahlung zurück (zum Rückgängigmachen)."""
         with self._lock, self._conn:
-            cur = self._conn.execute("INSERT INTO payments (job_id, amount, ts, note) VALUES (?, ?, ?, ?)",
-                                     (job_id, round(amount, 2), ts or time.time(), note))
+            cur = self._conn.execute("INSERT INTO payments (job_id, amount, ts, note, batch) VALUES (?, ?, ?, ?, ?)",
+                                     (job_id, round(amount, 2), ts or time.time(), note, batch))
         return int(cur.lastrowid or 0)
+
+    def payment_history(self, customer_id: int | None = None, since: float | None = None, until: float | None = None,
+                        q: str | None = None, ids: list[int] | None = None) -> list[dict[str, Any]]:
+        """Alle Zahlungen mit Druck und Kunde, neueste zuerst (für die Ansicht „Zahlungen“)."""
+        sql = ("SELECT p.*, jobs.task_name, jobs.code, jobs.kind, jobs.customer_id, jobs.discount, jobs.share_of, "
+               "customers.name AS customer_name FROM payments p JOIN jobs ON jobs.id = p.job_id "
+               "LEFT JOIN customers ON customers.id = jobs.customer_id WHERE 1=1")
+        args: list[Any] = []
+        if customer_id is not None:
+            sql += " AND jobs.customer_id = ?"
+            args.append(customer_id)
+        if since is not None:
+            sql += " AND p.ts >= ?"
+            args.append(since)
+        if until is not None:
+            sql += " AND p.ts < ?"
+            args.append(until)
+        if ids is not None:
+            sql += f" AND p.id IN ({', '.join('?' for _ in ids) or 'NULL'})"
+            args += ids
+        if q:
+            like = f"%{q.strip()}%"
+            sql += " AND (jobs.task_name LIKE ? OR customers.name LIKE ? OR p.note LIKE ? OR jobs.code LIKE ?)"
+            args += [like, like, like, like.replace("PL-", "").replace("pl-", "")]
+        sql += " ORDER BY p.ts DESC, p.id DESC"
+        return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
 
     # ---- Guthaben pro Kunde (zu viel gezahlt, später verrechnet) ------------
 
