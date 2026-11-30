@@ -53,6 +53,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   normal partial payment, and *Undo* takes the whole booking back.
   If a customer paid more than the price (a tip), it already counts in revenue and profit: the profit tile on the customer page
   and in statistics says *incl. … in tips*, and the customer page shows a **Tips** tile marked *included in profit*.
+  If the customer pays a bit less and that's fine, choose *That's fine: take off … as a discount* instead of leaving the rest
+  open. The missing amount is saved as a one-time **discount** on each item: the receipt shows *Subtotal* and *Discount*, the PDF
+  lists it under prices, the detail page shows it with *Remove discount*, and profit (customer page and statistics) says
+  *after … discount*. The customer page also has a **Discount** tile. *Undo* takes the discount back too.
 - **Assign customers in two taps** – a print without a customer shows a **👤 ＋ Customer** chip right in the list (also on
   the phone and on the print page). Tap it, pick a customer, done: no Edit tab, no Save button, and an *Undo* for ten seconds.
   The picker has a search, the three most recent customers and a suggestion: if you printed the same model for someone
@@ -550,6 +554,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   mitverwenden kann. Jeder Posten bekommt eine normale Teilzahlung, *Rückgängig* nimmt die ganze Buchung zurück.
   Hat ein Kunde mehr als den Preis gezahlt (Trinkgeld), steckt das schon in Umsatz und Gewinn: Die Gewinn-Kachel auf der
   Kundenseite und in der Statistik zeigt *inkl. … Trinkgeld*, die Kundenseite eine Kachel **Trinkgeld** mit *im Gewinn enthalten*.
+  Zahlt der Kunde etwas weniger und das passt so, wählt man *Passt so: … als Rabatt abziehen* statt *Rest bleibt offen*. Der
+  fehlende Betrag wird pro Posten als einmaliger **Rabatt** gespeichert: Der Bon zeigt *Zwischensumme* und *Rabatt*, das PDF führt
+  ihn unter den Preisen, die Detailseite zeigt ihn mit *Rabatt entfernen*, und der Gewinn (Kundenseite und Statistik) sagt
+  *nach … Rabatt*. Auf der Kundenseite gibt es dazu eine Kachel **Rabatt**. *Rückgängig* nimmt auch den Rabatt zurück.
 - **Kunde mit zwei Tipps zuordnen** – ein Druck ohne Kunde zeigt direkt in der Liste einen Chip **👤 ＋ Kunde** (auch am
   Handy und auf der Druckseite). Antippen, Kunde wählen, fertig: kein Tab Bearbeiten, kein Speichern-Knopf, zehn Sekunden lang
   *Rückgängig*. Die Auswahl hat eine Suche, die drei zuletzt genutzten Kunden und einen Vorschlag: Hast du das gleiche Modell

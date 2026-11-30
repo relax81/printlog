@@ -128,8 +128,12 @@ def dialog_data(store: Store, customer_id: int | None, picked: list[int] | None)
 
 
 def book(store: Store, customer_id: int, ids: list[int], amount: float, mode: str, surplus: str,
-         use_credit: bool, ts: float | None, note: str | None) -> dict[str, Any]:
-    """Bucht den Betrag; gibt die neuen Zahlungs- und Guthaben-IDs (zum Rückgängigmachen) und eine Übersicht zurück."""
+         use_credit: bool, ts: float | None, note: str | None, shortfall: str = "open") -> dict[str, Any]:
+    """Bucht den Betrag; gibt die neuen Zahlungs- und Guthaben-IDs (zum Rückgängigmachen) und eine Übersicht zurück.
+
+    ``shortfall="discount"``: Reicht der Betrag nicht („passt so“), wird der Rest jedes Postens als Rabatt
+    vom Preis abgezogen (jobs.discount), statt offen zu bleiben.
+    """
     mode = mode if mode in MODES else "oldest"
     surplus = surplus if surplus in SURPLUS else "tip"
     want = set(ids)
@@ -154,11 +158,23 @@ def book(store: Store, customer_id: int, ids: list[int], amount: float, mode: st
                                            t("verwendet für {n} Posten", n=sum(1 for g in give if g > 0))))
     if credit:
         credit_ids.append(store.add_credit(customer_id, credit / 100, ts, note or t("zu viel gezahlt")))
-    return {"ok": True, "payments": pay_ids, "credits": credit_ids, "n": len(pay_ids), "credit": credit, "used": used,
-            "full": sum(1 for o, g in zip(opens, give) if g >= o)}
+    discounts = []
+    if shortfall == "discount":
+        for j, o, g in zip(items, opens, give):
+            if o - g > 0:
+                store.update(j["id"], discount=round((j.get("discount") or 0) + (o - g) / 100, 2))
+                discounts.append([j["id"], o - g])
+    return {"ok": True, "payments": pay_ids, "credits": credit_ids, "discounts": discounts, "n": len(pay_ids), "credit": credit,
+            "used": used, "discount": sum(d for _, d in discounts),
+            "full": sum(1 for o, g in zip(opens, give) if g >= o) + len(discounts)}
 
 
-def undo(store: Store, payment_ids: list[int], credit_ids: list[int]) -> None:
+def undo(store: Store, payment_ids: list[int], credit_ids: list[int], discounts: list[tuple[int, int]] = ()) -> None:
+    for jid, cents in discounts:
+        j = store.get(jid)
+        if j:
+            left = round((j.get("discount") or 0) - cents / 100, 2)
+            store.update(jid, discount=left if left >= 0.005 else None)
     for pid in payment_ids:
         store.delete_payment(pid)
     for cid in credit_ids:
@@ -187,7 +203,9 @@ def dialog() -> str:
 <label><input type="radio" name="surplus" value="tip" checked> {t("Als Trinkgeld zum neuesten Posten (zählt dort als tatsächlicher Preis)")}</label>
 <label><input type="radio" name="surplus" value="spread"> {t("Anteilig auf alle Posten verteilen")}</label>
 <label><input type="radio" name="surplus" value="credit"> <span class="crl"></span></label></div>
-<div class="bps" hidden></div>
+<div class="bps" hidden><b class="sh"></b> <span class="cu"></span><div class="sho">
+<label><input type="radio" name="shortfall" value="open" checked> {t("Rest bleibt offen")}</label>
+<label><input type="radio" name="shortfall" value="discount"> <span class="dsl"></span></label></div></div>
 <label class="bpn">{t("Notiz")}<input name="note" placeholder="{e(t("z. B. bar, für alles"))}"></label>
 <div class="ft"><span class="sp"></span><button type="button" class="cancel">{t("Abbrechen")}</button><button type="submit" class="btn go"></button></div>
 </div>
@@ -229,7 +247,9 @@ CSS = """
 .bpx{background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}
 .bpx label{flex-direction:row;align-items:flex-start;gap:8px;font-weight:400;color:var(--fg);font-size:14px;margin-top:6px}
 .bpx input{margin:3px 0 0;accent-color:var(--accent)}
-.bps{background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.bps{background:var(--bg);border:1px solid var(--line)}.bps .cu{color:var(--muted)}
+.bps label{flex-direction:row;align-items:flex-start;gap:8px;font-weight:400;color:var(--fg);font-size:14px;margin-top:6px}.bps input{margin:3px 0 0;accent-color:var(--accent)}
+.bpl .af small{display:block;font-size:11px;color:var(--muted);font-weight:400}
 .bpn{margin-bottom:14px}
 .bpd .ft{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bpd .ft .sp{flex:1}
 .bpd .go{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:700}.bpd .go:disabled{opacity:.4}
@@ -264,20 +284,26 @@ function upd(){if(!D)return;const s=sel(),opens=s.map(x=>x.open),tot=opens.reduc
   const cash=parse(amt.value),useCr=D.credit>0&&f.use_credit.checked,used=useCr?Math.min(D.credit,Math.max(0,tot-cash)):0;
   const sur=(f.querySelector('input[name=surplus]:checked')||{}).value||'tip';
   const [give,credit]=allocate(opens,cash+used,sur);
+  const short=tot-cash-used,disc=short>0&&cash+used>0&&(f.querySelector('input[name=shortfall]:checked')||{}).value==='discount';
   // Spalten: offen | bekommt (diese Zahlung) | danach (was nach der Buchung noch offen ist)
   const rows=L.querySelectorAll('label');let k=0;D.items.forEach((x,i)=>{const lb=rows[i],gv=lb.querySelector('.gv'),af=lb.querySelector('.af');
     const on=boxes()[i].checked,g=on?give[k++]:0;lb.classList.toggle('off',!on||!g);
     gv.textContent=g?eur(g):'–';gv.classList.toggle('zero',!g);
-    const left=Math.max(0,x.open-g);af.textContent=!left?'✓ '+_t("bezahlt"):eur(left);
+    let left=Math.max(0,x.open-g);const dis=on&&disc&&left>0?left:0;if(dis)left=0;
+    af.textContent=!left?'✓ '+_t("bezahlt"):eur(left);
+    if(dis){const sm=document.createElement('small');sm.textContent=_t("−{v} Rabatt").replace('{v}',eur(dis));af.appendChild(sm)}
     af.className='af'+(!left?' ok':g?'':' same')});
   f.querySelector('.sub').textContent=(s.length==1?_t("1 Posten ausgewählt"):_t("{n} Posten ausgewählt").replace('{n}',s.length))+' · '+_t("{v} offen").replace('{v}',eur(tot));
   const cr=f.querySelector('.bpcr');cr.hidden=!(D.credit>0);cr.querySelector('span').textContent=_t("Guthaben verwenden ({v} vorhanden)").replace('{v}',eur(D.credit));
   const over=cash-tot,x=f.querySelector('.bpx');x.hidden=!(over>0&&s.length);
   x.querySelector('b').textContent=_t("{v} mehr als offen.").replace('{v}',eur(Math.max(0,over)));
   x.querySelector('.crl').textContent=_t("Als Guthaben bei {name} merken").replace('{name}',D.customer.name);
-  const ps=f.querySelector('.bps'),short=tot-cash-used;ps.hidden=!(short>0&&cash+used>0&&s.length);
-  ps.textContent=_t("Es fehlen {v}, der Rest bleibt offen.").replace('{v}',eur(Math.max(0,short)))+(used?' '+_t("Davon aus Guthaben: {v}").replace('{v}',eur(used)):'');
-  if(used&&short<=0){ps.hidden=false;ps.textContent=_t("Davon aus Guthaben: {v}").replace('{v}',eur(used))}
+  // Zu wenig: Rest bleibt offen oder „passt so“ als Rabatt; dazu ggf. der Hinweis aufs verwendete Guthaben
+  const ps=f.querySelector('.bps'),isShort=short>0&&cash+used>0&&s.length>0;ps.hidden=!(isShort||used);
+  ps.querySelector('.sh').textContent=isShort?_t("Es fehlen {v}.").replace('{v}',eur(short)):'';
+  ps.querySelector('.cu').textContent=used?_t("Davon aus Guthaben: {v}").replace('{v}',eur(used)):'';
+  ps.querySelector('.sho').hidden=!isShort;
+  ps.querySelector('.dsl').textContent=_t("Passt so: {v} als Rabatt abziehen").replace('{v}',eur(Math.max(0,short)));
   const vis=boxes().filter(c=>!c.closest('label').hidden);
   f.querySelector('.tog').textContent=vis.length&&vis.every(c=>c.checked)?_t("Keine"):_t("Alle");
   const go=f.querySelector('.go');go.disabled=!s.length||cash+used<=0;
@@ -319,8 +345,10 @@ f.onsubmit=async ev=>{ev.preventDefault();if(!D)return;const fd=new FormData(f);
   let m=(r.n==1?_t("1 Zahlung verbucht"):_t("{n} Zahlungen verbucht").replace('{n}',r.n))+', '+(r.full==1?_t("1 Posten jetzt bezahlt."):_t("{n} Posten jetzt bezahlt.").replace('{n}',r.full));
   if(r.credit)m+=' '+_t("{v} als Guthaben gemerkt.").replace('{v}',eur(r.credit));
   if(r.used)m+=' '+_t("{v} aus dem Guthaben verwendet.").replace('{v}',eur(r.used));
+  if(r.discount)m+=' '+_t("{v} als Rabatt abgezogen.").replace('{v}',eur(r.discount));
   f.querySelector('.bpok p').textContent='✓ '+m};
 f.querySelector('.undo').onclick=async()=>{if(!last)return;const fd=new FormData();fd.append('payments',last.payments.join(','));fd.append('credits',last.credits.join(','));
+  fd.append('discounts',(last.discounts||[]).map(d=>d.join(':')).join(','));
   await fetch('api/bulkpay/undo',{method:'POST',body:fd});last={};close()};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-bulkpay]');if(!b)return;ev.preventDefault();ev.stopPropagation();open('customer='+b.dataset.bulkpay)},true);
 window.BP={open}})();

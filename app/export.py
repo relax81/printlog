@@ -150,6 +150,12 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
     # Kunde mit „Keine Abrechnung“ (Eigenbedarf): nie Zahlungs- oder Übergabestand zeigen
     nobill = has_customer and bool(job.get("customer_nobill"))
     billed = has_customer and not nobill
+    # Einmaliger Rabatt (z. B. „Passt so“ bei Zahlung für alle): vom Preis abziehen
+    discount = 0.0
+    before_discount = due
+    if billed and not gift and not nocharge and due is not None and (job.get("discount") or 0) > 0.004:
+        discount = min(float(job["discount"]), due)
+        due = max(0.0, due - discount)
     payable = status and billed and not gift and not nocharge and due is not None
     paid = job.get("paid") or 0.0
 
@@ -218,6 +224,8 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
         "defect": defect_label(job, icon=False),
         "charge": charge_text(job) if has_customer else "",
         "base_due": base,
+        "discount": discount,
+        "before_discount": before_discount,
         "customer": job.get("customer_name") if has_customer else None,
         "payable": payable,
         "paid": paid,
@@ -603,6 +611,10 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
                 b.dot(m.get("color"))
                 b.row(m["note"], "", leader=False, indent=36)
 
+    if data["discount"] and not data["gift"]:
+        b.gap(10)
+        b.row(t("Zwischensumme"), _eur(data["before_discount"]))
+        b.row(t("Rabatt"), "−" + _eur(data["discount"]), vfill=OK)
     b.double()
     if data["gift"]:
         b.row(t("SUMME"), _eur(0), size=46, bold=True, leader=False)
@@ -868,7 +880,8 @@ def report_pdf(data: dict[str, Any]) -> bytes:
     due = data["due_calc"]
     tiles = [tile(t("Selbstkosten"), _eur(data["cost"]), t("{v} pro Stück", v=_eur(data["cost"] / qty)) if qty > 1 and data["cost"] is not None else t("für das ganze Projekt") if data["project"] else t("für den ganzen Druck")),
              tile(t("Geschenkt") if data["gift"] else t("Wert (keine Abrechnung)") if data["nobill"] else t("Zu zahlen"), _eur(0 if data["gift"] else due),
-                  (t("Wert {v}", v=_eur(due)) if data["gift"] else data["due_src"]), True)]
+                  (t("Wert {v}", v=_eur(due)) if data["gift"] else data["due_src"]
+                   + (" · " + t("−{v} Rabatt", v=_eur(data["discount"])) if data["discount"] else "")), True)]
     if data["profit"] is not None:
         pct = t("{p} % auf die Kosten", p=fmt_num(data["profit"] / data["cost"] * 100, 0)) if data["cost"] else ""
         tiles.append(tile(t("Gewinn"), _eur(data["profit"]), pct))
@@ -968,8 +981,12 @@ def report_pdf(data: dict[str, Any]) -> bytes:
             fp = job["final_price"]
             rows.append([P(t("Endpreis"), ParagraphStyle("eb", parent=st_body, fontName=bold)), P(t("fest vereinbart"), st_muted),
                          P(_eur(fp / qty), st_r), P(_eur(fp), st_rb)])
+        if data["discount"] and not data["gift"]:
+            rows.append([P(t("Rabatt")), P(t("einmalig"), st_muted), P("", st_r), P("−" + _eur(data["discount"]), st_r)])
+            rows.append([P(t("Zu zahlen"), ParagraphStyle("zb", parent=st_body, fontName=bold)), P(""),
+                         P(_eur(due / qty) if due is not None else "–", st_r), P(_eur(due), st_rb)])
         story += H(t("Preise")) + [table(rows, [W_ - 92 * mm, 30 * mm, 30 * mm, 32 * mm],
-                                      sum_rows=1 if job.get("final_price") is not None else 0)]
+                                      sum_rows=1 if job.get("final_price") is not None or data["discount"] else 0)]
 
     # Zahlungen
     if data["customer"] and not data["nobill"] and not data["nocharge"] and data["status_shown"]:

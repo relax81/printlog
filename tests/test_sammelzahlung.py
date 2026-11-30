@@ -85,3 +85,31 @@ def test_mehrfachauswahl() -> None:
     store.add_credit(cid, 1.0)
     store.delete_customer(cid)
     assert store.credit_balance(cid) == 0
+
+
+def test_rabatt_passt_so() -> None:
+    from app import export
+    from app.pages import amount_due
+    store, cid, ids = _store()
+    # 16 € für 18 € offen, Rest als Rabatt: älteste voll, der letzte (3 €) bekommt 1 € und 2 € Rabatt
+    r = bp.book(store, cid, ids, 16.0, "oldest", "tip", False, None, None, shortfall="discount")
+    assert r["ok"] and r["discount"] == 200 and r["full"] == 3
+    assert store.get(ids[2])["discount"] == 2.0
+    assert bp.dialog_data(store, cid, None)["items"] == []
+    assert amount_due(store.get(ids[2])) == 1.0 and amount_due(store.get(ids[2]), raw=True) == 3.0
+    # Bon/PDF: Zwischensumme, Rabatt, zu zahlen
+    data = export.collect(store, store.get(ids[2]), Path(tempfile.mkdtemp()))
+    assert data["discount"] == 2.0 and data["before_discount"] == 3.0 and data["due"] == 1.0 and data["open"] == 0
+    assert export.bon_png(data, "kunde")[:4] == b"\x89PNG"
+    assert export.report_pdf(data)[:4] == b"%PDF"
+    # Rückgängig nimmt auch den Rabatt zurück
+    bp.undo(store, r["payments"], r["credits"], r["discounts"])
+    assert store.get(ids[2]).get("discount") is None
+    assert [x["open"] for x in bp.dialog_data(store, cid, None)["items"]] == [500, 1000, 300]
+
+
+def test_rest_bleibt_offen() -> None:
+    store, cid, ids = _store()
+    r = bp.book(store, cid, ids, 16.0, "oldest", "tip", False, None, None)
+    assert r["discount"] == 0 and r["full"] == 2
+    assert [x["open"] for x in bp.dialog_data(store, cid, None)["items"]] == [200]
