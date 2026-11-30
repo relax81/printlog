@@ -164,8 +164,11 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
     delivered = job.get("delivered") or 0
     if asof is not None:
         # Bon zum Zahlungstag: nur Zahlungen und Übergaben bis zu diesem Zeitpunkt
-        payments = [p for p in payments if p["ts"] <= asof + 1]
-        handovers = [h for h in handovers if h["ts"] <= asof + 1]
+        # ganzer Tag zählt: Übergabe oder weitere Zahlung später am selben Tag gehört zum Stand dieses Tages
+        d = datetime.fromtimestamp(asof)
+        end = datetime(d.year, d.month, d.day).timestamp() + 86400
+        payments = [p for p in payments if p["ts"] < end]
+        handovers = [h for h in handovers if h["ts"] < end]
         paid = round(sum(p["amount"] for p in payments), 2)
         delivered = sum(h["qty"] for h in handovers)
 

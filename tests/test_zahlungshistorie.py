@@ -46,10 +46,15 @@ def test_gruppen() -> None:
 def test_bon_zum_zahlungstag_und_quittung() -> None:
     store, cid, ids = _store()
     t0 = time.time() - 5 * 86400
+    from datetime import datetime
+    d = datetime.fromtimestamp(t0)
+    t0 = datetime(d.year, d.month, d.day, 10).timestamp()
     store.add_payment(ids[0], 2.0, t0)
     store.add_payment(ids[0], 3.0, t0 + 86400)
+    store.add_handover(ids[0], 1, t0 + 3600)  # später am selben Tag übergeben: zählt zum Stand des Tages
     data = export.collect(store, store.get(ids[0]), Path(tempfile.mkdtemp()), asof=t0)
     assert data["paid"] == 2.0 and data["open"] == 3.0 and len(data["payments"]) == 1
+    assert data["delivered"] == 1
     assert export.bon_png(data, "kunde")[:4] == b"\x89PNG"
     full = export.collect(store, store.get(ids[0]), Path(tempfile.mkdtemp()))
     assert full["paid"] == 5.0 and full["open"] == 0
