@@ -656,10 +656,14 @@ class Store:
             out.setdefault(r["project_id"], []).append(dict(r))
         return out
 
-    def project_candidates(self, project: dict[str, Any], limit: int = 40) -> list[dict[str, Any]]:
-        """Drucke, die zu einem Projekt dazu passen: noch in keinem Projekt, gleicher Kunde und zeitlich nah zuerst."""
+    def project_candidates(self, project: dict[str, Any], limit: int = 300) -> list[dict[str, Any]]:
+        """Drucke, die zu einem Projekt dazu passen: noch in keinem Projekt, gleicher Kunde und zeitlich nah zuerst.
+
+        Die Auswahl hat ein Suchfeld, deshalb darf die Liste lang sein; Fehldrucke werden dort markiert.
+        """
         rows = self._conn.execute(
-            "SELECT id, code, task_name, start_ts, printer, printer_name, customer_id FROM jobs "
+            "SELECT id, code, task_name, start_ts, printer, printer_name, customer_id, image, defect, defect_charge, "
+            f"{Store.SCRAP_SQL} AS is_scrap FROM jobs "
             "WHERE kind IS NULL AND project_id IS NULL "
             "ORDER BY (customer_id IS NOT NULL AND customer_id = ?) DESC, ABS(COALESCE(start_ts, 0) - ?) LIMIT ?",
             (project.get("customer_id"), project.get("start_ts") or time.time(), limit)).fetchall()
@@ -1742,7 +1746,7 @@ class Store:
     def reprint_candidates(self, job: dict[str, Any], limit: int = 15) -> list[dict[str, Any]]:
         """Drucke, die als Nachdruck in Frage kommen: später gestartet, gleicher Kunde oder gleicher Name, passende zuerst."""
         rows = self._conn.execute(
-            "SELECT id, code, task_name, start_ts, status, customer_id, reprint_of FROM jobs "
+            f"SELECT id, code, task_name, start_ts, status, customer_id, reprint_of, {Store.SCRAP_SQL} AS is_scrap FROM jobs "
             "WHERE id <> ? AND kind IS NULL AND start_ts >= ? AND (reprint_of IS NULL OR reprint_of = ?) "
             "ORDER BY (task_name = ?) + (customer_id IS NOT NULL AND customer_id = ?) DESC, start_ts LIMIT ?",
             (job["id"], job.get("start_ts") or 0, job["id"], job.get("task_name"), job.get("customer_id"), limit)).fetchall()
