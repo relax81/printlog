@@ -237,7 +237,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Discreet mode blurs costs like everywhere else.
   The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
-  and an A4 PDF cost sheet, in the language of the interface.
+  and an A4 PDF cost sheet, in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
+  opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
+  and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints (three Bambu printers,
   customers with partial payments and open hand-overs, gifts, failed prints, running prints, photos). Handy for screenshots
@@ -371,7 +373,7 @@ Open **Settings**:
   product and type (e.g. Sunlu · PLA Silk · PLA), since printers usually only report "Generic" or "Bambu". Without a price of
   their own they use the type price. You pick them under *Edit* on a print.
 - **Margins** – up to two named margins (e.g. private / business). Each one can be switched off with the tick box in front of it: its selling-price column then disappears everywhere (list, detail page, receipt, PDF, CSV), name and percentage stay saved. Customer margins are not affected. If a print has a customer with a margin, the list and detail page show only that price; the general margins appear on hover or tap ("+ 2 more margins").
-- **Receipt & PDF** – your own logo for the receipt image and the PDF.
+- **Receipt & PDF** – your own logo for the receipt image and the PDF. *QR code*: on the internal receipt only (default), on both or off (decorative bar pattern as before); *Address for QR codes*: the address your phone opens (empty = the address printlog is currently opened with).
 - **View** – language, colour scheme (automatic / light / dark), start tab of the detail page, how long prints stay in the trash.
 - **Data & backup** – ZIP backup and restore, CSV export, backup schedule (needs `BACKUP_DIR`, see below), reset.
 
@@ -504,7 +506,7 @@ filament weight per slot is usually not available there. Support for other brand
 - `GET /loc?c=XXXX`, `GET /item?c=XXXX` – page of a location (L-XXXX) or an accessory (A-XXXX) at a fixed address
 - `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`)
 - `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash
-- `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `kosten.pdf` – share exports (customer receipt, internal receipt, PDF)
+- `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `kosten.pdf`, `etikett.png` – share exports (customer receipt, internal receipt, PDF, label with QR code)
 - `POST /api/projects` (`ids=1,2,3`, `name`, `customer_id`, `quantity`; or `mode=add&into={id}`) – group prints into a project
 - `POST /api/projects/{id}/add` (`ids`), `POST /api/projects/{id}/dissolve`, `POST /api/jobs/{id}/unproject` – add, ungroup, remove one print
   (in `/api/jobs` a project is a row with `kind: "project"`; its prints carry `project_id`)
@@ -762,7 +764,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   aufgeteilten Drucken zählt nur der Anteil dieses Kunden. Im Diskret-Modus werden Kosten wie überall verschwommen.
   Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
-  eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche.
+  eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
+  Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
+  nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke (drei
   Bambu-Drucker, Kunden mit Teilzahlungen und offenen Übergaben, Verschenktes, Fehldrucke, laufende Drucke, Fotos). Praktisch
@@ -888,7 +892,7 @@ Unter **Einstellungen**:
   Sorte und Typ an (z. B. Sunlu · PLA Silk · PLA), denn die Drucker melden meist nur „Generic“ oder „Bambu“. Ohne eigenen
   Preis gilt der Typpreis. Auswählen kannst du sie unter *Bearbeiten* eines Drucks.
 - **Margen** – bis zu zwei benannte Margen (z. B. Privat / Gewerbe). Jede lässt sich mit dem Häkchen vor dem Namen abschalten: Ihre Verkaufspreis-Spalte verschwindet dann überall (Liste, Detailseite, Bon, PDF, CSV), Name und Prozent bleiben gespeichert. Kundenmargen bleiben unberührt. Hat ein Druck einen Kunden mit Marge, zeigen Liste und Detailseite nur diesen Preis; die allgemeinen Margen gibt es per Hover oder Antippen („+ 2 weitere Margen“).
-- **Bon & PDF** – eigenes Logo für Bon-Bild und PDF.
+- **Bon & PDF** – eigenes Logo für Bon-Bild und PDF. *QR-Code auf dem Bon*: nur intern (Standard), auf beiden oder aus (wie bisher Strichmuster als Zierde); *Adresse für QR-Codes*: die Adresse, die das Handy öffnet (leer = die Adresse, unter der printlog gerade aufgerufen wird).
 - **Ansicht** – Sprache, Farbschema (automatisch / hell / dunkel), Start-Tab der Detailseite, Aufbewahrung im Papierkorb.
 - **Daten & Backup** – ZIP-Sicherung und Einspielen, CSV-Export, Backup-Zeitplan (braucht `BACKUP_DIR`, siehe unten), Zurücksetzen.
 
@@ -1028,7 +1032,7 @@ Sonderfälle:
 - **Verschenkt**: zählt weiter in Kosten und Statistik, braucht aber keine Zahlung; unter „Kunden“ mit Anzahl und Wert pro Zeitraum.
 - **Keine Abrechnung** (Häkchen beim Kunden): gilt für alle Drucke dieses Kunden, nicht pro Druck. Anders als „Verschenkt“
   taucht nichts unter „Verschenkt“ auf; der Kunde steht unter „Kunden“ mit dem Schild „Keine Abrechnung“ statt offener Beträge.
-- **Teilen** („📤 Teilen“): Bild für Kunden, Bild intern, PDF. Am Handy über das Teilen-Menü des Systems, am PC als Download.
+- **Teilen** („📤 Teilen“): Bild für Kunden, Bild intern, PDF, Etikett. Am Handy über das Teilen-Menü des Systems, am PC als Download.
   Das Häkchen „Bezahlt/Übergeben mit drauf“ lässt den Zahlungsstand weg. Im Diskret-Modus nur das Kundenbild.
 - **Projekt-ID** wie `PL-7K3Q` auf Liste, Detailseite, Bon, PDF und im Dateinamen; Enter auf einer ID in der Suche öffnet den Druck.
 - **Diskret-Modus** (Auge oben rechts): verwischt Kosten, Margen und Statistik; Endpreis bzw. Kundenpreis und Zahlungsstatus bleiben sichtbar.
@@ -1048,6 +1052,6 @@ Sonderfälle:
 ### API
 
 Wie im [englischen Teil](#api). Die Export-Adressen heißen unabhängig von der Sprache `export/<id>/bon-kunde.png`,
-`bon-intern.png` und `kosten.pdf`.
+`bon-intern.png`, `kosten.pdf` und `etikett.png`.
 
 printlog hat selbst keine Anmeldung. Nur im Heimnetz betreiben oder hinter einen Reverse Proxy mit Zugangsschutz stellen.

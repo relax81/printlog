@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from .costing import hourly_rate, material_notes, parse_materials
 from .db import Store, code_label
+from . import qr as _qr
 from .defects import apply_charge, charge_src, charge_text, charged, defect_label, no_charge
 from .i18n import N_, note as t_note, t, tn
 from .pages import _short, _status_of, fmt_hours, margins, price_base, print_hours, printers_of
@@ -64,7 +65,7 @@ def _date(ts: float | None, kind: str = "date") -> str:
 
 
 # Dateinamen-Zusatz je Variante (Pfade der Export-URLs bleiben deutsch)
-SUFFIXES = {"kunde": N_("kunde"), "intern": N_("intern"), "kosten": N_("kosten")}
+SUFFIXES = {"kunde": N_("kunde"), "intern": N_("intern"), "kosten": N_("kosten"), "etikett": N_("etikett")}
 
 
 def file_name(job: dict[str, Any], suffix: str, ext: str) -> str:
@@ -530,6 +531,13 @@ class _Bon:
         self.y += 92
         self.center(code, _font("mono", 22), MUTED, spacing=0)
 
+    def qrcode(self, code: str, url: str) -> None:
+        """Echter QR-Code (öffnet den Druck in printlog), Kennung lesbar darunter."""
+        img = _qr.image(url, module=7, border=2, fg=INK, bg=PAPER)
+        self.img.paste(img, (PAD + (CW - img.width) // 2, self.y))
+        self.y += img.height + 10
+        self.center(code, _font("mono", 22), MUTED, spacing=0)
+
     def finish(self) -> Image.Image:
         for text, color, y in self.stamps:
             self._press(text, color, y)
@@ -672,10 +680,56 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
     b.dashed()
     b.center(t("Vielen Dank!"), _font("sans-b", 34), spacing=4)
     b.gap(18)
-    b.barcode(code_label(job.get("code")) or f"PL-{job['id']:06d}")
+    code = code_label(job.get("code")) or f"PL-{job['id']:06d}"
+    if data.get("qr_url"):
+        b.qrcode(code, data["qr_url"])
+    else:
+        b.barcode(code)
     out = b.finish()
     buf = io.BytesIO()
     out.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def label_png(job: dict[str, Any], url: str) -> bytes:
+    """Kleines Etikett zum Beilegen oder Aufkleben: QR-Code links, Name und Projekt-ID rechts.
+
+    Schwarz auf Weiß, ohne Rand, Seitenverhältnis ca. 3:1 (passt z. B. auf 29 oder 62 mm breite Etikettenbänder)."""
+    H = 300
+    ink, white = (0, 0, 0), (255, 255, 255)
+    q = _qr.image(url, module=max(1, H // (len(_qr.matrix(url)) + 4)), border=2, fg=ink, bg=white)
+    TW = 560
+    out = Image.new("RGB", (H + 24 + TW + 24, H), white)
+    out.paste(q, ((H - q.width) // 2, (H - q.height) // 2))
+    d = ImageDraw.Draw(out)
+    x0 = H + 24
+    code = code_label(job.get("code")) or t("Nr. {id}", id=job["id"])
+    f_code = _font("mono-b", 64)
+    name = (job.get("task_name") or t("Druck")).strip()
+    # Name so groß wie möglich, höchstens 3 Zeilen
+    wr = _Bon()
+    for size in (54, 48, 42, 36, 32, 28):
+        f_name = _font("sans-b", size)
+        lines = wr.wrap(name, f_name, TW)
+        if len(lines) <= 3 and len(lines) * (size + 10) <= H - 120:
+            break
+    if len(lines) > 3:
+        lines = lines[:3]
+        lines[-1] = lines[-1].rstrip(" .,") + " …"
+    asc, desc = f_name.getmetrics()
+    lh = asc + desc + 4
+    ca, cd = f_code.getmetrics()
+    block = len(lines) * lh + 18 + ca + cd
+    y = (H - block) // 2
+    for line in lines:
+        d.text((x0, y), line, font=f_name, fill=ink)
+        y += lh
+    y += 18
+    d.text((x0, y), code, font=f_code, fill=ink)
+    used = max([int(d.textlength(line, font=f_name)) for line in lines] + [int(d.textlength(code, font=f_code))])
+    out = out.crop((0, 0, x0 + used + 30, H))  # rechts nur so breit wie der Text: kompakt für kleine Etiketten
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True, dpi=(300, 300))
     return buf.getvalue()
 
 

@@ -26,11 +26,12 @@ from . import extras as zk
 from . import models as mdl
 from . import orders as od
 from . import plates as pl
+from . import qr as _qr
 from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
-from .db import Store
+from .db import Store, code_label
 from .defects import DEFECTS
-from .export import bon_png, collect, file_name, receipt_png, report_pdf
+from .export import bon_png, collect, file_name, label_png, receipt_png, report_pdf
 from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
 from .pages import (
@@ -290,11 +291,21 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not job:
             raise web.HTTPNotFound(text=t("Druck nicht gefunden"))
         kind = request.match_info["kind"]
+        cfg = store.settings()
+        code = code_label(job.get("code"))
+        url = _qr.link(_qr.base_url(cfg, request), code) if code else f"{_qr.base_url(cfg, request)}job?id={job['id']}"
+        if kind == "etikett.png":
+            body = await in_thread(label_png, job, url)
+            disp = "attachment" if request.query.get("dl") else "inline"
+            return web.Response(body=body, content_type="image/png", headers={
+                "Content-Disposition": f'{disp}; filename="{file_name(job, "etikett", "png")}"', "Cache-Control": "no-store"})
         asof = request.query.get("asof", "")
         data = collect(store, job, image_dir, status=request.query.get("status") != "0",
                        positions=request.query.get("pos") == "1", asof=float(asof) if asof.isdigit() else None)
         if kind in ("bon-kunde.png", "bon-intern.png"):
             variant = kind[4:-4]
+            if _qr.on_bon(cfg, variant):
+                data["qr_url"] = url
             body = await in_thread(bon_png, data, variant)
             ctype, name = "image/png", file_name(job, variant, "png")
         elif kind == "kosten.pdf":
@@ -400,6 +411,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_setting("hint_notify", hn if re.fullmatch(r"[a-z_]+(\.[a-z0-9_]+)?", hn) else None)
         if form.get("order_auto") in od.AUTO_MODES:
             store.set_setting("order_auto", str(form["order_auto"]))
+        if "qr_base" in form:
+            store.set_setting("qr_base", _qr.clean_base(str(form.get("qr_base") or "")))
+        if form.get("qr_bon") in _qr.BON_MODES:
+            store.set_setting("qr_bon", str(form["qr_bon"]))
         if "theme" in form:
             store.set_setting("theme", str(form["theme"]) if form.get("theme") in THEMES else "auto")
         for key in ("backup_interval", "backup_weekday", "backup_hour"):
