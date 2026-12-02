@@ -362,6 +362,18 @@ class Store:
                    f"AND NOT {NOCHARGE_SQL} AND COALESCE(jobs.gift, 0) = 0 AND NOT {NOBILL_SQL} AND jobs.project_id IS NULL "
                    f"AND {UNSPLIT_SQL})")
     NOSHARE_SQL = "COALESCE(jobs.kind, '') <> 'share'"
+    # Sortierzeit in der Druckliste: Projekte zählen mit ihrem neuesten Druck (Start), sonst die eigene Startzeit.
+    # So steht ein Projekt oben, sobald darin wieder gedruckt wurde, auch wenn ein alter Druck (z. B. aus dem Vorrat)
+    # dazugekommen ist. Anzeigen und Filter nutzen weiter start_ts.
+    LAST_TS_SQL = ("COALESCE(CASE WHEN jobs.kind = 'project' THEN (SELECT MAX(k.start_ts) FROM jobs k WHERE k.project_id = jobs.id) END, "
+                   "jobs.start_ts)")
+    # Reihenfolgen der Druckliste (Auswahl „Sortiert“): Schlüssel → ORDER BY
+    SORTS = {
+        "new": f"{LAST_TS_SQL} IS NULL, {LAST_TS_SQL} DESC, jobs.id DESC",
+        "old": "jobs.start_ts IS NULL, jobs.start_ts ASC, jobs.id ASC",
+        "cost": "jobs.cost_total IS NULL, jobs.cost_total DESC, jobs.id DESC",
+        "name": "norm(COALESCE(jobs.task_name, '')) ASC, jobs.id DESC",
+    }
 
     def _migrate(self) -> None:
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(jobs)")}
@@ -1292,13 +1304,14 @@ class Store:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def list_jobs(self, limit: int = 500, offset: int = 0, **filters: Any) -> list[dict[str, Any]]:
+    def list_jobs(self, limit: int = 500, offset: int = 0, sort: str | None = None, **filters: Any) -> list[dict[str, Any]]:
         where, args = self._filters(**filters)
+        order = Store.SORTS.get(sort or "new", Store.SORTS["new"])
         rows = self._conn.execute(
-            f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
+            f"SELECT jobs.*, {Store.LAST_TS_SQL} AS last_ts, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id {where} "
-            "ORDER BY start_ts DESC, jobs.id DESC LIMIT ? OFFSET ?",
+            f"ORDER BY {order} LIMIT ? OFFSET ?",
             [*args, limit, offset],
         ).fetchall()
         return [dict(r) for r in rows]

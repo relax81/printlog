@@ -12,7 +12,7 @@ from typing import Any
 
 from . import printers as _pcfg
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
-from .db import Store, code_label
+from .db import Store, code_label, norm
 from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge
 from .i18n import LANGS, N_, is_en as lang_en, note as t_note, t, tn
 from .ui import (
@@ -31,9 +31,11 @@ from .ui import (
     printer_names,
 )
 
-FILTER_KEYS = ("q", "printer", "month", "day", "status", "material", "customer", "model", "loc", "view", "group", "todo")
+FILTER_KEYS = ("q", "printer", "month", "day", "status", "material", "customer", "model", "loc", "view", "group", "todo", "sort")
 # Nur Darstellung, kein Datenbankfilter
-VIEW_KEYS = ("view", "group", "todo")
+VIEW_KEYS = ("view", "group", "todo", "sort")
+# Reihenfolgen der Druckliste (Schlüssel wie Store.SORTS); „new“ ist Standard
+SORT_OPTIONS = {"new": N_("Neueste zuerst"), "old": N_("Älteste zuerst"), "cost": N_("Teuerste zuerst"), "name": N_("Name A–Z")}
 
 # Filter „Offenes“: ein Auswahlfeld für Zahlung und Übergabe
 TODO_OPTIONS = {
@@ -443,6 +445,12 @@ a.tag{color:var(--accent)}
 .mday:first-child{margin-top:0}.mlist .mday{grid-column:1/-1}
 .gbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-weight:600;color:var(--muted);background:var(--card);cursor:pointer}
 .gbtn.on{color:var(--accent);border-color:var(--accent)}
+/* Reihenfolge: dezente Zeile rechts unter den Kacheln, Auswahlfeld unsichtbar darüber */
+.sortsel{position:relative;margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.sortsel b{color:var(--fg);font-weight:600}.sortsel .car{font-size:10px}
+.sortsel select{position:absolute;inset:-6px -4px;width:calc(100% + 8px);height:calc(100% + 12px);opacity:0;cursor:pointer;border:0;padding:0;min-height:0}
+.sortsel:hover b{color:var(--accent)}
+form.fb.nogroup .gbtn{opacity:.4}
 .legend2{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:8px 4px 0}
 .legend2 i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 /* Tablet quer (z. B. 1180 px): alle Spalten, nur schmaler */
@@ -560,6 +568,10 @@ function setOpen(pid,on,save){const row=document.querySelector('.jr.proj[data-hr
   document.querySelectorAll('.jr.kid[data-parent="'+pid+'"]').forEach(k=>k.hidden=!on);
   if(save){let op=[];try{op=JSON.parse(sessionStorage.getItem('pl_open')||'[]')}catch(_){}
     op=op.filter(x=>x!==pid);if(on)op.push(pid);try{sessionStorage.setItem('pl_open',JSON.stringify(op))}catch(_){}}}
+// Reihenfolge (Zeile unter den Kacheln, wird mit den Ergebnissen neu geladen): merkt sich der Browser
+document.getElementById('results').addEventListener('change',ev=>{const s=ev.target.closest('.sortsel select');if(!s)return;
+  form.querySelector('input[name=sort]').value=s.value==='new'?'':s.value;form.classList.toggle('nogroup',!['new','old'].includes(s.value));
+  document.cookie='pl_sort='+s.value+';path=/;max-age=31536000;SameSite=Lax';refresh()});
 const gb=form.querySelector('.gbtn');
 if(gb)gb.onclick=()=>{const gi=form.querySelector('input[name=group]');gi.value=gi.value?'':'day';
   gb.classList.toggle('on',!!gi.value);document.cookie='pl_group='+(gi.value||'none')+';path=/;max-age=31536000;SameSite=Lax';refresh()};
@@ -832,6 +844,8 @@ I_BOX = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="cu
          '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>')
 I_CAL = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
          '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>')
+I_SORT = ('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+          '<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>')
 I_CHECK = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
            '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg>')
 
@@ -897,7 +911,8 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount"{"" if n_open else " hidden"}>{n_open}</span>') +
              view_link("pay", _payhist.I_PAY, t("Zahlungen")) + view_link("stock", I_BOX, t("Vorrat")))
-    body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}" method="get" autocomplete="off">
+    sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
+    body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
 <div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, Projekt-ID …"))}"></label>
 <span class="seg vseg">{views}</span>
 <button type="button" class="ib gbtn{" on" if f.get("group") else ""}" title="{e(t("Liste nach Tagen gruppieren"))}" aria-label="{e(t("Nach Tagen"))}">{I_CAL}</button>
@@ -905,6 +920,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 <div class="pills">{pills}<button type="button" class="fclear"{"" if active else " hidden"}>{t("Filter löschen")}</button>
 <span class="conn"><span class="dot" style="background:{dot};border:0"></span>{conn}</span></div>{day_hidden}
 <input type="hidden" name="view" value="{e(view)}"><input type="hidden" name="group" value="{e(f.get("group") or "")}">
+<input type="hidden" name="sort" value="{e(sort if sort != "new" else "")}">
 </form>
 <div id="results">{results(store, f)}</div>
 <div id="selbar" hidden><b>{t('<span class="n">0</span> ausgewählt')}</b><button type="button" class="all">{t("Alle")}</button>
@@ -952,7 +968,8 @@ def results(store: Store, f: dict[str, str | None]) -> str:
         return marker + _split.stock_view(store, f)
     if f.get("view") == "pay":
         return marker + _payhist.view(store, f)
-    jobs, kids, via = group_projects(store, store.list_jobs(**q))
+    sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
+    jobs, kids, via = group_projects(store, store.list_jobs(sort=sort, **q), sort)
     add_suggestions(store, jobs)
     _split.attach(store, jobs, kids)
     summary = store.summary(**q)
@@ -990,7 +1007,11 @@ def results(store: Store, f: dict[str, str | None]) -> str:
     if f.get("day"):
         d = fmt_date(datetime.strptime(f["day"], "%Y-%m-%d"), "date")
         day_note = f'<span>{t("Tag")}: <b>{d}</b> · <a href="./">{t("alle Tage")}</a></span>'
-    mini = f'<div class="mini">{day_note}<span class="calc">{per_printer}</span><span class="muted">{per_mat}</span></div>'
+    sort_opts = "".join(opt(k, t(v), sort) for k, v in SORT_OPTIONS.items())
+    sort_sel = (f'<label class="sortsel" title="{e(t("Reihenfolge der Liste"))}">{I_SORT}<span>{e(t("Sortiert:"))}</span>'
+                f'<b>{e(t(SORT_OPTIONS[sort]))}</b><span class="car">▾</span>'
+                f'<select aria-label="{e(t("Reihenfolge der Liste"))}">{sort_opts}</select></label>')
+    mini = f'<div class="mini">{day_note}<span class="calc">{per_printer}</span><span class="muted">{per_mat}</span>{sort_sel}</div>'
 
     banner = ""
     if jobs and not store.printer_rates_set() and not store.material_prices():
@@ -1003,9 +1024,10 @@ def results(store: Store, f: dict[str, str | None]) -> str:
         listing = f'<div class="gallery">{cards}</div>' if cards else f'<p class="muted">{t("Keine Drucke gefunden.")}</p>'
     else:
         mg = margins(store)
-        grouped = bool(f.get("group"))
+        # Nach Tagen nur bei zeitlicher Reihenfolge; „Neueste“ ordnet Projekte am Tag ihres letzten Drucks ein.
+        grouped = bool(f.get("group")) and sort in ("new", "old")
         rows, cards = [], []
-        for label, day_jobs in _by_day(jobs) if grouped else [(None, jobs)]:
+        for label, day_jobs in _by_day(jobs, "last_ts" if sort == "new" else "start_ts") if grouped else [(None, jobs)]:
             if label:
                 rows.append(f'<div class="jday"><b>{label[0]}</b><span>{label[1]}</span></div>')
                 cards.append(f'<div class="mday"><b>{label[0]}</b><span>{label[1]}</span></div>')
@@ -1175,13 +1197,14 @@ WEEKDAYS = (N_("Mo."), N_("Di."), N_("Mi."), N_("Do."), N_("Fr."), N_("Sa."), N_
 WEEKDAYS_LONG = (N_("Montag"), N_("Dienstag"), N_("Mittwoch"), N_("Donnerstag"), N_("Freitag"), N_("Samstag"), N_("Sonntag"))
 
 
-def _by_day(jobs: list[dict[str, Any]]) -> list[tuple[tuple[str, str] | None, list[dict[str, Any]]]]:
-    """Drucke nach Starttag gruppieren (Reihenfolge bleibt, neueste zuerst)."""
+def _by_day(jobs: list[dict[str, Any]], field: str = "start_ts") -> list[tuple[tuple[str, str] | None, list[dict[str, Any]]]]:
+    """Drucke nach Tag gruppieren (Reihenfolge bleibt). ``field``: last_ts = Projekte am Tag ihres neuesten Drucks."""
     today = datetime.now().date()
     groups: list[tuple[tuple[str, str] | None, list[dict[str, Any]]]] = []
     last = object()
     for j in jobs:
-        d = datetime.fromtimestamp(j["start_ts"]).date() if j.get("start_ts") else None
+        ts = j.get(field) or j.get("start_ts")
+        d = datetime.fromtimestamp(ts).date() if ts else None
         if d != last:
             if d is None:
                 label = (t("Ohne Datum"), "")
@@ -1444,11 +1467,24 @@ def _pid(j: dict[str, Any], cls: str = "pid") -> str:
     return f'<span class="{cls}">{e(code_label(j.get("code")))}</span>' if j.get("code") else ""
 
 
-def group_projects(store: Store, jobs: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[int, list[dict[str, Any]]], set[int]]:
+def _sort_key(sort: str | None) -> Any:
+    """Python-Gegenstück zu Store.SORTS, für Projekte, die erst über einen ihrer Drucke in die Liste kommen."""
+    if sort == "old":
+        return lambda j: (j.get("start_ts") is None, j.get("start_ts") or 0, j["id"])
+    if sort == "cost":
+        return lambda j: (j.get("cost_total") is None, -(j.get("cost_total") or 0), -j["id"])
+    if sort == "name":
+        return lambda j: (norm(j.get("task_name") or ""), -j["id"])
+    return lambda j: (j.get("last_ts") is None, -(j.get("last_ts") or 0), -j["id"])
+
+
+def group_projects(store: Store, jobs: list[dict[str, Any]], sort: str | None = None
+                   ) -> tuple[list[dict[str, Any]], dict[int, list[dict[str, Any]]], set[int]]:
     """Liste für die Anzeige: Drucke eines Projekts erscheinen unter ihrem Projekt.
 
     Passt nur ein Druck des Projekts zum Filter, kommt das Projekt trotzdem in die Liste (``via``: aufgeklappt).
     Gibt (oberste Ebene, Drucke je Projekt, Projekte nur über einen Druck gefunden) zurück.
+    Projekte tragen ``last_ts`` (Start ihres neuesten Drucks), danach sortiert die Liste standardmäßig.
     """
     tops = [j for j in jobs if not j.get("project_id")]
     have = {j["id"] for j in tops}
@@ -1461,9 +1497,12 @@ def group_projects(store: Store, jobs: list[dict[str, Any]]) -> tuple[list[dict[
                 tops.append(p)
                 have.add(pid)
                 via.add(pid)
-    if via:
-        tops.sort(key=lambda j: (j.get("start_ts") or 0, j["id"]), reverse=True)
     kids = store.children([j["id"] for j in tops if j.get("kind") == "project"])
+    for j in tops:
+        if j["id"] in via:
+            j["last_ts"] = max((k["start_ts"] for k in kids.get(j["id"], []) if k.get("start_ts")), default=j.get("start_ts"))
+    if via:
+        tops.sort(key=_sort_key(sort))
     return tops, kids, via
 
 

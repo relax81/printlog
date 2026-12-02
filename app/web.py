@@ -35,6 +35,7 @@ from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
 from .pages import (
     FILTER_KEYS,
+    SORT_OPTIONS,
     VIEW_KEYS,
     DETAIL_TABS,
     _per_piece,
@@ -94,6 +95,11 @@ def _filters(request: web.Request) -> dict[str, str | None]:
         f["day"] = None
     if f["todo"] not in TODO_OPTIONS:
         f["todo"] = None
+    if "sort" not in request.query:
+        # Reihenfolge der Druckliste merkt sich der Browser (Cookie von der Auswahl unter den Kacheln)
+        f["sort"] = request.cookies.get("pl_sort")
+    if f["sort"] not in SORT_OPTIONS or f["sort"] == "new":
+        f["sort"] = None
     if "group" not in request.query:
         # Gruppierung nach Tagen merkt sich der Browser (Cookie vom Schalter auf der Seite)
         f["group"] = "day" if request.cookies.get("pl_group") == "day" else None
