@@ -229,6 +229,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Click a name for the **customer page**: prints, revenue, paid/open, own costs, profit and gifts (all time, this year or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
   hand-overs, recent prints, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
+  **Recent prints** shows the **profit** of each print next to its price, with the own costs (incl. work) below and any tip;
+  for split prints only this customer's share counts. Discreet mode blurs it like all other costs.
   The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
   and an A4 PDF cost sheet, in the language of the interface.
@@ -748,7 +750,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Ein Klick auf den Namen öffnet die **Kundenseite**: Drucke, Umsatz, bezahlt/offen, Selbstkosten, Gewinn und Verschenktes
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
   Betrag, Fehldrucke, Übergaben, letzte Drucke, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
-  (mit **Nochmal** zum Nachbestellen).
+  (mit **Nochmal** zum Nachbestellen). Unter **Letzte Drucke** steht neben dem Preis der **Gewinn** jedes Drucks, darunter
+  die Selbstkosten (inkl. Arbeit) und ggf. das Trinkgeld; bei aufgeteilten Drucken zählt nur der Anteil dieses Kunden.
+  Im Diskret-Modus wird das wie alle Kosten verschwommen.
   Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
   eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche.
