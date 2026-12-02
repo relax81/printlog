@@ -93,6 +93,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   a timeline per printer and photos, and it is billed as a whole: price, payments, hand-overs, receipt and PDF run through the
   project. Failed prints in it that are not charged do not count towards the price. The single prints keep their details and
   can be removed from the project again; *Ungroup* turns everything back into single prints. Statistics keep counting prints.
+  **＋ Add print** on the project page opens a searchable list of prints without a project (same customer and closest in time
+  first); failed prints carry a red **⚠ Failed print** pill with their cause, so they are not added by mistake.
 - **Split pieces between customers and stock** – printed 10 clips, 2 go to Tom, 4 to Anna and 4 stay on the shelf?
   **✂ Split** on the print page shares the quantity between customers; whatever is left over is your **stock**. The list keeps
   one row with chips like *Tom 2 · Anna 4 · 📦 Stock 4*, and each customer gets their own share with its own price
@@ -614,7 +616,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   eigene Seite mit allen Drucken, einer Zeitleiste pro Drucker und Fotos und wird als Ganzes abgerechnet: Preis, Zahlungen,
   Übergaben, Bon und PDF laufen über das Projekt. Fehldrucke darin, die nicht berechnet werden, zählen nicht zum Preis. Die
   einzelnen Drucke behalten ihre Details und lassen sich wieder aus dem Projekt lösen; *Auflösen* macht alles wieder zu
-  Einzeldrucken. Die Statistik zählt weiter die Drucke.
+  Einzeldrucken. Die Statistik zählt weiter die Drucke. **＋ Druck hinzufügen** auf der Projektseite öffnet eine durchsuchbare
+  Liste der Drucke ohne Projekt (gleicher Kunde und zeitlich nah zuerst); Fehldrucke tragen eine rote Pille
+  **⚠ Fehldruck** mit Ursache, damit man sie nicht versehentlich dazunimmt.
 - **Stückzahl auf Kunden und Vorrat aufteilen** – 10 Clips gedruckt, 2 gehen an Tom, 4 an Anna und 4 bleiben im Regal?
   **✂ Aufteilen** auf der Druckseite verteilt die Stückzahl auf mehrere Kunden; was übrig bleibt, ist dein **Vorrat**. Die Liste
   behält eine Zeile mit Chips wie *Tom 2 · Anna 4 · 📦 Vorrat 4*, und jeder Kunde bekommt einen eigenen Anteil mit eigenem Preis
@@ -1029,6 +1033,8 @@ Sonderfälle:
   wandern beim Zusammenfassen ins Projekt, beim Auflösen an den ersten Druck. Ein Nachdruck zu einem Fehldruck im Projekt
   kommt automatisch mit hinein. Die Druckseite zeigt den Anteil am Projekt, Kunde und Abrechnung ändert man am Projekt.
   Statistik, Kalender und Kundenzählung zählen nur die Drucke, nie das Projekt; die CSV hat eine Spalte „Gehört zu Projekt“.
+  „＋ Druck hinzufügen“ auf der Projektseite ist eine Suchliste (bis 300 Drucke, Suche findet auch „Fehldruck“ und die
+  Ursache), Fehldrucke mit roter Pille. Auch die Nachdruck-Auswahl im Fehldruck-Kasten markiert spätere Fehldrucke mit „⚠“.
 - **Aufteilen & Vorrat**: „✂ Aufteilen“ im Kopf eines Drucks mit mehr als einem Stück (bei Projekten immer). Im Fenster pro Kunde
   die Stückzahl (−/+), „＋ Kunde hinzufügen“ nutzt die Schnellauswahl, der Vorrat rechnet sich live aus. Jeder Anteil ist ein
   eigener Eintrag mit anteiligen Kosten, eigener Projekt-ID, Preis, Zahlungen, Übergaben und Bon; „Abrechnung →“ öffnet ihn.

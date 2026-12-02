@@ -1561,6 +1561,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def api_project_add(request: web.Request) -> web.Response:
         pid = _job_id(request)
         store.create_project(_ids(await request.post()), into=pid)
+        if request.query.get("json"):
+            return web.json_response({"ok": True})
         raise web.HTTPSeeOther(f"../../../job?id={pid}&saved=1")
 
     @routes.post("/api/projects/{job_id:\\d+}/dissolve")

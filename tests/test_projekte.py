@@ -150,3 +150,27 @@ def test_seiten_und_export() -> None:
     assert data["project"] and [x["name"] for x in data["parts"]] == ["Teil A", "Teil B"]
     assert bon_png(data, "kunde")[:4] == b"\x89PNG" and bon_png(data, "intern")[:4] == b"\x89PNG"
     assert report_pdf(data)[:4] == b"%PDF"
+
+
+def test_hinzufuegen_auswahl_markiert_fehldrucke() -> None:
+    import json
+    import re
+
+    store, kundin, _ = _store()
+    a = _job(store, kundin, "Teil A")
+    pid = store.create_project([a], name="Werkstatt")
+    ok = _job(store, kundin, "Gut")
+    fd = _job(store, kundin, "Kaputt", scrap=1, defect="adhesion")
+    ab = _job(store, kundin, "Abgebrochen", status="abgebrochen")
+    html = page_job(store, store.get(pid), None)
+    # Durchsuchbare Auswahl statt Ausklappliste, Daten als JSON
+    assert "spadd" in html and 'name="ids"' not in html
+    raw = re.search(r'<script type="application/json" id="spcands">(.*?)</script>', html, re.S).group(1)
+    items = {x["id"]: x for x in json.loads(raw)["items"]}
+    assert not items[ok]["defect"] and items[fd]["defect"] and items[ab]["defect"]
+    assert "Haftung" in items[fd]["cause"] and items[ab]["cause"] == ""
+    # Nachdruck-Auswahl im Fehldruck-Kasten zeigt spätere Fehldrucke mit ⚠
+    store.update(fd, start_ts=time.time() - 7200)
+    html = page_job(store, store.get(fd), None)
+    assert re.search(r"<option[^>]*>⚠ Fehldruck · [^<]*Abgebrochen", html)
+    assert not re.search(r"<option[^>]*>⚠ Fehldruck · [^<]*Gut", html)

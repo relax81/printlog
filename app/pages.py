@@ -2152,7 +2152,8 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
         cands = store.reprint_candidates(job)
         if cands:
             options = opt("", t("– Nachdruck wählen –"), "") + "".join(
-                opt(str(c["id"]), " · ".join(x for x in (code_label(c.get("code")), c.get("task_name") or "–",
+                opt(str(c["id"]), " · ".join(x for x in ("⚠ " + t("Fehldruck") if c.get("is_scrap") else "",
+                                                          code_label(c.get("code")), c.get("task_name") or "–",
                                                           fmt_date(c["start_ts"], "dm") if c.get("start_ts") else "") if x), "")
                 for c in cands)
             rp_html = (f'<form class="rpf" method="post" action="{act}"><select name="reprint" aria-label="{e(t("Nachdruck"))}">{options}</select>'
@@ -2666,12 +2667,16 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
     add = ""
     from_stock = _split.stock_button(store, p)
     if cands:
-        options = "".join(opt(str(c["id"]), " · ".join(x for x in (code_label(c.get("code")), c.get("task_name") or "–",
-                                                                     names.get(c["printer"], c.get("printer_name") or c["printer"]),
-                                                                     fmt_date(c["start_ts"], "dm_hm") if c.get("start_ts") else "") if x), "")
-                          for c in cands)
-        add = (f'<form class="addf" method="post" action="api/projects/{p["id"]}/add"><select name="ids" aria-label="{e(t("Druck hinzufügen"))}">'
-               f'{options}</select><button class="btn">{t("＋ Hinzufügen")}</button>{from_stock}</form>')
+        # Durchsuchbare Auswahl (wie „＋ Aus Vorrat“), Fehldrucke tragen eine rote Pille
+        items = [{"id": c["id"], "title": c.get("task_name") or "–", "code": code_label(c.get("code")),
+                  "printer": names.get(c["printer"], c.get("printer_name") or c["printer"]) or "",
+                  "date": fmt_date(c["start_ts"], "dm_hm") if c.get("start_ts") else "", "image": c.get("image") or "",
+                  "defect": bool(c.get("is_scrap")), "cause": defect_label(c) if c.get("is_scrap") else "",
+                  "charged": charged(c)}
+                 for c in cands]
+        raw = json.dumps({"project": p["id"], "items": items}, ensure_ascii=False).replace("</", "<\\/")
+        add = (f'<div class="addf"><button type="button" class="btn spadd">{t("＋ Druck hinzufügen")}</button>{from_stock}</div>'
+               f'<script type="application/json" id="spcands">{raw}</script>')
     elif from_stock:
         add = f'<div class="addf">{from_stock}</div>'
     head = (f'<div class="boxh"><h3>{t("Drucke im Projekt")}</h3><span class="muted">'

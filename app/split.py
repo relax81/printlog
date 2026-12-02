@@ -631,6 +631,9 @@ SPLIT_CSS = """
 .spdlg .fnd .plist{max-height:min(40vh,320px)}.spdlg div.f{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--muted);margin:12px 0 0}
 .spdlg div.f .pick,.spdlg .pc b{color:var(--fg)}
 .spdlg .th.ic{display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+.spdlg .fdpill{display:inline-block;margin:3px 0 1px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap;
+ color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent)}
+.spdlg .row.pick.isfd .th{outline:2px solid color-mix(in srgb,var(--bad) 55%,transparent);outline-offset:-2px}
 .spdlg [hidden]{display:none!important}.spdlg .ln{display:flex;gap:12px;align-items:start;flex-wrap:wrap}.spdlg .ln>*{flex:1}
 @media (max-width:760px){
  .spr{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;padding:10px 2px}
@@ -671,7 +674,7 @@ SPLIT_JS = r"""
  function finder(items,name,sub,ph,onpick,thumb,icon){const w=el('div','fnd');const q=el('input');q.type='search';q.autocomplete='off';q.placeholder=ph;
    const ql=el('label','srch','🔍 ');ql.append(q);const lst=el('div','plist');w.append(ql,lst);w.q=q;let cur=null;
    function draw(){lst.textContent='';const term=q.value.trim().toLowerCase();
-     const hit=items.filter(it=>!term||(name(it)+' '+sub(it)).toLowerCase().includes(term));
+     const hit=items.filter(it=>!term||(name(it)+' '+sub(it)+(w.tags?' '+w.tags(it):'')).toLowerCase().includes(term));
      hit.forEach(it=>{const r=el('button','row pick'+(cur===it?' on':''));r.type='button';
        let th;if(thumb&&thumb(it)){th=el('img','th');th.src=thumb(it);th.alt=''}else th=el('span','th ic',icon||'');
        const nm=el('span','nm');nm.append(el('b',null,name(it)),el('small',null,sub(it)));r.append(th,nm);
@@ -813,5 +816,25 @@ SPLIT_JS = r"""
      go.disabled=true;post('api/jobs/'+pick.id+'/give',fd,err).finally(()=>go.disabled=false)};
    calc();fBg.hidden=false}
  document.querySelectorAll('.spfrom').forEach(b=>b.onclick=ev=>{ev.preventDefault();openFrom()});
+ // ---- Im Projekt: weiteren Druck hinzufügen (durchsuchbar, Fehldrucke mit roter Pille) ----
+ let aBg,aD;
+ function openAdd(){const A=JSON.parse(document.getElementById('spcands')?.textContent||'null');if(!A||!A.items.length)return;
+   if(!aBg)[aBg,aD]=shell();aD.textContent='';let pick=null;
+   aD.append(el('h3',null,_t("Druck hinzufügen")));
+   aD.append(el('p','sub',_t("Drucke ohne Projekt, passende Kunden und zeitlich nahe zuerst. Fehldrucke sind rot markiert.")));
+   const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("＋ Hinzufügen"));cancel.type=go.type='button';
+   const list=finder(A.items,it=>it.title,it=>[it.code,it.printer,it.date].filter(Boolean).join(' · '),
+     _t("Druck suchen …"),it=>{pick=it;go.disabled=false},it=>it.image?'images/'+it.image:null,'🖨');
+   list.tags=it=>it.defect?_t("Fehldruck")+' '+(it.cause||''):'';
+   list.extra=(it,r)=>{if(!it.defect)return;const b=r.querySelector('.nm b');
+     const pl=el('span','fdpill','⚠ '+_t("Fehldruck")+(it.cause?' · '+it.cause:''));
+     pl.title=it.charged?_t("Fehldruck, wird berechnet"):_t("Fehldruck, wird nicht berechnet");b.after(pl);r.classList.add('isfd')};
+   aD.append(list);list.draw();
+   const err=el('p','err');aD.append(err);ft.append(el('span','sp'),cancel,go);aD.append(ft);go.disabled=true;
+   cancel.onclick=()=>aBg.hidden=true;
+   go.onclick=()=>{if(!pick)return;const fd=new FormData();fd.append('ids',pick.id);
+     go.disabled=true;post('api/projects/'+A.project+'/add?json=1',fd,err).finally(()=>go.disabled=!pick)};
+   aBg.hidden=false;list.q.focus()}
+ document.querySelectorAll('.spadd').forEach(b=>b.onclick=ev=>{ev.preventDefault();openAdd()});
 })();
 """
