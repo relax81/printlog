@@ -626,6 +626,11 @@ SPLIT_CSS = """
 .spdlg .row.pick .nm small{display:block;color:var(--muted);font-weight:500;font-size:12.5px}
 .spdlg .th{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--bg);border:1px solid var(--line);flex:none}
 .spdlg .pc{display:grid;gap:5px;margin:12px 0 0;text-align:right}.spdlg .pc small{font-size:13px;font-weight:700;color:var(--muted)}.spdlg .pc b{font-size:18px;line-height:34px}
+.spdlg .srch{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:0 0 8px}
+.spdlg .srch input{border:0;background:none;flex:1;min-width:0;padding:9px 0;font-size:15px;outline:none}
+.spdlg .fnd .plist{max-height:min(40vh,320px)}.spdlg div.f{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--muted);margin:12px 0 0}
+.spdlg div.f .pick,.spdlg .pc b{color:var(--fg)}
+.spdlg .th.ic{display:inline-flex;align-items:center;justify-content:center;font-size:18px}
 .spdlg [hidden]{display:none!important}.spdlg .ln{display:flex;gap:12px;align-items:start;flex-wrap:wrap}.spdlg .ln>*{flex:1}
 @media (max-width:760px){
  .spr{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;padding:10px 2px}
@@ -661,6 +666,18 @@ SPLIT_JS = r"""
  function avatar(name){const a=el('span','av',ini(name));a.style.background=col(name);return a}
  async function post(url,fd,err){try{const r=await fetch(url,{method:'POST',body:fd});const d=await r.json().catch(()=>({}));
    if(r.ok&&d.ok){location.hash='';location.reload();return}err.textContent=d.error||_t("Das hat nicht geklappt.")}catch(_){err.textContent=_t("Das hat nicht geklappt.")}}
+
+ // Suchliste (wie die Kunden-Schnellauswahl): Suchfeld oben, Treffer zum Antippen, Auswahl bleibt markiert
+ function finder(items,name,sub,ph,onpick,thumb,icon){const w=el('div','fnd');const q=el('input');q.type='search';q.autocomplete='off';q.placeholder=ph;
+   const ql=el('label','srch','🔍 ');ql.append(q);const lst=el('div','plist');w.append(ql,lst);w.q=q;let cur=null;
+   function draw(){lst.textContent='';const term=q.value.trim().toLowerCase();
+     const hit=items.filter(it=>!term||(name(it)+' '+sub(it)).toLowerCase().includes(term));
+     hit.forEach(it=>{const r=el('button','row pick'+(cur===it?' on':''));r.type='button';
+       let th;if(thumb&&thumb(it)){th=el('img','th');th.src=thumb(it);th.alt=''}else th=el('span','th ic',icon||'');
+       const nm=el('span','nm');nm.append(el('b',null,name(it)),el('small',null,sub(it)));r.append(th,nm);
+       if(w.extra)w.extra(it,r);r.onclick=()=>{cur=it;lst.querySelectorAll('.pick').forEach(x=>x.classList.toggle('on',x===r));onpick(it)};lst.append(r)});
+     if(!hit.length)lst.append(el('p','hint',_t("Nichts gefunden.")))}
+   q.oninput=draw;q.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();lst.querySelector('.pick')?.click()}};w.draw=draw;w.pick=it=>{cur=it;draw();onpick(it)};draw();return w}
 
  // ---- Aufteilen ----
  const S=D.split;let sBg,sD;
@@ -732,9 +749,8 @@ SPLIT_JS = r"""
    const sw=el('div','who');const bCust=el('button','btn on','👤 '+_t("Kunde wählen …")),bOut=el('button','btn','↘ '+_t("Ohne Kunde ausbuchen"));
    const bProj=el('button','btn','📦 '+_t("In ein Projekt …"));bCust.type=bOut.type=bProj.type='button';
    sw.append(bCust);if(PJ.length)sw.append(bProj);sw.append(bOut);gD.append(sw);
-   const psel=el('select');{const o=el('option',null,_t("Projekt wählen …"));o.value='';psel.append(o)}
-   PJ.forEach(p=>{const o=el('option',null,[p.code,p.name,p.customer].filter(Boolean).join(' · '));o.value=p.id;psel.append(o)});
-   const lpj=el('label','f',_t("Projekt"));lpj.append(psel);lpj.hidden=true;gD.append(lpj);
+   let pjId=null;const pfind=finder(PJ,p=>p.name,p=>[p.code,p.customer].filter(Boolean).join(' · '),_t("Projekt suchen …"),p=>{pjId=p.id;calc()},null,'📦');
+   const lpj=el('div','f');lpj.append(el('span',null,_t("Projekt")),pfind);lpj.hidden=true;gD.append(lpj);
    const reason=el('select');[_t("selbst verwendet"),_t("kaputt"),_t("verloren"),_t("Sonstiges")].forEach((r,i)=>{const o=el('option',null,r);o.value=['selbst verwendet','kaputt','verloren','Sonstiges'][i];reason.append(o)});
    const lr=el('label','f',_t("Grund"));lr.append(reason);lr.hidden=true;gD.append(lr);
    let sel=null;if(G.items.length>1){sel=el('select');G.items.forEach((it,i)=>{const o=el('option',null,it.label+' ('+_t("{n} da").replace('{n}',it.max)+')');o.value=i;sel.append(o)});
@@ -749,7 +765,7 @@ SPLIT_JS = r"""
    function suggest(){if(item.unit==null)return null;const m=who&&who.id!=null?(G.margins[String(who.id)]||0):0;
      if(G.mode==='first'&&item.first!=null)return item.first*qty;return withMargin(item.unit,item.uwork,m,!(who&&who.id!=null&&G.wm[String(who.id)]===false))*qty}
    function calc(){sub.textContent=_t("{n} da").replace('{n}',item.max)+(item.unit!=null?' · '+eur(item.unit)+' '+(item.part?_t("Kosten pro Teil"):G.sets?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'');
-     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!psel.value;
+     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!pjId;
        sub.textContent+=' · '+_t("Kosten ins Projekt")+': '+eur(item.unit!=null?item.unit*qty:null);return}
      if(out){lp.hidden=true}else{lp.hidden=false;
        if(G.mode==='cost'){pin.placeholder=s!=null?s.toFixed(2).replace('.',','):'';if(!touched)pin.value='';ph.textContent=_t("leer = Kosten + Kundenmarge")}
@@ -757,9 +773,8 @@ SPLIT_JS = r"""
      go.textContent=out?_t("Ausbuchen"):_t("Abgeben");go.disabled=!out&&!who;ck.hidden=out}
    pin.oninput=()=>touched=pin.value!=='';
    if(sel)sel.onchange=()=>{item=G.items[+sel.value];st.set(item.max);touched=false;calc()};
-   psel.onchange=()=>calc();
    bProj.onclick=()=>{out=false;pj=true;bProj.classList.add('on');bCust.classList.remove('on');bOut.classList.remove('on');lr.hidden=true;
-     if(sel){sel.value=0;sel.onchange()}if(sel)sel.parentNode.hidden=true;calc();psel.focus()};
+     if(sel){sel.value=0;sel.onchange()}if(sel)sel.parentNode.hidden=true;calc();pfind.q.focus()};
    bCust.onclick=()=>{out=false;pj=null;if(sel)sel.parentNode.hidden=false;bCust.classList.add('on');bOut.classList.remove('on');bProj.classList.remove('on');lr.hidden=true;
      KP.open(bCust,{ids:[],title:G.title,prefix:_t("Abgeben an")+' ',onpick:fd=>{const id=fd.get('customer_id'),nn=fd.get('new_name');
        if(nn)who={id:null,name:nn,newName:nn};else if(id){const c=(KP.custs||[]).find(x=>String(x.id)===String(id));who={id:+id,name:c?c.name:'?'}}
@@ -767,7 +782,7 @@ SPLIT_JS = r"""
    bOut.onclick=()=>{out=true;pj=null;if(sel)sel.parentNode.hidden=false;bOut.classList.add('on');bCust.classList.remove('on');bProj.classList.remove('on');lr.hidden=false;calc()};
    cancel.onclick=()=>gBg.hidden=true;
    go.onclick=()=>{const fd=new FormData();fd.append('qty',qty);if(item.part)fd.append('part',item.part);
-     if(pj){if(!psel.value)return;fd.append('project_id',psel.value)}
+     if(pj){if(!pjId)return;fd.append('project_id',pjId)}
      else if(out)fd.append('note',reason.value);else{if(who.id!=null)fd.append('customer_id',who.id);else fd.append('new_name',who.newName);
        if(pin.value.trim())fd.append('price',pin.value.trim());if(cb.checked)fd.append('handed','1')}
      go.disabled=true;post('api/jobs/'+G.id+'/give',fd,err).finally(()=>go.disabled=false)};
@@ -781,7 +796,10 @@ SPLIT_JS = r"""
    if(!fBg)[fBg,fD]=shell();fD.textContent='';let pick=F.items.length===1?F.items[0]:null,qty=1;
    fD.append(el('h3',null,_t("Aus dem Vorrat ins Projekt")));
    fD.append(el('p','sub',_t("Stück aus einem aufgeteilten Druck zählen im Projekt mit (anteilige Kosten), der Vorrat wird kleiner.")));
-   const list=el('div','plist');fD.append(list);
+   const list=finder(F.items,it=>it.title,it=>[it.code,it.date,it.have?_t("schon {n} im Projekt").replace('{n}',it.have):''].filter(Boolean).join(' · '),
+     _t("Druck suchen …"),it=>{pick=it;qty=1;st.querySelector('input').value=1;st.set(it.max);calc()},it=>it.image?'images/'+it.image:null,'🖨');
+   list.extra=(it,r)=>{const q=el('span','spp');q.append(document.createTextNode(_t("{n} Stück").replace('{n}',it.max)),el('small',null,_t("im Vorrat")));r.append(q)};
+   fD.append(list);
    const ln=el('div','ln');const lq=el('label','f',_t("Anzahl"));const st=stepper(1,1,pick?pick.max:1,v=>{qty=v;calc()});lq.append(st);
    const cost=el('div','f pc');ln.append(lq,cost);fD.append(ln);
    const err=el('p','err');fD.append(err);
@@ -789,11 +807,7 @@ SPLIT_JS = r"""
    ft.append(el('span','sp'),cancel,go);fD.append(ft);
    function calc(){cost.textContent='';cost.append(el('small',null,_t("Kosten ins Projekt")),el('b',null,pick&&pick.unit!=null?eur(pick.unit*qty):'–'));
      go.disabled=!pick;ln.hidden=!pick}
-   F.items.forEach(it=>{const r=el('button','row pick'+(pick===it?' on':''));r.type='button';
-     const th=it.image?el('img','th'):el('span','th');if(it.image){th.src='images/'+it.image;th.alt=''}
-     const nm=el('span','nm');nm.append(el('b',null,it.title),el('small',null,[it.code,it.date,it.have?_t("schon {n} im Projekt").replace('{n}',it.have):''].filter(Boolean).join(' · ')));
-     const q=el('span','spp');q.append(document.createTextNode(_t("{n} Stück").replace('{n}',it.max)),el('small',null,_t("im Vorrat")));
-     r.append(th,nm,q);r.onclick=()=>{pick=it;list.querySelectorAll('.pick').forEach(x=>x.classList.toggle('on',x===r));qty=1;st.querySelector('input').value=1;st.set(it.max);calc()};list.append(r)});
+   if(pick)list.pick(pick);else list.draw();
    cancel.onclick=()=>fBg.hidden=true;
    go.onclick=()=>{if(!pick)return;const fd=new FormData();fd.append('qty',qty);fd.append('project_id',F.project);
      go.disabled=true;post('api/jobs/'+pick.id+'/give',fd,err).finally(()=>go.disabled=false)};
