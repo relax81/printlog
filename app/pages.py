@@ -11,6 +11,7 @@ from urllib.parse import quote
 from typing import Any
 
 from . import printers as _pcfg
+from . import qr as _qr
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
 from .db import Store, code_label
 from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge
@@ -2155,6 +2156,8 @@ def _share_button(job: dict[str, Any]) -> str:
          file_name(job, "intern", "png"), "image/png", 1),
         ("📄 PDF", t("volle Aufschlüsselung zum Ablegen"), f"export/{jid}/kosten.pdf",
          file_name(job, "kosten", "pdf"), "application/pdf", 1),
+        (t("🏷 Etikett"), t("nur Name, QR-Code und Projekt-ID, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
+         file_name(job, "etikett", "png"), "image/png", 0),
     ]
     pos = ' data-pos="1"' if job.get("cost_extras") or _extras.work_total(job) else ""
     return (f'<button type="button" class="btn sm" id="share"{pos} data-exports="{e(json.dumps(items))}" '
@@ -3136,7 +3139,15 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <label class="chk"><input type="checkbox" name="bon_logo_white" value="1"> {t("Weißen Hintergrund durchsichtig machen")}</label>
 <span class="muted logofile"></span>
 {reset_btn}
-</div></div>"""
+</div></div>
+<h2>{t("QR-Code")}</h2>
+<p class="muted">{t("Unten auf dem Bon und auf dem Etikett (Teilen → Etikett) steht ein QR-Code mit der Projekt-ID. Scannen öffnet den Druck in printlog. Das klappt nur dort, wo printlog erreichbar ist, für Kunden also meist nicht.")}</p>
+<div class="fbox">
+<div class="frow"><label class="flbl" for="s_qrbon">{t("QR-Code auf dem Bon")}</label><select id="s_qrbon" name="qr_bon">{"".join(opt(k, t(v), _qr.bon_mode(cfg)) for k, v in _qr.BON_MODES.items())}</select>
+<small class="fhint muted">{t("Ohne QR-Code zeigt der Bon wie bisher ein Strichmuster als Zierde (kein lesbarer Code).")}</small></div>
+<div class="frow"><label class="flbl" for="s_qrbase">{t("Adresse für QR-Codes")}</label><input id="s_qrbase" name="qr_base" value="{e(cfg.get("qr_base") or "")}" placeholder="http://printlog.local:8095" maxlength="200" inputmode="url" autocomplete="off">
+<small class="fhint muted">{t("Unter dieser Adresse öffnet das Handy printlog. Leer = die Adresse, unter der du printlog gerade aufrufst.")}</small></div>
+</div>"""
 
     printers_html = _printers_pane(store, live, printer_msg)
 
