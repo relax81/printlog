@@ -99,6 +99,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   (used myself, broken, lost). Projects are split in **sets** (the project's quantity), and single parts of a set can be given
   away on their own, e.g. just one head of a figure kit. Pieces can also go into a **project** (an existing one or a new one
   named right in the split window), e.g. 4 of 10 clips for the workshop wall: their share of the cost then counts in the project.
+  Later pieces from stock go the same way: **Give …** → *Into a project …*, or **＋ From stock** below the prints of a project,
+  which lists every split print with pieces left and takes the chosen number into the project.
 - **Models** – a model is a design you print more than once, on whatever printer or plate. When a print finishes,
   printlog assigns it to a model by points: same name (or a learned alias) +60, similar name +35, very similar cover
   image +25, same print file +10, same plate +5, weight per piece within ±15 % +5. From 85 points it assigns the model
@@ -616,7 +618,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   einstellbar) oder bucht sie ohne Kunde aus (selbst verwendet, kaputt, verloren). Projekte werden in **Sätzen** aufgeteilt
   (die Stückzahl des Projekts), und einzelne Teile eines Satzes lassen sich extra abgeben, z. B. nur ein Kopf eines Figuren-Bausatzes.
   Stück lassen sich auch einem **Projekt** zuteilen (einem bestehenden oder einem neuen, direkt im Fenster benannt), z. B. 4 von
-  10 Clips für die Werkstatt-Wand: ihr Anteil an den Kosten zählt dann im Projekt.
+  10 Clips für die Werkstatt-Wand: ihr Anteil an den Kosten zählt dann im Projekt. Später geht das auch aus dem Vorrat:
+  **Abgeben …** → *In ein Projekt …* oder **＋ Aus Vorrat** unter den Drucken eines Projekts, das alle aufgeteilten Drucke mit
+  Restbestand zeigt und die gewählte Anzahl ins Projekt übernimmt.
 - **Modelle** – ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. Ist ein
   Druck fertig, ordnet printlog ihn per Punkten einem Modell zu: gleicher Name (oder gelernter Alias) +60, ähnlicher Name
   +35, sehr ähnliches Vorschaubild +25, gleiche Druckdatei +10, gleiche Platte +5, Gewicht pro Stück ±15 % +5. Ab 85 Punkten

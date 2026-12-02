@@ -1062,13 +1062,17 @@ class Store:
             self.update(parent_id, customer_id=heir["customer_id"], gift=heir.get("gift"))
 
     def give(self, parent_id: int, customer_id: int | None, qty: int, part: int | None = None,
-             final_price: float | None = None, handed: bool = False, note: str | None = None) -> int | str:
-        """Aus dem Vorrat abgeben (mit Kunde) oder ausbuchen (ohne Kunde). Gibt die Anteil-ID oder einen Fehlertext zurück."""
+             final_price: float | None = None, handed: bool = False, note: str | None = None,
+             project_id: int | None = None) -> int | str:
+        """Aus dem Vorrat abgeben (mit Kunde), in ein Projekt geben (``project_id``) oder ausbuchen (ohne Kunde).
+        Gibt die Anteil-ID oder einen Fehlertext zurück."""
         parent = self.get(parent_id)
         if not parent or not parent.get("split"):
             return "nicht aufgeteilt"
         if qty < 1:
             return "Stückzahl fehlt"
+        if project_id:
+            return self._give_project(parent, project_id, qty)
         st = self.stock(parent)
         if part:
             if parent.get("kind") != "project" or part not in st["per"]:
@@ -1083,6 +1087,26 @@ class Store:
         if handed and customer_id:
             self.add_handover(sid, qty)
         self.refresh_shares(parent_id)
+        return sid
+
+    def _give_project(self, parent: dict[str, Any], project_id: int, qty: int) -> int | str:
+        """Stück aus dem Vorrat in ein Projekt geben: gleicher Anteil wie über „Aufteilung ändern“ (share_kind
+        „project“). Hat das Projekt schon Stück aus diesem Druck, wird dessen Anteil erhöht."""
+        if parent.get("kind") == "project":
+            return "Ein Projekt lässt sich nicht in ein anderes Projekt aufteilen"
+        row = self._conn.execute("SELECT customer_id FROM jobs WHERE id = ? AND kind = 'project'", (project_id,)).fetchone()
+        if not row:
+            return "Projekt nicht gefunden"
+        if qty > self.stock(parent)["units"]:
+            return "Nicht genug im Vorrat"
+        have = self._conn.execute("SELECT id, quantity FROM jobs WHERE kind = 'share' AND share_of = ? AND share_kind = 'project' "
+                                  "AND project_id = ? ORDER BY id LIMIT 1", (parent["id"], project_id)).fetchone()
+        if have:
+            sid = have["id"]
+            self.update(sid, quantity=(have["quantity"] or 0) + qty)
+        else:
+            sid = self._new_share(parent, row[0], qty, "project", ts=parent.get("start_ts"), project_id=project_id)
+        self.refresh_shares(parent["id"])
         return sid
 
     def busy_ids(self, ids: list[int]) -> set[int]:
