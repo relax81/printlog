@@ -86,7 +86,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   finished but the settings were off. Pick a cause (filament broke, settings, material, adhesion, printer fault, customer changed their mind,
   other) and decide what the customer pays: nothing, a share (in % or as an amount) or the full price. A charged failed
   print then shows under **Open**, on the receipt and in the PDF like any other print. Notes and photos document what
-  happened, and the reprint can be linked. Statistics show failed prints by cause, what was charged and what you carry yourself.
+  happened (the note can be typed right in the failed-print box; with **Other** the text field opens straight away), and
+  the reprint can be linked. Statistics show failed prints by cause, what was charged and what you carry yourself.
 - **Projects** – things made of many parts are often printed on several printers at once. Select the prints
   (*Select → 📦 Make project*), give the project a name, a customer and the number of finished items, and the list shows it as
   one row with the summed costs and a ▾ to fold out the single prints. The project gets its own ID, its own page with all prints,
@@ -606,7 +607,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   z. B. wenn er fertig ist, aber die Einstellungen nicht gepasst haben. Dazu eine Ursache (Filament gebrochen, Einstellungen, Material, Haftung,
   Drucker-Defekt, Kundenwunsch geändert, Sonstiges) und die Wahl, was der Kunde zahlt: nichts, anteilig (in % oder als Betrag)
   oder voll. Ein berechneter Fehldruck steht dann wie jeder andere Druck unter **Offen**, auf dem Bon und im PDF. Notiz und
-  Fotos dokumentieren, was passiert ist, der Nachdruck lässt sich verknüpfen. Die Statistik zeigt Fehldrucke nach Ursache,
+  Fotos dokumentieren, was passiert ist (die Notiz lässt sich direkt im Fehldruck-Kasten eintippen, bei **Sonstiges** steht
+  das Textfeld gleich offen), der Nachdruck lässt sich verknüpfen. Die Statistik zeigt Fehldrucke nach Ursache,
   was berechnet wurde und was du selbst trägst.
 - **Projekte** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke auswählen
   (*Auswählen → 📦 Projekt bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und die Liste zeigt das Projekt als eine
@@ -1021,7 +1023,7 @@ Sonderfälle:
   Bei Projekten und aufgeteilten Drucken wird beides wie die Druckkosten mitgerechnet bzw. anteilig verteilt. Die CSV hat
   Spalten für Zubehör, Arbeit, Design und montierte Stück.
 - **Fehldruck**: Kasten oben in der Übersicht mit Ursache als Kacheln, Umschalter Nichts / Anteilig / Voll (anteilig in %
-  oder €), Notiz, Fotos und Nachdruck. „Kundenwunsch geändert“ zählt nicht gegen die Erfolgsquote. In der Liste filtert
+  oder €), Notiz (direkt im Kasten bearbeitbar, bei „Sonstiges“ ohne Notiz gleich offen), Fotos und Nachdruck. „Kundenwunsch geändert“ zählt nicht gegen die Erfolgsquote. In der Liste filtert
   „Status“ nach Fehldrucken und nach Ursache.
 - **Projekt**: in der Mehrfachauswahl „📦 Projekt bilden“ (neues Projekt oder zu einem bestehenden hinzufügen; ausgewählte
   Projekte werden zusammengelegt). Ein Projekt hat genau einen Kunden, der für alle seine Drucke gilt. Kosten sind die Summe

@@ -819,7 +819,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 zk.sync_stock(store, job_id)
                 zk.refresh(store, job_id)
         if request.query.get("redirect"):
-            tab = "#ab" if request.query.get("redirect") == "ab" else ("#ed" if mat_jump else "")
+            rd = request.query.get("redirect")
+            tab = "#ab" if rd == "ab" else "#fd" if rd == "fd" else ("#ed" if mat_jump else "")
             raise web.HTTPSeeOther(f"../../job?id={job_id}&saved=1{tab}")
         job = store.get(job_id) or job
         return web.json_response({"ok": True, "per_piece": _per_piece(job)})

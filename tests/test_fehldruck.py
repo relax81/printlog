@@ -92,3 +92,21 @@ def test_filament_gebrochen_steht_oben():
     from app.i18n_en import EN
     assert next(iter(DEFECTS)) == "filament_break"
     assert EN[DEFECTS["filament_break"][1]] == "Filament broke"
+
+
+def test_notiz_direkt_im_fehldruck_kasten() -> None:
+    store, kunde = _store()
+    # „Sonstiges“ ohne Notiz: Textfeld steht gleich offen, mit Hinweis
+    fd = _job(store, kunde, "Vase", scrap=1, defect="other")
+    box = page_job(store, store.get(fd), None).split('id="fd"', 1)[1].split('<script', 1)[0]
+    assert 'name="job_note"' in box and "data-af" in box and 'class="fdneed"' in box
+    assert '<details class="fdn">' not in box.split("</textarea>")[0]
+    # Andere Ursache ohne Notiz: Feld zum Aufklappen, kein Pflicht-Hinweis
+    store.update(fd, defect="adhesion")
+    box = page_job(store, store.get(fd), None).split('id="fd"', 1)[1].split('<script', 1)[0]
+    assert '<details class="fdn">' in box and 'name="job_note"' in box and "data-af" not in box and "fdneed" not in box
+    # Mit Notiz: Notiz sichtbar, Feld zum Ändern vorbefüllt
+    store.update(fd, defect="other", job_note="Katze auf der Platte")
+    box = page_job(store, store.get(fd), None).split('id="fd"', 1)[1].split('<script', 1)[0]
+    assert '<div class="fdnote">Katze auf der Platte</div>' in box and ">Katze auf der Platte</textarea>" in box
+    assert "fdneed" not in box and 'action="api/jobs/%d?redirect=fd"' % fd in box
