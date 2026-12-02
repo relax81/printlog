@@ -2687,7 +2687,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
     if p.get("quantity"):
         badges += f'<span class="bdg">{_pcs(qty)}</span>'
     sub = (t("inkl. {n} Fehldruck", n=n_fd) if n_fd == 1 else t("inkl. {n} Fehldrucke", n=n_fd)) if n_fd else \
-        (t("{v} pro Stück", v=fmt_num(total / qty, 2, "€")) if qty > 1 and total is not None else tn(len(kids), "{n} Druck", "{n} Drucke"))
+        (t("{v} pro Stück", v=fmt_num((total + _extras.work_total(p)) / qty, 2, "€")) if qty > 1 and total is not None else tn(len(kids), "{n} Druck", "{n} Drucke"))
     kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(None if total is None else total + _extras.work_total(p), 2, "€")}</b><small>{e(sub)}</small>{raw_line(p) if total is not None else ""}</div>'
             f'<div class="kp"><span>{t("⚡ Strom")}</span><b>{fmt_num(p.get("cost"), 2, "€")}</b><small>{fmt_num(p.get("kwh"), 3, "kWh")}</small></div>'
             f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(p.get("cost_filament"), 2, "€")}</b><small>{fmt_num(p.get("filament_g"), 1, "g")}</small></div>'

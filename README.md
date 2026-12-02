@@ -93,7 +93,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Split pieces between customers and stock** – printed 10 clips, 2 go to Tom, 4 to Anna and 4 stay on the shelf?
   **✂ Split** on the print page shares the quantity between customers; whatever is left over is your **stock**. The list keeps
   one row with chips like *Tom 2 · Anna 4 · 📦 Stock 4*, and each customer gets their own share with its own price
-  (cost per piece + their margin, or a final price), payments, hand-overs and receipt, so **Open** shows exactly what each one
+  (cost per piece incl. accessories and work + their margin, or a final price), payments, hand-overs and receipt, so **Open** shows exactly what each one
   still owes. The **Stock** view next to *Open* lists everything on the shelf with its value at cost; **Give …** hands pieces to
   a customer later (the price suggestion is configurable under *Settings → Margins*) or writes them off without a customer
   (used myself, broken, lost). Projects are split in **sets** (the project's quantity), and single parts of a set can be given
@@ -602,7 +602,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Stückzahl auf Kunden und Vorrat aufteilen** – 10 Clips gedruckt, 2 gehen an Tom, 4 an Anna und 4 bleiben im Regal?
   **✂ Aufteilen** auf der Druckseite verteilt die Stückzahl auf mehrere Kunden; was übrig bleibt, ist dein **Vorrat**. Die Liste
   behält eine Zeile mit Chips wie *Tom 2 · Anna 4 · 📦 Vorrat 4*, und jeder Kunde bekommt einen eigenen Anteil mit eigenem Preis
-  (Kosten pro Stück + seine Marge oder ein Endpreis), eigenen Zahlungen, Übergaben und eigenem Bon. **Offen** zeigt so genau,
+  (Kosten pro Stück inkl. Zubehör und Arbeit + seine Marge oder ein Endpreis), eigenen Zahlungen, Übergaben und eigenem Bon. **Offen** zeigt so genau,
   was jeder noch zahlen oder abholen muss. Die Ansicht **Vorrat** neben *Offen* listet alles im Regal mit seinem Wert zu
   Selbstkosten; **Abgeben …** gibt später Stück an einen Kunden (der Preisvorschlag ist unter *Einstellungen → Margen*
   einstellbar) oder bucht sie ohne Kunde aus (selbst verwendet, kaputt, verloren). Projekte werden in **Sätzen** aufgeteilt
