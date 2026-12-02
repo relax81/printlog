@@ -1846,6 +1846,10 @@ DETAIL_CSS = """
 .res b{font-size:20px;font-variant-numeric:tabular-nums}.res small{display:block;font-size:12px;color:var(--muted)}.res .bad b{color:var(--bad)}.res .ok b{color:var(--ok)}
 .fdnote{font-size:14px;line-height:1.45;margin:0 0 10px;padding:9px 11px;border-left:3px solid var(--bad);white-space:pre-wrap;
  background:color-mix(in srgb,var(--fg) 4%,transparent);border-radius:0 8px 8px 0}
+.fdn{margin:0 0 10px}.fdn summary{cursor:pointer;color:var(--accent);font-size:14px;list-style:none}.fdn summary::-webkit-details-marker{display:none}
+.fdn[open] summary{margin-bottom:8px}.fdnf{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px}
+.fdnf textarea{width:100%;box-sizing:border-box;min-height:74px;resize:vertical;font:inherit;font-size:15px}
+.fdneed{margin:0 0 8px;font-size:14px;color:var(--bad)}
 .fdph{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.fdph img,.fdph a.add{width:62px;height:62px;border-radius:10px;border:1px solid var(--line);object-fit:cover}
 .fdph a.add{display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--muted);text-decoration:none}
 .rp{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin-bottom:8px}
@@ -1915,7 +1919,8 @@ function tab(n,push){if(!document.querySelector('.pane[data-pane="'+n+'"]'))retu
   if(push)history.replaceState(null,'','#'+n)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.tab,true));
 document.querySelectorAll('[data-goto]').forEach(a=>a.onclick=ev=>{ev.preventDefault();tab(a.dataset.goto,true);scrollTo({top:0})});
-if(location.hash)tab(location.hash.slice(1),false);
+if(location.hash){const h=location.hash.slice(1),el=document.getElementById(h),p=el&&el.closest('.pane');
+  tab(p?p.dataset.pane:h,false);if(p&&p!==el){el.scrollIntoView({block:'start'});const a=el.querySelector('[data-af]');if(a)addEventListener('load',()=>a.focus({preventScroll:true}))}}
 addEventListener('hashchange',()=>{closeAct();tab(location.hash.slice(1),false);scrollTo({top:0})});
 """
 
@@ -2062,7 +2067,7 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
         f'<button class="cat{" on" if k == cur else ""}" name="defect" value="{"" if k == cur else k}" '
         f'title="{e(t("Auswahl aufheben") if k == cur else t(name))}"><i>{sym}</i>{e(t(name))}</button>'
         for k, (sym, name) in DEFECTS.items())
-    cause = f'<div><h4>{t("Ursache")}</h4><form class="cats" method="post" action="{act}">{cats}</form></div>'
+    cause = f'<div><h4>{t("Ursache")}</h4><form class="cats" method="post" action="api/jobs/{jid}?redirect=fd">{cats}</form></div>'
 
     cost = job.get("cost_total")
     if has_billing(job):
@@ -2096,8 +2101,20 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
                 f'<div class="res"><div class="bad"><span>{t("Fehldruck-Kosten")}</span><b class="calc">{fmt_num(cost, 2, "€")}</b>'
                 f'<small>{t("trägst du selbst")}</small></div></div></div>')
 
-    note = (f'<div class="fdnote">{e(job["job_note"])}</div>' if job.get("job_note") else
-            f'<p class="muted" style="margin:0 0 10px;font-size:14px">{t("Noch keine Notiz.")} <a href="#ed" data-goto="ed">{t("Im Tab „Bearbeiten“ beschreiben →")}</a></p>')
+    # Notiz direkt hier bearbeiten; bei „Sonstiges“ ohne Notiz steht das Textfeld gleich offen.
+    jn = job.get("job_note") or ""
+    need = cur == "other" and not jn
+    nform = (f'<form class="fdnf" method="post" action="api/jobs/{jid}?redirect=fd">'
+             f'<textarea name="job_note" rows="3" aria-label="{e(t("Was ist passiert?"))}"'
+             f' placeholder="{e(t("Kurz beschreiben, was schiefging …"))}"{" data-af" if need else ""}>{e(jn)}</textarea>'
+             f'<button class="btn">{t("Notiz speichern")}</button></form>')
+    if jn:
+        note = (f'<div class="fdnote">{e(jn)}</div>'
+                f'<details class="fdn"><summary>{t("Notiz ändern")}</summary>{nform}</details>')
+    elif need:
+        note = f'<p class="fdneed">{t("Bei „Sonstiges“ bitte kurz notieren, was passiert ist.")}</p>{nform}'
+    else:
+        note = f'<details class="fdn"><summary>＋ {t("Notiz hinzufügen")}</summary>{nform}</details>'
     pics = "".join(f'<a href="#ph" data-goto="ph"><img src="images/{e(p["file"])}" loading="lazy" alt=""></a>' for p in photos[:3])
     pics = f'<div class="fdph">{pics}<a class="add" href="#ph" data-goto="ph" title="{e(t("Fotos hinzufügen"))}">＋</a></div>'
     rps = store.reprints(jid)
