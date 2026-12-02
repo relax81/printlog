@@ -1,6 +1,6 @@
 {
- "number": 65,
- "commit": "e46094b",
- "date": 1796176797,
- "subject": "Kundenseite: Verlauf mit Drucken und Zahlungen in einer Zeitleiste (#65)"
+ "number": 66,
+ "commit": "f75ce13",
+ "date": 1796177574,
+ "subject": "Bon: echter QR-Code statt Strichmuster, Etikett mit Name, QR und Projekt-ID (#66)"
 }
