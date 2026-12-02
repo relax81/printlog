@@ -11,6 +11,7 @@ import math
 from datetime import datetime
 from typing import Any
 
+from . import extras as _extras
 from .db import Store, code_label
 from .i18n import N_, t, tn
 from .pages import (
@@ -184,15 +185,30 @@ def split_prices(j: dict[str, Any]) -> str:
     return f'<div class="jp sp">{out}</div>' if out else '<div class="jp muted">–</div>'
 
 
+def unit_work(j: dict[str, Any], part: int | None = None, kids: list[dict[str, Any]] | None = None) -> float:
+    """Arbeit + Design für ein Stück, einen Satz oder ein Einzelteil (Teil von unit_cost)."""
+    if part:
+        k = next((k for k in kids or j.get("_kids") or [] if k["id"] == part), None)
+        return ((k or {}).get("cost_work") or 0.0) / ((k or {}).get("quantity") or 1)
+    return _extras.work_total(j) / (j.get("quantity") or 1)
+
+
 def unit_cost(j: dict[str, Any], part: int | None = None, kids: list[dict[str, Any]] | None = None) -> float | None:
-    """Kosten für ein Stück (Druck), einen Satz (Projekt) oder ein Einzelteil eines Projekts."""
+    """Selbstkosten (Druck + Zubehör + Arbeit) für ein Stück (Druck), einen Satz (Projekt) oder ein Einzelteil."""
     if part:
         k = next((k for k in kids or j.get("_kids") or [] if k["id"] == part), None)
         if not k or k.get("cost_total") is None:
             return None
-        return k["cost_total"] / (k.get("quantity") or 1)
+        return k["cost_total"] / (k.get("quantity") or 1) + unit_work(j, part, kids)
     base = j.get("bill_base") if j.get("kind") == "project" and j.get("bill_base") is not None else j.get("cost_total")
-    return None if base is None else base / (j.get("quantity") or 1)
+    return None if base is None else base / (j.get("quantity") or 1) + unit_work(j)
+
+
+def share_cost(s: dict[str, Any]) -> float | None:
+    """Anteilige Selbstkosten eines Anteils inkl. Arbeit."""
+    c = s.get("cost_total")
+    w = _extras.work_total(s)
+    return None if c is None and not w else (c or 0) + w
 
 
 def stock_value(j: dict[str, Any], kids: list[dict[str, Any]] | None = None) -> float | None:
@@ -246,6 +262,12 @@ def _margins(store: Store) -> dict[str, float]:
     return {str(c["id"]): c.get("margin_pct") or 0 for c in store.customers()}
 
 
+def _work_on(store: Store) -> dict[str, bool]:
+    """„Marge auch auf Arbeitszeit“ je Kunde (ohne eigene Wahl: Standard aus den Einstellungen)."""
+    wd = store.settings().get("work_margin_default") != "0"
+    return {str(c["id"]): wd if c.get("work_margin") is None else bool(c["work_margin"]) for c in store.customers()}
+
+
 def first_unit_price(j: dict[str, Any], part: int | None) -> float | None:
     """Stückpreis des ersten Kunden-Anteils (gleiches Teil), für die Einstellung „first“."""
     for s in j.get("_shares") or []:
@@ -263,7 +285,7 @@ def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | No
     items = []
     if max(st.get("units", 0), 0) or j.get("kind") != "project":
         items.append({"part": None, "label": t("Ganzer Satz") if j.get("kind") == "project" else t("Stück"),
-                      "max": max(st.get("units", 0), 0), "unit": unit_cost(j), "first": first_unit_price(j, None)})
+                      "max": max(st.get("units", 0), 0), "unit": unit_cost(j), "uwork": unit_work(j), "first": first_unit_price(j, None)})
     if j.get("kind") == "project":
         for k in kids:
             if k["id"] not in (st.get("per") or {}):
@@ -271,9 +293,9 @@ def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | No
             n = (st.get("loose") or {}).get(k["id"], 0) + max(st.get("units", 0), 0) * st["per"][k["id"]]
             if n >= 1 - 1e-6:
                 items.append({"part": k["id"], "label": t("Einzelteil: {name}", name=k.get("task_name") or "?"),
-                              "max": math.floor(n + 1e-6), "unit": unit_cost(j, k["id"], kids), "first": first_unit_price(j, k["id"])})
+                              "max": math.floor(n + 1e-6), "unit": unit_cost(j, k["id"], kids), "uwork": unit_work(j, k["id"], kids), "first": first_unit_price(j, k["id"])})
     return {"id": j["id"], "title": j.get("task_name") or "", "items": items, "sets": j.get("kind") == "project",
-            "mode": store.settings().get("stock_price") or "cost", "margins": _margins(store)}
+            "mode": store.settings().get("stock_price") or "cost", "margins": _margins(store), "wm": _work_on(store)}
 
 
 def split_config(store: Store, j: dict[str, Any]) -> dict[str, Any]:
@@ -300,8 +322,8 @@ def split_config(store: Store, j: dict[str, Any]) -> dict[str, Any]:
         {"id": p["id"], "name": p.get("task_name") or "–", "code": code_label(p.get("code")), "customer": p.get("customer_name") or ""}
         for p in store.projects(200)]
     return {"id": j["id"], "title": j.get("task_name") or "", "total": st["total"], "fixed": fixed, "projects": projects,
-            "unit": unit_cost(j), "project": j.get("kind") == "project", "rows": rows,
-            "split": bool(j.get("split")), "margins": _margins(store)}
+            "unit": unit_cost(j), "uwork": unit_work(j), "project": j.get("kind") == "project", "rows": rows,
+            "split": bool(j.get("split")), "margins": _margins(store), "wm": _work_on(store)}
 
 
 def split_button(j: dict[str, Any]) -> str:
@@ -353,11 +375,11 @@ def split_box(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | None
         else:
             who = (f'<span class="av out">↘</span><span class="nm"><b>{t("Ausgebucht")}</b>'
                    f'<small>{e(t(s.get("job_note") or "") or t("ohne Kunde"))} · {fmt_date(s["start_ts"], "date_s")}</small></span>')
-            price = f'<b class="calc">{fmt_num(s.get("cost_total"), 2, "€")}</b><small class="calc">{t("Kosten")}</small>'
+            price = f'<b class="calc">{fmt_num(share_cost(s), 2, "€")}</b><small class="calc">{t("Kosten")}</small>'
             state = ""
             link = (f'<form method="post" action="api/shares/{s["id"]}/delete" class="spdel"><button class="x" title="{e(t("Zurück in den Vorrat"))}">×</button></form>')
         rows.append(f'<div class="spr"><div class="who">{who}</div><div class="q">{what}</div>'
-                    f'<div class="c calc">{fmt_num(s.get("cost_total"), 2, "€")}</div><div class="p">{price}</div>'
+                    f'<div class="c calc">{fmt_num(share_cost(s), 2, "€")}</div><div class="p">{price}</div>'
                     f'<div class="st">{state}</div><div class="l">{link}</div></div>')
     value = stock_value(j, kids)
     give = (f'<button type="button" class="btn sm primary spgive">↗ {t("Aus Vorrat abgeben …")}</button>'
@@ -417,7 +439,7 @@ def page_share(store: Store, s: dict[str, Any], saved: str | None) -> str:
     badges += f'<span class="bdg">{_pcs(q)}</span>'
     if s.get("share_kind") == "stock":
         badges += f'<span class="bdg">📦 {t("aus dem Vorrat")} · {fmt_date(s["start_ts"], "date_s")}</span>'
-    total = s.get("cost_total")
+    total = share_cost(s)
     kpis = (f'<div class="kp main"><span>{t("Kosten anteilig")}</span><b>{fmt_num(total, 2, "€")}</b>'
             f'<small>{t("{v} pro Stück", v=fmt_num(total / q, 2, "€")) if total is not None and q else ""}</small></div>'
             f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(s.get("filament_g"), 1, "g")}</b><small>{t("anteilig")}</small></div>')
@@ -575,6 +597,8 @@ SPLIT_JS = r"""
 // Aufteilen und Abgeben: zwei kleine Fenster, Kunden kommen aus der Schnellauswahl (KP)
 (function(){
  const raw=document.getElementById('spdata');const D=raw?JSON.parse(raw.textContent):{};
+ // Preis wie im Server: (Kosten [+ Arbeit]) × (1 + Marge) [+ Arbeit ohne Marge]
+ function withMargin(unit,uw,m,won){uw=uw||0;const f=1+m/100;return won?unit*f:(unit-uw)*f+uw}
  const COL=['#7dd3fc','#fda4af','#fcd34d','#a5b4fc','#fdba74','#86efac','#f0abfc','#5eead4','#fca5a5','#c4b5fd'];
  const col=n=>{let h=0;for(const ch of n)h=(h*31+ch.charCodeAt(0))>>>0;return COL[h%COL.length]};
  const ini=n=>n.replace(/[^\p{L}\p{N}\s-]/gu,'').split(/[\s-]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
@@ -618,7 +642,7 @@ SPLIT_JS = r"""
    const cancel=el('button','btn',_t("Abbrechen")),save=el('button','btn primary',S.split?_t("Speichern"):_t("Aufteilen"));cancel.type=save.type='button';
    ft.append(off,el('span','sp'),cancel,save);sD.append(ft);
    const isP=r=>r.pid!=null||!!r.newProject;
-   function price(r){if(S.unit==null)return null;const m=r.cid!=null?(S.margins[String(r.cid)]||0):0;return S.unit*r.qty*(1+m/100)}
+   function price(r){if(S.unit==null)return null;const k=r.cid!=null?String(r.cid):null;return withMargin(S.unit,S.uwork,k!=null?(S.margins[k]||0):0,k!=null&&S.wm[k]!==false)*r.qty}
    function rest(){return S.total-S.fixed-rows.reduce((a,r)=>a+r.qty,0)}
    function upd(){const v=rest();vq.textContent=v;vpr.textContent='';if(S.unit!=null){vpr.append(document.createTextNode(eur(Math.max(v,0)*S.unit)),el('small',null,_t("Kosten")))}
      vrow.classList.toggle('bad',v<0);save.disabled=v<0;err.textContent=v<0?_t("Mehr vergeben als vorhanden."):'';
@@ -672,7 +696,7 @@ SPLIT_JS = r"""
    const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("Abgeben"));cancel.type=go.type='button';
    ft.append(el('span','sp'),cancel,go);gD.append(ft);
    function suggest(){if(item.unit==null)return null;const m=who&&who.id!=null?(G.margins[String(who.id)]||0):0;
-     if(G.mode==='first'&&item.first!=null)return item.first*qty;return item.unit*qty*(1+m/100)}
+     if(G.mode==='first'&&item.first!=null)return item.first*qty;return withMargin(item.unit,item.uwork,m,!(who&&who.id!=null&&G.wm[String(who.id)]===false))*qty}
    function calc(){sub.textContent=_t("{n} da").replace('{n}',item.max)+(item.unit!=null?' · '+eur(item.unit)+' '+(item.part?_t("Kosten pro Teil"):G.sets?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'');
      const s=suggest();if(out){lp.hidden=true}else{lp.hidden=false;
        if(G.mode==='cost'){pin.placeholder=s!=null?s.toFixed(2).replace('.',','):'';if(!touched)pin.value='';ph.textContent=_t("leer = Kosten + Kundenmarge")}

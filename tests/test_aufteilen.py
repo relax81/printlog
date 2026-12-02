@@ -185,3 +185,37 @@ def test_anteil_mit_uebergabe_nach_rueckfrage_entfernen() -> None:
     assert store.set_split(j, keep, force=[other["id"]]) is None
     assert store.get(other["id"]) is None
     assert store.stock(store.get(j))["units"] == 8
+
+
+def test_stueckkosten_enthalten_arbeit() -> None:
+    """Kosten pro Satz, Vorratswert und Anteilskosten rechnen Arbeit mit ein (wie die Selbstkosten)."""
+    from app import extras as zk
+    from app.split import split_box, stock_value, unit_cost
+
+    store, kundin, andere = _store()
+    store.set_setting("work_rate", "15")
+    a = _job(store, None, "Panda", cost=2.0, quantity=8)
+    b = _job(store, None, "Ring", cost=2.0, quantity=8)
+    store.update(a, prep_min=5)
+    store.update(b, prep_min=5)
+    zk.refresh(store, a)
+    zk.refresh(store, b)
+    pid = store.create_project([a, b], name="Keychain", quantity=8)
+    store.update(pid, post_min=0, post_once=1)
+    zk.refresh(store, pid)
+    p = store.get(pid)
+    base, work = p["bill_base"], zk.work_total(p)
+    assert round(work, 2) == 2.5  # 2 × 5 min Vorbereitung × 15 €/h
+    unit = (base + work) / 8
+    assert round(unit_cost(p), 4) == round(unit, 4)
+    assert store.set_split(pid, [{"customer_id": andere, "qty": 1}]) is None
+    p = store.get(pid)
+    from app.split import attach
+    attach(store, [p])
+    assert round(stock_value(p), 4) == round(7 * unit, 4)
+    html = split_box(store, p)
+    assert f"{unit:.2f}".replace(".", ",") + " €" in html
+    assert f"{base / 8:.2f}".replace(".", ",") + " € " + "Kosten" not in html
+    # Preis des Anteils (ohne Marge) = Kosten pro Satz inkl. Arbeit
+    mine = next(s for s in store.shares([pid])[pid] if s["customer_id"] == andere)
+    assert round(amount_due(store.get(mine["id"])), 4) == round(unit, 4)
