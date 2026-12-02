@@ -1,6 +1,6 @@
 {
- "number": 68,
- "commit": "f4fc3e8",
- "date": 1796180264,
- "subject": "Suchfeld für Projekt- und Druckauswahl beim Abgeben aus dem Vorrat (#68)"
+ "number": 69,
+ "commit": "27d5ad4",
+ "date": 1796186405,
+ "subject": "Druckliste: Projekte nach letztem Druck einsortieren, Reihenfolge wählbar (#69)"
 }
