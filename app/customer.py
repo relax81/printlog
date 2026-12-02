@@ -45,9 +45,13 @@ table.lt{width:100%;border-collapse:collapse;font-size:14px}.lt td{padding:8px 6
 .cb.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}.cb.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .cb.run{color:var(--run);background:color-mix(in srgb,var(--run) 12%,transparent)}.cb.gift{color:#b07cf0;background:color-mix(in srgb,#b07cf0 12%,transparent)}
 .cb.none{color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.lt th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:0 6px 6px;border-bottom:1px solid var(--line)}.lt th.n{text-align:right}
+.lt td.gp b{font-weight:600}.lt td.gp.pos b{color:var(--ok)}.lt td.gp.neg b{color:var(--bad)}.lt td.gp small{white-space:nowrap}
+.lt .mb{display:none}
 .more{display:inline-block;margin-top:8px;color:var(--accent);text-decoration:none;font-size:14px}
 @media(max-width:700px){.kh .btns{width:100%}.kh .btns .btn{flex:1;text-align:center}.kh .seg{width:100%;display:flex}.kh .seg a{flex:1;text-align:center}
- .facts{gap:8px}.lt td{padding:8px 4px}}
+ .facts{gap:8px}.lt td{padding:8px 4px}.lt th{padding:0 4px 6px}.lt .gp small{font-size:11px}
+ .lt .st,.lt .d,.lp th:first-child{display:none}.lt .mb{display:block;margin-top:4px}.lt small .mb{display:inline;margin:0}}
 """
 
 
@@ -95,7 +99,7 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
         tot["pieces"] += qty
         # Rohkosten (nur Filament + Strom) im gleichen Verhältnis wie die berechneten Druckkosten
         raw = (price_base(j) or 0) * (_raw_share(store, j, raw_cache) or 0)
-        o = {"job": j, "price": None, "state": "none"}
+        o = {"job": j, "price": None, "state": "none", "cost": cost}
         orders.append(o)
         if j.get("customer_nobill"):
             tot["own_cost"] += cost
@@ -131,7 +135,7 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
         tot["raw"] += raw
         tot["profit"] += price - cost
         tot["billed"] += 1
-        o.update(price=price, over=over, open=max(due - paid, 0), paid=paid)
+        o.update(price=price, over=over, open=max(due - paid, 0), paid=paid, profit=price - cost, disc=disc)
         if paid >= due - 0.005:
             o["state"] = "paid"
             ref = j.get("end_ts") or j.get("start_ts")
@@ -217,6 +221,21 @@ def _badge(o: dict[str, Any]) -> str:
     return f'<span class="cb none">{t("Preis fehlt noch")}</span>'
 
 
+def _profit_cell(o: dict[str, Any]) -> str:
+    """Spalte „Gewinn“ in „Letzte Drucke“: Gewinn des Kundenanteils, Selbstkosten (inkl. Arbeit) klein darunter."""
+    cost = f'<small>{t("Kosten {v}", v=fmt_num(o["cost"], 2, "€"))}</small>' if o["cost"] >= 0.005 else ""
+    if o.get("profit") is None:
+        # verschenkt, nicht berechnet, Preis fehlt: kein Gewinn, nur die Kosten
+        return f'<td class="n calc gp"><b>–</b>{cost}</td>'
+    notes = ""
+    if o.get("over"):
+        notes += f'<small>{t("inkl. {v} Trinkgeld", v=fmt_num(o["over"], 2, "€"))}</small>'
+    if o.get("disc"):
+        notes += f'<small>{t("nach {v} Rabatt", v=fmt_num(o["disc"], 2, "€"))}</small>'
+    cls = "pos" if o["profit"] >= 0 else "neg"
+    return f'<td class="n calc gp {cls}"><b>{fmt_num(o["profit"], 2, "€")}</b>{cost}{notes}</td>'
+
+
 def page_customer(store: Store, cid: int, period: str | None = None) -> str | None:
     c = store.customer(cid)
     if not c:
@@ -298,10 +317,13 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         ref = code_label(j.get("code"))
         lrows += (f'<tr><td class="d">{fmt_date(j.get("start_ts"), "dm")}</td>'
                   f'<td><a href="job?id={j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["id"]}">{e(j.get("task_name") or t("Druck"))}</a>'
-                  f'{f"<small>{e(ref)}</small>" if ref else ""}</td>'
-                  f'<td class="n">{fmt_num(o["price"], 2, "€") if o["price"] is not None else "–"}</td><td class="n">{_badge(o)}</td></tr>')
+                  f'<small><span class="mb">{fmt_date(j.get("start_ts"), "dm")}{" · " if ref else ""}</span>{e(ref)}</small></td>'
+                  f'<td class="n">{fmt_num(o["price"], 2, "€") if o["price"] is not None else "–"}<span class="mb">{_badge(o)}</span></td>'
+                  f'{"" if nobill else _profit_cell(o)}<td class="n st">{_badge(o)}</td></tr>')
     more = (f'<a class="more" href="./?customer={cid}">{t("Alle {n} Drucke in der Druckliste →", n=n)}</a>' if n > LIST_N else "")
-    orders = (f'<table class="lt"><tbody>{lrows}</tbody></table>{more}' if lrows
+    thead = ("" if nobill else f'<thead><tr><th>{t("Datum")}</th><th>{t("Druck")}</th><th class="n">{t("Preis")}</th>'
+             f'<th class="n calc">{t("Gewinn")}</th><th class="st"></th></tr></thead>')
+    orders = (f'<table class="lt lp">{thead}<tbody>{lrows}</tbody></table>{more}' if lrows
               else f'<p class="muted" style="margin:0">{t("Im Zeitraum keine Drucke.")}</p>')
 
     mats = d["mats"][:MATS_N]
