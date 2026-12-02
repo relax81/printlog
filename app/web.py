@@ -1504,14 +1504,17 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.post("/api/jobs/{job_id:\\d+}/give")
     async def api_give(request: web.Request) -> web.Response:
-        """Aus dem Vorrat abgeben (customer_id oder new_name) oder ohne Kunde ausbuchen (note = Grund)."""
+        """Aus dem Vorrat abgeben (customer_id oder new_name), in ein Projekt geben (project_id) oder ohne Kunde ausbuchen (note = Grund)."""
         job_id = _job_id(request)
         form = await request.post()
         name = str(form.get("new_name") or "").strip()
         cid = str(form.get("customer_id") or "")
         customer_id = store.customer_by_name(name) if name else int(cid) if cid.isdigit() else None
-        q, part = str(form.get("qty") or ""), str(form.get("part") or "")
+        q, part, pj = str(form.get("qty") or ""), str(form.get("part") or ""), str(form.get("project_id") or "")
+        if pj.isdigit():
+            customer_id = None
         res = store.give(job_id, customer_id, int(q) if q.isdigit() else 0, part=int(part) if part.isdigit() else None,
+                         project_id=int(pj) if pj.isdigit() else None,
                          final_price=parse_num(form.get("price")) if customer_id else None,
                          handed=bool(form.get("handed")), note=None if customer_id else str(form.get("note") or "").strip() or None)
         if isinstance(res, str):

@@ -278,8 +278,21 @@ def first_unit_price(j: dict[str, Any], part: int | None) -> float | None:
     return None
 
 
-def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Daten für das Fenster „Aus Vorrat abgeben“."""
+def project_targets(store: Store) -> list[dict[str, Any]]:
+    """Projekte als Ziel für Stück aus einem aufgeteilten Druck (Aufteilen und „Aus Vorrat abgeben“)."""
+    return [{"id": p["id"], "name": p.get("task_name") or "–", "code": code_label(p.get("code")), "customer": p.get("customer_name") or ""}
+            for p in store.projects(200)]
+
+
+def projects_data(store: Store) -> str:
+    """Projektliste einmal pro Seite (Vorrat-Ansicht), statt in jedem „Abgeben“-Knopf."""
+    raw = json.dumps(project_targets(store), ensure_ascii=False).replace("</", "<\\/")
+    return f'<script type="application/json" id="spprojs">{raw}</script>'
+
+
+def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | None = None,
+                projects: bool = True) -> dict[str, Any]:
+    """Daten für das Fenster „Aus Vorrat abgeben“ (Projekte als Ziel nur bei Drucken, nicht bei Projekten)."""
     st = j.get("_stock") or {}
     kids = kids if kids is not None else j.get("_kids") or []
     items = []
@@ -294,8 +307,35 @@ def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | No
             if n >= 1 - 1e-6:
                 items.append({"part": k["id"], "label": t("Einzelteil: {name}", name=k.get("task_name") or "?"),
                               "max": math.floor(n + 1e-6), "unit": unit_cost(j, k["id"], kids), "uwork": unit_work(j, k["id"], kids), "first": first_unit_price(j, k["id"])})
-    return {"id": j["id"], "title": j.get("task_name") or "", "items": items, "sets": j.get("kind") == "project",
-            "mode": store.settings().get("stock_price") or "cost", "margins": _margins(store), "wm": _work_on(store)}
+    out = {"id": j["id"], "title": j.get("task_name") or "", "items": items, "sets": j.get("kind") == "project",
+           "mode": store.settings().get("stock_price") or "cost", "margins": _margins(store), "wm": _work_on(store),
+           "toProject": j.get("kind") != "project"}
+    if projects and j.get("kind") != "project":
+        out["projects"] = project_targets(store)
+    return out
+
+
+def stock_for_project(store: Store, p: dict[str, Any]) -> list[dict[str, Any]]:
+    """Drucke mit Stück im Vorrat, die ein Projekt übernehmen kann (für „＋ Aus Vorrat“ im Projekt)."""
+    out = []
+    for j in store.stock_items():
+        if j.get("kind") == "project" or j["id"] == p["id"] or j["_stock"]["units"] < 1:
+            continue
+        have = sum(s.get("quantity") or 0 for s in j["_shares"] if s.get("share_kind") == "project" and s.get("project_id") == p["id"])
+        out.append({"id": j["id"], "title": j.get("task_name") or "–", "code": code_label(j.get("code")), "image": j.get("image") or "",
+                    "max": j["_stock"]["units"], "total": j["_stock"]["total"], "unit": unit_cost(j), "have": have,
+                    "date": fmt_date(j["start_ts"], "date_s") if j.get("start_ts") else ""})
+    return out
+
+
+def stock_button(store: Store, p: dict[str, Any]) -> str:
+    """Knopf „＋ Aus Vorrat“ unter den Drucken im Projekt, mit den Daten für das Fenster."""
+    items = stock_for_project(store, p)
+    if not items:
+        return ""
+    raw = json.dumps({"project": p["id"], "title": p.get("task_name") or "", "items": items}, ensure_ascii=False).replace("</", "<\\/")
+    return (f'<button type="button" class="btn spfrom" title="{e(t("Stück aus dem Vorrat eines aufgeteilten Drucks ins Projekt übernehmen"))}">'
+            f'📦 {t("＋ Aus Vorrat")}</button><script type="application/json" id="spstock">{raw}</script>')
 
 
 def split_config(store: Store, j: dict[str, Any]) -> dict[str, Any]:
@@ -318,9 +358,7 @@ def split_config(store: Store, j: dict[str, Any]) -> dict[str, Any]:
     if not j.get("split") and j.get("customer_id"):
         rows.append({"sid": None, "cid": j["customer_id"], "name": j.get("customer_name") or "?",
                      "qty": j.get("quantity") or 1, "min": 1, "locked": False})
-    projects = [] if j.get("kind") == "project" else [
-        {"id": p["id"], "name": p.get("task_name") or "–", "code": code_label(p.get("code")), "customer": p.get("customer_name") or ""}
-        for p in store.projects(200)]
+    projects = [] if j.get("kind") == "project" else project_targets(store)
     return {"id": j["id"], "title": j.get("task_name") or "", "total": st["total"], "fixed": fixed, "projects": projects,
             "unit": unit_cost(j), "uwork": unit_work(j), "project": j.get("kind") == "project", "rows": rows,
             "split": bool(j.get("split")), "margins": _margins(store), "wm": _work_on(store)}
@@ -514,7 +552,7 @@ def stock_view(store: Store, f: dict[str, str | None]) -> str:
                                                     for k in j["_kids"] for kid, n in st["loose"].items() if kid == k["id"] and n > 0)))
         pic = mosaic(j["_kids"]) if j.get("kind") == "project" else _thumb(j)
         u = unit_cost(j)
-        cfg = json.dumps(give_config(store, j, j["_kids"]), ensure_ascii=False)
+        cfg = json.dumps(give_config(store, j, j["_kids"], projects=False), ensure_ascii=False)
         rows.append(f'<div class="or vr">{pic}<div class="oname"><b><a href="job?id={j["id"]}#split">{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
                     f'<span>{e(" · ".join(sub))}</span><span class="vloc">{loc_chip(j, "tag")}</span></div>'
                     f'<div class="vc"><b>{e(stock_text(j, short=True))}</b><span>{t("im Vorrat")}</span></div>'
@@ -522,8 +560,8 @@ def stock_view(store: Store, f: dict[str, str | None]) -> str:
                     f'<div class="vc calc"><b>{fmt_num(stock_value(j, j["_kids"]), 2, "€")}</b><span>{t("Wert")}</span></div>'
                     f'<div class="oact"><button type="button" class="btn primary spgive" data-give="{e(cfg)}">↗ {t("Abgeben …")}</button></div></div>')
     hint = t("Im Vorrat liegt, was beim Aufteilen keinem Kunden zugeordnet wurde. „Abgeben“ legt einen neuen Anteil für den Kunden an "
-             "(mit heutigem Datum), „Ausbuchen“ ohne Kunde für selbst Verwendetes oder Kaputtes.")
-    return f'{kpis}<section class="og vg">{"".join(rows)}</section><p class="ohint">{hint}</p>'
+             "(mit heutigem Datum) oder gibt Stück in ein Projekt, „Ausbuchen“ ohne Kunde für selbst Verwendetes oder Kaputtes.")
+    return f'{kpis}<section class="og vg">{"".join(rows)}</section><p class="ohint">{hint}</p>{projects_data(store)}'
 
 
 SPLIT_CSS = """
@@ -581,6 +619,13 @@ SPLIT_CSS = """
 .spdlg .who button.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .spdlg .ck{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px;font-weight:600;cursor:pointer}.spdlg .ck input{width:18px;height:18px;margin:0}
 .spdlg .hint{font-size:12.5px;color:var(--muted);font-weight:500}
+.spdlg .plist{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:50vh;overflow:auto}
+.spdlg .row.pick{all:unset;box-sizing:border-box;width:100%;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.spdlg .row.pick.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.spdlg .row.pick .nm{flex:1;min-width:0;font-weight:700}.spdlg .row.pick .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spdlg .row.pick .nm small{display:block;color:var(--muted);font-weight:500;font-size:12.5px}
+.spdlg .th{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--bg);border:1px solid var(--line);flex:none}
+.spdlg .pc{display:grid;gap:5px;margin:12px 0 0;text-align:right}.spdlg .pc small{font-size:13px;font-weight:700;color:var(--muted)}.spdlg .pc b{font-size:18px;line-height:34px}
 .spdlg [hidden]{display:none!important}.spdlg .ln{display:flex;gap:12px;align-items:start;flex-wrap:wrap}.spdlg .ln>*{flex:1}
 @media (max-width:760px){
  .spr{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;padding:10px 2px}
@@ -589,6 +634,7 @@ SPLIT_CSS = """
  .vg .or{grid-template-columns:40px minmax(0,1fr) auto;gap:6px 10px}.vg .vc:nth-of-type(2),.vg .vc:nth-of-type(3){display:none}.vg .oact{grid-column:1/-1}
  .spdlg .row{flex-wrap:wrap;row-gap:8px}.spdlg .row .nm{flex:1 1 calc(100% - 44px)}.spdlg .row .stp{margin-left:40px}.spdlg .row .spp{margin-left:auto}
  .spdlg .row.v .vq{margin-left:40px;text-align:left}
+ .spdlg .row.pick{flex-wrap:nowrap}.spdlg .row.pick .nm{flex:1 1 auto}
  .dlgbg.sp{align-items:flex-end;padding:0}.spdlg{border-radius:20px 20px 0 0;width:100%;max-height:92vh;max-height:92dvh;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
 }
 """
@@ -679,11 +725,16 @@ SPLIT_JS = r"""
  // ---- Aus dem Vorrat abgeben / ausbuchen ----
  let gBg,gD;
  function openGive(G){if(!G||!G.items.length)return;if(!gBg)[gBg,gD]=shell();gD.textContent='';
-   let who=null,out=false,item=G.items[0],qty=1,touched=false;
+   let who=null,out=false,pj=null,item=G.items[0],qty=1,touched=false;
+   const PJ=G.toProject?(G.projects||JSON.parse(document.getElementById('spprojs')?.textContent||'[]')):[];
    gD.append(el('h3',null,_t("„{name}“ aus dem Vorrat").replace('{name}',G.title)));
    const sub=el('p','sub');gD.append(sub);
    const sw=el('div','who');const bCust=el('button','btn on','👤 '+_t("Kunde wählen …")),bOut=el('button','btn','↘ '+_t("Ohne Kunde ausbuchen"));
-   bCust.type=bOut.type='button';sw.append(bCust,bOut);gD.append(sw);
+   const bProj=el('button','btn','📦 '+_t("In ein Projekt …"));bCust.type=bOut.type=bProj.type='button';
+   sw.append(bCust);if(PJ.length)sw.append(bProj);sw.append(bOut);gD.append(sw);
+   const psel=el('select');{const o=el('option',null,_t("Projekt wählen …"));o.value='';psel.append(o)}
+   PJ.forEach(p=>{const o=el('option',null,[p.code,p.name,p.customer].filter(Boolean).join(' · '));o.value=p.id;psel.append(o)});
+   const lpj=el('label','f',_t("Projekt"));lpj.append(psel);lpj.hidden=true;gD.append(lpj);
    const reason=el('select');[_t("selbst verwendet"),_t("kaputt"),_t("verloren"),_t("Sonstiges")].forEach((r,i)=>{const o=el('option',null,r);o.value=['selbst verwendet','kaputt','verloren','Sonstiges'][i];reason.append(o)});
    const lr=el('label','f',_t("Grund"));lr.append(reason);lr.hidden=true;gD.append(lr);
    let sel=null;if(G.items.length>1){sel=el('select');G.items.forEach((it,i)=>{const o=el('option',null,it.label+' ('+_t("{n} da").replace('{n}',it.max)+')');o.value=i;sel.append(o)});
@@ -698,24 +749,55 @@ SPLIT_JS = r"""
    function suggest(){if(item.unit==null)return null;const m=who&&who.id!=null?(G.margins[String(who.id)]||0):0;
      if(G.mode==='first'&&item.first!=null)return item.first*qty;return withMargin(item.unit,item.uwork,m,!(who&&who.id!=null&&G.wm[String(who.id)]===false))*qty}
    function calc(){sub.textContent=_t("{n} da").replace('{n}',item.max)+(item.unit!=null?' · '+eur(item.unit)+' '+(item.part?_t("Kosten pro Teil"):G.sets?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'');
-     const s=suggest();if(out){lp.hidden=true}else{lp.hidden=false;
+     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!psel.value;
+       sub.textContent+=' · '+_t("Kosten ins Projekt")+': '+eur(item.unit!=null?item.unit*qty:null);return}
+     if(out){lp.hidden=true}else{lp.hidden=false;
        if(G.mode==='cost'){pin.placeholder=s!=null?s.toFixed(2).replace('.',','):'';if(!touched)pin.value='';ph.textContent=_t("leer = Kosten + Kundenmarge")}
        else{if(!touched)pin.value=s!=null?s.toFixed(2).replace('.',','):'';ph.textContent=G.mode==='first'&&item.first!=null?_t("wie beim ersten Kunden"):_t("Vorschlag, änderbar")}}
      go.textContent=out?_t("Ausbuchen"):_t("Abgeben");go.disabled=!out&&!who;ck.hidden=out}
    pin.oninput=()=>touched=pin.value!=='';
    if(sel)sel.onchange=()=>{item=G.items[+sel.value];st.set(item.max);touched=false;calc()};
-   bCust.onclick=()=>{out=false;bCust.classList.add('on');bOut.classList.remove('on');lr.hidden=true;
+   psel.onchange=()=>calc();
+   bProj.onclick=()=>{out=false;pj=true;bProj.classList.add('on');bCust.classList.remove('on');bOut.classList.remove('on');lr.hidden=true;
+     if(sel){sel.value=0;sel.onchange()}if(sel)sel.parentNode.hidden=true;calc();psel.focus()};
+   bCust.onclick=()=>{out=false;pj=null;if(sel)sel.parentNode.hidden=false;bCust.classList.add('on');bOut.classList.remove('on');bProj.classList.remove('on');lr.hidden=true;
      KP.open(bCust,{ids:[],title:G.title,prefix:_t("Abgeben an")+' ',onpick:fd=>{const id=fd.get('customer_id'),nn=fd.get('new_name');
        if(nn)who={id:null,name:nn,newName:nn};else if(id){const c=(KP.custs||[]).find(x=>String(x.id)===String(id));who={id:+id,name:c?c.name:'?'}}
        if(who)bCust.textContent='👤 '+who.name;calc()}});calc()};
-   bOut.onclick=()=>{out=true;bOut.classList.add('on');bCust.classList.remove('on');lr.hidden=false;calc()};
+   bOut.onclick=()=>{out=true;pj=null;if(sel)sel.parentNode.hidden=false;bOut.classList.add('on');bCust.classList.remove('on');bProj.classList.remove('on');lr.hidden=false;calc()};
    cancel.onclick=()=>gBg.hidden=true;
    go.onclick=()=>{const fd=new FormData();fd.append('qty',qty);if(item.part)fd.append('part',item.part);
-     if(out)fd.append('note',reason.value);else{if(who.id!=null)fd.append('customer_id',who.id);else fd.append('new_name',who.newName);
+     if(pj){if(!psel.value)return;fd.append('project_id',psel.value)}
+     else if(out)fd.append('note',reason.value);else{if(who.id!=null)fd.append('customer_id',who.id);else fd.append('new_name',who.newName);
        if(pin.value.trim())fd.append('price',pin.value.trim());if(cb.checked)fd.append('handed','1')}
      go.disabled=true;post('api/jobs/'+G.id+'/give',fd,err).finally(()=>go.disabled=false)};
    calc();gBg.hidden=false}
  document.addEventListener('click',ev=>{const b=ev.target.closest('.spgive');if(!b)return;ev.preventDefault();ev.stopPropagation();
    openGive(b.dataset.give?JSON.parse(b.dataset.give):D.give)});
+
+ // ---- Im Projekt: Stück aus dem Vorrat eines aufgeteilten Drucks übernehmen ----
+ let fBg,fD;
+ function openFrom(){const F=JSON.parse(document.getElementById('spstock')?.textContent||'null');if(!F||!F.items.length)return;
+   if(!fBg)[fBg,fD]=shell();fD.textContent='';let pick=F.items.length===1?F.items[0]:null,qty=1;
+   fD.append(el('h3',null,_t("Aus dem Vorrat ins Projekt")));
+   fD.append(el('p','sub',_t("Stück aus einem aufgeteilten Druck zählen im Projekt mit (anteilige Kosten), der Vorrat wird kleiner.")));
+   const list=el('div','plist');fD.append(list);
+   const ln=el('div','ln');const lq=el('label','f',_t("Anzahl"));const st=stepper(1,1,pick?pick.max:1,v=>{qty=v;calc()});lq.append(st);
+   const cost=el('div','f pc');ln.append(lq,cost);fD.append(ln);
+   const err=el('p','err');fD.append(err);
+   const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("Ins Projekt übernehmen"));cancel.type=go.type='button';
+   ft.append(el('span','sp'),cancel,go);fD.append(ft);
+   function calc(){cost.textContent='';cost.append(el('small',null,_t("Kosten ins Projekt")),el('b',null,pick&&pick.unit!=null?eur(pick.unit*qty):'–'));
+     go.disabled=!pick;ln.hidden=!pick}
+   F.items.forEach(it=>{const r=el('button','row pick'+(pick===it?' on':''));r.type='button';
+     const th=it.image?el('img','th'):el('span','th');if(it.image){th.src='images/'+it.image;th.alt=''}
+     const nm=el('span','nm');nm.append(el('b',null,it.title),el('small',null,[it.code,it.date,it.have?_t("schon {n} im Projekt").replace('{n}',it.have):''].filter(Boolean).join(' · ')));
+     const q=el('span','spp');q.append(document.createTextNode(_t("{n} Stück").replace('{n}',it.max)),el('small',null,_t("im Vorrat")));
+     r.append(th,nm,q);r.onclick=()=>{pick=it;list.querySelectorAll('.pick').forEach(x=>x.classList.toggle('on',x===r));qty=1;st.querySelector('input').value=1;st.set(it.max);calc()};list.append(r)});
+   cancel.onclick=()=>fBg.hidden=true;
+   go.onclick=()=>{if(!pick)return;const fd=new FormData();fd.append('qty',qty);fd.append('project_id',F.project);
+     go.disabled=true;post('api/jobs/'+pick.id+'/give',fd,err).finally(()=>go.disabled=false)};
+   calc();fBg.hidden=false}
+ document.querySelectorAll('.spfrom').forEach(b=>b.onclick=ev=>{ev.preventDefault();openFrom()});
 })();
 """

@@ -2625,13 +2625,16 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
                and abs(base - p["cost_total"]) >= 0.005 else "") + '</td><td colspan="2"></td></tr>')
     cands = store.project_candidates(p)
     add = ""
+    from_stock = _split.stock_button(store, p)
     if cands:
         options = "".join(opt(str(c["id"]), " · ".join(x for x in (code_label(c.get("code")), c.get("task_name") or "–",
                                                                      names.get(c["printer"], c.get("printer_name") or c["printer"]),
                                                                      fmt_date(c["start_ts"], "dm_hm") if c.get("start_ts") else "") if x), "")
                           for c in cands)
         add = (f'<form class="addf" method="post" action="api/projects/{p["id"]}/add"><select name="ids" aria-label="{e(t("Druck hinzufügen"))}">'
-               f'{options}</select><button class="btn">{t("＋ Hinzufügen")}</button></form>')
+               f'{options}</select><button class="btn">{t("＋ Hinzufügen")}</button>{from_stock}</form>')
+    elif from_stock:
+        add = f'<div class="addf">{from_stock}</div>'
     head = (f'<div class="boxh"><h3>{t("Drucke im Projekt")}</h3><span class="muted">'
             f'{tn(len(kids), "{n} Druck", "{n} Drucke")} · {printers_of(kids, names)} · {t("{h} Druckzeit", h=fmt_hours(print_hours(kids)))}</span></div>')
     return (f'<div class="box">{head}<div style="overflow-x:auto"><table class="ptab"><thead><tr><th style="width:44px"></th><th>{t("Druck")}</th>'
