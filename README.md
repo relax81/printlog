@@ -61,7 +61,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   month totals and tiles for the amount received, number of payments and customers. Month and customer filter by the payment
   date. A *Payment for all* shows as one row (“Payment for 6 items”) that opens to its items. Every payment has a **Receipt**
   button that shows the receipt as it was on the payment day (payments and handovers up to the end of that day); a payment for several
-  items also has a **Payment receipt** listing all items with amount and note. The customer page shows the latest payments too.
+  items also has a **Payment receipt** listing all items with amount and note. On the customer page payments sit in the **History** together with the prints.
 - **Assign customers in two taps** – a print without a customer shows a **👤 ＋ Customer** chip right in the list (also on
   the phone and on the print page). Tap it, pick a customer, done: no Edit tab, no Save button, and an *Undo* for ten seconds.
   The picker has a search, the three most recent customers and a suggestion: if you printed the same model for someone
@@ -228,9 +228,13 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   never open amounts, unpaid or not-handed-over badges, no "Billing" tab and no payment status on receipt or PDF.
   Click a name for the **customer page**: prints, revenue, paid/open, own costs, profit and gifts (all time, this year or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
-  hand-overs, recent prints, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
-  **Recent prints** shows the **profit** of each print next to its price, with the own costs (incl. work) below and any tip;
-  for split prints only this customer's share counts. Discreet mode blurs it like all other costs.
+  hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
+  The **History** puts prints and payments in one timeline, newest first: a print shows price, **profit**, own costs
+  (incl. work), any tip and status with *paid on …*; a payment shows amount, note, which prints it covered (*printed on …,
+  after n days*) and its receipt. Profit stays with the print, never with the payment. On a wide window prints and
+  payments run in two lanes left and right of a date axis; on narrower windows and phones it switches to a compact list.
+  *All / Prints / Payments* filters it (remembered per browser). For split prints only this customer's share counts.
+  Discreet mode blurs costs like everywhere else.
   The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
   and an A4 PDF cost sheet, in the language of the interface.
@@ -569,7 +573,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Monatssummen und Kacheln für Eingenommenes, Anzahl Zahlungen und Kunden. Monat und Kunde filtern nach dem Zahlungsdatum.
   Eine *Zahlung für alle* steht als eine Zeile („Zahlung für 6 Posten“) und klappt ihre Posten auf. Zu jeder Zahlung gibt es
   den Knopf **Bon** mit dem Stand vom Zahlungstag (Zahlungen und Übergaben bis zum Ende dieses Tages); eine Zahlung für mehrere Posten hat
-  zusätzlich eine **Quittung** mit allen Posten, Betrag und Notiz. Auf der Kundenseite stehen die letzten Zahlungen ebenfalls.
+  zusätzlich eine **Quittung** mit allen Posten, Betrag und Notiz. Auf der Kundenseite stehen die Zahlungen zusammen mit den Drucken im **Verlauf**.
 - **Kunde mit zwei Tipps zuordnen** – ein Druck ohne Kunde zeigt direkt in der Liste einen Chip **👤 ＋ Kunde** (auch am
   Handy und auf der Druckseite). Antippen, Kunde wählen, fertig: kein Tab Bearbeiten, kein Speichern-Knopf, zehn Sekunden lang
   *Rückgängig*. Die Auswahl hat eine Suche, die drei zuletzt genutzten Kunden und einen Vorschlag: Hast du das gleiche Modell
@@ -749,10 +753,13 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   weiter, aber es gibt nie Offenes, keine Badges „nicht bezahlt/nicht übergeben“, keinen Tab „Abrechnung“ und keinen Zahlungsstand auf Bon und PDF.
   Ein Klick auf den Namen öffnet die **Kundenseite**: Drucke, Umsatz, bezahlt/offen, Selbstkosten, Gewinn und Verschenktes
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
-  Betrag, Fehldrucke, Übergaben, letzte Drucke, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
-  (mit **Nochmal** zum Nachbestellen). Unter **Letzte Drucke** steht neben dem Preis der **Gewinn** jedes Drucks, darunter
-  die Selbstkosten (inkl. Arbeit) und ggf. das Trinkgeld; bei aufgeteilten Drucken zählt nur der Anteil dieses Kunden.
-  Im Diskret-Modus wird das wie alle Kosten verschwommen.
+  Betrag, Fehldrucke, Übergaben, einen **Verlauf** aus Drucken und Zahlungen, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
+  (mit **Nochmal** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
+  mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …*; eine Zahlung mit Betrag,
+  Notiz, für welche Drucke sie war (*gedruckt am …, nach n Tagen*) und Bon. Der Gewinn bleibt beim Druck, nie an der Zahlung.
+  Bei breitem Fenster laufen Drucke und Zahlungen in zwei Spuren links und rechts einer Datumsachse, bei schmalem Fenster und
+  auf dem Handy wird daraus eine kompakte Liste. *Alles / Drucke / Zahlungen* filtert (merkt sich der Browser). Bei
+  aufgeteilten Drucken zählt nur der Anteil dieses Kunden. Im Diskret-Modus werden Kosten wie überall verschwommen.
   Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
   eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche.

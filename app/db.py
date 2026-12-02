@@ -1171,7 +1171,7 @@ class Store:
     def payment_history(self, customer_id: int | None = None, since: float | None = None, until: float | None = None,
                         q: str | None = None, ids: list[int] | None = None) -> list[dict[str, Any]]:
         """Alle Zahlungen mit Druck und Kunde, neueste zuerst (für die Ansicht „Zahlungen“)."""
-        sql = ("SELECT p.*, jobs.task_name, jobs.code, jobs.kind, jobs.customer_id, jobs.discount, jobs.share_of, "
+        sql = ("SELECT p.*, jobs.task_name, jobs.code, jobs.kind, jobs.customer_id, jobs.discount, jobs.share_of, jobs.start_ts AS job_start, "
                "customers.name AS customer_name FROM payments p JOIN jobs ON jobs.id = p.job_id "
                "LEFT JOIN customers ON customers.id = jobs.customer_id WHERE 1=1")
         args: list[Any] = []
