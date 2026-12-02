@@ -1,4 +1,4 @@
-"""Zahlungshistorie: alle Zahlungen (Ansicht „Zahlungen“ in der Druckliste) und pro Kunde (Kundenseite).
+"""Zahlungshistorie: alle Zahlungen (Ansicht „Zahlungen“ in der Druckliste); auf der Kundenseite stehen sie im Verlauf (timeline.py).
 
 Eine Buchung „Zahlung für alle“ steht als eine Zeile mit ihren Posten darunter. Neue Buchungen tragen dafür
 eine gemeinsame Kennung (payments.batch); ältere werden über Kunde, Notiz und fast gleiche Zeit zusammengefasst.
@@ -137,22 +137,8 @@ def view(store: Store, f: dict[str, str | None]) -> str:
     return f'{kpis}<div class="phl">{_listing(groups, not cust.isdigit())}</div><p class="ohint">{hint}</p>'
 
 
-def customer_section(store: Store, customer_id: int, limit: int = 12) -> str:
-    """Abschnitt „Zahlungen“ auf der Kundenseite (neueste zuerst, Link zur ganzen Liste)."""
-    groups = group(store.payment_history(customer_id))
-    if not groups:
-        return ""
-    more = (f'<a href="./?view=pay&amp;customer={customer_id}">{t("Alle {n} Zahlungen →", n=len(groups))}</a>'
-            if len(groups) > limit else f'<a href="./?view=pay&amp;customer={customer_id}">{t("In der Druckliste öffnen →")}</a>')
-    return (f'<div class="card pcard" id="zahlungen" style="margin-top:12px"><div class="phd"><h3>{t("Zahlungen")}</h3>{more}</div>'
-            f'<div class="phl">{_listing(groups[:limit], False, groups)}</div></div>')
-
-
 CSS = """
 .phl{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.pcard .phl{border:0;border-radius:0;background:none}
-.pcard .phd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.pcard .phd a{font-size:14px}
 .pm{display:flex;justify-content:space-between;gap:10px;padding:9px 16px;font-size:13px;color:var(--muted);
  background:color-mix(in srgb,var(--bg) 45%,var(--card));border-bottom:1px solid var(--line)}
 .pm b{color:var(--fg)}.pm span{font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}

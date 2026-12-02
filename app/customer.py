@@ -11,6 +11,7 @@ from . import bulkpay as _bulkpay
 from . import payhist as _payhist
 from . import extras as _extras
 from . import orders as _orders
+from . import timeline as _tl
 from .costing import parse_materials
 from .db import Store, code_label
 from .defects import no_charge
@@ -20,7 +21,7 @@ from .stats import REVENUE_CSS, _buckets, _fmt_eur, bar_chart, discount_note, ti
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout
 
 PERIODS = {"": N_("Gesamt"), "jahr": N_("Dieses Jahr"), "12m": N_("Letzte 12 Monate")}
-LIST_N = 8
+TL_N = 24  # Einträge im Verlauf (Drucke + Zahlungen)
 MODELS_N = 5
 MATS_N = 6
 
@@ -221,19 +222,69 @@ def _badge(o: dict[str, Any]) -> str:
     return f'<span class="cb none">{t("Preis fehlt noch")}</span>'
 
 
-def _profit_cell(o: dict[str, Any]) -> str:
-    """Spalte „Gewinn“ in „Letzte Drucke“: Gewinn des Kundenanteils, Selbstkosten (inkl. Arbeit) klein darunter."""
-    cost = f'<small>{t("Kosten {v}", v=fmt_num(o["cost"], 2, "€"))}</small>' if o["cost"] >= 0.005 else ""
-    if o.get("profit") is None:
-        # verschenkt, nicht berechnet, Preis fehlt: kein Gewinn, nur die Kosten
-        return f'<td class="n calc gp"><b>–</b>{cost}</td>'
-    notes = ""
+def _extra_notes(o: dict[str, Any]) -> list[str]:
+    """Kleine Zusätze zum Gewinn eines Drucks: Selbstkosten, Trinkgeld, Rabatt."""
+    out = [t("Kosten {v}", v=fmt_num(o["cost"], 2, "€"))] if o["cost"] >= 0.005 else []
     if o.get("over"):
-        notes += f'<small>{t("inkl. {v} Trinkgeld", v=fmt_num(o["over"], 2, "€"))}</small>'
+        out.append(t("inkl. {v} Trinkgeld", v=fmt_num(o["over"], 2, "€")))
     if o.get("disc"):
-        notes += f'<small>{t("nach {v} Rabatt", v=fmt_num(o["disc"], 2, "€"))}</small>'
-    cls = "pos" if o["profit"] >= 0 else "neg"
-    return f'<td class="n calc gp {cls}"><b>{fmt_num(o["profit"], 2, "€")}</b>{cost}{notes}</td>'
+        out.append(t("nach {v} Rabatt", v=fmt_num(o["disc"], 2, "€")))
+    return out
+
+
+def _history(store: Store, cid: int, d: dict[str, Any], period: str, nobill: bool) -> str:
+    """Verlauf: Drucke des Zeitraums (nach Druckstart) und Zahlungen des Zeitraums (nach Zahlungstag), neueste oben."""
+    since, until = _period(period)
+    pay_rows = [] if nobill else _payhist.group([
+        p for p in store.payment_history(cid) if (not since or p["ts"] >= since) and (not until or p["ts"] < until)])
+    by_job: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for p in ([] if nobill else store.payment_history(cid)):
+        by_job[p["job_id"]].append(p)
+    jobs: dict[int, dict[str, Any]] = {}
+    events: list[dict[str, Any]] = []
+    for o in d["orders"]:
+        j = o["job"]
+        jobs[j["id"]] = o
+        if not j.get("start_ts"):
+            continue
+        pays = sorted(by_job.get(j["id"], []), key=lambda p: p["ts"])
+        link = ""
+        if o["state"] == "paid" and pays:
+            link = t("bezahlt am {d}", d=fmt_date(pays[-1]["ts"], "dm"))
+            if len(pays) > 1:
+                link += " " + t("({n} Zahlungen)", n=len(pays))
+        elif o["state"] == "part" and pays:
+            link = (t("{v} bezahlt am {d}", v=fmt_num(o["paid"], 2, "€"), d=fmt_date(pays[-1]["ts"], "dm")) if len(pays) == 1
+                    else t("{v} bezahlt, zuletzt am {d}", v=fmt_num(o["paid"], 2, "€"), d=fmt_date(pays[-1]["ts"], "dm")))
+        elif o["state"] == "open":
+            link = t("noch nicht bezahlt")
+        events.append({"kind": "print", "ts": j["start_ts"], "title": j.get("task_name") or t("Druck"),
+                       "href": f'job?id={j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["id"]}',
+                       "ref": code_label(j.get("code")), "price": o["price"], "profit": o.get("profit"),
+                       "badge": _badge(o), "link": link, "extra": _extra_notes(o)})
+    for g in pay_rows:
+        items = g["items"]
+        if len(items) > 1:
+            label, action = t("Zahlung für {n} Posten", n=len(items)), _payhist._receipt_link(g)
+        else:
+            o = jobs.get(items[0]["job_id"])
+            part = o is not None and o.get("price") is not None and items[0]["amount"] < o["price"] - 0.005
+            label, action = (t("Teilzahlung") if part else t("Zahlung")), _payhist._bon_link(items[0])
+        events.append({"kind": "pay", "ts": g["ts"], "label": label, "amount": g["total"], "note": g.get("note"),
+                       "action": action,
+                       "items": [{"title": p.get("task_name") or t("Druck"), "href": f'job?id={p["job_id"]}#ab',
+                                  "ref": code_label(p.get("code")) or t("Nr. {id}", id=p["job_id"]),
+                                  "printed_ts": (jobs[p["job_id"]]["job"].get("start_ts") if p["job_id"] in jobs else p.get("job_start"))}
+                                 for p in items]})
+    events.sort(key=lambda ev: (-ev["ts"], ev["kind"] != "pay"))
+    if not events:
+        return (f'<div class="card tl"><h3>{t("Verlauf")}</h3>'
+                f'<p class="muted" style="margin:0">{t("Im Zeitraum keine Drucke.")}</p></div>')
+    n_pr = sum(1 for ev in events if ev["kind"] == "print")
+    links = [f'<a href="./?customer={cid}">{t("Alle {n} Drucke →", n=n_pr) if n_pr else t("Drucke →")}</a>']
+    if pay_rows:
+        links.append(f'<a href="./?view=pay&amp;customer={cid}">{t("Zahlungen in der Druckliste →")}</a>')
+    return _tl.render(events[:TL_N], t("Verlauf"), profit=not nobill, pays=not nobill, more=" ".join(links), all_events=events)
 
 
 def page_customer(store: Store, cid: int, period: str | None = None) -> str | None:
@@ -311,20 +362,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         facts.append((t("Übergeben"), t("{d} von {n} Stück", d=int(tot["delivered"]), n=int(tot["qty"])), ""))
     fc = "".join(f'<div><span>{e(a)}</span><b>{e(b)}</b>{f"<small>{e(s)}</small>" if s else ""}</div>' for a, b, s in facts)
 
-    lrows = ""
-    for o in d["orders"][:LIST_N]:
-        j = o["job"]
-        ref = code_label(j.get("code"))
-        lrows += (f'<tr><td class="d">{fmt_date(j.get("start_ts"), "dm")}</td>'
-                  f'<td><a href="job?id={j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["id"]}">{e(j.get("task_name") or t("Druck"))}</a>'
-                  f'<small><span class="mb">{fmt_date(j.get("start_ts"), "dm")}{" · " if ref else ""}</span>{e(ref)}</small></td>'
-                  f'<td class="n">{fmt_num(o["price"], 2, "€") if o["price"] is not None else "–"}<span class="mb">{_badge(o)}</span></td>'
-                  f'{"" if nobill else _profit_cell(o)}<td class="n st">{_badge(o)}</td></tr>')
-    more = (f'<a class="more" href="./?customer={cid}">{t("Alle {n} Drucke in der Druckliste →", n=n)}</a>' if n > LIST_N else "")
-    thead = ("" if nobill else f'<thead><tr><th>{t("Datum")}</th><th>{t("Druck")}</th><th class="n">{t("Preis")}</th>'
-             f'<th class="n calc">{t("Gewinn")}</th><th class="st"></th></tr></thead>')
-    orders = (f'<table class="lt lp">{thead}<tbody>{lrows}</tbody></table>{more}' if lrows
-              else f'<p class="muted" style="margin:0">{t("Im Zeitraum keine Drucke.")}</p>')
+    history = _history(store, cid, d, period, nobill)
 
     mats = d["mats"][:MATS_N]
     mx = max((g for _, g in mats), default=0) or 1
@@ -353,11 +391,10 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         credit_card = (f'<div class="card" id="guthaben"><h3>{t("Guthaben")}: {fmt_num(balance, 2, "€")}</h3>'
                        f'<p class="muted" style="font-size:13px">{t("Zu viel Gezahltes, das bei der nächsten Zahlung mitverwendet werden kann.")}</p>'
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
-    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}</style>{head}<div class="rvk">{kp}</div>'
+    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}{_tl.CSS}</style>{head}<div class="rvk">{kp}</div>'
             f'<div class="cg" style="align-items:start">{_orders.customer_card(store, cid)}{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'
-            f'<div class="card"><h3>{t("Letzte Drucke")}</h3>{orders}</div>'
             f'<div class="card"><h3>{t("Filament")}</h3>{mat}</div>{credit_card}</div>'
-            f'{"" if nobill else _payhist.customer_section(store, cid)}'
+            f'{history}'
             f'<p class="muted" style="font-size:13px;margin:12px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte.")}</p>')
-    return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS)
+    return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS)

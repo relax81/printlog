@@ -68,7 +68,7 @@ def test_gewinn_pro_druck() -> None:
     assert by["Hut"].get("profit") is None and round(by["Hut"]["cost"], 2) == 3.0
     assert round(sum(o.get("profit") or 0 for o in d["orders"]), 2) == round(d["tot"]["profit"], 2)
     html = page_customer(store, cid)
-    assert '<th class="n calc">Gewinn</th>' in html and "12,00 €" in html and "Kosten 3,00 €" in html
+    assert "Verlauf" in html and "Gewinn 12,00 €" in html and "Kosten 3,00 €" in html
     assert "inkl. 9,60 € Trinkgeld" in html
 
 
@@ -78,3 +78,23 @@ def test_eigenbedarf() -> None:
     _job(store, cid, "Upload")
     html = page_customer(store, cid)
     assert "Eigenbedarf" in html and "Umsatz pro Monat" not in html and "<th" not in html
+
+
+def test_verlauf_drucke_und_zahlungen() -> None:
+    """Verlauf: Druck und Zahlung in einer Liste, Zahlung zeigt Druckdatum und Abstand, kein Gewinn an der Zahlung."""
+    store = Store(Path(tempfile.mkdtemp()) / "t.db")
+    cid = store.save_customer(None, "Siggi", None, None, 80)
+    a = _job(store, cid, "Clip", ago=5 * 86400)          # 5,40 €
+    store.add_payment(a, 2.0, ts=time.time() - 3 * 86400)
+    _job(store, cid, "Hut", ago=86400)
+    html = page_customer(store, cid)
+    assert "Teilzahlung" in html and "nach 2 Tagen" in html and "2,00 € bezahlt am" in html
+    assert "noch nicht bezahlt" in html and 'data-f="pay"' in html and "<h3>Letzte Drucke" not in html
+    # Liste: Hut (neuer) vor der Zahlung vor Clip
+    lst = html[html.index('class="tll"'):]
+    assert lst.index("Hut") < lst.index("Teilzahlung") < lst.index("Clip")
+    # Eigenbedarf: nur Drucke, kein Filter
+    own = store.save_customer(None, "MakerWorld", None, None, no_billing=True)
+    _job(store, own, "Upload")
+    html = page_customer(store, own)
+    assert "Upload" in html and 'data-f="pay"' not in html

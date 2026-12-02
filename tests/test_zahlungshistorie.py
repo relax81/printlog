@@ -40,7 +40,9 @@ def test_gruppen() -> None:
     assert sorted(p["id"] for p in groups[0]["items"]) == sorted(r["payments"])
     html = payhist.view(store, {"customer": str(cid)})
     assert "Zahlung für 3 Posten" in html and "export/quittung.png?ids=" in html and "asof=" in html
-    assert payhist.customer_section(store, cid)
+    from app.customer import page_customer
+    page = page_customer(store, cid)
+    assert 'class="card tl' in page and "Zahlung für 3 Posten" in page and "export/quittung.png?ids=" in page
 
 
 def test_bon_zum_zahlungstag_und_quittung() -> None:
