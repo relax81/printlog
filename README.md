@@ -161,7 +161,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   container (Tesseract) and is a typing aid – check the values. Or enter them **by hand** (time per plate, grams per filament).
   Every value stays editable, plates can be left out. printlog then
   compares **all your printers**: filament from your prices, printer from depreciation + maintenance, power from the
-  printer's average draw in your past prints (or its fixed wattage) × the average electricity price of your past prints.
+  printer's average draw in your past prints (or its fixed wattage) × your electricity price (*Settings → Electricity*, otherwise the average of your past prints).
   The printer from the profile is preselected (*detected*), others use the same time as an estimate (~); printers that
   MakerWorld does not list as compatible are greyed out. With sets, pieces per set, work, accessories and a margin (general
   or a customer's) you get the price and the price per piece. **Create as new order** or **Add** to an open order makes a
@@ -307,7 +307,7 @@ Home Assistant stays lean: it only sends events. All logic and evaluation happen
 | Home Assistant | Recent version (the blueprint needs 2024.10 or newer). |
 | [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) | Installed via HACS. Provides the `…_print_status`, `…_print_weight`, `…_task_name`, AMS tray sensors and `image.…_cover_image`. |
 | Smart plug per printer *(optional)* | Needs an **energy** sensor (kWh, total) and ideally a **power** sensor (W). Shelly, Tasmota, Zigbee plugs etc. all work. Without a plug, set a fixed wattage per printer in printlog. |
-| Electricity price | An entity holding €/kWh, e.g. a number helper. |
+| Electricity price | Set it in printlog (*Settings → Electricity*), or *(optional)* an entity holding €/kWh, e.g. a number helper. |
 | Docker | Docker Compose or Portainer on any host that can reach Home Assistant. |
 
 Other printer brands are not supported out of the box (see [Other printers](#other-printers)).
@@ -318,7 +318,7 @@ Other printer brands are not supported out of the box (see [Other printers](#oth
 
 1. Install the **Bambu Lab** integration via HACS and add your printers.
 2. *(Optional)* Add a smart plug for each printer.
-3. Create the electricity price helper: *Settings → Devices & services → Helpers → Create helper → Number*,
+3. *(Optional, if you don't enter the price in printlog under Settings → Electricity)* Create the electricity price helper: *Settings → Devices & services → Helpers → Create helper → Number*,
    unit €/kWh, step 0.001, and set your price. printlog reads `input_number.strompreis` by default; if you name it
    differently (e.g. `input_number.electricity_price`), set `PRICE_ENTITY` accordingly or pick it in the blueprint.
 4. Create a **long-lived access token**: click your user profile → *Security* → *Long-lived access tokens* → *Create token*.
@@ -376,6 +376,7 @@ Open **Settings**:
 
 - **Printer** – printlog fills this in from the first event of each automation. A ✓ shows the live value from Home Assistant,
   ⚠ an entity that does not exist. Set **Fixed power (W)** for printers without a plug. You can also add printers by hand.
+- **Electricity** – your price per kWh. It is stored with each print when it ends, so a change only applies to new prints; optionally retroactively from a date (e.g. after a tariff change) or for prints that have no price yet. Empty = the price comes from Home Assistant as before. The consumption (kWh) still comes from the smart plug via Home Assistant.
 - **Costs** – purchase price, expected lifetime in print hours, maintenance per 1000 print hours (everything that wears with running time: nozzle, belts, grease, filters, build plate) for each printer. Older values (maintenance per year, wear per hour) are converted automatically so the hourly rate stays the same.
 - **Filament** – €/kg per filament type, optionally per exact product. Under **Your filaments** you add your own with brand,
   product and type (e.g. Sunlu · PLA Silk · PLA), since printers usually only report "Generic" or "Bambu". Without a price of
@@ -402,7 +403,7 @@ All settings are environment variables (in `.env` or the Portainer stack). Every
 |---|---|---|
 | `HA_URL` | `http://homeassistant.local:8123` | Home Assistant address as reachable from the container. |
 | `HA_TOKEN` | – (required) | Long-lived access token. |
-| `PRICE_ENTITY` | `input_number.strompreis` | Price per kWh, read when an event carries no price. |
+| `PRICE_ENTITY` | `input_number.strompreis` | Price per kWh, read when an event carries no price. Ignored once a price is set under *Settings → Electricity*. |
 | `TZ` | `Europe/Berlin` | Time zone for dates, statistics and backups. |
 | `PRINTLOG_PORT` | `8095` | Port on the Docker host. |
 | `BACKUP_DIR` | empty (off) | Backup target inside the container, e.g. `/backup` (mount a folder there in `docker-compose.yml`). |
@@ -692,8 +693,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Container (Tesseract) und ist eine Abtipp-Hilfe – Werte kurz prüfen. Oder du trägst sie **von Hand** ein (Zeit pro
   Platte, Gramm pro Filament). Alle Werte bleiben änderbar, Platten lassen sich abwählen.
   Dann vergleicht printlog **alle deine Drucker**: Filament nach deinen Preisen, Drucker aus Abschreibung + Wartung,
-  Strom aus dem Ø-Verbrauch des Druckers in deinen bisherigen Drucken (sonst feste Leistung) × Ø-Strompreis deiner
-  bisherigen Drucke. Der Drucker aus dem Profil ist vorausgewählt (*erkannt*), für andere gilt dieselbe Zeit als Näherung
+  Strom aus dem Ø-Verbrauch des Druckers in deinen bisherigen Drucken (sonst feste Leistung) × Strompreis
+  (*Einstellungen → Strom*, sonst Ø deiner bisherigen Drucke). Der Drucker aus dem Profil ist vorausgewählt (*erkannt*), für andere gilt dieselbe Zeit als Näherung
   (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
   Marge (allgemein oder die eines Kunden) gibt es den Preis und den Preis pro Stück. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an
@@ -835,7 +836,7 @@ Home Assistant bleibt schlank und schickt nur Events. Logik und Auswertung passi
 | Home Assistant | Aktuelle Version (der Blueprint braucht 2024.10 oder neuer). |
 | [Bambu-Lab-Integration](https://github.com/greghesp/ha-bambulab) | Über HACS. Liefert `…_print_status`, `…_print_weight`, `…_task_name`, die AMS-Fach-Sensoren und `image.…_cover_image`. |
 | Steckdose pro Drucker *(optional)* | Braucht einen **Energie**-Sensor (kWh, Gesamtzähler) und am besten einen **Leistungs**-Sensor (W). Shelly, Tasmota, Zigbee usw. Ohne Steckdose trägst du in printlog eine feste Leistung pro Drucker ein. |
-| Strompreis | Eine Entität mit €/kWh, z. B. ein Zahlenwert-Helfer `input_number.strompreis`. |
+| Strompreis | In printlog eintragen (*Einstellungen → Strom*) oder *(optional)* eine Entität mit €/kWh, z. B. ein Zahlenwert-Helfer `input_number.strompreis`. |
 | Docker | Docker Compose oder Portainer auf einem Rechner, der Home Assistant erreicht. |
 
 ### Installation
@@ -844,7 +845,7 @@ Home Assistant bleibt schlank und schickt nur Events. Logik und Auswertung passi
 
 1. Die **Bambu-Lab**-Integration über HACS installieren und die Drucker hinzufügen.
 2. *(Optional)* Pro Drucker eine Steckdose mit Strommessung einbinden.
-3. Strompreis-Helfer anlegen: *Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Zahlenwert*,
+3. *(Optional, falls du den Preis nicht in printlog unter Einstellungen → Strom einträgst)* Strompreis-Helfer anlegen: *Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Zahlenwert*,
    Name z. B. „Strompreis“ (Entität `input_number.strompreis`), Einheit €/kWh, Schrittweite 0,001, Preis eintragen.
 4. Ein **langlebiges Zugriffstoken** erstellen: Benutzerprofil → *Sicherheit* → *Langlebige Zugriffstokens* → *Token erstellen*,
    Name `printlog`, Token kopieren.
@@ -903,6 +904,7 @@ Unter **Einstellungen**:
 
 - **Drucker** – füllt printlog mit dem ersten Event jeder Automation selbst aus. ✓ zeigt den aktuellen Wert aus Home Assistant,
   ⚠ eine Entität, die es nicht gibt. Für Drucker ohne Steckdose **Feste Leistung (W)** eintragen. Drucker lassen sich auch von Hand anlegen.
+- **Strom** – dein Preis pro kWh. Er wird beim Druckende im Druck gespeichert, eine Änderung gilt also nur für neue Drucke; optional rückwirkend ab einem Datum (z. B. nach einem Tarifwechsel) oder für Drucke, die noch keinen Preis haben. Leer = Preis kommt wie bisher aus Home Assistant. Der Verbrauch (kWh) kommt weiter von der Steckdose über Home Assistant.
 - **Kosten** – Anschaffungspreis, erwartete Lebensdauer in Druckstunden, Wartung pro 1000 Druckstunden (alles, was mit der Laufzeit verschleißt: Düse, Riemen, Fett, Filter, Druckplatte) je Drucker. Ältere Werte (Wartung pro Jahr, Verschleiß pro Stunde) werden automatisch so umgerechnet, dass der Stundensatz gleich bleibt.
 - **Filament** – €/kg pro Filamenttyp, optional pro Sorte. Unter **Eigene Filamente** legst du deine Filamente mit Hersteller,
   Sorte und Typ an (z. B. Sunlu · PLA Silk · PLA), denn die Drucker melden meist nur „Generic“ oder „Bambu“. Ohne eigenen
@@ -929,7 +931,7 @@ Umgebungsvariablen (in `.env` oder im Portainer-Stack); alles andere stellst du 
 |---|---|---|
 | `HA_URL` | `http://homeassistant.local:8123` | Adresse von Home Assistant, wie der Container sie erreicht. |
 | `HA_TOKEN` | – (Pflicht) | Langlebiges Zugriffstoken. |
-| `PRICE_ENTITY` | `input_number.strompreis` | Preis pro kWh, falls ein Event keinen Preis mitbringt. |
+| `PRICE_ENTITY` | `input_number.strompreis` | Preis pro kWh, falls ein Event keinen Preis mitbringt. Unwichtig, sobald unter *Einstellungen → Strom* ein Preis steht. |
 | `TZ` | `Europe/Berlin` | Zeitzone für Datum, Statistik und Backup. |
 | `PRINTLOG_PORT` | `8095` | Port auf dem Docker-Host. |
 | `BACKUP_DIR` | leer (aus) | Backup-Ziel im Container, z. B. `/backup` (dort in `docker-compose.yml` einen Ordner einhängen). |

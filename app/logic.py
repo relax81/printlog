@@ -24,6 +24,7 @@ import json
 from .i18n import N_
 from .costing import compute, parse_materials
 from .db import Store
+from . import energy
 from . import printers as pcfg
 
 log = logging.getLogger("printlog.logic")
@@ -210,7 +211,8 @@ class Processor:
         if end_kwh is None:
             end_kwh = job["end_kwh"]
         price = _num(data.get("price"))
-        self._close(job, end_kwh, price if price is not None else job["price"], ts)
+        price = energy.effective(self.store, price if price is not None else job["price"])
+        self._close(job, end_kwh, price, ts)
 
     # ---- Abschluss -------------------------------------------------------
 
@@ -279,7 +281,7 @@ class Processor:
     def sweep(self, default_price: float | None) -> None:
         """Schließt Jobs, deren final-Event nie kam."""
         for job in self.store.stale_closing(time.time() - FINAL_GRACE_S):
-            price = job["price"] if job["price"] is not None else default_price
+            price = energy.effective(self.store, job["price"] if job["price"] is not None else default_price)
             self._close(job, job["end_kwh"], price, job["end_ts"],
                         extra_note=N_("Abkühlphase nicht gemessen"))
 
