@@ -8,6 +8,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from . import beds
 from .costing import parse_materials
 from .db import Store
 from .defects import DEFECTS, no_charge
@@ -312,7 +313,7 @@ def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any]) -> str
             f'<p class="muted" style="font-size:13px;margin:8px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte. Ohne Kunden mit „Keine Abrechnung“ und ohne Fehldrucke, die nicht berechnet werden.")}</p>')
 
 
-def page_stats(store: Store, period: str) -> str:
+def page_stats(store: Store, period: str, power: str = "material") -> str:
     if period not in PERIODS:
         period = "month"
     names = printer_names(store)
@@ -378,7 +379,7 @@ def page_stats(store: Store, period: str) -> str:
     ) or f'<tr><td colspan="7" class="muted">{t("Im Zeitraum noch keine Drucke.")}</td></tr>'
 
     seg = "".join(
-        f'<a href="stats?period={k}" class="{"on" if k == period else ""}">{t(lbl)}</a>' for k, (lbl, _) in PERIODS.items()
+        f'<a href="stats?period={k}{"&amp;power=plate" if power == "plate" else ""}" class="{"on" if k == period else ""}">{t(lbl)}</a>' for k, (lbl, _) in PERIODS.items()
     )
     range_txt = {"day": t("letzte 30 Tage"), "week": t("letzte 12 Wochen"), "month": t("letzte 12 Monate")}[period]
 
@@ -393,7 +394,7 @@ def page_stats(store: Store, period: str) -> str:
 <table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Stunden")}</th><th class="n">{t("Erfolg")}</th>
 <th class="n">{t("Filament")}</th><th class="n">{t("Energie")}</th><th class="n">{t("Kosten")}</th></tr></thead><tbody>{printer_rows}</tbody></table></div></div>
 </div>
-{_power_card(store, names)}
+{_power_card(store, names, period, power)}
 {_defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])}
 {_revenue_card(keys, labels, revenue_data(store, period, since.timestamp(), until.timestamp()))}
 <h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2>
@@ -401,62 +402,78 @@ def page_stats(store: Store, period: str) -> str:
     return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>')
 
 
-def power_data(store: Store) -> list[dict[str, Any]]:
-    """Ø Leistung je Drucker und Hauptmaterial aus allen bisher gemessenen Drucken.
+def power_data(store: Store, by: str = "material") -> list[dict[str, Any]]:
+    """Ø Leistung je Drucker und Hauptmaterial (by="material") bzw. Druckplatte (by="plate").
 
     Nur Drucke mit echtem Zählerstand (Start und Ende), mindestens 10 Minuten, keine Fehldrucke/Abbrüche:
     Aufheizen ohne Druck würde den Schnitt verzerren. Material = Typ mit den meisten Gramm.
+    Die Zeile mit leerem Schlüssel ("") ist der Schnitt über alle Drucke des Druckers.
     """
     rows = store._conn.execute(
-        "SELECT printer, materials, kwh, (end_ts - start_ts) / 3600.0 h FROM jobs "
+        "SELECT printer, materials, kwh, bed_type, bed_temp, (end_ts - start_ts) / 3600.0 h FROM jobs "
         f"WHERE state = 'done' AND {Store.REAL_SQL} AND start_kwh IS NOT NULL AND end_kwh IS NOT NULL AND kwh > 0 "
         f"AND end_ts > start_ts + 600 AND NOT {Store.SCRAP_SQL}"
     ).fetchall()
     out: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in rows:
-        mats = parse_materials(r["materials"])
-        by_type: dict[str, float] = defaultdict(float)
-        for m in mats:
-            by_type[m.get("type") or "?"] += m.get("grams") or 0
-        main = max(by_type, key=by_type.get) if by_type else "?"
-        multi = len([m for m in mats if (m.get("grams") or 0) > 0]) > 1
-        for key in ((r["printer"], main), (r["printer"], "")):
+        if by == "plate":
+            col = r["bed_type"] or "?"
+        else:
+            by_type: dict[str, float] = defaultdict(float)
+            for m in parse_materials(r["materials"]):
+                by_type[m.get("type") or "?"] += m.get("grams") or 0
+            col = max(by_type, key=lambda k: by_type[k]) if by_type else "?"
+        for key in ((r["printer"], col), (r["printer"], "")):
             d = out[key]
             d["n"] += 1
             d["h"] += r["h"]
             d["kwh"] += r["kwh"]
-            d["multi"] += multi
-    return [{"printer": p, "mtype": m, **v} for (p, m), v in out.items()]
+            if r["bed_temp"]:
+                d["temp_sum"] += r["bed_temp"]
+                d["temp_n"] += 1
+    return [{"printer": p, "col": c, **v} for (p, c), v in out.items()]
 
 
-def _power_card(store: Store, names: dict[str, str]) -> str:
-    data = power_data(store)
+def _power_card(store: Store, names: dict[str, str], period: str, by: str) -> str:
+    by = "plate" if by == "plate" else "material"
+    data = power_data(store, by)
     if not data:
         return ""
-    cell = {(d["printer"], d["mtype"]): d for d in data}
+    cell = {(d["printer"], d["col"]): d for d in data}
     printers = [p for p in names if (p, "") in cell] + sorted({d["printer"] for d in data} - set(names))
-    seen = {d["mtype"] for d in data if d["mtype"]}
-    mats = [m for m in MATERIAL_ORDER if m in seen] + sorted(seen - set(MATERIAL_ORDER))
+    seen = {d["col"] for d in data if d["col"]}
+    if by == "plate":
+        cols = [k for k in beds.LABELS if k in seen] + sorted(seen - set(beds.LABELS) - {"?"}) + (["?"] if "?" in seen else [])
+        head_lbl = {c: beds.label(None if c == "?" else c) for c in cols}
+    else:
+        cols = [m for m in MATERIAL_ORDER if m in seen] + sorted(seen - set(MATERIAL_ORDER))
+        head_lbl = {c: c for c in cols}
 
-    def td(p: str, m: str) -> str:
-        d = cell.get((p, m))
-        lbl = e(m or t("Alle"))
+    def td(p: str, c: str) -> str:
+        d = cell.get((p, c))
+        lbl = e(head_lbl.get(c) or t("Alle"))
         if not d or d["h"] <= 0:
             return f'<td class="n muted" data-l="{lbl}">–</td>'
         w = d["kwh"] / d["h"] * 1000
         sub = tn(int(d["n"]), "{n} Druck · {h}", "{n} Drucke · {h}", h=fmt_hours(d["h"]))
+        if by == "plate" and d.get("temp_n"):
+            sub += f' · {d["temp_sum"] / d["temp_n"]:.0f} °C'
         weak = " muted" if d["h"] < 3 else ""
         return (f'<td class="n{weak}" data-l="{lbl}"><b>{w:.0f} W</b>'
                 f'<small class="muted" style="display:block">{e(sub)}</small></td>')
 
-    head = "".join(f'<th class="n">{e(m)}</th>' for m in mats)
+    head = "".join(f'<th class="n">{e(head_lbl[c])}</th>' for c in cols)
     body = "".join(
-        f'<tr><td>{e(names.get(p, p))}</td>{td(p, "")}{"".join(td(p, m) for m in mats)}</tr>' for p in printers)
-    return f"""<div class="card"><h3>{t("Ø Leistung nach Drucker und Material")}</h3>
-<p class="muted" style="margin:0 0 8px">{t("Alle bisher gemessenen Drucke (Steckdose Start bis Ende, inkl. Aufheizen), ohne Fehldrucke und Drucke unter 10 Minuten. Material = Hauptmaterial nach Gramm. Grau: weniger als 3 Stunden Daten.")}</p>
+        f'<tr><td>{e(names.get(p, p))}</td>{td(p, "")}{"".join(td(p, c) for c in cols)}</tr>' for p in printers)
+    seg = "".join(f'<a href="stats?period={period}&amp;power={k}#power" class="{"on" if k == by else ""}">{t(lbl)}</a>'
+                  for k, lbl in (("material", N_("Material")), ("plate", N_("Druckplatte"))))
+    note = (t("Platte und Betttemperatur speichert printlog ab dem Blueprint-Update; ältere Drucke stehen unter „ohne Angabe“.")
+            if by == "plate" else t("Material = Hauptmaterial nach Gramm."))
+    return f"""<div class="card" id="power"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+<h3 style="margin:0">{t("Ø Leistung nach Drucker und Druckplatte") if by == "plate" else t("Ø Leistung nach Drucker und Material")}</h3><span class="seg">{seg}</span></div>
+<p class="muted" style="margin:8px 0">{t("Alle bisher gemessenen Drucke (Steckdose Start bis Ende, inkl. Aufheizen), ohne Fehldrucke und Drucke unter 10 Minuten.")} {note} {t("Grau: weniger als 3 Stunden Daten.")}</p>
 <div class="wrap" style="border:0"><table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Alle")}</th>{head}</tr></thead>
 <tbody>{body}</tbody></table></div></div>"""
-
 
 def heatmap(store: Store) -> str:
     today = date.today()

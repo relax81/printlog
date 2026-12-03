@@ -30,7 +30,7 @@ import re
 import time
 from typing import Any, Awaitable, Callable
 
-from . import spools
+from . import beds, spools
 from .costing import compute, parse_materials
 from .db import Store
 from .ha import HomeAssistant
@@ -46,6 +46,8 @@ STOP_TO = {"finish", "failed"}
 ENERGY_LOOKBACK_S = 15 * 60     # Plug meldet etwa minütlich; so weit zurück suchen
 
 SEEN_KEY = "ha_seen_ts"
+BED_KEY = "bed_tried"             # Job-IDs, deren Druckplatte schon im HA-Verlauf gesucht wurde
+BED_LOOKBACK_S = 10 * 24 * 3600  # so weit reicht der Recorder standardmäßig
 SPLIT_KEY = "split_tried"         # Job-IDs, deren Filamentaufteilung schon versucht wurde          # zuletzt mit HA verbunden (Unix-Zeit)
 
 OVERLAP_S = 5 * 60               # Sicherheitsabstand vor der letzten Verbindung
@@ -127,6 +129,41 @@ class Recovery:
             self.store.refresh_projects()
         return n
 
+    async def fill_beds(self) -> int:
+        """Druckplatte und Betttemperatur für Drucke der letzten Tage aus dem HA-Verlauf nachtragen."""
+        if not self.ha.connected:
+            return 0
+        tried = set(json.loads(self.store.settings().get(BED_KEY) or "[]"))
+        cfgs = pcfg.by_key(self.store)
+        now = time.time()
+        n = 0
+        for job in self.store.done_jobs():
+            start, end = job.get("printer_start_ts") or job.get("start_ts"), job.get("end_ts")
+            if job["id"] in tried or job.get("bed_type") or not start or not end or now - end > BED_LOOKBACK_S:
+                continue
+            cfg = cfgs.get(job["printer"]) or {}
+            kind_e, temp_e = _sensor(cfg, "print_bed_type"), _sensor(cfg, "bed_target_temperature")
+            if not kind_e:
+                continue
+            try:
+                history = await self.ha.get_history([kind_e, temp_e], start - 60, end)
+            except Exception:  # noqa: BLE001
+                log.exception("Druckplatte für Job %s aus dem HA-Verlauf fehlgeschlagen", job["id"])
+                continue
+            tried.add(job["id"])
+            temps = [v for _, s in history.get(temp_e, []) if (v := _num(s))]
+            # Platte zum Druckstart (+2 min: beim Vorbereiten kann sie noch „unknown“ sein)
+            points = [(ts, s) for ts, s in history.get(kind_e, []) if beds.parse({"bed_type": s})]
+            kinds = [s for ts, s in points if ts <= start + 120] or [s for _, s in points][:1]
+            found = beds.parse({"bed_type": kinds[-1] if kinds else None, "bed_temp": max(temps) if temps else None})
+            if found:
+                self.store.update(job["id"], **found)
+                n += 1
+        self.store.set_setting(BED_KEY, json.dumps(sorted(tried)[-1000:]))
+        if n:
+            log.info("Druckplatte für %d Drucke aus dem HA-Verlauf nachgetragen", n)
+        return n
+
     def mark_seen(self) -> None:
         self.store.set_setting(SEEN_KEY, f"{time.time():.0f}")
 
@@ -154,7 +191,8 @@ class Recovery:
         entities: list[str] = []
         for key, cfg in printers.items():
             entities += [_status(cfg), _energy(cfg), _sensor(cfg, "task_name"),
-                         _sensor(cfg, "start_time"), _sensor(cfg, "print_progress")]
+                         _sensor(cfg, "start_time"), _sensor(cfg, "print_progress"),
+                         _sensor(cfg, "print_bed_type"), _sensor(cfg, "bed_target_temperature")]
         entities = list(dict.fromkeys(e for e in entities if e))
         if not entities:
             return
@@ -236,6 +274,8 @@ class Recovery:
             "task_name": _state_at(history.get(_sensor(cfg, "task_name"), []), ts),
             "printer_start_time": _state_at(history.get(_sensor(cfg, "start_time"), []), ts),
             "progress": _value_at(history.get(_sensor(cfg, "print_progress"), []), ts),
+            "bed_type": _state_at(history.get(_sensor(cfg, "print_bed_type"), []), ts),
+            "bed_temp": _value_at(history.get(_sensor(cfg, "bed_target_temperature"), []), ts),
             "price": price,
             "image_entity": pcfg.image_entity(cfg),
         }

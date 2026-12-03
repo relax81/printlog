@@ -24,6 +24,7 @@ import json
 from .i18n import N_
 from .costing import compute, parse_materials
 from .db import Store
+from . import beds
 from . import printers as pcfg
 
 log = logging.getLogger("printlog.logic")
@@ -106,7 +107,7 @@ class Processor:
                 val = _text(data.get(key))
                 if val and not old.get(key):
                     fields[key] = val
-            for key, val in _gcode(data).items():
+            for key, val in {**_gcode(data), **beds.parse(data)}.items():
                 if not old.get(key):
                     fields[key] = val
             if fields:
@@ -134,6 +135,7 @@ class Processor:
             weight_g=_num(data.get("weight_g")),
             materials=_materials_json(data.get("materials")),
             **_gcode(data),
+            **beds.parse(data),
         )
         log.info("Start %s Job %s (%s)", printer, job_id, data.get("task_name"))
         image_entity = _text(data.get("image_entity"))
@@ -162,6 +164,9 @@ class Processor:
         materials = _materials_json(data.get("materials"))
         if materials:
             fields["materials"] = materials
+
+        # Platte/Betttemperatur kommen mit dem Start; beim Ende nur ergänzen (Soll-Temperatur ist dann oft schon 0).
+        fields.update({k: v for k, v in beds.parse(data).items() if not (job or {}).get(k)})
 
         printer_start = _parse_iso(data.get("printer_start_time"))
         if job is None:

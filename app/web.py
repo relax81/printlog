@@ -602,7 +602,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.get("/stats")
     async def stats(request: web.Request) -> web.Response:
-        return _html(page_stats(store, request.query.get("period", "month")))
+        return _html(page_stats(store, request.query.get("period", "month"), request.query.get("power", "material")))
 
     @routes.get("/calendar")
     async def calendar(request: web.Request) -> web.Response:

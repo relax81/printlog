@@ -179,6 +179,8 @@ actions:
       gcode_plate: "{{ states('sensor.' ~ prefix ~ '_gcode_filename') }}"
       gcode_file: "{{ states('sensor.' ~ prefix ~ '_gcode_file_downloaded') }}"
       weight_g: "{{ states('sensor.' ~ prefix ~ '_print_weight') }}"
+      bed_type: "{{ states('sensor.' ~ prefix ~ '_print_bed_type') }}"
+      bed_temp: "{{ states('sensor.' ~ prefix ~ '_bed_target_temperature') }}"
       image_entity: "image.{{ prefix }}_cover_image"
       status_entity: "{{ status_entity }}"
       energy_entity: "{{ energy_entity }}"

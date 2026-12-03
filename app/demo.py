@@ -691,6 +691,9 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
             job_note = L(rnd.choice(JOB_NOTES))
         end = j["start"] + (j["end"] - j["start"]) * progress / 100
         watts = p["watts"].get(j["type"], 120) * rnd.uniform(0.9, 1.1)
+        bed = _demo_bed(idx, j["type"], j["start"])  # eigener Zufall: ändert die übrigen Demo-Daten nicht
+        if bed:
+            watts *= DEMO_BED_FACTOR[bed[0]]
         kwh = round((end - j["start"]) / 3600 * watts / 1000 + rnd.uniform(0.006, 0.02), 3)
         start_kwh = round(meter[p["key"]], 3)
         meter[p["key"]] += kwh + rnd.uniform(0.01, 0.08)  # Standby zwischen den Drucken
@@ -702,6 +705,8 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
             weight_g=round(j["grams"], 2), progress=progress, materials=json.dumps(j["materials"]),
             quantity=j["qty"] if j["qty"] > 1 else None, scrap=scrap, job_note=job_note, created_at=j["start"],
             customer_id=cust_ids[j["cust"]] if j["cust"] is not None else None)
+        if bed:
+            fields.update(bed_type=bed[0], bed_temp=bed[1])
         if idx in incomplete and status == "fertig":
             fields.update(status="unvollständig", start_kwh=None, kwh=None, cost=None, note="Druckstart nicht empfangen")
         if o[7] and rnd.random() < 0.55:
@@ -917,3 +922,17 @@ def create_demo_app(data_dir: Path, real_store: Store) -> web.Application:
     app.router.add_post("/demo-neu", regenerate)
     setup_routes(app, store, image_dir, DemoHA(), demo=True)
     return app
+
+
+# Druckplatte in der Demo: erst die letzten ~10 Wochen (wie nach dem Blueprint-Update), passend zum Material
+DEMO_BED_FACTOR = {"cool_plate": 0.9, "supertack_plate": 0.92, "textured_plate": 1.0, "eng_plate": 1.12}
+_DEMO_BEDS = {"PLA": [("textured_plate", 55), ("cool_plate", 35), ("supertack_plate", 40)],
+              "PETG": [("textured_plate", 70), ("eng_plate", 70)], "ASA": [("eng_plate", 100)],
+              "ABS": [("eng_plate", 100)], "TPU": [("textured_plate", 35)]}
+
+
+def _demo_bed(idx: int, mtype: str, start: float) -> tuple[str, int] | None:
+    if time.time() - start > 70 * 86400:
+        return None
+    opts = _DEMO_BEDS.get(mtype) or [("textured_plate", 55)]
+    return random.Random(idx * 7919).choice(opts)

@@ -180,7 +180,11 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 **Evaluation**
 
 - **Statistics** by day, week or month: print hours per printer, cost split, filament by material, success rate,
-  a table per printer and a yearly heat map of print hours. **Income and profit**: revenue, paid, open, own costs, profit
+  a table per printer and a yearly heat map of print hours. **Average power by printer and material** (or by build plate):
+  watts per printer from the smart plug's meter (start to end, including heat-up), with number of prints and hours;
+  failed prints and prints under 10 minutes are left out, multi-material prints count under the material with the most
+  grams. The build plate (e.g. Textured PEI, Cool Plate) and bed temperature come from the Bambu integration's
+  `print_bed_type` and `bed_target_temperature` sensors and also show on the print page. **Income and profit**: revenue, paid, open, own costs, profit
   and gifts, a chart revenue = own costs + profit and a table per customer.
 - **Calendar** with the prints, hours, costs and thumbnails of each day.
 - **Data & backup** in the settings: full backup as one **ZIP** (database, photos, logo, all settings) to download and restore,
@@ -447,7 +451,9 @@ code shown on the page. An automatic backup is made first.
 Pull the new version and rebuild: `git pull && docker compose up -d --build` (Portainer: *Pull and redeploy*).
 The database is migrated automatically on start. If the blueprint changed, re-import it (or copy the file again)
 and reload automations; existing automations keep their inputs. Since the models update the blueprint also sends the
-plate number and the print file; with an older blueprint models are recognised by name and image only.
+plate number and the print file; with an older blueprint models are recognised by name and image only. Since the power
+statistics update it also sends the build plate and bed temperature; for prints of the last 10 days printlog looks them up
+in the Home Assistant history once.
 
 **Which version is live?** The small line at the bottom of every page shows the running version, e.g.
 `printlog v53 · 1a2b3c4 · Build 28 Nov 2026 06:31`. The number is the pull request of the last merge on `main`, so it goes
@@ -472,6 +478,7 @@ If you want to feed printlog from something other than the blueprint, fire an ev
 | `task_name`, `printer_name`, `printer_start_time`, `progress`, `weight_g` | start, stop | Job details |
 | `materials` | start, stop | JSON list `[{slot, name, type, color, grams}]` |
 | `gcode_plate`, `gcode_file` | start, stop | `…_gcode_filename` (plate number) and `…_gcode_file_downloaded` (print file), used to recognise models |
+| `bed_type`, `bed_temp` | start, stop | Build plate (`…_print_bed_type`, e.g. `textured_plate`) and target bed temperature (`…_bed_target_temperature`), for the power statistics |
 | `image_entity` | start, stop | Image entity of the cover picture |
 | `status_entity`, `energy_entity`, `prefix`, `ams`, `ext` | start, stop | Entities printlog stores in its printer settings |
 
@@ -713,7 +720,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 **Auswertung**
 
 - **Statistik** nach Tag, Woche oder Monat: Druckstunden pro Drucker, Kostenanteile, Filament nach Material,
-  Erfolgsquote, Tabelle pro Drucker und eine Jahres-Heatmap der Druckstunden. **Einnahmen und Gewinn**: Umsatz, bezahlt,
+  Erfolgsquote, Tabelle pro Drucker und eine Jahres-Heatmap der Druckstunden. **Ø Leistung nach Drucker und Material**
+  (oder nach Druckplatte): Watt pro Drucker aus dem Zähler der Steckdose (Start bis Ende, inkl. Aufheizen), mit Anzahl
+  Drucke und Stunden; Fehldrucke und Drucke unter 10 Minuten zählen nicht, mehrfarbige Drucke zählen beim Material mit den
+  meisten Gramm. Druckplatte (z. B. Textured PEI, Cool Plate) und Betttemperatur kommen aus den Sensoren `print_bed_type`
+  und `bed_target_temperature` der Bambu-Integration und stehen auch auf der Detailseite. **Einnahmen und Gewinn**: Umsatz, bezahlt,
   offen, Selbstkosten, Gewinn und Verschenktes, ein Diagramm Umsatz = Selbstkosten + Gewinn und eine Tabelle pro Kunde.
 - **Kalender** mit Drucken, Stunden, Kosten und Vorschaubildern pro Tag.
 - **Daten & Backup** in den Einstellungen: Komplettsicherung als ein **ZIP** (Datenbank, Fotos, Logo, alle Einstellungen) zum
@@ -977,7 +988,8 @@ Neue Version holen und neu bauen: `git pull && docker compose up -d --build` (Po
 Die Datenbank wird beim Start automatisch angepasst. Hat sich der Blueprint geändert, ihn neu importieren (oder die Datei
 erneut kopieren) und die Automationen neu laden; bestehende Automationen behalten ihre Eingaben. Seit dem Update mit den
 Modellen schickt der Blueprint auch Plattennummer und Druckdatei; mit einem älteren Blueprint erkennt printlog Modelle nur
-an Name und Bild.
+an Name und Bild. Seit dem Update mit der Leistungs-Statistik schickt er auch Druckplatte und Betttemperatur; für Drucke der
+letzten 10 Tage holt printlog sie einmal aus dem Verlauf von Home Assistant.
 
 **Welche Version läuft?** Die kleine Zeile unten auf jeder Seite zeigt den laufenden Stand, z. B.
 `printlog v53 · 1a2b3c4 · Build 28.11.26 06:31`. Die Zahl ist der Pull Request des letzten Merges auf `main` und steigt
