@@ -393,11 +393,69 @@ def page_stats(store: Store, period: str) -> str:
 <table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Stunden")}</th><th class="n">{t("Erfolg")}</th>
 <th class="n">{t("Filament")}</th><th class="n">{t("Energie")}</th><th class="n">{t("Kosten")}</th></tr></thead><tbody>{printer_rows}</tbody></table></div></div>
 </div>
+{_power_card(store, names)}
 {_defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])}
 {_revenue_card(keys, labels, revenue_data(store, period, since.timestamp(), until.timestamp()))}
 <h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2>
 <div class="card">{heatmap(store)}</div>"""
     return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>')
+
+
+def power_data(store: Store) -> list[dict[str, Any]]:
+    """Ø Leistung je Drucker und Hauptmaterial aus allen bisher gemessenen Drucken.
+
+    Nur Drucke mit echtem Zählerstand (Start und Ende), mindestens 10 Minuten, keine Fehldrucke/Abbrüche:
+    Aufheizen ohne Druck würde den Schnitt verzerren. Material = Typ mit den meisten Gramm.
+    """
+    rows = store._conn.execute(
+        "SELECT printer, materials, kwh, (end_ts - start_ts) / 3600.0 h FROM jobs "
+        f"WHERE state = 'done' AND {Store.REAL_SQL} AND start_kwh IS NOT NULL AND end_kwh IS NOT NULL AND kwh > 0 "
+        f"AND end_ts > start_ts + 600 AND NOT {Store.SCRAP_SQL}"
+    ).fetchall()
+    out: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in rows:
+        mats = parse_materials(r["materials"])
+        by_type: dict[str, float] = defaultdict(float)
+        for m in mats:
+            by_type[m.get("type") or "?"] += m.get("grams") or 0
+        main = max(by_type, key=by_type.get) if by_type else "?"
+        multi = len([m for m in mats if (m.get("grams") or 0) > 0]) > 1
+        for key in ((r["printer"], main), (r["printer"], "")):
+            d = out[key]
+            d["n"] += 1
+            d["h"] += r["h"]
+            d["kwh"] += r["kwh"]
+            d["multi"] += multi
+    return [{"printer": p, "mtype": m, **v} for (p, m), v in out.items()]
+
+
+def _power_card(store: Store, names: dict[str, str]) -> str:
+    data = power_data(store)
+    if not data:
+        return ""
+    cell = {(d["printer"], d["mtype"]): d for d in data}
+    printers = [p for p in names if (p, "") in cell] + sorted({d["printer"] for d in data} - set(names))
+    seen = {d["mtype"] for d in data if d["mtype"]}
+    mats = [m for m in MATERIAL_ORDER if m in seen] + sorted(seen - set(MATERIAL_ORDER))
+
+    def td(p: str, m: str) -> str:
+        d = cell.get((p, m))
+        lbl = e(m or t("Alle"))
+        if not d or d["h"] <= 0:
+            return f'<td class="n muted" data-l="{lbl}">–</td>'
+        w = d["kwh"] / d["h"] * 1000
+        sub = tn(int(d["n"]), "{n} Druck · {h}", "{n} Drucke · {h}", h=fmt_hours(d["h"]))
+        weak = " muted" if d["h"] < 3 else ""
+        return (f'<td class="n{weak}" data-l="{lbl}"><b>{w:.0f} W</b>'
+                f'<small class="muted" style="display:block">{e(sub)}</small></td>')
+
+    head = "".join(f'<th class="n">{e(m)}</th>' for m in mats)
+    body = "".join(
+        f'<tr><td>{e(names.get(p, p))}</td>{td(p, "")}{"".join(td(p, m) for m in mats)}</tr>' for p in printers)
+    return f"""<div class="card"><h3>{t("Ø Leistung nach Drucker und Material")}</h3>
+<p class="muted" style="margin:0 0 8px">{t("Alle bisher gemessenen Drucke (Steckdose Start bis Ende, inkl. Aufheizen), ohne Fehldrucke und Drucke unter 10 Minuten. Material = Hauptmaterial nach Gramm. Grau: weniger als 3 Stunden Daten.")}</p>
+<div class="wrap" style="border:0"><table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Alle")}</th>{head}</tr></thead>
+<tbody>{body}</tbody></table></div></div>"""
 
 
 def heatmap(store: Store) -> str:
