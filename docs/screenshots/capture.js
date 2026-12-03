@@ -30,7 +30,7 @@ const hdr = { 'Accept-Language': lang };
   await shot('open-items', '?view=todo');
   await shot('print-detail', `job?id=${job}`);
   await shot('print-billing', `job?id=${job}#ab`);
-  await shot('statistics', 'stats', { h: 1130 });
+  await shot('statistics', 'stats', { h: 760 });
   await shot('calendar', `calendar?month=${prevMonth()}`, { h: 950 });
   await shot('customers', 'customers', { h: 900 });
   if (fd) {
@@ -39,7 +39,7 @@ const hdr = { 'Accept-Language': lang };
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.goto(base + `job?id=${fd}`); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
     await p.screenshot({ path: `${out}/failed-print.png`, clip: { x: 0, y: 0, width: 1440, height: await box('.fdbox', 16) }, fullPage: true });
-    await p.goto(base + 'stats'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
+    await p.goto(base + 'stats#fd'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
     const g = await p.$eval('.fdcard', el => { const b = el.parentElement.getBoundingClientRect(); return { y: b.top + scrollY, h: b.height }; });
     await p.screenshot({ path: `${out}/failed-print-stats.png`, clip: { x: 0, y: g.y - 12, width: 1440, height: g.h + 24 }, fullPage: true });
   }
