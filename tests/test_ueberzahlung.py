@@ -91,7 +91,7 @@ def test_statistik_einnahmen_und_gewinn() -> None:
     assert round(tot["profit"], 2) == 14.4 and round(tot["gift"], 2) == 3.0 and tot["n"] == 2
     assert [c["name"] for c in rv["customers"]] == ["Kundin"]
     html = page_stats(store, "month")
-    assert "Einnahmen und Gewinn" in html and "14,40 €" in html
+    assert 'data-pane="geld"' in html and "Umsatz = Selbstkosten + Gewinn" in html and "14,40 €" in html
     # Trinkgeld (9,60 € mehr bezahlt) steckt im Gewinn und wird nur als „inkl.“ genannt
     assert round(tot["tip"], 2) == 9.6 and tot["tip_n"] == 1
     assert "inkl. 9,60 € Trinkgeld" in html

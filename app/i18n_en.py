@@ -704,6 +704,7 @@ EN: dict[str, str] = {
     'Druck ist fertig, aber nicht so wie gedacht': 'The print finished, but not as intended',
     'ohne Fehldrucke': 'without failed prints',
     'Fehldrucke': 'Failed prints',
+    'Geld': 'Money',
     'Abgebrochen bei {p} %': 'Cancelled at {p} %',
     'Abgebrochen': 'Cancelled',
     'Ursache auswählen': 'pick a cause',

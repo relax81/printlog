@@ -179,8 +179,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 
 **Evaluation**
 
-- **Statistics** by day, week or month: print hours per printer, cost split, filament by material, success rate,
-  a table per printer and a yearly heat map of print hours. **Average power by printer and material** (or by build plate):
+- **Statistics** by day, week or month, in four tabs that share the time range: **Overview** (key figures, print hours
+  per printer, filament by material, yearly heat map of print hours), **Printers** (table per printer with success rate,
+  energy and costs, plus average power), **Failed prints** and **Money** (revenue, profit, cost split, customers). **Average power by printer and material** (or by build plate):
   watts per printer from the smart plug's meter (start to end, including heat-up), with number of prints and hours;
   failed prints and prints under 10 minutes are left out, multi-material prints count under the material with the most
   grams. The build plate (e.g. Textured PEI, Cool Plate) and bed temperature come from the Bambu integration's
@@ -720,8 +721,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 
 **Auswertung**
 
-- **Statistik** nach Tag, Woche oder Monat: Druckstunden pro Drucker, Kostenanteile, Filament nach Material,
-  Erfolgsquote, Tabelle pro Drucker und eine Jahres-Heatmap der Druckstunden. **Ø Leistung nach Drucker und Material**
+- **Statistik** nach Tag, Woche oder Monat, in vier Tabs mit gemeinsamem Zeitraum: **Übersicht** (Kennzahlen,
+  Druckstunden pro Drucker, Filament nach Material, Jahres-Heatmap der Druckstunden), **Drucker** (Tabelle pro Drucker mit
+  Erfolgsquote, Energie und Kosten, dazu die Ø Leistung), **Fehldrucke** und **Geld** (Umsatz, Gewinn, Kostenanteile,
+  Kunden). **Ø Leistung nach Drucker und Material**
   (oder nach Druckplatte): Watt pro Drucker aus dem Zähler der Steckdose (Start bis Ende, inkl. Aufheizen), mit Anzahl
   Drucke und Stunden; Fehldrucke und Drucke unter 10 Minuten zählen nicht, mehrfarbige Drucke zählen beim Material mit den
   meisten Gramm. Druckplatte (z. B. Textured PEI, Cool Plate) und Betttemperatur kommen aus den Sensoren `print_bed_type`

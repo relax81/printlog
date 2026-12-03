@@ -12,7 +12,7 @@ from . import beds
 from .costing import parse_materials
 from .db import Store
 from .defects import DEFECTS, no_charge
-from .i18n import N_, t, tn
+from .i18n import N_, is_en, t, tn
 from .ui import e, fmt_date, fmt_hours, fmt_num, layout, printer_names
 
 PERIODS = {
@@ -277,11 +277,13 @@ def discount_note(disc: float) -> str:
     return f'<span class="tipn">{t("nach {v} Rabatt", v=fmt_num(disc, 2, "€"))}</span>'
 
 
-def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any]) -> str:
+def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any], cost_card: str = "") -> str:
+    """Tab „Geld“: Kennzahlen, Umsatz- und Kostendiagramm nebeneinander, darunter die Kunden."""
     tot = rv["tot"]
     if not tot["n"] and not tot["gift"]:
-        return (f'<div class="card" style="margin-top:12px"><h3>{t("Einnahmen und Gewinn")}</h3>'
-                f'<p class="muted" style="margin:0">{t("Im Zeitraum keine abgerechneten Drucke.")}</p></div>')
+        return (f'<div class="card"><h3>{t("Einnahmen und Gewinn")}</h3>'
+                f'<p class="muted" style="margin:0">{t("Im Zeitraum keine abgerechneten Drucke.")}</p></div>'
+                + (f'<div class="grid2" style="margin-top:12px">{cost_card}</div>' if cost_card else ""))
     pct = f' · {fmt_num(tot["profit"] / tot["cost"] * 100, 0, "%")} {t("auf die Selbstkosten")}' if tot["cost"] > 0 else ""
     kp = (f'<div><span>{t("Umsatz")}</span><b>{fmt_num(tot["revenue"], 2, "€")}</b>'
           f'<small>{tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge")}</small></div>'
@@ -304,13 +306,45 @@ def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any]) -> str
         f'<td class="n {"pos" if c["profit"] >= 0 else "neg"}" data-l="{e(t("Gewinn"))}">{fmt_num(c["profit"], 2, "€")}</td>'
         f'<td class="n" data-l="{e(t("Verschenkt"))}">{fmt_num(c["gift"], 2, "€") if c["gift"] else "–"}</td></tr>'
         for c in rv["customers"])
-    return (f'<style>{REVENUE_CSS}</style><h2>{t("Einnahmen und Gewinn")}</h2><div class="rvk">{kp}</div>'
+    return (f'<style>{REVENUE_CSS}</style><div class="rvk">{kp}</div>'
             f'<div class="grid2"><div class="card"><h3>{t("Umsatz = Selbstkosten + Gewinn")}</h3>'
-            f'{bar_chart(keys, labels, series, rv["buckets"], _fmt_eur)}</div>'
-            f'<div class="card"><h3>{t("Kunden im Zeitraum")}</h3><div class="wrap" style="border:0"><table class="stack rvt">'
+            f'{bar_chart(keys, labels, series, rv["buckets"], _fmt_eur)}</div>{cost_card}</div>'
+            f'<div class="card" style="margin-top:12px"><h3>{t("Kunden im Zeitraum")}</h3><div class="wrap" style="border:0"><table class="stack rvt">'
             f'<thead><tr><th>{t("Kunde")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Umsatz")}</th><th class="n">{t("Bezahlt")}</th>'
-            f'<th class="n">{t("Offen")}</th><th class="n">{t("Gewinn")}</th><th class="n">{t("Verschenkt")}</th></tr></thead><tbody>{rows}</tbody></table></div></div></div>'
+            f'<th class="n">{t("Offen")}</th><th class="n">{t("Gewinn")}</th><th class="n">{t("Verschenkt")}</th></tr></thead><tbody>{rows}</tbody></table></div></div>'
             f'<p class="muted" style="font-size:13px;margin:8px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte. Ohne Kunden mit „Keine Abrechnung“ und ohne Fehldrucke, die nicht berechnet werden.")}</p>')
+
+
+TABS_CSS = """
+.sthead{display:flex;gap:12px 18px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.stper{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.stabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;
+  width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.stabs::-webkit-scrollbar{display:none}
+.stabs button{border:0;background:none;min-height:0;padding:8px 16px;border-radius:9px;color:var(--muted);font-weight:700;white-space:nowrap;flex:0 0 auto}
+.stabs button.on{background:var(--accent);color:var(--bg)}
+.tpane{display:none}.tpane.on{display:block}
+.tpane>:first-child,.tpane>style:first-child+*{margin-top:0!important}
+.tpane>.card+.card{margin-top:12px}
+@media (max-width:700px){
+ .sthead{flex-direction:column;align-items:stretch;gap:10px}
+ .stabs{position:sticky;top:0;z-index:5;width:auto;box-shadow:0 6px 14px rgba(0,0,0,.18)}
+ .stabs button{padding:8px 10px;font-size:14px;flex:1 1 auto}
+}
+"""
+
+# Tabs wie in den Einstellungen; Zeitraum-Links behalten den offenen Tab (#hash).
+TABS_JS = """
+(function(){const per=document.querySelectorAll('.stper a');
+function stab(n){if(!document.querySelector('.tpane[data-pane="'+n+'"]'))return false;
+  document.querySelectorAll('.stabs button').forEach(b=>{const on=b.dataset.tab===n;b.classList.toggle('on',on);if(on)b.scrollIntoView({block:'nearest',inline:'nearest'})});
+  document.querySelectorAll('.tpane').forEach(p=>p.classList.toggle('on',p.dataset.pane===n));
+  per.forEach(a=>{a.href=a.href.split('#')[0]+'#'+n});return true}
+document.querySelectorAll('.stabs button').forEach(b=>b.onclick=()=>{stab(b.dataset.tab);history.replaceState(null,'','#'+b.dataset.tab)});
+function fromHash(){const h=location.hash.slice(1);if(!h||stab(h))return;const el=document.getElementById(h),p=el&&el.closest('.tpane');
+  if(p){stab(p.dataset.pane);el.scrollIntoView({block:'start'})}}
+fromHash();addEventListener('hashchange',fromHash)})();
+"""
 
 
 def page_stats(store: Store, period: str, power: str = "material") -> str:
@@ -383,23 +417,33 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
     )
     range_txt = {"day": t("letzte 30 Tage"), "week": t("letzte 12 Wochen"), "month": t("letzte 12 Monate")}[period]
 
-    body = f"""<div class="f" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-<span class="seg">{seg}</span><span class="muted">{range_txt}</span></div>
-<div class="kpis">{kpi_html}</div>
-<div class="grid2">
-<div class="card"><h3>{t("Druckstunden pro Drucker")}</h3>{bar_chart(keys, labels, printer_series, hours, _fmt_h)}</div>
-<div class="card"><h3>{t("Kosten")}</h3>{bar_chart(keys, labels, cost_series, costs, _fmt_eur)}</div>
-<div class="card"><h3>{t("Verdrucktes Filament nach Material")}</h3>{bar_chart(keys, labels, mat_series, grams, _fmt_g)}</div>
-<div class="card"><h3>{t("Drucker im Zeitraum")}</h3><div class="wrap" style="border:0">
+    hours_card = f'<div class="card"><h3>{t("Druckstunden pro Drucker")}</h3>{bar_chart(keys, labels, printer_series, hours, _fmt_h)}</div>'
+    cost_card = f'<div class="card"><h3>{t("Kosten")}</h3>{bar_chart(keys, labels, cost_series, costs, _fmt_eur)}</div>'
+    mat_card = f'<div class="card"><h3>{t("Verdrucktes Filament nach Material")}</h3>{bar_chart(keys, labels, mat_series, grams, _fmt_g)}</div>'
+    printers_card = f"""<div class="card"><h3>{t("Drucker im Zeitraum")}</h3><div class="wrap" style="border:0">
 <table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Stunden")}</th><th class="n">{t("Erfolg")}</th>
-<th class="n">{t("Filament")}</th><th class="n">{t("Energie")}</th><th class="n">{t("Kosten")}</th></tr></thead><tbody>{printer_rows}</tbody></table></div></div>
-</div>
-{_power_card(store, names, period, power)}
-{_defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])}
-{_revenue_card(keys, labels, revenue_data(store, period, since.timestamp(), until.timestamp()))}
-<h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2>
-<div class="card">{heatmap(store)}</div>"""
-    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>')
+<th class="n">{t("Filament")}</th><th class="n">{t("Energie")}</th><th class="n">{t("Kosten")}</th></tr></thead><tbody>{printer_rows}</tbody></table></div></div>"""
+    heat = f'<h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2><div class="card">{heatmap(store)}</div>'
+    power_card = _power_card(store, names, period, power)
+    defects = _defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])
+    revenue = _revenue_card(keys, labels, revenue_data(store, period, since.timestamp(), until.timestamp()), cost_card)
+    kpis_div = f'<div class="kpis">{kpi_html}</div>'
+
+    panes = [
+        ("ov", t("Übersicht"), f'{kpis_div}<div class="grid2">{hours_card}{mat_card}</div>{heat}'),
+        ("pr", "Printers" if is_en() else "Drucker",  # „Drucker“ heißt sonst „Printer“
+         f'{printers_card}{power_card}'),
+        ("fd", t("Fehldrucke"), defects),
+        ("geld", t("Geld"), revenue),
+    ]
+    tabs = "".join(f'<button type="button" role="tab" data-tab="{k}" class="{"on" if i == 0 else ""}">{e(lbl)}</button>'
+                   for i, (k, lbl, _) in enumerate(panes))
+    panes_html = "".join(f'<section class="tpane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
+                         for i, (k, _, h) in enumerate(panes))
+    body = f"""<style>{TABS_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
+<div class="stper"><span class="seg">{seg}</span><span class="muted">{range_txt}</span></div></div>
+{panes_html}"""
+    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS)
 
 
 def power_data(store: Store, by: str = "material") -> list[dict[str, Any]]:
