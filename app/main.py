@@ -102,6 +102,10 @@ async def _start_background(app: web.Application) -> None:
                         await recovery.split_materials()
                     except Exception:  # noqa: BLE001
                         log.exception("Filamentaufteilung fehlgeschlagen")
+                    try:
+                        await recovery.fill_beds()
+                    except Exception:  # noqa: BLE001
+                        log.exception("Druckplatten nachtragen fehlgeschlagen")
                 try:
                     hints = models.recognize_pending(store, IMAGE_DIR)
                     try:

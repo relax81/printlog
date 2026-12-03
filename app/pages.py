@@ -13,6 +13,7 @@ from typing import Any
 from . import energy as _energy
 from . import printers as _pcfg
 from . import qr as _qr
+from . import beds
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
 from .db import Store, code_label, norm
 from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge
@@ -2441,6 +2442,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
              f'<div><span>{t("Dauer")}</span><b>{fmt_dur(job["start_ts"], job["end_ts"])}</b></div>'
              f'<div><span>{t("Energie")}</span><b>{fmt_num(job["kwh"], 3, "kWh")}</b></div>'
              f'<div><span>{t("Filament")}</span><b>{fmt_num(grams, 1, "g")}</b></div>')
+    if beds.fact(job):
+        facts += f'<div><span>{t("Druckplatte")}</span><b>{e(beds.fact(job))}</b></div>'
     side = ""
     if job.get("project_url") or job.get("project_title"):
         side += f'<h3 style="margin-top:16px">{t("Projekt")}</h3>{_project(job)}'

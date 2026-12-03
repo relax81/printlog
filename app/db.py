@@ -322,6 +322,8 @@ class Store:
         "order_item_id": "INTEGER",   # Auftragsposition, für die dieser Druck gedruckt wurde (app/orders.py)
         "order_state": "TEXT",        # Zuordnung zum Auftrag: auto | ask (Hinweis offen) | confirmed | none, leer = noch nicht geprüft
         "order_cands": "TEXT",        # JSON [Positions-ID, …]: passende Positionen für den Hinweis
+        "bed_type": "TEXT",           # Druckplatte laut Bambu-Integration, z. B. textured_plate (app/beds.py)
+        "bed_temp": "REAL",           # Soll-Betttemperatur beim Druck in °C
     }
 
     # Echter Druck (keine Projekt-Zeile): nur diese zählen in Statistik, Kosten-Kacheln, Kalender.
