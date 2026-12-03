@@ -10,9 +10,9 @@ from datetime import datetime
 from urllib.parse import quote
 from typing import Any
 
-from . import beds
 from . import printers as _pcfg
 from . import qr as _qr
+from . import beds
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
 from .db import Store, code_label, norm
 from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge

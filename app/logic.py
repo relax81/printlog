@@ -24,8 +24,8 @@ import json
 from .i18n import N_
 from .costing import compute, parse_materials
 from .db import Store
-from . import beds
 from . import printers as pcfg
+from . import beds
 
 log = logging.getLogger("printlog.logic")
 
