@@ -10,6 +10,7 @@ from datetime import datetime
 from urllib.parse import quote
 from typing import Any
 
+from . import energy as _energy
 from . import printers as _pcfg
 from . import qr as _qr
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
@@ -3221,14 +3222,14 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
     cur_lang = cfg.get("language") or "auto"
     lang_opts = opt("auto", t("Automatisch (Sprache des Browsers)"), cur_lang) + "".join(
         opt(k, v, cur_lang) for k, v in LANGS.items())
-    price_entity = e(os.environ.get("PRICE_ENTITY", "input_number.strompreis"))
     panes = [
         pane("kosten", t("Kosten"), f"""<h2 style="margin-top:0">{t("Drucker: Abschreibung und Wartung")}</h2>
 <p class="muted">{t("Kosten pro Druckstunde = Anschaffung ÷ Lebensdauer in Druckstunden + Wartung pro 1000 Druckstunden ÷ 1000. Wartung meint alles, was mit der Laufzeit verschleißt und ersetzt oder gepflegt wird (Düse, Riemen, Fett, Filter, Druckplatte). Leere Felder zählen nicht.")}</p>
 <div class="wrap"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Anschaffung €")}</th><th class="n">{t("Lebensdauer h")}</th>
 <th class="n">{t("Wartung €/1000 h")}</th><th class="n">{t("= pro Stunde")}</th></tr></thead>
 <tbody>{"".join(printer_rows)}</tbody></table></div>
-<p class="muted">{t("Der Strompreis kommt aus Home Assistant ({entity}) bzw. aus der HA-Automation und wird pro Druck zum Druckende festgehalten.", entity=price_entity)}</p>"""),
+<p class="muted">{t("Den Strompreis stellst du im Tab „Strom“ ein.")}</p>"""),
+        pane("strom", t("Strom"), _energy.settings_pane(store)),
         pane("drucker", t("Drucker"), printers_html),
         pane("filament", t("Filament"), f"""<h2 style="margin-top:0">{t("Filamentpreise nach Typ")}</h2>
 <p class="muted">{t("Standardpreis pro Kilogramm, gilt für alle Filamente dieses Typs.")}</p>

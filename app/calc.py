@@ -7,7 +7,7 @@
 * **Rechnen** (``quote``) wie bei echten Drucken, nur vorab:
   Filament = Gramm × €/kg (eigenes Filament, sonst Typpreis), Drucker = Zeit × (Abschreibung + Wartung),
   Strom = Zeit × Ø-Leistung des Druckers aus den bisherigen Drucken (sonst feste Leistung aus den
-  Drucker-Einstellungen) × Ø-Strompreis der bisherigen Drucke. Für andere Drucker gilt dieselbe Zeit (Näherung).
+  Drucker-Einstellungen) × Strompreis (Einstellungen → Strom, sonst Ø der bisherigen Drucke). Für andere Drucker gilt dieselbe Zeit (Näherung).
 * **Preis** mit einer allgemeinen Marge oder der Marge eines Kunden, Arbeit zum Stundensatz wie sonst auch.
 * Übernehmen geht in einen neuen oder bestehenden Auftrag (Freitext-Position mit Platten, Druckzeit und
   Kosten pro Platte) oder im Auftragsformular direkt in die Felder der Position.
@@ -20,6 +20,7 @@ import logging
 import re
 from typing import Any
 
+from . import energy as _energy
 from . import extras as _extras
 from . import printers as _pcfg
 from .costing import KNOWN_TYPES, guess_type, hourly_rate
@@ -211,6 +212,9 @@ def params(store: Store) -> dict[str, Any]:
     r = c.execute("SELECT SUM(cost) cost, SUM(kwh) kwh FROM (SELECT cost, kwh FROM jobs WHERE state = 'done' AND kind IS NULL "
                   "AND kwh > 0.01 AND cost > 0 ORDER BY start_ts DESC LIMIT 200)").fetchone()
     kwh_price = (r["cost"] / r["kwh"]) if r and r["kwh"] else None
+    own = _energy.own_price(store) if store else None
+    if own is not None:
+        kwh_price = own  # eigener Strompreis aus den Einstellungen geht vor
     printers = []
     for key, name in names.items():
         if key not in cfgs and key not in rates and key not in hist:
@@ -504,7 +508,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    :`<tr><td colspan="6" class="muted">${esc(_t("Keine Drucker eingerichtet. Es zählt nur das Filament."))}</td></tr>`;
   tb.querySelectorAll('tr[data-k]').forEach(tr=>tr.onclick=()=>{S.printer=tr.dataset.k;calc()});
   body.querySelector('.kst').textContent=`${Q.n_plates} ${Q.n_plates===1?_t("Platte"):_t("Platten")} · ${hm(Q.minutes)||'–'} h · ${num(Q.grams,1)} g · ${eur(Q.filament)} ${_t("Filament")}`;
-  body.querySelector('.kexpl').textContent=_t("Strom = Ø-Verbrauch des Druckers aus deinen bisherigen Drucken × Zeit × Ø-Strompreis. Drucker = Abschreibung + Wartung aus den Einstellungen. Andere Drucker: gleiche Zeit angenommen (~). Tippe auf einen Drucker, um mit ihm zu rechnen.");
+  body.querySelector('.kexpl').textContent=_t("Strom = Ø-Verbrauch des Druckers aus deinen bisherigen Drucken × Zeit × Strompreis (Einstellungen → Strom, sonst Ø bisheriger Drucke). Drucker = Abschreibung + Wartung aus den Einstellungen. Andere Drucker: gleiche Zeit angenommen (~). Tippe auf einen Drucker, um mit ihm zu rechnen.");
   const per=Q.sets*Q.pieces;
   body.querySelector('.ktot').innerHTML=`<div><span>${esc(_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${Q.sets>1?esc(eur(Q.per_set)+' / '+_t("Satz")):(Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
    <div><span>${esc(_t("Arbeit"))}</span><b>${eur(Q.work)}</b><small>${Q.work_rate?esc(eur(Q.work_rate)+' / h'):esc(_t("kein Stundensatz"))}</small></div>

@@ -55,6 +55,7 @@ from .pages import (
 )
 from .customer import page_customer
 from .stats import page_calendar, page_stats
+from . import energy as _energy
 from .ui import HINTS, SHOW_RAW, STATIC_DIR, THEME, THEMES, parse_num, printer_names
 
 log = logging.getLogger("printlog.web")
@@ -400,6 +401,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 w = "1" if form.get(f"margin{i}_work") else "0"
                 store.set_setting(f"margin{i}_work", None if w == wdflt else w)  # wie Standard: folgt ihm
         zk.save_settings(store, form)
+        _energy.save(store, form)
         days = str(form.get("trash_days") or "").strip()
         if days.isdigit() and 1 <= int(days) <= 3650:
             store.set_setting("trash_days", days)
