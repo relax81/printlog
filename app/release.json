@@ -1,6 +1,6 @@
 {
- "number": null,
- "commit": "ea00f74",
- "date": 1796269219,
- "subject": "Version v73 [skip ci]"
+ "number": 74,
+ "commit": "caae13d",
+ "date": 1796274727,
+ "subject": "Statistik in Tabs aufteilen (#74)"
 }
