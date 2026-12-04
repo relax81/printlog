@@ -1049,7 +1049,11 @@ def results(store: Store, f: dict[str, str | None]) -> str:
 <div class="legend2 calc"><span><i class="c-str"></i>{t("Strom")}</span><span><i class="c-fil"></i>{t("Filament")}</span><span><i class="c-dru"></i>{t("Drucker")}</span>
 <span>· {t("Balken antippen für die Aufschlüsselung")}</span></div>
 <div class="mlist">{"".join(cards) or empty}</div>"""
-    return f'{marker}{banner}<div class="kpis jk">{kpi_html}</div>{mini}{listing}'
+    fresh = ""
+    if not any(v for k, v in q.items() if k not in ("sort", "group")):
+        fresh = _fresh.strip(store)
+        fresh = f'<style>{_fresh.CSS}</style>{fresh}' if fresh else ""
+    return f'{marker}{banner}{fresh}<div class="kpis jk">{kpi_html}</div>{mini}{listing}'
 
 
 # ---- Offene Posten (Ansicht „Offen“ in der Druckliste) -------------------------
@@ -2569,6 +2573,9 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
               if saved == "nosplit" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     unproject = (f'<form class="jdel" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '
                  f'title="{e(t("Der Druck wird wieder einzeln abgerechnet."))}">{t("📦 Aus Projekt lösen")}</button></form>') if parent else ""
+    fbanner = _fresh.banner(store, job)
+    if fbanner:
+        banner += f'<style>{_fresh.CSS}</style>{fbanner}'
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>
 <div class="jact">{_share_button(job)}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
 {pj_banner}<section class="hero"><div>{big}</div>
@@ -3741,6 +3748,7 @@ from . import split as _split  # noqa: E402  (nutzt Helfer aus diesem Modul)
 from . import extras as _extras  # noqa: E402
 from . import models as _models
 from . import projhints as _projhints  # noqa: E402
+from . import fresh as _fresh  # noqa: E402
 from . import defhints as _defhints  # noqa: E402
 from . import storage as _storage  # noqa: E402
 from . import orders as _orders  # noqa: E402

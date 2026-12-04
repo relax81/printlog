@@ -27,6 +27,7 @@ from . import models as mdl
 from . import orders as od
 from . import plates as pl
 from . import projhints as _projhints
+from . import fresh as _fresh
 from . import defhints as _defhints
 from . import qr as _qr
 from . import storage as lg
@@ -1291,6 +1292,29 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             od.delete_order(store, oid)
             raise web.HTTPSeeOther("../orders")
         raise web.HTTPSeeOther(f"../order?id={oid}&saved={quote(saved)}{extra}")
+
+    @routes.get("/fresh")
+    async def fresh_page(request: web.Request) -> web.Response:
+        q = request.query
+        n = q.get("n") or "0"
+        jid = q.get("id") or ""
+        return _html(_fresh.page(store, int(n) if n.isdigit() else 0, int(jid) if jid.isdigit() else None))
+
+    @routes.post("/api/jobs/{job_id:\\d+}/fresh")
+    async def api_fresh(request: web.Request) -> web.Response:
+        """Karte „Neu gedruckt“: do = ok (alles übernehmen) | skip (nicht nötig)."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        if str(form.get("do") or "") == "ok":
+            _fresh.apply(store, job_id, form)
+        else:
+            _fresh.dismiss(store, job_id)
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(fresh|job\?id=\d+)", back):
+            back = "fresh"
+        raise web.HTTPSeeOther("../../../" + back)
 
     @routes.get("/hints")
     async def hints_page(request: web.Request) -> web.Response:

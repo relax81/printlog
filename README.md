@@ -175,6 +175,13 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   (and the agreed price, if empty). Quicker still, when creating or **editing a free-text item**: under *Estimate and
   cost* paste a screenshot right there (Ctrl+V, drag & drop or 📋 *Paste screenshot*) or type time, grams and printer
   yourself; the cost per plate is calculated as you go and can be overwritten.
+- **Just printed** – a bar above the print list (*N new prints to review*) opens one card per finished print with
+  everything that is still open, pre-filled: model (recognised or the bell's suggestion), order or project, customer (from
+  the order, or whoever this model is usually printed for), quantity, work & accessories like last time, and storage location.
+  The quantity is suggested from the weight per piece of the model's recent prints, so the same plate with 23 instead of 6
+  objects is noticed; anything unsure is marked orange with the reason. **✓ Looks good, apply all** saves the card,
+  **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
+  customer) whether to charge it. Only prints that finish after the update are asked about.
 - **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to, whether it is the
   reprint of a failed print, what caused a failed print and whether it is the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
@@ -749,6 +756,13 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Noch schneller beim Anlegen oder **Bearbeiten einer Freitext-Position**: unter *Schätzung und Kosten* direkt einen
   Screenshot einfügen (Strg+V, hineinziehen oder 📋 *Screenshot einfügen*) oder Zeit, Gramm und Drucker selbst eintragen; die
   Kosten je Platte rechnen sich mit und lassen sich überschreiben.
+- **Neu gedruckt** – eine Leiste über der Druckliste (*N neue Drucke zum Durchsehen*) öffnet pro fertigem Druck eine Karte
+  mit allem, was noch offen ist, vorbelegt: Modell (erkannt oder der Vorschlag der Glocke), Auftrag oder Projekt, Kunde (vom
+  Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort. Die
+  Stückzahl kommt aus dem Gewicht pro Stück der letzten Drucke des Modells, so fällt dieselbe Platte mit 23 statt 6 Objekten
+  auf; Unsicheres ist orange markiert, mit Begründung. **✓ Passt, alles übernehmen** speichert die Karte, **Später** geht zur
+  nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den
+  Papierkorb geht und (bei Kunde) ob er berechnet wird. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
 - **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck
   eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,

@@ -48,7 +48,11 @@ def _since(store: Store) -> float | None:
 
 def _cause_open_sql(since: float) -> tuple[str, tuple[Any, ...]]:
     return (f"jobs.kind IS NULL AND {_SCRAP} = 1 AND jobs.defect IS NULL AND COALESCE(jobs.defect_ask, 1) <> 0 "
-            "AND jobs.state <> 'running' AND COALESCE(jobs.end_ts, jobs.start_ts) >= ?", (since,))
+            "AND jobs.state <> 'running' AND COALESCE(jobs.end_ts, jobs.start_ts) >= ? "
+            # liegt der Druck noch auf der Karte „Neu gedruckt“ (app/fresh.py), fragt die Karte – nicht doppelt
+            "AND NOT (jobs.fresh IS NULL AND jobs.state = 'done' AND jobs.project_id IS NULL AND COALESCE(jobs.split, 0) = 0 "
+            "AND COALESCE(jobs.end_ts, jobs.start_ts) >= COALESCE((SELECT CAST(value AS REAL) FROM settings "
+            "WHERE key = 'fresh_since'), 1e18))", (since,))
 
 
 # ---- Nachdruck erkennen ----------------------------------------------------------
