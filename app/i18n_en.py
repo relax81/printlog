@@ -2,6 +2,18 @@
 
 EN: dict[str, str] = {
     'Täglich': 'Daily',
+    'Mehr': 'More',
+    'mit heutigem Datum · Teilbetrag oder anderes Datum: Formular unten': 'dated today · partial amount or another date: form below',
+    '{n} von {total} Posten': '{n} of {total} items',
+    '{n} Posten offen · {m} mit Geld': '{n} open · {m} with money',
+    'Offene Posten: Geld oder Übergabe fehlt': 'Open items: money or handover missing',
+    'Es wurde mehr verbraucht, als im Bestand stand. Neue Packung unter „Zugang“ eintragen oder den Bestand korrigieren.': 'More was used than was in stock. Enter a new pack under “Restock” or correct the stock.',
+    'Der Bestand reicht nicht für alles, was schon für Drucke reserviert ist.': 'The stock does not cover everything already reserved for prints.',
+    'fehlen {n} Stk.': '{n} pcs missing',
+    'für Reserviertes': 'for reserved',
+    'Zum Ändern von Bestand, Preis oder Zugang erst „Bearbeiten“ antippen.': 'To change stock, price or restock, tap “Edit” first.',
+    'Automatik': 'Automation',
+    'Was printlog bei einem neuen Druck selbst erledigt und wie es dir Bescheid gibt.': 'What printlog does on its own for a new print and how it lets you know.',
     'Wöchentlich': 'Weekly',
     'Montag': 'Monday',
     'Dienstag': 'Tuesday',

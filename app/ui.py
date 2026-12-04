@@ -35,6 +35,8 @@ NAV = [
     ("models", N_("Modelle"), "models"),
     ("settings", N_("Einstellungen"), "settings"),
 ]
+# Am Handy passen nur diese Punkte in die Zeile, der Rest liegt hinter „Mehr“.
+NAV_PHONE = ("jobs", "orders", "customers", "storage")
 
 
 def printer_names(store: Store) -> dict[str, str]:
@@ -185,9 +187,17 @@ button.pidb{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;let
  font-weight:700;border-radius:999px;padding:0 5px;line-height:16px;min-width:16px;text-align:center;box-sizing:border-box}
 nav{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 nav a{text-decoration:none;font-weight:600;color:var(--muted)}nav a.on{color:var(--fg)}
+nav .more{display:none;position:relative}
+nav .more summary{list-style:none;cursor:pointer;font-weight:600;color:var(--muted);white-space:nowrap;padding:6px 0}
+nav .more summary::-webkit-details-marker{display:none}nav .more summary .car{font-size:11px;margin-left:3px}
+nav .more.on summary{color:var(--fg);box-shadow:inset 0 -2px var(--accent)}
+nav .more .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;min-width:170px;padding:6px;
+ background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 8px 24px rgb(0 0 0/.18)}
+nav .more .menu a{padding:10px 12px;border-radius:8px;box-shadow:none}nav .more .menu a.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 @media (max-width:700px){.top{display:grid;grid-template-columns:1fr auto;gap:6px 8px}
- .top nav{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:0 14px;margin:0 -12px;padding:2px 12px 4px}
- .top nav::-webkit-scrollbar{display:none}.top nav a{white-space:nowrap;padding:6px 0}.top nav a.on{box-shadow:inset 0 -2px var(--accent)}}
+ .top nav{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;gap:0 16px;margin:0 -12px;padding:2px 12px 4px}
+ .top nav>a{white-space:nowrap;padding:6px 0}.top nav>a.on{box-shadow:inset 0 -2px var(--accent)}
+ .top nav>a.xm{display:none}nav .more{display:block;margin-left:auto}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.noraw :is(.rk,.rkr){display:none!important}td .rk{display:block;font-size:11px;color:var(--muted);font-weight:400}.kpi .rk{display:block;font-size:12px;color:var(--muted);font-weight:400}.kpi.main b{color:var(--accent)}
@@ -275,7 +285,9 @@ table.stack .edit input{flex:1 1 140px;width:auto!important}
 }
 """
 
-BASE_JS = """// Hintergrund eines Dialogs schließt nur, wenn der Klick dort auch begonnen hat
+BASE_JS = """// Menü „Mehr“ (Handy) schließt bei Tipp daneben
+document.addEventListener('click',ev=>{document.querySelectorAll('nav details.more[open]').forEach(d=>{if(!d.contains(ev.target))d.open=false})});
+// Hintergrund eines Dialogs schließt nur, wenn der Klick dort auch begonnen hat
 // (Text markieren und außerhalb loslassen darf den Dialog nicht schließen).
 function bgClose(bg,fn){let down=null;bg.addEventListener('pointerdown',ev=>{down=ev.target});
   bg.addEventListener('click',ev=>{if(ev.target===bg&&down===bg)fn();down=null})}
@@ -397,9 +409,15 @@ def version_footer() -> str:
 
 
 def layout(title: str, active: str, body: str, script: str = "") -> str:
-    links = "".join(
-        f'<a href="{href}" class="{"on" if key == active else ""}">{e(t(label))}</a>' for href, label, key in NAV
-    )
+    def link(href: str, label: str, key: str, cls: str = "") -> str:
+        c = " ".join(x for x in (cls, "on" if key == active else "") if x)
+        return f'<a href="{href}" class="{c}">{e(t(label))}</a>'
+
+    links = "".join(link(href, label, key, "" if key in NAV_PHONE else "xm") for href, label, key in NAV)
+    extra = [(href, label, key) for href, label, key in NAV if key not in NAV_PHONE]
+    cur = next((label for _, label, key in extra if key == active), None)
+    links += (f'<details class="more{" on" if cur else ""}"><summary>{e(t(cur) if cur else t("Mehr"))}<span class="car">▾</span></summary>'
+              f'<div class="menu">{"".join(link(h, l, k) for h, l, k in extra)}</div></details>')
     demo_pill, demo_bar_html = demo_bar()
     if demo_pill:
         title = f"{t('Demo')} · {title}"
