@@ -129,7 +129,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
-  payment and hand-over then work as usual, and once both are done the order moves to the archive. **Print again …** on the
+  the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
+  work as usual, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
+  one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
+  **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again …** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
@@ -680,8 +683,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
   fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
-  einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis; Zahlung und Übergabe laufen dann wie gewohnt, danach
-  wandert der Auftrag ins Archiv. **Wieder drucken …** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
+  einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
+  Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, danach wandert der
+  Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
+  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
+  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken …** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
   Freitext der gleiche Name), ordnet printlog ihn zu, trägt die Stück pro Platte vom letzten guten Druck des Modells ein und
