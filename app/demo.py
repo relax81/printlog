@@ -376,6 +376,13 @@ def _fresh(store: Store, now: float) -> None:
         if row.get(key):
             row[key] = round(row[key] * f, 3)
     store.insert(**row)
+    # dazu ein abgebrochener Kundendruck: Karte fragt Ursache, behalten/löschen und Berechnung
+    ab = dict(row, start_ts=now - 9 * 3600, end_ts=now - 8.4 * 3600, final_ts=now - 8.4 * 3600 + 60, printer_start_ts=now - 9 * 3600,
+              status="abgebrochen", progress=38.0, customer_id=k.get("customer_id"))
+    for key in ("weight_g", "filament_g", "cost_total", "cost_filament", "cost", "kwh", "cost_printer"):
+        if ab.get(key):
+            ab[key] = round(ab[key] * 0.38, 3)
+    store.insert(**ab)
 
 
 def _models(store: Store, image_dir: Path, L: Any) -> None:

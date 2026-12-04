@@ -214,6 +214,29 @@ def _work_field(store: Store, job: dict[str, Any]) -> str:
             f'<span class="why">{e(t("Zubehör pro Stück rechnet mit der Stückzahl mit."))}</span>')
 
 
+def _defect_field(job: dict[str, Any]) -> str:
+    """Abgebrochener Druck bzw. Fehldruck: Ursache, behalten oder löschen, bei Kunde berechnen."""
+    from .defects import DEFECTS
+
+    cur = job.get("defect") or ""
+    opts = f'<option value="">{e(t("– Ursache wählen –"))}</option>' + "".join(
+        f'<option value="{k}"{" selected" if k == cur else ""}>{sym} {e(t(name))}</option>' for k, (sym, name) in DEFECTS.items())
+    body = (f'<select name="defect" aria-label="{e(t("Ursache"))}">{opts}</select>'
+            f'<span class="ngr"><label><input type="radio" name="keep" value="1" checked> {e(t("in der Historie behalten"))}</label>'
+            f'<label><input type="radio" name="keep" value="0"> 🗑 {e(t("in den Papierkorb"))}</label></span>')
+    if job.get("customer_id") and not job.get("customer_nobill"):
+        ch = job.get("defect_charge") or ""
+        body += (f'<span class="ngr">{e(t("Dem Kunden berechnen?"))} '
+                 f'<label><input type="radio" name="defect_charge" value="none"{" checked" if ch not in ("pct", "amount", "full") else ""}> {e(t("nichts"))}</label>'
+                 f'<label><input type="radio" name="defect_charge" value="pct"{" checked" if ch == "pct" else ""}> {e(t("anteilig"))} '
+                 f'<input name="defect_value" inputmode="decimal" class="num" value="{int(job.get("defect_value") or 50) if ch == "pct" else 50}" '
+                 f'style="width:56px" aria-label="%"> %</label>'
+                 f'<label><input type="radio" name="defect_charge" value="full"{" checked" if ch == "full" else ""}> {e(t("voll"))}</label></span>')
+    why = t("Der Druck wurde abgebrochen.") if job.get("status") == "abgebrochen" else t("Als Fehldruck markiert.")
+    body += f'<span class="why">{e(why)} {e(t("Im Papierkorb bleibt er 30 Tage wiederherstellbar."))}</span>'
+    return f'<div class="ngf warn wide bad"><small>⚠ {e(t("Fehldruck"))}</small><div class="v">{body}</div></div>'
+
+
 def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: str = "fresh") -> str:
     from . import models as mdl
     from .ui import printer_names
@@ -239,9 +262,13 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     head_n = f'<span class="muted">{e(t("{i} von {n}", i=pos + 1, n=total))}</span>' if total > 1 else ""
     img = f'<img src="images/{e(job["image"])}" alt="" loading="lazy">' if job.get("image") else '<span class="ph"></span>'
     nm = f'<b>{e(title)}</b>' + (f'<small>📄 {e(job.get("task_name") or "")}</small>' if sub else "")
-    fields = (_field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
-              + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
-              + _field(t("Arbeit & Zubehör"), _work_field(store, job)) + _field(t("Lagerort"), loc_html))
+    if job.get("is_scrap"):  # abgebrochen/Fehldruck: Ursache statt Stückzahl, Arbeit und Lagerort
+        fields = (_defect_field(job) + _field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
+                  + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")))
+    else:
+        fields = (_field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
+                  + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
+                  + _field(t("Arbeit & Zubehör"), _work_field(store, job)) + _field(t("Lagerort"), loc_html))
     skip = f'<a class="btn" href="fresh?n={pos + 1}">{e(t("Später"))}</a>' if back == "fresh" else ""
     return (f'<div class="ng" id="ng{job["id"]}"><div class="ngh"><b>🆕 {e(t("Neu gedruckt"))}</b>{head_n}<span class="sp"></span>'
             f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="skip">'
@@ -293,7 +320,26 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     loc = str(form.get("loc") or "").strip()
     if loc and loc != (job.get("location_name") or ""):
         storage.assign_jobs(store, [job_id], storage.location_by_name(store, loc))
+    if "defect" in form:
+        from .defects import DEFECTS
+
+        d = str(form.get("defect") or "")
+        f: dict[str, Any] = {"scrap": 1, "defect": d if d in DEFECTS else None}
+        ch = str(form.get("defect_charge") or "")
+        if ch == "pct":
+            try:
+                v = float(str(form.get("defect_value") or "50").replace(",", "."))
+            except ValueError:
+                v = 50.0
+            f.update(defect_charge="pct", defect_value=min(100.0, max(0.0, v)))
+        elif ch == "full":
+            f.update(defect_charge="full", defect_value=None)
+        elif ch == "none":
+            f.update(defect_charge=None, defect_value=None)
+        store.update(job_id, **f)
     store.update(job_id, fresh=1)
+    if str(form.get("keep") or "1") == "0":
+        store.trash_job(job_id)
 
 
 def dismiss(store: Store, job_id: int) -> None:
@@ -336,6 +382,9 @@ CSS = """
 .ngf .why{flex-basis:100%;font-size:12.5px;color:var(--muted);line-height:1.4}
 .ngf .chg{font-size:13px;margin-left:auto}
 .ngp{display:flex;gap:6px;align-items:center}
+.ngf.wide{grid-column:1/-1}.ngf.bad{border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.ngf.bad>small{color:var(--bad)}.ngr{display:flex;gap:14px;flex-wrap:wrap;align-items:center;flex-basis:100%}
+.ngr label{display:inline-flex;gap:5px;align-items:center}
 .ng .ach{font-size:12px;border-radius:999px;padding:2px 8px;border:1px solid;white-space:nowrap}
 .ng .ach.y{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
 .ng .ach.m{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}

@@ -27,7 +27,8 @@ def _store() -> Store:
 
 def _job(store: Store, name: str, ago: float, g: float, qty: int | None = None, mid: int | None = None, **f) -> int:
     now = time.time()
-    return store.insert(printer="h2s", task_name=name, state="done", status="fertig", start_ts=now - ago, end_ts=now - ago + 3000,
+    f.setdefault("status", "fertig")
+    return store.insert(printer="h2s", task_name=name, state="done", start_ts=now - ago, end_ts=now - ago + 3000,
                         weight_g=g, quantity=qty, model_id=mid, model_state="auto" if mid else None, cost_total=1.0,
                         created_at=now, **f)
 
@@ -82,3 +83,19 @@ def test_alles_uebernehmen() -> None:
     assert xs and xs[0]["name"] == "Filzgleiter"
     assert fresh.count(store) == 0
     assert "Alles durchgesehen" in fresh.page(store)
+
+
+def test_abgebrochen_ursache_und_papierkorb() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Max", None, None, 20)
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    a = _job(store, "Figur", 1800, 20, 1, None, customer_id=cid, status="abgebrochen")
+    html = fresh.card(store, store.get(a))
+    assert "Fehldruck" in html and 'name="defect"' in html and "Papierkorb" in html and "berechnen" in html
+    assert 'name="quantity"' not in html
+    fresh.apply(store, a, MultiDict(customer="Max", defect="adhesion", keep="1", defect_charge="pct", defect_value="30"))
+    j = store.get(a)
+    assert j["defect"] == "adhesion" and j["defect_charge"] == "pct" and j["defect_value"] == 30 and j["fresh"] == 1
+    b = _job(store, "Figur", 900, 5, 1, None, status="abgebrochen")
+    fresh.apply(store, b, MultiDict(defect="filament_break", keep="0"))
+    assert store.get(b) is None and store.trash_count() == 1

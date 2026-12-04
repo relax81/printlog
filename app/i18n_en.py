@@ -1757,4 +1757,12 @@ EN: dict[str, str] = {
     'Gleiches Modell, aber wohl mehr Objekte auf der Platte.': 'Same model, but probably more objects on the plate.',
     'Gleiches Modell, aber wohl weniger Objekte auf der Platte.': 'Same model, but probably fewer objects on the plate.',
     'Auftrag / Projekt': 'Order / project',
+    '– Ursache wählen –': '– choose a cause –',
+    'in der Historie behalten': 'keep in history',
+    'in den Papierkorb': 'move to trash',
+    'Dem Kunden berechnen?': 'Charge the customer?',
+    'voll': 'in full',
+    'Der Druck wurde abgebrochen.': 'The print was cancelled.',
+    'Als Fehldruck markiert.': 'Marked as failed print.',
+    'Im Papierkorb bleibt er 30 Tage wiederherstellbar.': 'In the trash it can be restored for 30 days.',
 }
