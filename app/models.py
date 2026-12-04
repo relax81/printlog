@@ -9,8 +9,8 @@
   Abgelehnte Paare (Name ↔ Modell) werden nie wieder vorgeschlagen.
 * **Design** (Minuten am Modell) wird einmal beim ersten berechneten Druck berechnet oder auf die
   ersten N berechneten Drucke verteilt (``apply_design`` schreibt dafür ``jobs.design_min``).
-* **Hinweise**: offene Erkennungsfragen (``jobs.model_hint``) und Zubehör, das bald nachgekauft werden
-  muss. Glocke im Kopf, Seite „Hinweise“, Punkte in der Liste, Banner auf der Druckseite.
+* **Hinweise**: offene Erkennungsfragen (``jobs.model_hint``), „Zum Projekt?“ (app/projhints.py) und Zubehör, das bald nachgekauft werden
+  muss (zählt nicht in der Glocke). Glocke im Kopf, Seite „Hinweise“, Punkte in der Liste, Banner auf der Druckseite.
 """
 
 from __future__ import annotations
@@ -67,6 +67,33 @@ def similar(a: str, b: str) -> bool:
         return True
     ta, tb = set(a.split()), set(b.split())
     return len(ta | tb) >= 3 and len(ta & tb) / len(ta | tb) >= 0.6
+
+
+def siblings(a: str, b: str) -> bool:
+    """Gleicher Stamm, aber auf beiden Seiten ein eigener Zusatz („figur hat“ / „figur korpus“): eher zwei Teile
+    desselben Projekts als dasselbe Modell. Ein Tippfehler im Zusatz („name“ / „namen“) zählt nicht."""
+    if not a or not b or a == b:
+        return False
+    sa, sb = set(a.split()), set(b.split())
+    ua = [x for x in a.split() if x not in sb]
+    ub = [x for x in b.split() if x not in sa]
+    if not ua or not ub or not (sa & sb):
+        return False
+    return SequenceMatcher(None, " ".join(ua), " ".join(ub)).ratio() < 0.6
+
+
+def name_match(n: str, m: dict[str, Any]) -> str | None:
+    """Wie passt der Name ``n`` zu Modell ``m``: name | alias | similar | sibling | None."""
+    if n == m["norm"]:
+        return "name"
+    if n in m["aliases"]:
+        return "alias"
+    names = [m["norm"], *m["aliases"]]
+    if any(similar(n, x) and not siblings(n, x) for x in names):
+        return "similar"
+    if any(siblings(n, x) for x in names):
+        return "sibling"
+    return None
 
 
 def dhash(path: Path) -> str | None:
@@ -134,11 +161,10 @@ def score(job: dict[str, Any], m: dict[str, Any]) -> tuple[int, list[str]]:
     if not n or n in m["rejects"]:
         return 0, []
     pts, why = 0, []
-    if n == m["norm"]:
-        pts, why = 60, ["name"]
-    elif n in m["aliases"]:
-        pts, why = 60, ["alias"]
-    elif similar(n, m["norm"]) or any(similar(n, a) for a in m["aliases"]):
+    nm = name_match(n, m)
+    if nm in ("name", "alias"):
+        pts, why = 60, [nm]
+    elif nm == "similar":
         pts, why = 35, ["similar"]
     h = job.get("img_hash")
     if h and any(hamming(h, x) <= 6 for x in m["hashes"]):
@@ -232,6 +258,8 @@ def _prefill_qty(store: Store, job_id: int, model_id: int) -> None:
 def recognize_pending(store: Store, image_dir: Path) -> list[str]:
     """Alle fertigen Drucke ohne Modell. Beim ersten Lauf (vorhandene Historie) still, ohne Hinweise."""
     silent = store.settings().get("models_ready") != "1"
+    if not silent:
+        recheck_hints(store)
     rows = store._conn.execute(
         "SELECT id FROM jobs WHERE kind IS NULL AND state = 'done' AND model_state IS NULL "
         "ORDER BY start_ts, id").fetchall()
@@ -250,6 +278,22 @@ def recognize_pending(store: Store, image_dir: Path) -> list[str]:
         if rows:
             log.info("Modelle für %s vorhandene Drucke angelegt", len(rows))
     return hints
+
+
+def recheck_hints(store: Store) -> None:
+    """Offene Vorschläge mit den aktuellen Regeln neu bewerten. Passt kein Modell mehr (z. B. nur noch „gleicher
+    Anfang, anderer Zusatz“), bekommt der Druck still sein eigenes Modell; der Hinweis verschwindet."""
+    rows = store._conn.execute(
+        "SELECT id FROM jobs WHERE kind IS NULL AND model_hint = 1 AND model_state IN ('suggest', 'critical')").fetchall()
+    for r in rows:
+        job = _job(store, r["id"])
+        if not job:
+            continue
+        cands = [c for c in candidates(store, job) if c[1] >= SUGGEST]
+        if not cands:
+            make_new(store, job["id"], reject=False)
+        else:
+            store.update(job["id"], model_cands=json.dumps([[c[0], c[1], c[2]] for c in cands]))
 
 
 # ---- Ändern ---------------------------------------------------------------------
@@ -312,19 +356,21 @@ def assign(store: Store, job_id: int, model_id: int) -> None:
         apply_design(store, mid)
 
 
-def make_new(store: Store, job_id: int) -> int | None:
-    """„Neues Modell“: vorgeschlagene/vorläufige Modelle für diesen Namen ablehnen, eigenes Modell anlegen."""
+def make_new(store: Store, job_id: int, reject: bool = True) -> int | None:
+    """„Passt so, eigenes Modell“: vorgeschlagene/vorläufige Modelle für diesen Namen ablehnen (nie wieder
+    vorschlagen), eigenes Modell anlegen."""
     job = _job(store, job_id)
     if not job:
         return None
     old = job.get("model_id")
-    for c in json.loads(job.get("model_cands") or "[]"):
+    for c in json.loads(job.get("model_cands") or "[]") if reject else []:
         _reject(store, c[0], job)
+    state = "confirmed" if reject else "new"
     if old and old_only(store, old, job_id):
-        store.update(job_id, model_state="confirmed", model_hint=None)
+        store.update(job_id, model_state=state, model_hint=None)
         return old
     mid = create_model(store, clean_name(job.get("task_name")))
-    store.update(job_id, model_id=mid, model_state="confirmed", model_hint=None)
+    store.update(job_id, model_id=mid, model_state=state, model_hint=None)
     _drop_if_empty(store, old, keep=mid)
     for m in {old, mid} - {None}:
         apply_design(store, m)
@@ -511,12 +557,11 @@ def open_hints(store: Store) -> list[dict[str, Any]]:
 
 
 def hint_count(store: Store) -> int:
-    from . import extras
+    from . import orders, projhints
 
-    from . import orders
-
+    # Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen.
     n = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1").fetchone()[0]
-    return int(n) + len(extras.low_stock(store)) + orders.question_count(store)
+    return int(n) + orders.question_count(store) + projhints.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -546,9 +591,66 @@ def _why(codes: list[str]) -> str:
     return " · ".join(f"{t(REASONS[c][0])} +{REASONS[c][1]}" for c in codes if c in REASONS)
 
 
+def _mstats(store: Store, model_id: int) -> dict[str, Any]:
+    """Kurzinfo zu einem Modell für den Bildvergleich: Anzahl, zuletzt, Bild, Ø Gramm pro Stück, Bild-Hashes."""
+    rows = [dict(r) for r in store._conn.execute(
+        "SELECT start_ts, image, img_hash, weight_g, filament_g, quantity FROM jobs WHERE kind IS NULL AND model_id = ? "
+        "AND model_state IN ('auto', 'confirmed', 'new', 'tentative') ORDER BY start_ts DESC", (model_id,))]
+    gpp = [g for g in (_gpp(r) for r in rows) if g]
+    return {"n": len(rows), "last": rows[0]["start_ts"] if rows else None,
+            "image": next((r["image"] for r in rows if r.get("image")), None),
+            "gpp": sum(gpp) / len(gpp) if gpp else None, "hashes": [r["img_hash"] for r in rows if r.get("img_hash")]}
+
+
+def _mark(name: str, other: str | None) -> str:
+    """Name als HTML; Wörter, die im anderen Namen fehlen, sind markiert (der Teil, in dem sie sich unterscheiden).
+    Ohne Vergleichsnamen bleibt alles unmarkiert."""
+    if not other:
+        return e(name)
+    ot = set(normalize(other).split())
+    out = ""
+    for part in re.split(r"([\s_]+)", name or ""):
+        nw = normalize(part)
+        out += f"<mark>{e(part)}</mark>" if nw and not part.isspace() and nw not in ot else e(part)
+    return out.replace("</mark> <mark>", " ").replace("</mark>_<mark>", "_")
+
+
+def _chips(store: Store, job: dict[str, Any], mid: int, why: list[str], st: dict[str, Any]) -> str:
+    """Ampel statt Punkte: grün passt, gelb unsicher, rot passt nicht (Name, Bild, Gewicht)."""
+    out = []
+    m = {"norm": normalize((model(store, mid) or {}).get("name")), "aliases": set()}
+    m["aliases"] = {r[0] for r in store._conn.execute("SELECT alias FROM model_aliases WHERE model_id = ?", (mid,))}
+    nm = name_match(normalize(job.get("task_name")), m)
+    if nm == "name":
+        out.append(("y", t("Name gleich")))
+    elif nm == "alias":
+        out.append(("y", t("Name schon einmal bestätigt")))
+    elif nm == "similar":
+        out.append(("m", t("Name ähnlich")))
+    elif nm == "sibling":
+        out.append(("m", t("Name: gleicher Anfang, anderer Zusatz")))
+    else:
+        out.append(("n", t("Name verschieden")))
+    if "img" in why:
+        out.append(("y", t("Bild sehr ähnlich")))
+    elif job.get("img_hash") and st["hashes"]:
+        out.append(("n", t("Bild verschieden")))
+    g = _gpp(job)
+    if "gpp" in why:
+        out.append(("y", t("Gewicht pro Stück passt")))
+    elif g and st["gpp"]:
+        out.append(("n", t("Gewicht: {a} statt {b} pro Stück", a=fmt_num(g, 0, "g"), b=fmt_num(st["gpp"], 0, "g"))))
+    if "file" in why:
+        out.append(("y", t("gleiche Druckdatei")))
+    if "plate" in why:
+        out.append(("y", t("gleiche Platte")))
+    return "".join(f'<span class="ach {c}">{e(x)}</span>' for c, x in out)
+
+
 def hint_card(store: Store, job: dict[str, Any], back: str, all_models: dict[int, str] | None = None,
               with_job: bool = False) -> str:
-    """Frage zur Modell-Zuordnung mit Antworten (Banner auf der Druckseite und Seite „Hinweise“)."""
+    """Frage zur Modell-Zuordnung (Banner auf der Druckseite und Seite „Hinweise“): Druck und Vorschlag als Bilder
+    nebeneinander, Ampel-Chips statt Punkten, ✕ „Passt so, eigenes Modell“."""
     if not job.get("model_hint"):
         return ""
     all_models = all_models if all_models is not None else names(store)
@@ -557,31 +659,52 @@ def hint_card(store: Store, job: dict[str, Any], back: str, all_models: dict[int
     act = f"api/jobs/{job['id']}/model"
     hid = f'<input type="hidden" name="back" value="{e(back)}">'
     head = {
-        "tentative": t("Vorläufig zugeordnet – stimmt das?"),
-        "suggest": t("Ähnliches Modell gefunden – gehört der Druck dazu?"),
+        "tentative": t("Vorläufig zugeordnet – gleiches Design?"),
+        "suggest": t("Gleiches Design oder etwas anderes?"),
         "critical": t("Zwei Modelle passen fast gleich gut – welches ist es?"),
     }.get(st, "")
+    x = (f'<form method="post" action="{act}" class="mhx">{hid}<input type="hidden" name="do" value="new">'
+         f'<button class="btn sm" title="{e(t("Eigenes Modell behalten, dieses Paar nie wieder vorschlagen"))}">✕ '
+         f'{e(t("Passt so, eigenes Modell"))}</button></form>')
+    title, sub = hint_names(store, job)
+    best = cands[0] if cands else None
+    mname = all_models[best[0]] if best else ""
+    jmeta = [code_label(job.get("code")), fmt_date(job.get("start_ts"))]
+    if job.get("gcode_plate"):
+        jmeta.append(t("Platte {n}", n=job["gcode_plate"]))
+    g = _gpp(job)
+    if g:
+        jmeta.append(t("{g} pro Stück", g=fmt_num(g, 0, "g")))
+    file = job.get("task_name") or title
+    jname = (f'<b>{e(title)}</b><small class="mhf" title="{e(t("Dateiname im Slicer"))}">📄 {_mark(file, mname)}</small>' if sub
+             else f'<b>{_mark(file, mname)}</b>')
+    jside = (f'<a class="mside" href="job?id={job["id"]}">{_img(job)}<span><small class="lb">{e(t("Dieser Druck"))}</small>'
+             f'{jname}<small>{e(" · ".join(x_ for x_ in jmeta if x_))}</small></span></a>')
+    cmp = f'<div class="mcmp one">{jside}</div>'
+    chips = ""
+    if best:
+        stt = _mstats(store, best[0])
+        meta = [tn(stt["n"], "{n} Druck", "{n} Drucke")]
+        if stt["last"]:
+            meta.append(t("zuletzt {d}", d=fmt_date(stt["last"])))
+        if stt["gpp"]:
+            meta.append(t("Ø {g} pro Stück", g=fmt_num(stt["gpp"], 0, "g")))
+        mimg = (f'<img src="images/{e(stt["image"])}" alt="" loading="lazy">' if stt["image"] else '<span class="ph"></span>')
+        cmp = (f'<div class="mcmp">{jside}<span class="mvs" aria-hidden="true">⇄</span>'
+               f'<a class="mside" href="models#m{best[0]}">{mimg}<span><small class="lb">{e(t("Vorschlag: Modell"))}</small>'
+               f'<b>{_mark(mname, file)}</b><small>{e(" · ".join(meta))}</small></span></a></div>')
+        chips = f'<div class="achs">{_chips(store, job, best[0], best[2], stt)}</div>'
     opts = ""
-    for c in cands[:3] if st != "tentative" else cands[:1]:
-        lab = t("Ja, „{m}“", m=all_models[c[0]]) if st != "critical" else f"„{all_models[c[0]]}“"
+    for i, c in enumerate(cands[:3] if st == "critical" else cands[:1]):
+        lab = t("Ja, gleiches Modell") if st != "critical" else f"„{all_models[c[0]]}“"
         opts += (f'<form method="post" action="{act}">{hid}<input type="hidden" name="model" value="{c[0]}">'
-                 f'<button class="btn {"primary" if c is cands[0] and st != "critical" else ""}">✓ {e(lab)} <i>{c[1]} %</i></button>'
-                 f'<small>{e(_why(c[2]))}</small></form>')
+                 f'<button class="btn {"primary" if i == 0 and st != "critical" else ""}">✓ {e(lab)}</button></form>')
     other = "".join(f'<option value="{mid}">{e(n)}</option>' for mid, n in sorted(all_models.items(), key=lambda x: x[1].casefold())
                     if mid != job.get("model_id"))
     pick = (f'<form method="post" action="{act}" class="mpick">{hid}<select name="model" onchange="this.form.requestSubmit()">'
             f'<option value="">{e(t("Anderes Modell …"))}</option>{other}</select></form>') if other else ""
-    new = (f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="new">'
-           f'<button class="btn">＋ {e(t("Neues Modell"))}</button></form>')
-    who = ""
-    if with_job:
-        title, sub = hint_names(store, job)
-        who = (f'<a class="mhj" href="job?id={job["id"]}#mh">{_img(job)}<span><b>{e(title)}</b>'
-               + (f'<small class="mhf" title="{e(t("Dateiname im Slicer"))}">📄 {e(sub)}</small>' if sub else "")
-               + f'<small>{e(code_label(job.get("code")))} · {e(fmt_date(job.get("start_ts")))}'
-               + (f' · {t("Platte {n}", n=job["gcode_plate"])}' if job.get("gcode_plate") else "") + '</small></span></a>')
-    return (f'<div class="mhint {STAGES.get(st, "y")}" id="mh">{who}<div class="mhq"><b>🧩 {e(head)}</b>'
-            f'<div class="mhopts">{opts}{pick}{new}</div></div></div>')
+    return (f'<div class="mhint {STAGES.get(st, "y")}" id="mh"><div class="mhq"><div class="mhh"><b>🧩 {e(head)}</b>{x}</div>'
+            f'{cmp}{chips}<div class="mhopts">{opts}{pick}</div></div></div>')
 
 
 def hint_names(store: Store, job: dict[str, Any]) -> tuple[str, str]:
@@ -606,11 +729,12 @@ def page_hints(store: Store) -> str:
     from . import extras
     from .ui import layout
 
-    from . import orders
+    from . import orders, projhints
 
     allm = names(store)
     cards = "".join(hint_card(store, j, "hints", allm, with_job=True) for j in open_hints(store))
     ocards = orders.hint_cards(store)
+    pcards = "".join(projhints.card(store, j, "hints") for j in projhints.open_jobs(store))
     low = extras.low_stock(store)
     stock = ""
     if low:
@@ -621,13 +745,15 @@ def page_hints(store: Store) -> str:
             free = (a.get("stock") or 0) - (a.get("reserved") or 0)
             rows += (f'<li><span>{e(a.get("icon") or "🔹")} <b>{e(a["name"])}</b></span>'
                      f'<span class="muted">{e(t("{n} frei", n=fmt_input(round(free, 2))))}</span>{buy}</li>')
-        stock = f'<h2>🧰 {e(t("Zubehör bald nachkaufen"))}</h2><ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>'
-    empty = "" if cards or stock or ocards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
-    intro = (f'<p class="muted">{e(t("printlog ordnet jeden fertigen Druck einem Modell (Design) zu. Ist es nicht sicher, fragt es hier nach. Deine Antwort merkt es sich. Modellnamen stammen aus dem Dateinamen im Slicer, darüber steht der Projekt- bzw. MakerWorld-Titel des Drucks."))}'
+        stock = (f'<h2>🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
+                 f'<ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>')
+    empty = "" if cards or ocards or pcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
+    intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
     body = (f'<h2 style="margin-top:4px">🔔 {e(t("Hinweise"))}</h2>{intro}'
             f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
-            f'{"<h2>🧩 " + e(t("Modell prüfen")) + "</h2>" if cards else ""}<div class="mhl">{cards}</div>{stock}{empty}')
+            f'{"<h2>📦 " + e(t("Zum Projekt?")) + "</h2>" if pcards else ""}<div class="mhl">{pcards}</div>'
+            f'{"<h2>🧩 " + e(t("Modell prüfen")) + "</h2>" if cards else ""}<div class="mhl">{cards}</div>{empty}{stock}')
     return layout(t("Hinweise"), "", f'<style>{CSS}</style>{body}')
 
 
@@ -669,6 +795,9 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     elif not cid:
         rows = sorted(rows, key=lambda r: not r.get("fav"))  # Favoriten zuerst, sonst wie bisher (zuletzt gedruckt)
     tops = od.top_customers(store)
+    from . import projhints
+
+    groups = projhints.group_of(store)
     plates = {r["model_id"]: r["quantity"] for r in store._conn.execute(
         f"SELECT model_id, quantity FROM jobs WHERE kind IS NULL AND model_id IS NOT NULL AND state = 'done' AND NOT {Store.SCRAP_SQL} "
         "ORDER BY start_ts")}
@@ -688,6 +817,9 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         if plates.get(mid):
             meta.append(tn(plates[mid], "zuletzt {n} Stk. pro Platte", "zuletzt {n} Stk. pro Platte"))
         meta_html = f'<span class="mfor">{e(" · ".join(meta))}</span>' if meta else ""
+        if groups.get(mid):
+            gp = groups[mid]
+            meta_html += (f'<span class="mfor">📦 {e(t("gehört zu"))} <a href="job?id={gp[0]}">{e(gp[1] or "–")}</a></span>')
         star = (f'<button form="fav{mid}" class="mstar{" on" if fav else ""}" title="{e(t("Favorit entfernen") if fav else t("Als Favorit markieren"))}" '
                 f'aria-pressed="{"true" if fav else "false"}">{"★" if fav else "☆"}</button>')
         al = "".join(f'<form method="post" action="{act}" class="al"><input type="hidden" name="unalias" value="{e(a)}">'
@@ -793,6 +925,24 @@ CSS = """
 .mhj{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--fg);width:250px;flex:none}
 .mhj img,.mhj .ph{width:54px;height:54px;border-radius:10px;object-fit:cover;background:var(--bg);flex:none}
 .mhj b{display:block;font-size:14.5px;overflow-wrap:anywhere}.mhj small{display:block;color:var(--muted);font-size:12px}.mhj small.mhf{overflow-wrap:anywhere}
+.mhh{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}.mhh>b{flex:1;min-width:0}
+.mhx{margin:0}.mhx .btn{white-space:nowrap;font-size:13px;min-height:32px;padding:4px 10px;color:var(--muted)}
+.mcmp{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch;margin-bottom:8px}
+.mside{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none;color:var(--fg);
+ background:color-mix(in srgb,var(--fg) 3%,transparent);min-width:0}
+.mside>img,.mside>.ph{width:84px;height:84px;border-radius:10px;object-fit:contain;background:var(--bg);flex:none}
+.mside>span:last-child{min-width:0}.mside b{display:block;font-size:14.5px;overflow-wrap:anywhere;margin:1px 0}
+.mside small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.mside small.lb{text-transform:uppercase;letter-spacing:.05em;font-weight:700;font-size:10.5px}
+.mside mark{background:color-mix(in srgb,#e8873a 28%,transparent);color:inherit;border-radius:5px;padding:0 4px}
+.mcmp.one{grid-template-columns:minmax(0,1fr)}.mvs{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px}
+.pmos{display:grid;width:84px;height:84px;gap:2px;flex:none;border-radius:10px;overflow:hidden;background:var(--bg)}
+.pmos.n2,.pmos.n3,.pmos.n4{grid-template-columns:1fr 1fr}.pmos img{width:100%;height:100%;object-fit:contain;min-height:0}
+.achs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ach{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--line)}
+.ach.y{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+.ach.m{color:#c9701e;border-color:color-mix(in srgb,#e8873a 55%,var(--line))}
+.ach.n{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
+@media(max-width:700px){.mcmp{grid-template-columns:minmax(0,1fr)}.mvs{transform:rotate(90deg);height:16px}.mhh{flex-wrap:wrap}}
 .mhl{display:flex;flex-direction:column}.lowl{list-style:none;padding:0;margin:0 0 8px}
 .lowl li{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .msrch input{width:100%;max-width:420px;margin:4px 0 10px}

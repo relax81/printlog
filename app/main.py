@@ -16,7 +16,7 @@ from .db import Store
 from .demo import create_demo_app
 from .ha import HomeAssistant
 from .logic import Processor
-from . import models, orders
+from . import models, orders, projhints
 from .recovery import Recovery
 from .web import purge_expired, setup_routes
 
@@ -112,6 +112,10 @@ async def _start_background(app: web.Application) -> None:
                         hints += orders.match_pending(store)
                     except Exception:  # noqa: BLE001
                         log.exception("Auftrags-Zuordnung fehlgeschlagen")
+                    try:
+                        hints += projhints.check_pending(store)
+                    except Exception:  # noqa: BLE001
+                        log.exception("Projekt-Hinweise fehlgeschlagen")
                     target = (store.settings().get("hint_notify") or "").strip()
                     if hints and target and ha.connected:
                         if target == "persistent_notification":

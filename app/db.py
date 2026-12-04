@@ -324,6 +324,7 @@ class Store:
         "order_cands": "TEXT",        # JSON [Positions-ID, …]: passende Positionen für den Hinweis
         "bed_type": "TEXT",           # Druckplatte laut Bambu-Integration, z. B. textured_plate (app/beds.py)
         "bed_temp": "REAL",           # Soll-Betttemperatur beim Druck in °C
+        "proj_hint": "TEXT",          # Hinweis „zum Projekt?“: Projekt-ID der offenen Frage, '' = geprüft (app/projhints.py)
     }
 
     # Echter Druck (keine Projekt-Zeile): nur diese zählen in Statistik, Kosten-Kacheln, Kalender.
