@@ -479,6 +479,12 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         store.assign_customer([target], o["customer_id"])
     if o.get("agreed_price") is not None:
         store.update(target, final_price=o["agreed_price"])
+    tj = store.get(target) or {}
+    if tj.get("kind") == "project" and o["items"]:
+        # Stückzahl = Summe der Positionen (Sätze bei „pro Platte“), damit „x von y übergeben“ zum Auftrag passt
+        store.update(target, quantity=sum(i["qty"] for i in o["items"]))
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE payments SET job_id = ? WHERE order_id = ? AND job_id = 0", (target, oid))
     notes: list[str] = []
     for i in o["items"]:
         if i.get("pl") and i["pl"]["n_stock"]:
@@ -736,6 +742,9 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     if o["state"] in ("done", "billed"):
         est = estimate(o)
         price = o.get("agreed_price") if o.get("agreed_price") is not None else est["price"]
+        if o["state"] == "billed" and o.get("billed"):
+            from .pages import amount_due
+            price = amount_due(o["billed"])  # echter Preis des Projekts statt Schätzung
         bits = []
         if o["state"] == "billed":
             bits.append(e(t("abgerechnet")))
@@ -1045,7 +1054,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     danger = (f'<form method="post" action="{act}" class="odel odanger" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
               f'<input type="hidden" name="do" value="delete"><button class="btn lnk">🗑 {e(t("Auftrag löschen"))}</button></form>')
-    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{fin}{danger}{_custlist(store)}{_modellist(store)}')
+    fin = f'<div id="fin">{fin}</div>'
+    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{danger}{_custlist(store)}{_modellist(store)}')
     return layout(o.get("title") or t("Auftrag"), "orders", f'<style>{CSS}{_calc.CSS}</style>{body}{_calc.dialog(store)}',
                   ORDER_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS)
 
@@ -1272,7 +1282,22 @@ def often_card(store: Store, cid: int) -> str:
 
 # ---- Druckseite: Chip ----------------------------------------------------------------
 
+def order_of_project(store: Store, pid: int) -> dict[str, Any] | None:
+    """Auftrag, über den ein Projekt abgerechnet wurde oder zu dem seine Drucke gehören."""
+    r = store._conn.execute(
+        "SELECT o.id, o.title FROM orders o WHERE o.billed_job = ? UNION ALL "
+        "SELECT o.id, o.title FROM jobs k JOIN order_items i ON i.id = k.order_item_id JOIN orders o ON o.id = i.order_id "
+        "WHERE k.project_id = ? LIMIT 1", (pid, pid)).fetchone()
+    return dict(r) if r else None
+
+
 def job_chip(store: Store, job: dict[str, Any]) -> str:
+    if job.get("kind") == "project":
+        po = order_of_project(store, job["id"])
+        if not po:
+            return ""
+        return (f'<a class="bdg" href="order?id={po["id"]}" title="{e(t("Gehört zu diesem Auftrag"))}">'
+                f'📋 {e(po.get("title") or t("Auftrag"))}</a>')
     it = item_of_job(store, job)
     if not it:
         if job.get("order_state") == "ask":
@@ -1470,3 +1495,112 @@ button.pc:hover{border-color:var(--accent)}
 .psug{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 6px;font-size:13px}
 @media (max-width:700px){.pbox,.opon{margin-left:0}.pm td:first-child{min-width:130px}.perow{grid-template-columns:26px minmax(0,1fr)}.perow input{grid-column:2}}
 """
+
+
+# ---- Auftrag in „Offen“ und Anzahlung ----------------------------------------------------
+#
+# Drucke eines Auftrags, der noch nicht abgerechnet ist, stehen in „Offen“ nicht einzeln mit Kosten + Marge (siehe
+# Store.INORDER_SQL), sondern als eine Zeile pro Auftrag mit vereinbartem bzw. geschätztem Preis. Geld vorher ist eine
+# Anzahlung (payments.job_id = 0, order_id gesetzt); „Zur Abrechnung“ bucht sie auf das Projekt.
+
+def deposits(store: Store, oid: int) -> list[dict[str, Any]]:
+    return [dict(r) for r in store._conn.execute(
+        "SELECT * FROM payments WHERE order_id = ? AND job_id = 0 ORDER BY ts, id", (oid,))]
+
+
+def add_deposit(store: Store, oid: int, amount: float, ts: float | None = None, note: str | None = None) -> None:
+    with store._lock, store._conn:
+        store._conn.execute("INSERT INTO payments (job_id, order_id, amount, ts, note) VALUES (0, ?, ?, ?, ?)",
+                            (oid, round(amount, 2), ts or time.time(), note))
+
+
+def delete_deposit(store: Store, oid: int, pay_id: int) -> None:
+    with store._lock, store._conn:
+        store._conn.execute("DELETE FROM payments WHERE id = ? AND order_id = ? AND job_id = 0", (pay_id, oid))
+
+
+def price_of(o: dict[str, Any]) -> tuple[float | None, str]:
+    """(Preis, Herkunft): vereinbart, sonst geschätzt mit Kundenmarge."""
+    if o.get("agreed_price") is not None:
+        return o["agreed_price"], t("vereinbart")
+    p = estimate(o)["price"]
+    return p, (t("geschätzt") if p is not None else "")
+
+
+def todo_orders(store: Store, customer_id: int | None = None) -> list[dict[str, Any]]:
+    """Laufende Aufträge mit Kunde (der abgerechnet wird) und mindestens einem Druck oder einer Anzahlung."""
+    out = []
+    for o in all_orders(store, customer_id):
+        if o["state"] not in ("open", "running", "done") or not o.get("customer_id") or o.get("customer_nobill"):
+            continue
+        o["deposits"] = deposits(store, o["id"])
+        if any(i["jobs"] for i in o["items"]) or o["deposits"]:
+            out.append(o)
+    return out
+
+
+def todo_row(store: Store, o: dict[str, Any]) -> str:
+    """Eine Zeile „Auftrag in Arbeit“ in der Ansicht „Offen“."""
+    est = estimate(o)
+    price, src = price_of(o)
+    paid = sum(d["amount"] for d in o.get("deposits") or [])
+    from .pages import mosaic
+
+    pic = mosaic([{"image": i.get("image")} for i in o["items"]], count=False)
+    unit = t("Sätze") if o["items"] and all(i.get("pl") for i in o["items"]) else t("Stück")
+    st = t(STATE_SHORT[o["state"]])
+    sub = f'📋 {e(st)} · {e(t("{d} von {n} {u} gedruckt", d=est["done"], n=est["qty"], u=unit))}'
+    pct = min(100, 100 * paid / price) if price else 0
+    if price is not None:
+        left = t("<b>{v}</b> offen", v=fmt_num(max(price - paid, 0), 2, "€"))
+        right = e(t("von {v}", v=fmt_num(price, 2, "€")))
+        sub += f' · {e(t("Preis {s}", s=src))}'
+    else:
+        left, right = e(t("noch kein Preis")), ""
+    tip = e(t("{v} angezahlt", v=fmt_num(paid, 2, "€"))) if paid else ""
+    pay_html = (f'<div class="prog pay calc" title="{tip}"><div class="l"><span>💶 {left}</span><span>{right}</span></div>'
+                f'<div class="bar2"><i style="width:{pct:.0f}%"></i></div></div>')
+    pr = est["done"] / est["qty"] * 100 if est["qty"] else 0
+    ho_html = (f'<div class="prog ho"><div class="l"><span>🖨 {e(t("{p} % gedruckt", p=f"{pr:.0f}"))}</span></div>'
+               f'<div class="bar2"><i style="width:{pr:.0f}%"></i></div></div>')
+    acts = f'<a class="btn pay act" href="order?id={o["id"]}#dep">{e(t("💶 Anzahlung"))}</a>'
+    if o["state"] == "done":
+        acts += f'<a class="btn primary act" href="order?id={o["id"]}#fin">{e(t("🧾 Abrechnen"))}</a>'
+    return (f'<div class="or oord">{pic}<div class="oname"><b><a href="order?id={o["id"]}">{e(o.get("title") or t("Auftrag"))}</a></b>'
+            f'<span>{sub}</span></div>{pay_html}{ho_html}<div class="oact">{acts}</div></div>')
+
+
+def deposit_box(store: Store, o: dict[str, Any], act: str) -> str:
+    """Box „Anzahlung“ auf der Auftragsseite (nur vor „Zur Abrechnung“)."""
+    if o["state"] not in ("open", "running", "done") or not o.get("customer_id") or o.get("customer_nobill"):
+        return ""
+    deps = deposits(store, o["id"])
+    rows = "".join(
+        f'<div class="ojl"><span class="d">{fmt_date(d["ts"], "date_s")}</span><span><b class="calc">{fmt_num(d["amount"], 2, "€")}</b>'
+        f'{" · " + e(d["note"]) if d.get("note") else ""}</span>'
+        f'<form method="post" action="{act}"><input type="hidden" name="do" value="del_dep"><input type="hidden" name="pay" value="{d["id"]}">'
+        f'<button class="btn lnk" title="{e(t("Anzahlung löschen"))}">✕</button></form></div>' for d in deps)
+    today = datetime.now().strftime("%Y-%m-%d")
+    total = sum(d["amount"] for d in deps)
+    head = f' <small class="muted calc">{e(t("{v} angezahlt", v=fmt_num(total, 2, "€")))}</small>' if deps else ""
+    form = (f'<form method="post" action="{act}" class="oaddf odep"><input type="hidden" name="do" value="dep">'
+            f'<input name="amount" inputmode="decimal" class="num" placeholder="€" aria-label="{e(t("Betrag"))}" required>'
+            f'<input type="date" name="date" value="{today}" style="min-width:150px" aria-label="{e(t("Datum"))}">'
+            f'<input name="note" maxlength="120" placeholder="{e(t("Notiz (optional)"))}">'
+            f'<button class="btn">💶 {e(t("Anzahlung eintragen"))}</button></form>')
+    hint = f'<p class="muted" style="margin:4px 0 0;font-size:13px">{e(t("Wird bei „Zur Abrechnung“ als Zahlung auf das Projekt gebucht."))}</p>'
+    return f'<div class="obox" id="dep"><h3>{e(t("Anzahlung"))}{head}</h3>{rows}{form}{hint}</div>'
+
+
+def order_note(store: Store, job: dict[str, Any]) -> str:
+    """Tab „Abrechnung“ eines Drucks, der über einen laufenden Auftrag abgerechnet wird."""
+    oid = job.get("in_order")
+    o = order(store, int(oid)) if oid else None
+    if not o:
+        return ""
+    price, src = price_of(o)
+    p = f' {e(t("Preis: {v} ({s}).", v=fmt_num(price, 2, "€"), s=src))}' if price is not None else ""
+    return (f'<div class="box"><h3>{t("Zahlung &amp; Übergabe")}</h3><p style="margin:0">📋 '
+            f'{e(t("Dieser Druck gehört zum Auftrag „{o}“ und wird mit ihm abgerechnet.", o=o.get("title") or t("Auftrag")))}{p} '
+            f'<span class="muted">{e(t("Anzahlung und „Zur Abrechnung“ findest du am Auftrag."))}</span></p>'
+            f'<p style="margin:10px 0 0"><a class="btn" href="order?id={o["id"]}">{e(t("Zum Auftrag →"))}</a></p></div>')

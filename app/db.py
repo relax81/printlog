@@ -342,8 +342,15 @@ class Store:
     # Drucke in einem Projekt werden über das Projekt abgerechnet und übergeben.
     # Aufgeteilte Drucke/Projekte rechnen über ihre Anteile ab (kind='share'), nicht selbst.
     UNSPLIT_SQL = "COALESCE(jobs.split, 0) = 0"
+    # Druck eines Auftrags, der noch nicht abgerechnet ist: Auftrags-ID, sonst NULL. Solche Drucke stehen in „Offen“
+    # nicht einzeln, sondern als eine Auftragszeile; Geld und Übergabe laufen erst nach „Zur Abrechnung“ über das Projekt.
+    # Ein Projekt aus solchen Drucken („Projekt bilden“ vor „Zur Abrechnung“) gehört ebenfalls zum Auftrag.
+    INORDER_SQL = ("COALESCE((SELECT o.id FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.id = jobs.order_item_id "
+                   "AND o.billed_job IS NULL AND COALESCE(o.closed, 0) = 0), CASE WHEN jobs.kind = 'project' THEN "
+                   "(SELECT o.id FROM jobs k JOIN order_items oi ON oi.id = k.order_item_id JOIN orders o ON o.id = oi.order_id "
+                   "WHERE k.project_id = jobs.id AND o.billed_job IS NULL AND COALESCE(o.closed, 0) = 0 LIMIT 1) END)")
     DELIVERABLE_SQL = (f"(jobs.customer_id IS NOT NULL AND NOT {NOCHARGE_SQL} AND jobs.state = 'done' "
-                       f"AND NOT {NOBILL_SQL} AND jobs.project_id IS NULL AND {UNSPLIT_SQL})")
+                       f"AND NOT {NOBILL_SQL} AND jobs.project_id IS NULL AND {UNSPLIT_SQL} AND {INORDER_SQL} IS NULL)")
 
     # Normaler Preis: Endpreis, sonst Kosten + Kundenmarge.
     # Arbeit (cost_work) bekommt die Marge nur, wenn der Kunde „Marge auch auf Arbeitszeit“ hat.
@@ -363,7 +370,7 @@ class Store:
     # Druck mit Kunde (mit Abrechnung), kein unberechneter Fehldruck, nicht verschenkt, mit Preis: dafür wird Geld erwartet.
     PAYABLE_SQL = (f"(jobs.customer_id IS NOT NULL AND {DUE_SQL} IS NOT NULL "
                    f"AND NOT {NOCHARGE_SQL} AND COALESCE(jobs.gift, 0) = 0 AND NOT {NOBILL_SQL} AND jobs.project_id IS NULL "
-                   f"AND {UNSPLIT_SQL})")
+                   f"AND {UNSPLIT_SQL} AND {INORDER_SQL} IS NULL)")
     NOSHARE_SQL = "COALESCE(jobs.kind, '') <> 'share'"
     # Sortierzeit in der Druckliste: Projekte zählen mit ihrem neuesten Druck (Start), sonst die eigene Startzeit.
     # So steht ein Projekt oben, sobald darin wieder gedruckt wurde, auch wenn ein alter Druck (z. B. aus dem Vorrat)
@@ -433,6 +440,10 @@ class Store:
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
             self._conn.execute("ALTER TABLE payments ADD COLUMN batch TEXT")
+        if "order_id" not in have:
+            # Anzahlung auf einen Auftrag vor „Zur Abrechnung“: job_id = 0, order_id gesetzt; beim Abrechnen geht
+            # sie an das Projekt (app/orders.py)
+            self._conn.execute("ALTER TABLE payments ADD COLUMN order_id INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(models)")}
         if "fav" not in have:
             self._conn.execute("ALTER TABLE models ADD COLUMN fav INTEGER")  # 1 = Favorit (★)
@@ -655,7 +666,7 @@ class Store:
         marks = ", ".join("?" for _ in project_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.project_id IN ({marks}) "
             "ORDER BY jobs.start_ts, jobs.id", project_ids).fetchall()
         for r in rows:
@@ -870,7 +881,7 @@ class Store:
         marks = ", ".join("?" for _ in parent_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
             "(SELECT p.task_name FROM jobs p WHERE p.id = jobs.project_id) AS project_name, "
             "(SELECT p.code FROM jobs p WHERE p.id = jobs.project_id) AS project_code FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.kind = 'share' AND jobs.share_of IN ({marks}) "
@@ -1279,7 +1290,7 @@ class Store:
     def get(self, job_id: int) -> dict[str, Any] | None:
         row = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
             "WHERE jobs.id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
@@ -1343,7 +1354,7 @@ class Store:
         order = Store.SORTS.get(sort or "new", Store.SORTS["new"])
         rows = self._conn.execute(
             f"SELECT jobs.*, {Store.LAST_TS_SQL} AS last_ts, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id {where} "
             f"ORDER BY {order} LIMIT ? OFFSET ?",
             [*args, limit, offset],
@@ -1679,10 +1690,10 @@ class Store:
         fmt = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}[period]
         q = (f"SELECT strftime('{fmt}', jobs.start_ts, 'unixepoch', 'localtime') bucket, jobs.*, customers.name AS customer_name, "
              f"customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, "
+             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
              "(SELECT MAX(p.ts) FROM payments p WHERE p.job_id = jobs.id) AS last_pay_ts "
              "FROM jobs JOIN customers ON customers.id = jobs.customer_id "
-             f"WHERE jobs.project_id IS NULL AND {Store.UNSPLIT_SQL} "
+             f"WHERE jobs.project_id IS NULL AND {Store.UNSPLIT_SQL} AND {Store.INORDER_SQL} IS NULL "
              "AND jobs.start_ts >= ? AND jobs.start_ts < ?")
         args: list[Any] = [since, until]
         if not nobill:
