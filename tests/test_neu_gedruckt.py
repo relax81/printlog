@@ -99,3 +99,14 @@ def test_abgebrochen_ursache_und_papierkorb() -> None:
     b = _job(store, "Figur", 900, 5, 1, None, status="abgebrochen")
     fresh.apply(store, b, MultiDict(defect="filament_break", keep="0"))
     assert store.get(b) is None and store.trash_count() == 1
+
+
+def test_glocke_fragt_nicht_doppelt() -> None:
+    from app import defhints
+    store = _store()
+    store.set_setting("defhints_since", f"{time.time() - 86400:.0f}")
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    a = _job(store, "Figur", 1800, 20, 1, None, status="abgebrochen")
+    assert defhints.cause_jobs(store) == []  # die Karte „Neu gedruckt“ fragt nach der Ursache
+    fresh.dismiss(store, a)
+    assert [j["id"] for j in defhints.cause_jobs(store)] == [a]  # „Nicht nötig“ → dann die Glocke

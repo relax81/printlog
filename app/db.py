@@ -326,6 +326,8 @@ class Store:
         "bed_temp": "REAL",           # Soll-Betttemperatur beim Druck in °C
         "proj_hint": "TEXT",          # Hinweis „zum Projekt?“: Projekt-ID der offenen Frage, '' = geprüft (app/projhints.py)
         "fresh": "INTEGER",           # Karte „Neu gedruckt“: NULL = noch nicht durchgesehen, 1 = durchgesehen (app/fresh.py)
+        "reprint_hint": "TEXT",       # Hinweis „Nachdruck von …?“: ID des Fehldrucks, '' = geprüft (app/defhints.py)
+        "defect_ask": "INTEGER",      # 0 = in der Glocke nicht mehr nach der Fehldruck-Ursache fragen (app/defhints.py)
     }
 
     # Echter Druck (keine Projekt-Zeile): nur diese zählen in Statistik, Kosten-Kacheln, Kalender.

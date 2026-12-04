@@ -48,6 +48,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Open items** – the **Open** view next to Table and Gallery lists every print that is not fully paid or handed over yet,
   grouped by customer with the open amount and pieces per customer and buttons to record a payment or hand-over right there.
   Customers with **No billing** and failed prints that are not charged are left out; gifted prints only show up until they are handed over.
+  The counter on the tab, the **Open** tile and the tiles in the view all count the same open items ("44 of 47 items" with money, "26 of 47 items" to hand over).
+  On a print's **Billing** tab, **✓ Fully paid** books the open rest dated today, like the menu under **Open**; the form below is for partial amounts or another date.
 - **One payment for several items** – when a customer pays one lump sum for several prints or projects, **💶 Payment for all**
   (in the customer's header under **Open**, on the customer page and in the **Open** tile when the list is filtered to one customer) or **💶 Payment** in the multi-select bar opens a window
   with all open items of that customer. Tick what the money is for, enter the amount (it starts with the open total) and see right
@@ -91,7 +93,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Projects** – things made of many parts are often printed on several printers at once. Select the prints
   (*Select → 📦 Make project*), give the project a name, a customer and the number of finished items, and the list shows it as
   one row with the summed costs and a ▾ to fold out the single prints. The project gets its own ID, its own page with all prints,
-  a timeline per printer and photos, and it is billed as a whole: price, payments, hand-overs, receipt and PDF run through the
+  a timeline per printer (short prints that are too narrow for their name get a number and a legend below) and photos, and it is billed as a whole: price, payments, hand-overs, receipt and PDF run through the
   project. Failed prints in it that are not charged do not count towards the price. The single prints keep their details and
   can be removed from the project again; *Ungroup* turns everything back into single prints. Statistics keep counting prints.
   **＋ Add print** on the project page opens a searchable list of prints without a project (same customer and closest in time
@@ -137,7 +139,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   *automatic*. If several orders match, the 🔔 bell asks which one (due first is suggested), or *no order* for stock and own
   use. A free-text item takes over the model once its first print has one. If you printed more than ordered (orders with one
   item), **To billing** offers to put the extra pieces into stock: the customer gets a share with the ordered quantity.
-  Settings → View → *Orders: assign prints* switches between *automatic, ask when unsure*, *always ask* and *off*; only
+  Settings → Automation → *Orders: assign prints* switches between *automatic, ask when unsure*, *always ask* and *off*; only
   prints from the moment it is switched on are matched.
   **Plates per set:** projects with several build plates (e.g. from MakerWorld) are tracked per plate. printlog learns
   the plates of a model from the plate number in the print file; for something never printed you enter the number of
@@ -180,18 +182,24 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   objects is noticed; anything unsure is marked orange with the reason. **✓ Looks good, apply all** saves the card,
   **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
   customer) whether to charge it. Only prints that finish after the update are asked about.
-- **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to and whether it is
-  the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
+- **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to, whether it is the
+  reprint of a failed print, what caused a failed print and whether it is the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
   name, image and weight per piece match (green), are unsure (orange) or differ (red). One tap answers (*Yes, same model* /
   *Other model …*); **✕ Fine, own model** keeps the print as its own model and never suggests that pair again. Names with
   the same start but a different suffix (e.g. `…Figure_hat` and `…Figure_body`) count as different parts, not as the same
   model. **Add to project?** – once you have grouped prints into a project, printlog suggests adding another finished print
   to it if it was printed within a week of the project and is the same model, a part that was in a project with one of its
-  models before, or has the same start of its name: *＋ Add to project* or *✕ Doesn't belong*. On the **Models** page a model
+  models before, or has the same start of its name: *＋ Add to project* or *✕ Doesn't belong*. **Reprint?** – if a finished
+  print is the same model (or name) as a failed print from the week before and not for a different customer, the bell asks
+  *Is this the reprint of PL-XXXX?* and, for a customer you bill, right away what happens to the failed print: *Don't charge*,
+  *Partly* (in %) or *Charge in full*; *✕ Not a reprint* drops the question. A yes links the reprint, takes over the customer
+  and puts it into the failed print's project. **Failed print: cause missing** – failed prints without a cause show the causes
+  as buttons in the bell (*Other* jumps to the note), plus *Not a failed print* and *✕ Don't know*; older ones are linked to the
+  print list. Both only apply to prints finished after the update. On the **Models** page a model
   that was in a project with other models shows *belongs to …*. Accessories to restock are listed on the page but do not count
   in the bell. The list shows a coloured dot on prints with an open model question and the print page a banner. Optionally
-  printlog also sends a Home Assistant notification (*Settings → View*).
+  printlog also sends a Home Assistant notification (*Settings → Automation*).
 - **Trash bin** with restore; deleted prints are removed for good only after a configurable number of days.
 - **Robust** – after a restart or a lost connection, printlog replays missed prints from Home Assistant's history (up to 7 days).
 
@@ -226,7 +234,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - *Accessories* from an **inventory** (key rings, chains, magnets, bags …) with pack price, price per piece, stock,
     low-stock warning and a buy link. Tap **＋ From inventory**, pick tiles, done; amounts are per piece and multiplied by
     the quantity. One-off items (e.g. a special box) are added as free text with a price. A new pack is booked as an
-    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu.
+    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu. It opens read-only,
+    so a stray tap cannot change stock or prices; **✎ Edit** unlocks the fields (and *addition* and delete). If the stock does
+    not cover what is reserved, or has gone below zero, the row says how many pieces are missing.
   - Assigned accessories are **reserved**; they leave the stock when you count pieces as **🔧 Assembled** (partial amounts
     are fine) or when the pieces are handed over.
   - **Take over** copies labour and accessories from the last print with the same name.
@@ -272,6 +282,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
   and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
+- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**.
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints (three Bambu printers,
   customers with partial payments and open hand-overs, gifts, failed prints, running prints, photos). Handy for screenshots
   and for trying printlog out. The demo has its own database; your real prints, Home Assistant and the backup are never touched.
@@ -292,7 +303,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 | <a href="docs/screenshots/en/accessory-picker.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-picker.png"><img src="docs/screenshots/en/accessory-picker.png" alt="Pick accessories from the inventory"></picture></a><br>**Pick accessories from the inventory** | <a href="docs/screenshots/en/accessory-inventory.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-inventory.png"><img src="docs/screenshots/en/accessory-inventory.png" alt="Storage: accessory inventory with location and buy link"></picture></a><br>**Storage: accessory inventory with location and buy link** |
 | <a href="docs/screenshots/en/orders.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/orders.png"><img src="docs/screenshots/en/orders.png" alt="Orders: open, in progress, done"></picture></a><br>**Orders: open, in progress, done** | <a href="docs/screenshots/en/order-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-detail.png"><img src="docs/screenshots/en/order-detail.png" alt="An order: items, assigned prints, billing"></picture></a><br>**An order: items, assigned prints, billing** |
 | <a href="docs/screenshots/en/order-plates.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-plates.png"><img src="docs/screenshots/en/order-plates.png" alt="Plates per set: choice group, from stock"></picture></a><br>**Plates per set: choice group, from stock** | <a href="docs/screenshots/en/order-shared.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-shared.png"><img src="docs/screenshots/en/order-shared.png" alt="Shared part: suggestion from stock with colour check"></picture></a><br>**Shared part: suggestion from stock with colour check** |
-| <a href="docs/screenshots/en/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/hints.png"><img src="docs/screenshots/en/hints.png" alt="Notices: orders and models with one tap"></picture></a><br>**Notices: orders and models with one tap** | <a href="docs/screenshots/en/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/models.png"><img src="docs/screenshots/en/models.png" alt="Models: favourites, design time, print again"></picture></a><br>**Models: favourites, design time, print again** |
+| <a href="docs/screenshots/en/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/hints.png"><img src="docs/screenshots/en/hints.png" alt="Notices: reprints, causes, orders and models with one tap"></picture></a><br>**Notices: reprints, causes, orders and models with one tap** | <a href="docs/screenshots/en/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/models.png"><img src="docs/screenshots/en/models.png" alt="Models: favourites, design time, print again"></picture></a><br>**Models: favourites, design time, print again** |
 | <a href="docs/screenshots/en/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/locations.png"><img src="docs/screenshots/en/locations.png" alt="Storage: locations for accessories and prints"></picture></a><br>**Storage: locations for accessories and prints** | <a href="docs/screenshots/en/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/location.png"><img src="docs/screenshots/en/location.png" alt="A location with its fixed ID and contents"></picture></a><br>**A location with its fixed ID and contents** |
 | <a href="docs/screenshots/en/stored-prints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/stored-prints.png"><img src="docs/screenshots/en/stored-prints.png" alt="Storage: stored prints with available quantity"></picture></a><br>**Storage: stored prints with available quantity** | |
 | <a href="docs/screenshots/en/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/pay-all.png"><img src="docs/screenshots/en/pay-all.png" alt="Payment for all: one amount for several open items"></picture></a><br>**Payment for all: one amount for several open items** | <a href="docs/screenshots/en/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/calc.png"><img src="docs/screenshots/en/calc.png" alt="Calculate costs up front: MakerWorld link, printer comparison"></picture></a><br>**Calculate costs up front: MakerWorld link, printer comparison** |
@@ -397,16 +408,17 @@ Repeat for every printer. Start a print: it shows up in printlog within a minute
 
 Open **Settings**:
 
-- **Printer** – printlog fills this in from the first event of each automation. A ✓ shows the live value from Home Assistant,
+- **Printer** – costs per printer at the top: purchase price, expected lifetime in print hours, maintenance per 1000 print hours (everything that wears with running time: nozzle, belts, grease, filters, build plate). Older values (maintenance per year, wear per hour) are converted automatically so the hourly rate stays the same.
+  Below that the Home Assistant entities: printlog fills them in from the first event of each automation. A ✓ shows the live value from Home Assistant,
   ⚠ an entity that does not exist. Set **Fixed power (W)** for printers without a plug. You can also add printers by hand.
 - **Electricity** – your price per kWh. It is stored with each print when it ends, so a change only applies to new prints; optionally retroactively from a date (e.g. after a tariff change) or for prints that have no price yet. Empty = the price comes from Home Assistant as before. The consumption (kWh) still comes from the smart plug via Home Assistant.
-- **Costs** – purchase price, expected lifetime in print hours, maintenance per 1000 print hours (everything that wears with running time: nozzle, belts, grease, filters, build plate) for each printer. Older values (maintenance per year, wear per hour) are converted automatically so the hourly rate stays the same.
 - **Filament** – €/kg per filament type, optionally per exact product. Under **Your filaments** you add your own with brand,
   product and type (e.g. Sunlu · PLA Silk · PLA), since printers usually only report "Generic" or "Bambu". Without a price of
   their own they use the type price. You pick them under *Edit* on a print.
 - **Margins** – up to two named margins (e.g. private / business). Each one can be switched off with the tick box in front of it: its selling-price column then disappears everywhere (list, detail page, receipt, PDF, CSV), name and percentage stay saved. Customer margins are not affected. If a print has a customer with a margin, the list and detail page show only that price; the general margins appear on hover or tap ("+ 2 more margins").
 - **Receipt & PDF** – your own logo for the receipt image and the PDF. *QR code*: on the internal receipt only (default), on both or off (decorative bar pattern as before); *Address for QR codes*: the address your phone opens (empty = the address printlog is currently opened with).
 - **View** – language, colour scheme (automatic / light / dark), start tab of the detail page, how long prints stay in the trash.
+- **Automation** – whether printlog assigns new prints to orders by itself, and an optional Home Assistant notification for hints.
 - **Data & backup** – ZIP backup and restore, CSV export, backup schedule (needs `BACKUP_DIR`, see below), reset.
 
 #### 6. Optional extras
@@ -597,6 +609,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Offene Posten** – die Ansicht **Offen** neben Tabelle und Galerie zeigt alle Drucke, die noch nicht ganz bezahlt oder
   übergeben sind, nach Kunden gruppiert mit offenem Betrag und Stückzahl pro Kunde und Knöpfen, um Zahlung oder Übergabe
   direkt einzutragen. Kunden mit **Keine Abrechnung** und Fehldrucke, die nicht berechnet werden, fehlen; verschenkte Drucke stehen nur bis zur Übergabe darin.
+  Zähler am Reiter, Kachel **Offen** und die Kacheln in der Ansicht zählen dieselben offenen Posten („44 von 47 Posten“ mit Geld, „26 von 47 Posten“ zu übergeben).
+  Im Tab **Abrechnung** eines Drucks bucht **✓ Alles bezahlt** den offenen Rest mit heutigem Datum, wie das Menü unter **Offen**; das Formular darunter ist für Teilbeträge oder ein anderes Datum.
 - **Eine Zahlung für mehrere Posten** – zahlt ein Kunde einen Pauschalbetrag für mehrere Drucke oder Projekte, öffnet
   **💶 Zahlung für alle** (im Kundenkopf unter **Offen**, auf der Kundenseite und in der Kachel **Offen**, wenn die Liste auf einen Kunden gefiltert ist) oder **💶 Zahlung** in der Mehrfachauswahl
   ein Fenster mit allen offenen Posten des Kunden. Anhaken, wofür das Geld ist, Betrag eingeben (vorbelegt mit der offenen Summe)
@@ -642,7 +656,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Projekte** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke auswählen
   (*Auswählen → 📦 Projekt bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und die Liste zeigt das Projekt als eine
   Zeile mit den summierten Kosten und einem ▾, das die einzelnen Drucke aufklappt. Das Projekt bekommt eine eigene ID, eine
-  eigene Seite mit allen Drucken, einer Zeitleiste pro Drucker und Fotos und wird als Ganzes abgerechnet: Preis, Zahlungen,
+  eigene Seite mit allen Drucken, einer Zeitleiste pro Drucker (kurze Drucke, in die der Name nicht passt, bekommen eine Nummer und eine Legende darunter) und Fotos und wird als Ganzes abgerechnet: Preis, Zahlungen,
   Übergaben, Bon und PDF laufen über das Projekt. Fehldrucke darin, die nicht berechnet werden, zählen nicht zum Preis. Die
   einzelnen Drucke behalten ihre Details und lassen sich wieder aus dem Projekt lösen; *Auflösen* macht alles wieder zu
   Einzeldrucken. Die Statistik zählt weiter die Drucke. **＋ Druck hinzufügen** auf der Projektseite öffnet eine durchsuchbare
@@ -693,7 +707,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   markiert ihn als *automatisch*. Passen mehrere Aufträge, fragt die 🔔 Glocke, welcher (der zuerst fällige ist vorgeschlagen),
   oder *kein Auftrag* für Vorrat und Eigenbedarf. Eine Freitext-Position übernimmt das Modell, sobald ihr erster Druck eins hat.
   Hast du mehr gedruckt als bestellt (Aufträge mit einer Position), bietet **Zur Abrechnung** an, den Rest in den Vorrat zu legen:
-  Der Kunde bekommt einen Anteil mit der bestellten Stückzahl. Einstellungen → Ansicht → *Aufträge: Druck zuordnen* schaltet
+  Der Kunde bekommt einen Anteil mit der bestellten Stückzahl. Einstellungen → Automatik → *Aufträge: Druck zuordnen* schaltet
   zwischen *Automatisch, bei Zweifel fragen*, *Immer fragen* und *Aus*; zugeordnet werden nur Drucke ab dem Einschalten.
   **Platten pro Satz:** Projekte mit mehreren Druckplatten (z. B. von MakerWorld) verfolgt printlog pro Platte. Die Platten
   eines Modells lernt es aus der Plattennummer der Druckdatei, bei etwas noch nie Gedrucktem trägst du die Anzahl Platten
@@ -739,8 +753,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   auf; Unsicheres ist orange markiert, mit Begründung. **✓ Passt, alles übernehmen** speichert die Karte, **Später** geht zur
   nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den
   Papierkorb geht und (bei Kunde) ob er berechnet wird. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
-- **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört und ob er dasselbe
-  Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
+- **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck
+  eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
   Bild und Gewicht pro Stück passen (grün), unsicher sind (orange) oder abweichen (rot). Ein Tipp beantwortet sie (*Ja, gleiches
   Modell* / *Anderes Modell …*); **✕ Passt so, eigenes Modell** behält den Druck als eigenes Modell und schlägt dieses Paar nie
@@ -748,10 +762,16 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Teile, nicht als dasselbe Modell. **Zum Projekt?** – hast du Drucke einmal zu einem Projekt zusammengefasst, schlägt printlog
   vor, einen weiteren fertigen Druck dazuzunehmen, wenn er innerhalb einer Woche gedruckt wurde und dasselbe Modell ist, schon
   einmal mit einem Modell des Projekts im selben Projekt lag oder gleich anfängt: *＋ Zum Projekt* oder *✕ Gehört nicht dazu*.
+  **Nachdruck?** – ist ein fertiger Druck dasselbe Modell (bzw. heißt gleich) wie ein Fehldruck aus der Woche davor und nicht
+  für einen anderen Kunden, fragt die Glocke *Ist das der Nachdruck von PL-XXXX?* und bei einem Kunden mit Abrechnung gleich,
+  was aus dem Fehldruck wird: *Nicht berechnen*, *Anteilig* (in %) oder *Voll berechnen*; *✕ Kein Nachdruck* verwirft die
+  Frage. Ein Ja verknüpft den Nachdruck, übernimmt den Kunden und legt ihn ins Projekt des Fehldrucks. **Fehldruck: Ursache
+  fehlt** – Fehldrucke ohne Ursache stehen mit den Ursachen als Knöpfe in der Glocke (*Sonstiges* springt zur Notiz), dazu
+  *Kein Fehldruck* und *✕ Weiß nicht*; ältere sind mit der Druckliste verlinkt. Beides gilt für Drucke ab dem Update.
   Auf der Seite **Modelle** steht bei einem Modell, das mit anderen in einem Projekt lag, *gehört zu …*. Zubehör zum Nachkaufen
   steht weiter auf der Seite, zählt aber nicht in der Glocke mit. Die Liste zeigt bei Drucken mit offener Modellfrage einen
   farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
-  (*Einstellungen → Ansicht*).
+  (*Einstellungen → Automatik*).
 - **Papierkorb** mit Wiederherstellen; endgültig gelöscht wird erst nach einstellbaren Tagen.
 - **Robust** – nach einem Neustart oder Verbindungsabbruch holt printlog verpasste Drucke aus dem Verlauf von Home Assistant nach (bis 7 Tage).
 
@@ -789,6 +809,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     Warnung bei wenig Bestand und Kauflink. **＋ Aus Inventar** antippen, Kacheln wählen, fertig; Mengen gelten pro Stück und
     werden mit der Stückzahl multipliziert. Einmalige Posten (z. B. eine besondere Schachtel) gehen als Freitext mit Preis.
     Eine neue Packung wird als *Zugang* gebucht, der Stückpreis wird gemittelt. Das Inventar hat eine eigene Seite **Lager** im Menü oben.
+    Es öffnet sich nur zum Lesen, damit ein versehentlicher Tipp nicht Bestand oder Preis ändert; **✎ Bearbeiten** schaltet die
+    Felder frei (samt *Zugang* und Löschen). Reicht der Bestand nicht für das Reservierte oder liegt er unter null, steht in der
+    Zeile, wie viele Stück fehlen.
   - Zugeordnetes Zubehör ist **reserviert**; vom Bestand geht es ab, wenn Stück als **🔧 Montiert** gezählt werden
     (Teilmengen gehen) oder wenn die Stücke übergeben werden.
   - **Übernehmen** kopiert Arbeit und Zubehör vom letzten Druck mit gleichem Namen.
@@ -835,6 +858,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
   nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
+- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**.
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke (drei
   Bambu-Drucker, Kunden mit Teilzahlungen und offenen Übergaben, Verschenktes, Fehldrucke, laufende Drucke, Fotos). Praktisch
   für Screenshots und zum Ausprobieren. Die Demo hat eine eigene Datenbank; deine echten Drucke, Home Assistant und das Backup bleiben unberührt.
@@ -855,7 +879,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 | <a href="docs/screenshots/de/accessory-picker.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-picker.png"><img src="docs/screenshots/de/accessory-picker.png" alt="Zubehör aus dem Inventar wählen"></picture></a><br>**Zubehör aus dem Inventar wählen** | <a href="docs/screenshots/de/accessory-inventory.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-inventory.png"><img src="docs/screenshots/de/accessory-inventory.png" alt="Lager: Zubehör-Inventar mit Lagerort und Kauflink"></picture></a><br>**Lager: Zubehör-Inventar mit Lagerort und Kauflink** |
 | <a href="docs/screenshots/de/orders.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/orders.png"><img src="docs/screenshots/de/orders.png" alt="Aufträge: offen, in Arbeit, fertig"></picture></a><br>**Aufträge: offen, in Arbeit, fertig** | <a href="docs/screenshots/de/order-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-detail.png"><img src="docs/screenshots/de/order-detail.png" alt="Ein Auftrag: Positionen, Drucke, Abrechnung"></picture></a><br>**Ein Auftrag: Positionen, Drucke, Abrechnung** |
 | <a href="docs/screenshots/de/order-plates.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-plates.png"><img src="docs/screenshots/de/order-plates.png" alt="Platten pro Satz: Auswahl, aus Vorrat"></picture></a><br>**Platten pro Satz: Auswahl, aus Vorrat** | <a href="docs/screenshots/de/order-shared.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-shared.png"><img src="docs/screenshots/de/order-shared.png" alt="Gemeinsames Teil: Vorschlag aus Vorrat mit Farbabgleich"></picture></a><br>**Gemeinsames Teil: Vorschlag aus Vorrat mit Farbabgleich** |
-| <a href="docs/screenshots/de/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/hints.png"><img src="docs/screenshots/de/hints.png" alt="Hinweise: Aufträge und Modelle mit einem Tipp"></picture></a><br>**Hinweise: Aufträge und Modelle mit einem Tipp** | <a href="docs/screenshots/de/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/models.png"><img src="docs/screenshots/de/models.png" alt="Modelle: Favoriten, Designzeit, wieder drucken"></picture></a><br>**Modelle: Favoriten, Designzeit, wieder drucken** |
+| <a href="docs/screenshots/de/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/hints.png"><img src="docs/screenshots/de/hints.png" alt="Hinweise: Nachdruck, Ursache, Aufträge und Modelle mit einem Tipp"></picture></a><br>**Hinweise: Nachdruck, Ursache, Aufträge und Modelle mit einem Tipp** | <a href="docs/screenshots/de/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/models.png"><img src="docs/screenshots/de/models.png" alt="Modelle: Favoriten, Designzeit, wieder drucken"></picture></a><br>**Modelle: Favoriten, Designzeit, wieder drucken** |
 | <a href="docs/screenshots/de/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/locations.png"><img src="docs/screenshots/de/locations.png" alt="Lager: Lagerorte für Zubehör und Drucke"></picture></a><br>**Lager: Lagerorte für Zubehör und Drucke** | <a href="docs/screenshots/de/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/location.png"><img src="docs/screenshots/de/location.png" alt="Ein Lagerort mit fester Kennung und Inhalt"></picture></a><br>**Ein Lagerort mit fester Kennung und Inhalt** |
 | <a href="docs/screenshots/de/stored-prints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/stored-prints.png"><img src="docs/screenshots/de/stored-prints.png" alt="Lager: eingelagerte Drucke mit verfügbarer Stückzahl"></picture></a><br>**Lager: eingelagerte Drucke mit verfügbarer Stückzahl** | |
 | <a href="docs/screenshots/de/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/pay-all.png"><img src="docs/screenshots/de/pay-all.png" alt="Zahlung für alle: ein Betrag für mehrere offene Posten"></picture></a><br>**Zahlung für alle: ein Betrag für mehrere offene Posten** | <a href="docs/screenshots/de/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/calc.png"><img src="docs/screenshots/de/calc.png" alt="Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich"></picture></a><br>**Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich** |
@@ -952,16 +976,17 @@ Automation erst danach ausschalten, sonst kommen Events doppelt.
 
 Unter **Einstellungen**:
 
-- **Drucker** – füllt printlog mit dem ersten Event jeder Automation selbst aus. ✓ zeigt den aktuellen Wert aus Home Assistant,
+- **Drucker** – oben die Kosten je Drucker: Anschaffungspreis, erwartete Lebensdauer in Druckstunden, Wartung pro 1000 Druckstunden (alles, was mit der Laufzeit verschleißt: Düse, Riemen, Fett, Filter, Druckplatte). Ältere Werte (Wartung pro Jahr, Verschleiß pro Stunde) werden automatisch so umgerechnet, dass der Stundensatz gleich bleibt.
+  Darunter die Entitäten aus Home Assistant: printlog füllt sie mit dem ersten Event jeder Automation selbst aus. ✓ zeigt den aktuellen Wert aus Home Assistant,
   ⚠ eine Entität, die es nicht gibt. Für Drucker ohne Steckdose **Feste Leistung (W)** eintragen. Drucker lassen sich auch von Hand anlegen.
 - **Strom** – dein Preis pro kWh. Er wird beim Druckende im Druck gespeichert, eine Änderung gilt also nur für neue Drucke; optional rückwirkend ab einem Datum (z. B. nach einem Tarifwechsel) oder für Drucke, die noch keinen Preis haben. Leer = Preis kommt wie bisher aus Home Assistant. Der Verbrauch (kWh) kommt weiter von der Steckdose über Home Assistant.
-- **Kosten** – Anschaffungspreis, erwartete Lebensdauer in Druckstunden, Wartung pro 1000 Druckstunden (alles, was mit der Laufzeit verschleißt: Düse, Riemen, Fett, Filter, Druckplatte) je Drucker. Ältere Werte (Wartung pro Jahr, Verschleiß pro Stunde) werden automatisch so umgerechnet, dass der Stundensatz gleich bleibt.
 - **Filament** – €/kg pro Filamenttyp, optional pro Sorte. Unter **Eigene Filamente** legst du deine Filamente mit Hersteller,
   Sorte und Typ an (z. B. Sunlu · PLA Silk · PLA), denn die Drucker melden meist nur „Generic“ oder „Bambu“. Ohne eigenen
   Preis gilt der Typpreis. Auswählen kannst du sie unter *Bearbeiten* eines Drucks.
 - **Margen** – bis zu zwei benannte Margen (z. B. Privat / Gewerbe). Jede lässt sich mit dem Häkchen vor dem Namen abschalten: Ihre Verkaufspreis-Spalte verschwindet dann überall (Liste, Detailseite, Bon, PDF, CSV), Name und Prozent bleiben gespeichert. Kundenmargen bleiben unberührt. Hat ein Druck einen Kunden mit Marge, zeigen Liste und Detailseite nur diesen Preis; die allgemeinen Margen gibt es per Hover oder Antippen („+ 2 weitere Margen“).
 - **Bon & PDF** – eigenes Logo für Bon-Bild und PDF. *QR-Code auf dem Bon*: nur intern (Standard), auf beiden oder aus (wie bisher Strichmuster als Zierde); *Adresse für QR-Codes*: die Adresse, die das Handy öffnet (leer = die Adresse, unter der printlog gerade aufgerufen wird).
 - **Ansicht** – Sprache, Farbschema (automatisch / hell / dunkel), Start-Tab der Detailseite, Aufbewahrung im Papierkorb.
+- **Automatik** – ob printlog neue Drucke selbst einem Auftrag zuordnet, und optional eine Nachricht an Home Assistant bei Hinweisen.
 - **Daten & Backup** – ZIP-Sicherung und Einspielen, CSV-Export, Backup-Zeitplan (braucht `BACKUP_DIR`, siehe unten), Zurücksetzen.
 
 #### 6. Optional
@@ -1110,7 +1135,8 @@ Sonderfälle:
 - **Eigene Fotos** werden gedreht (EXIF) und auf höchstens 2560 px verkleinert.
 - **Layout**: Seiten höchstens 1440 px breit, Formulare (Einstellungen, Bearbeiten, Papierkorb) 960 px. Eingabefelder sind
   überall gleich hoch, am PC 38 px, auf Handy und Tablet 44 px mit 16 px Schrift (iOS zoomt dann nicht ins Feld).
-  Am Handy wandert die Navigation in eine eigene, wischbare Zeile; der Kalender zeigt dort nur die Anzahl der Drucke pro Tag.
+  Am Handy wandert die Navigation in eine eigene Zeile mit Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und
+  Einstellungen liegen dort unter **Mehr**. Der Kalender zeigt am Handy nur die Anzahl der Drucke pro Tag.
 
 ### Fehlersuche
 
