@@ -1153,6 +1153,14 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
     for j in sorted(jobs, key=lambda j: j.get("start_ts") or 0):
         if any(_open_state(j)):
             groups.setdefault(j["customer_id"], []).append(j)
+    # Laufende Aufträge: eine Zeile pro Auftrag statt einzelner Drucke (nur ohne weitere Filter außer Kunde)
+    ords: dict[int, list[dict[str, Any]]] = {}
+    if not any(v for k, v in q.items() if k != "customer"):
+        cid = q.get("customer")
+        if cid != "none":
+            for o in _orders.todo_orders(store, int(cid) if cid and str(cid).isdigit() else None):
+                ords.setdefault(o["customer_id"], []).append(o)
+                groups.setdefault(o["customer_id"], [])
     if not groups:
         return f'<div class="oempty">{t("Nichts offen: alles bezahlt und übergeben. 🎉")}</div>'
 
@@ -1168,12 +1176,16 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
                 n_ho += 1
         return money, pieces, n_pay, n_ho
 
-    order = sorted(groups.items(), key=lambda kv: (-sums(kv[1])[0], -sums(kv[1])[1]))
+    order = sorted(groups.items(), key=lambda kv: (-sums(kv[1])[0], -sums(kv[1])[1], -len(ords.get(kv[0], []))))
     allj = [j for _, items in order for j in items]
     money, pieces, n_pay, n_ho = sums(allj)
-    oldest = (datetime.now().date() - datetime.fromtimestamp(allj[0]["start_ts"] or time.time()).date()).days
+    starts = [j["start_ts"] for j in allj if j.get("start_ts")] + [o["created_at"] for os_ in ords.values() for o in os_]
+    oldest = (datetime.now().date() - datetime.fromtimestamp(min(starts) if starts else time.time()).date()).days
+    all_o = [o for os_ in ords.values() for o in os_]
+    o_sum = sum((_orders.price_of(o)[0] or 0) - sum(d["amount"] for d in o["deposits"]) for o in all_o)
+    o_line = (f'<small class="calc">{t("+ {v} in laufenden Aufträgen", v=fmt_num(max(o_sum, 0), 2, "€"))}</small>' if all_o else "")
     kpis = (f'<div class="kpis okpis"><div class="kpi warn"><span>{t("💶 Noch zu bekommen")}</span><b class="calc">{fmt_num(money, 2, "€")}</b>'
-            f'<small>{tn(n_pay, "{n} Druck", "{n} Drucke")}</small></div>'
+            f'<small>{tn(n_pay, "{n} Druck", "{n} Drucke")}</small>{o_line}</div>'
             f'<div class="kpi run"><span>{t("📦 Noch zu übergeben")}</span><b>{_pcs(pieces)}</b><small>{tn(n_ho, "{n} Druck", "{n} Drucke")}</small></div>'
             f'<div class="kpi"><span>{t("Kunden")}</span><b>{len(groups)}</b><small>{t("mit Offenem")}</small></div>'
             f'<div class="kpi"><span>{t("Ältester Posten")}</span><b>{tn(oldest, "{n} Tag", "{n} Tage")}</b><small>{t("seit Druckstart")}</small></div></div>')
@@ -1181,18 +1193,22 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
     pcache: dict[int, dict[str, Any] | None] = {}
     for i, (cid, items) in enumerate(order):
         m, p, _, _ = sums(items)
-        name = items[0].get("customer_name") or "?"
+        cos = ords.get(cid, [])
+        name = (items[0].get("customer_name") if items else cos[0].get("customer_name")) or "?"
         tags = (f'<span class="otg warn calc">💶 {t("{v} offen", v=fmt_num(m, 2, "€"))}</span>' if m > 0.005 else "") + \
                (f'<span class="otg run">📦 {t("{q} Stück zu übergeben", q=p)}</span>' if p else "")
+        if cos:
+            tags += f'<span class="otg">📋 {tn(len(cos), "{n} Auftrag läuft", "{n} Aufträge laufen")}</span>'
         tags += _bulkpay.credit_tag(store, cid)
         if m > 0.005:
             tags += _bulkpay.open_button(cid, "btn bpay")
         out.append(f'<section class="og"><header><a class="nm" href="./?customer={cid}" title="{e(t("Alle Drucke von {name}", name=name))}">'
                    f'<span class="av" style="background:var(--s{i % 8 + 1})">{e(name[:1].upper())}</span>{e(name)}</a>'
-                   f'<span class="muted" style="font-size:13px">{tn(len(items), "{n} Druck", "{n} Drucke")}</span><span class="sum">{tags}</span></header>'
-                   f'{"".join(_todo_row(j, photos.get(j["id"]), kids.get(j["id"]), _split.todo_note(store, j, pcache) if j.get("kind") == "share" else "") for j in items)}</section>')
+                   f'<span class="muted" style="font-size:13px">{tn(len(items), "{n} Druck", "{n} Drucke") if items else ""}</span><span class="sum">{tags}</span></header>'
+                   f'{"".join(_orders.todo_row(store, o) for o in cos)}{"".join(_todo_row(j, photos.get(j["id"]), kids.get(j["id"]), _split.todo_note(store, j, pcache) if j.get("kind") == "share" else "") for j in items)}</section>')
     hint = t("Offen sind Drucke mit Kunde, die noch nicht ganz bezahlt oder übergeben sind. Kunden mit „Keine Abrechnung“ und Fehldrucke, "
-             "die nicht berechnet werden, fehlen. Verschenkte Drucke stehen nur hier, bis sie übergeben sind.")
+             "die nicht berechnet werden, fehlen. Verschenkte Drucke stehen nur hier, bis sie übergeben sind. Drucke eines laufenden "
+             "Auftrags stehen als eine Auftragszeile da und zählen erst nach „Zur Abrechnung“ mit ihrem Preis.")
     return f'{kpis}{"".join(out)}<p class="ohint">{hint}</p>'
 
 
@@ -1335,8 +1351,9 @@ def defect_badges(j: dict[str, Any], cls: str = "bdg") -> str:
 
 
 def billable(j: dict[str, Any]) -> bool:
-    """Druck mit Kunde, bei dem abgerechnet wird (nicht „Keine Abrechnung“, nicht über ein Projekt)."""
-    return has_billing(j) and not j.get("project_id") and not j.get("split")
+    """Druck mit Kunde, bei dem abgerechnet wird (nicht „Keine Abrechnung“, nicht über ein Projekt und nicht über einen
+    Auftrag, der noch nicht abgerechnet ist)."""
+    return has_billing(j) and not j.get("project_id") and not j.get("split") and not j.get("in_order")
 
 
 def has_billing(j: dict[str, Any]) -> bool:
@@ -2529,6 +2546,9 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         ab_tab = f'<button type="button" data-tab="ab" class="{on("ab").strip()}">{t("Abrechnung")}</button>'
         ab_pane = (f'<section class="pane{on("ab")}" data-pane="ab">'
                    f'{_deal_box(job, store.handovers(job["id"]), store.payments(job["id"]))}</section>')
+    elif job.get("in_order") and has_billing(job):
+        ab_tab = f'<button type="button" data-tab="ab" class="{on("ab").strip()}">{t("Abrechnung")}</button>'
+        ab_pane = f'<section class="pane{on("ab")}" data-pane="ab">{_orders.order_note(store, job)}</section>'
     banner = (f'<div class="banner warn">{t("Keine Aufteilung möglich: Home Assistant kennt für diesen Druck keine Fach-Zuordnung oder keine Spulen-Restmengen mehr (Verlauf etwa 10 Tage).")}</div>'
               if saved == "nosplit" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     unproject = (f'<form class="jdel" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '

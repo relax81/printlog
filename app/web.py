@@ -1267,6 +1267,20 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             target, err = od.bill(store, oid, stock=str(form.get("stock") or "") == "1")
             if err:
                 saved = err
+        elif do == "dep":
+            amount = parse_num(form.get("amount"))
+            if amount and amount > 0:
+                ts = None
+                try:
+                    ts = datetime.strptime(str(form.get("date") or ""), "%Y-%m-%d").replace(hour=12).timestamp()
+                except ValueError:
+                    pass
+                od.add_deposit(store, oid, amount, ts, str(form.get("note") or "").strip()[:120] or None)
+                saved = t("Anzahlung eingetragen.")
+            extra = "#dep"
+        elif do == "del_dep" and str(form.get("pay") or "").isdigit():
+            od.delete_deposit(store, oid, int(str(form["pay"])))
+            extra = "#dep"
         elif do == "close":
             od.save_order(store, oid, closed=1)
         elif do == "reopen":

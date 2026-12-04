@@ -454,6 +454,7 @@ def _orders(store: Store, cust_ids: list[int], pid: int | None, now: float, L: A
         if others:
             od.add_item(store, oid, others[0], None, 6)
             used.add(others[0])
+        od.add_deposit(store, oid, 10.0, now - 2 * 86400, L(("bar", "cash")))  # Anzahlung vor „Zur Abrechnung“
     # 2) Offen: drei Aufträge mit Termin, einer mit Freitext
     open_first: list[tuple[int, int]] = []  # (Position, Modell) des ersten Eintrags je offenem Auftrag
     for k, (cid, title, due, qty) in enumerate(zip(billing[1:4], (("Dezember-Bestellung", "December order"), ("Geschenke", "Gifts"),
