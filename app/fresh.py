@@ -23,8 +23,8 @@ import time
 from typing import Any
 
 from .db import Store, code_label
-from .i18n import t, tn
-from .ui import e, fmt_date, fmt_hours, fmt_num, layout
+from .i18n import is_en, t, tn
+from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout, parse_num
 
 OPEN_SQL = ("jobs.kind IS NULL AND jobs.state = 'done' AND jobs.fresh IS NULL AND jobs.project_id IS NULL "
             "AND COALESCE(jobs.split, 0) = 0 AND COALESCE(jobs.end_ts, jobs.start_ts) >= ?")
@@ -195,23 +195,52 @@ def _qty_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
     return body, warn
 
 
-def _work_field(store: Store, job: dict[str, Any]) -> str:
+def _work_field(store: Store, job: dict[str, Any], qty: int) -> str:
+    """Arbeit & Zubehör: Übernehmen vom letzten Mal plus Knöpfe, um direkt hier etwas einzutragen.
+
+    Arbeit kommt als Felder ``prep_min``/``post_min``/``post_once`` (nur mit ``work_set=1``), Zubehör aus dem
+    Inventar-Dialog als ``acc`` = JSON [[ID, Menge pro Stück], …], ein einmaliger Posten als ``xname`` + ``xamount``.
+    Gespeichert wird alles erst mit „Passt, alles übernehmen“."""
     from . import extras as ex
 
     xs = ex.job_extras(store, job["id"])
+    top, src = "", job  # Arbeitsfelder vorbelegt mit dem, was schon da ist bzw. übernommen würde
     if xs or job.get("prep_min") or job.get("post_min"):
-        return f'<span>{e(t("schon eingetragen"))}</span>'
-    like = ex.last_like(store, job)
-    if not like:
-        return f'<span class="muted">{e(t("nichts vom letzten Mal"))}</span>'
-    parts = [x.get("name") or "?" for x in ex.job_extras(store, like["id"])][:3]
-    if like.get("prep_min"):
-        parts.insert(0, t("{m} min Vorbereitung", m=fmt_num(like["prep_min"], 0)))
-    if like.get("post_min"):
-        parts.insert(0, t("{m} min Nacharbeit", m=fmt_num(like["post_min"], 0)))
-    return (f'<label><input type="checkbox" name="copy_work" value="{like["id"]}" checked> '
-            f'{e(t("wie beim letzten Mal ({ref}): {w}", ref=code_label(like.get("code")), w=", ".join(parts) or t("Arbeitszeit")))}</label>'
-            f'<span class="why">{e(t("Zubehör pro Stück rechnet mit der Stückzahl mit."))}</span>')
+        parts = [x.get("name") or "?" for x in xs][:3]
+        top = f'<span>{e(t("schon eingetragen"))}{": " + e(", ".join(parts)) if parts else ""}</span>'
+    else:
+        like = ex.last_like(store, job)
+        if like:
+            src = like
+            parts = [x.get("name") or "?" for x in ex.job_extras(store, like["id"])][:3]
+            if like.get("prep_min"):
+                parts.insert(0, t("{m} min Vorbereitung", m=fmt_num(like["prep_min"], 0)))
+            if like.get("post_min"):
+                parts.insert(0, t("{m} min Nacharbeit", m=fmt_num(like["post_min"], 0)))
+            top = (f'<label><input type="checkbox" name="copy_work" value="{like["id"]}" checked> '
+                   f'{e(t("wie beim letzten Mal ({ref}): {w}", ref=code_label(like.get("code")), w=", ".join(parts) or t("Arbeitszeit")))}</label>')
+
+    def stp(name: str, val: Any, step: float, label: str) -> str:
+        v = fmt_input(round(val, 1)) if val else ""
+        return (f'<span class="stp2 w"><button type="button" data-d="-{step:g}" aria-label="{e(t("weniger"))}">−</button>'
+                f'<input name="{name}" inputmode="decimal" value="{v}" placeholder="0" data-min="0" aria-label="{e(label)}">'
+                f'<button type="button" data-d="{step:g}" aria-label="{e(t("mehr"))}">＋</button></span>')
+
+    once = bool(src.get("post_once"))
+    work = (f'<span class="ngwk" hidden><input type="hidden" name="work_set" value="">'
+            f'<span class="ngwr"><b>{e(t("Vorbereitung"))}</b>{stp("prep_min", src.get("prep_min"), 5, t("Vorbereitung"))}<i>min</i></span>'
+            f'<span class="ngwr"><b>{e(t("Nachbearbeitung"))}</b>{stp("post_min", src.get("post_min"), 1, t("Nachbearbeitung"))}'
+            f'<i>{e(t("min pro Stück"))}</i><label class="ngo"><input type="checkbox" name="post_once" value="1"{" checked" if once else ""}> '
+            f'{e(t("einmalig"))}</label></span></span>')
+    free = (f'<span class="ngfree" hidden><input name="xname" maxlength="120" placeholder="{e(t("z. B. Geschenkbeutel"))}" '
+            f'aria-label="{e(t("Einmaliger Posten"))}"><input name="xamount" inputmode="decimal" placeholder="€" class="num" '
+            f'aria-label="€"></span>')
+    btns = (f'<span class="ngadd"><button type="button" class="btn sm" data-ng-work>⏱ {e(t("Arbeit"))}</button>'
+            f'<button type="button" class="btn sm" data-zk-pick>🔗 {e(t("Zubehör"))}</button>'
+            f'<button type="button" class="btn sm" data-ng-free>✎ {e(t("Posten"))}</button></span>')
+    hint = t("Zubehör pro Stück rechnet mit der Stückzahl mit.")
+    return (top + work + '<span class="ngacc"></span><input type="hidden" name="acc" value="">' + free + btns
+            + f'<span class="why">{e(hint)}</span>')
 
 
 def _defect_field(job: dict[str, Any]) -> str:
@@ -256,6 +285,8 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     cust_html = (f'<input name="customer" list="custlist" autocomplete="off" value="{e(cname)}" placeholder="{e(t("– kein Kunde –"))}" '
                  f'aria-label="{e(t("Kunde"))}">' + (_chip(csrc, "y" if job.get("customer_id") else "m") if csrc else ""))
     qty_html, qw = _qty_field(store, job)
+    qs = qty_suggest(store, job)
+    qty = int(qs["qty"]) if qs else int(job.get("quantity") or 1)
     loc = job.get("location_name") or ""
     loc_html = (f'<input name="loc" list="loclist" autocomplete="off" value="{e(loc)}" placeholder="{e(t("– keiner –"))}" '
                 f'aria-label="{e(t("Lagerort"))}">')
@@ -268,7 +299,7 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     else:
         fields = (_field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
-                  + _field(t("Arbeit & Zubehör"), _work_field(store, job)) + _field(t("Lagerort"), loc_html))
+                  + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty)) + _field(t("Lagerort"), loc_html))
     skip = f'<a class="btn" href="fresh?n={pos + 1}">{e(t("Später"))}</a>' if back == "fresh" else ""
     return (f'<div class="ng" id="ng{job["id"]}"><div class="ngh"><b>🆕 {e(t("Neu gedruckt"))}</b>{head_n}<span class="sp"></span>'
             f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="skip">'
@@ -317,6 +348,7 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     src = str(form.get("copy_work") or "")
     if src.isdigit():
         ex.copy_from(store, job_id, int(src))
+    _apply_work(store, job_id, form)
     loc = str(form.get("loc") or "").strip()
     if loc and loc != (job.get("location_name") or ""):
         storage.assign_jobs(store, [job_id], storage.location_by_name(store, loc))
@@ -340,6 +372,40 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     store.update(job_id, fresh=1)
     if str(form.get("keep") or "1") == "0":
         store.trash_job(job_id)
+
+
+def _apply_work(store: Store, job_id: int, form: Any) -> None:
+    """Direkt auf der Karte eingetragene Arbeit, Zubehör und einmaliger Posten."""
+    from . import extras as ex
+
+    changed = False
+    if str(form.get("work_set") or "") == "1":
+        f: dict[str, Any] = {}
+        for k in ("prep_min", "post_min"):
+            v = parse_num(form.get(k))
+            f[k] = round(v, 2) if v and v > 0 else None
+        f["post_once"] = 1 if str(form.get("post_once") or "") == "1" else None
+        store.update(job_id, **f)
+        changed = True
+    raw = str(form.get("acc") or "")
+    if raw.startswith("["):
+        try:
+            items = json.loads(raw)
+        except ValueError:
+            items = []
+        for it in items[:50] if isinstance(items, list) else []:
+            if isinstance(it, list) and len(it) == 2 and str(it[0]).isdigit():
+                q = parse_num(it[1]) or 0
+                if q > 0:
+                    ex.add_extra(store, job_id, int(it[0]), q, True)
+                    changed = True
+    name = str(form.get("xname") or "").strip()
+    amount = parse_num(form.get("xamount"))
+    if name and amount is not None and amount >= 0:
+        ex.add_extra(store, job_id, None, 1, False, name, round(amount, 2))
+        changed = True
+    if changed:
+        ex.refresh(store, job_id)
 
 
 def dismiss(store: Store, job_id: int) -> None:
@@ -393,6 +459,15 @@ CSS = """
 .stp2 input{width:56px;text-align:center;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;font-weight:700;-moz-appearance:textfield}
 .stp2 input::-webkit-inner-spin-button{display:none}
 .ngb{display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap}.ngn{font-size:13px}
+.ngadd{display:flex;gap:6px;flex-wrap:wrap}.ngadd .btn{font-weight:600}
+.ngwk,.ngfree{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;flex-basis:100%}.ngwk[hidden],.ngfree[hidden]{display:none}
+.ngwr{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.ngf .v .ngwr b{font-size:13.5px;font-weight:600}.ngwr i{font-style:normal;color:var(--muted);font-size:13px}
+.ngwr .ngo{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+.stp2.w input{width:48px;font-weight:600}.stp2.w button{padding:3px 9px}
+.ngfree input[name=xname]{flex:1 1 160px;min-width:0}.ngfree input[name=xamount]{width:80px}
+.ngacc{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}.ngacc:empty{display:none}
+.ngacc .c{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;background:var(--bg)}
+.ngacc .c button{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 6px;min-height:0;font-size:13px}
 .ngstrip{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:8px 12px;
  margin:0 0 14px;background:var(--card);color:inherit;text-decoration:none;flex-wrap:wrap}
 .ngstrip img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
@@ -402,14 +477,37 @@ CSS = """
 
 JS = """
 document.querySelectorAll('.stp2 button[data-d]').forEach(b=>b.onclick=()=>{const i=b.parentNode.querySelector('input');
-  i.value=Math.max(1,(parseInt(i.value)||1)+parseInt(b.dataset.d));});
+  const mn=i.dataset.min!==undefined?+i.dataset.min:1,v=parseFloat(String(i.value).replace(',','.'))||0;
+  const r=Math.round(Math.max(mn,v+parseFloat(b.dataset.d))*10)/10;i.value=mn===0&&!r?'':String(r).replace('.',%DEC%);});
+(()=>{const f=document.querySelector('.ngform');if(!f)return;
+ const wk=f.querySelector('.ngwk'),fr=f.querySelector('.ngfree'),acc=f.querySelector('input[name=acc]'),box=f.querySelector('.ngacc');
+ const pick=document.getElementById('zkpick');
+ f.addEventListener('click',ev=>{
+  if(ev.target.closest('[data-ng-work]')&&wk){wk.hidden=!wk.hidden;wk.querySelector('[name=work_set]').value=wk.hidden?'':'1';
+   if(!wk.hidden)wk.querySelector('input[name=prep_min]').focus();return}
+  if(ev.target.closest('[data-ng-free]')&&fr){fr.hidden=!fr.hidden;if(!fr.hidden)fr.querySelector('input').focus();else fr.querySelectorAll('input').forEach(i=>i.value='');return}
+  const x=ev.target.closest('[data-ng-x]');if(x&&pick){const tl=pick.querySelector('.tl[data-id="'+x.dataset.ngX+'"]');
+   if(tl){tl.classList.remove('on');tl.querySelector('em').textContent=1}sync();}});
+ if(!pick)return;
+ const restore=()=>{let cur=[];try{cur=JSON.parse(acc.value||'[]')}catch(e){}const m=new Map(cur);
+  pick.querySelectorAll('.tl').forEach(t=>{const q=m.get(+t.dataset.id);t.classList.toggle('on',!!q);t.querySelector('em').textContent=q||1})};
+ const sync=()=>{const sel=[...pick.querySelectorAll('.tl.on')];
+  acc.value=sel.length?JSON.stringify(sel.map(t=>[+t.dataset.id,+t.querySelector('em').textContent])):'';
+  box.innerHTML='';sel.forEach(t=>{const c=document.createElement('span');c.className='c';
+   const ic=t.querySelector('i');c.textContent=(ic?ic.textContent+' ':'')+t.querySelector('b').textContent+' × '+t.querySelector('em').textContent+' '+%PER%;
+   const b=document.createElement('button');b.type='button';b.dataset.ngX=t.dataset.id;b.textContent='✕';b.title=%RM%;c.appendChild(b);box.appendChild(c)})};
+ document.addEventListener('click',ev=>{if(ev.target.closest('[data-zk-pick]'))restore()},true);
+ pick.querySelector('form').addEventListener('submit',ev=>{ev.preventDefault();pick.hidden=true;sync()});
+})();
 """
 
 
 def page(store: Store, n: int = 0, job_id: int | None = None) -> str:
+    from . import extras as ex
     from . import orders as od
     from . import storage
 
+    css, js = CSS, JS.replace("%DEC%", "'.'" if is_en() else "','").replace("%PER%", json.dumps(t("pro Stk."))).replace("%RM%", json.dumps(t("Entfernen")))
     jobs = open_jobs(store)
     if job_id:
         j = store.get(job_id)
@@ -421,7 +519,14 @@ def page(store: Store, n: int = 0, job_id: int | None = None) -> str:
                 f'<p class="muted">{e(t("Neue Drucke erscheinen hier, sobald sie fertig sind."))}</p>'
                 f'<a class="btn" href="./">{e(t("Zur Druckliste"))}</a></div>')
     else:
-        body = card(store, jobs[n], n, total, "fresh" if not job_id else f"job?id={job_id}")
+        job = jobs[n]
+        body = card(store, job, n, total, "fresh" if not job_id else f"job?id={job_id}")
+        if not job.get("is_scrap"):
+            qs = qty_suggest(store, job)
+            body += ex.picker(store, job, int(qs["qty"]) if qs else None)
+            css += ex.BOX_CSS
+            js = ex.box_js(job).replace(f"const per={job.get('quantity') or 1}",
+                                        "const per=+(document.querySelector('.ngform input[name=quantity]')||{}).value||1") + js
     lists = od._custlist(store) + '<datalist id="loclist">' + "".join(
         f'<option value="{e(loc["name"])}">' for loc in storage.locations(store)) + "</datalist>"
-    return layout(t("Neu gedruckt"), "jobs", f'<style>{CSS}</style><a class="back" href="./">← {e(t("Druckliste"))}</a>{body}{lists}', JS)
+    return layout(t("Neu gedruckt"), "jobs", f'<style>{css}</style><a class="back" href="./">← {e(t("Druckliste"))}</a>{body}{lists}', js)

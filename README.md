@@ -178,6 +178,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Just printed** – a bar above the print list (*N new prints to review*) opens one card per finished print with
   everything that is still open, pre-filled: model (recognised or the bell's suggestion), order or project, customer (from
   the order, or whoever this model is usually printed for), quantity, work & accessories like last time, and storage location.
+  Buttons **⏱ Labour**, **🔗 Accessories** and **✎ Item** add prep/post-processing time, accessories from the inventory or a one-off
+  item right on the card; **✓ Looks good, apply all** saves them together with everything else.
   The quantity is suggested from the weight per piece of the model's recent prints, so the same plate with 23 instead of 6
   objects is noticed; anything unsure is marked orange with the reason. **✓ Looks good, apply all** saves the card,
   **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
@@ -758,7 +760,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Kosten je Platte rechnen sich mit und lassen sich überschreiben.
 - **Neu gedruckt** – eine Leiste über der Druckliste (*N neue Drucke zum Durchsehen*) öffnet pro fertigem Druck eine Karte
   mit allem, was noch offen ist, vorbelegt: Modell (erkannt oder der Vorschlag der Glocke), Auftrag oder Projekt, Kunde (vom
-  Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort. Die
+  Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort.
+  Mit **⏱ Arbeit**, **🔗 Zubehör** und **✎ Posten** lassen sich Vorbereitung/Nachbearbeitung, Zubehör aus dem Inventar oder ein
+  einmaliger Posten direkt auf der Karte eintragen; **✓ Passt, alles übernehmen** speichert sie mit. Die
   Stückzahl kommt aus dem Gewicht pro Stück der letzten Drucke des Modells, so fällt dieselbe Platte mit 23 statt 6 Objekten
   auf; Unsicheres ist orange markiert, mit Begründung. **✓ Passt, alles übernehmen** speichert die Karte, **Später** geht zur
   nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den

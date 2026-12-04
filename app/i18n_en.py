@@ -1800,6 +1800,8 @@ EN: dict[str, str] = {
     'wie zuletzt': 'like last time',
     'schon eingetragen': 'already set',
     'nichts vom letzten Mal': 'nothing from last time',
+    'min pro Stück': 'min per piece',
+    'pro Stk.': 'per pc.',
     '{i} von {n}': '{i} of {n}',
     'Später': 'Later',
     'Alles durchgesehen': 'All reviewed',

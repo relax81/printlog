@@ -110,3 +110,35 @@ def test_glocke_fragt_nicht_doppelt() -> None:
     assert defhints.cause_jobs(store) == []  # die Karte „Neu gedruckt“ fragt nach der Ursache
     fresh.dismiss(store, a)
     assert [j["id"] for j in defhints.cause_jobs(store)] == [a]  # „Nicht nötig“ → dann die Glocke
+
+
+def test_arbeit_und_zubehoer_direkt() -> None:
+    """Ohne Vorlage vom letzten Mal: Arbeit, Zubehör und einmaliger Posten direkt auf der Karte, „Passt“ übernimmt alles."""
+    store = _store()
+    ring = extras.save_accessory(store, None, name="Schlüsselring", unit_price=0.2, stock=50)
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    j = _job(store, "Anhänger", 1800, 30, 3)
+    html = fresh.page(store)
+    assert "data-ng-work" in html and "data-zk-pick" in html and "data-ng-free" in html
+    assert 'id="zkpick"' in html and "Schlüsselring" in html  # Inventar-Dialog auf der Seite
+    assert 'name="copy_work"' not in html
+    form = MultiDict(quantity="4", work_set="1", prep_min="5", post_min="1,5", acc=f"[[{ring}, 1]]",
+                     xname="Geschenkbeutel", xamount="0,50")
+    fresh.apply(store, j, form)
+    got = store.get(j)
+    assert got["prep_min"] == 5 and got["post_min"] == 1.5 and not got["post_once"]
+    xs = {x["name"]: x for x in extras.job_extras(store, j)}
+    assert xs["Schlüsselring"]["qty"] == 1 and xs["Schlüsselring"]["per_piece"]
+    assert xs["Geschenkbeutel"]["unit_price"] == 0.5 and not xs["Geschenkbeutel"]["per_piece"]
+    assert abs(got["cost_extras"] - (4 * 0.2 + 0.5)) < 1e-6  # Zubehör pro Stück × neue Stückzahl
+    assert extras.reserved(store)[ring] == 4
+
+
+def test_ohne_arbeit_bleibt_alles_wie_es_ist() -> None:
+    """Arbeit-Felder ohne geöffnete Zeile (work_set leer) ändern nichts, Übernehmen vom letzten Mal bleibt."""
+    store = _store()
+    prev = _job(store, "Haken", 3 * 86400, 10, 1, post_min=4)
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    j = _job(store, "Haken", 1800, 10, 1)
+    fresh.apply(store, j, MultiDict(copy_work=str(prev), work_set="", prep_min="", post_min="", acc=""))
+    assert store.get(j)["post_min"] == 4
