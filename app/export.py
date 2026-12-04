@@ -660,7 +660,9 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
                 b.row(t("Offen"), _eur(data["open"]), bold=True, vfill=ACCENT)
     if data["show_handover"]:
         d, n = data["delivered"], qty
-        b.row(t("Übergeben"), t("alles") if d >= n else t("{d} von {n} Stk.", d=d, n=n))
+        last = max((h["ts"] for h in data["handovers"]), default=None)
+        b.row(t("Übergeben"), (t("alles") if d >= n else t("{d} von {n} Stk.", d=d, n=n))
+              + (f' · {_date(last, "date_s")}' if d and last else ""))
     if data["gift"]:
         b.stamp(t("GESCHENK"), GIFT)
     elif data["payable"] and data["open"] < 0.005:

@@ -1428,7 +1428,7 @@ def _ho_menu(j: dict[str, Any]) -> tuple[str, str, str, list[Any]]:
     jid = j["id"]
     n, d = j.get("quantity") or 1, min(j.get("delivered") or 0, j.get("quantity") or 1)
     url = f"api/jobs/{jid}/handover"
-    label, tone = ((t("übergeben"), "ok") if d >= n else
+    label, tone = (((t("übergeben {d}", d=fmt_date(j["handed_ts"], "dm")) if j.get("handed_ts") else t("übergeben")), "ok") if d >= n else
                    (t("{d}/{n} übergeben", d=d, n=n), "run") if d else (t("nicht übergeben"), "warn"))
     items: list[Any] = []
     if d < n:
@@ -1438,7 +1438,13 @@ def _ho_menu(j: dict[str, Any]) -> tuple[str, str, str, list[Any]]:
             items.append((t("Andere Anzahl …"), f"job?id={jid}#ab", None))
     if d:
         items.append((t("Zurücksetzen (nicht übergeben)"), url, {"reset": "1"}))
-    return label, tone, t("{d} von {n} Stück übergeben", d=d, n=n), items
+    title = t("{d} von {n} Stück übergeben", d=d, n=n)
+    if d and j.get("handed_ts"):
+        title = (t("Übergeben am {d}", d=fmt_date(j["handed_ts"], "ts")) if d >= n
+                 else title + " · " + t("zuletzt am {d}", d=fmt_date(j["handed_ts"], "ts")))
+    if d:
+        items.append((t("Datum ändern …"), f"job?id={jid}#ab", None))
+    return label, tone, title, items
 
 
 def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
@@ -1845,8 +1851,9 @@ DETAIL_CSS = """
 .deal{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
 .deal span{display:block;font-size:13px;color:var(--muted)}.deal b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .deal small{color:var(--muted);font-size:13px}
-.ho{display:grid;grid-template-columns:80px auto 1fr auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
-.ho form{margin:0}
+.ho{display:grid;grid-template-columns:112px auto 1fr auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.ho form{margin:0}.hot small{color:var(--muted);font-size:12px}.hob{display:flex;gap:4px;align-items:center}
+.hof.hoe{margin:4px 0 8px}.hof[hidden]{display:none}.hof .lf.dtt{flex:0 0 230px}
 .hof{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:12px;align-items:flex-end}.hof input{background:var(--bg)}
 .hof.payq{align-items:center}.hof.payq .muted{font-size:12.5px}
 .hof .lf.amt{flex:0 0 104px}.hof .lf.amt input{text-align:right}.hof .lf.dt{flex:0 0 160px}.hof .lf.nt{flex:1 1 160px}
@@ -2053,15 +2060,25 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
         fd_note = (f'<div class="fdnote">⚠ {e(t("Fehldruck"))}{" · " + e(defect_label(job)) if defect_label(job) else ""} · {e(charge_text(job))} '
                    f'<a href="#ov" data-goto="ov">{t("ändern")}</a></div>')
 
-    def entry(ts: float, what: str, note: str | None, url: str, title: str) -> str:
-        return (f'<div class="ho"><span>{fmt_date(ts, "date_s")}</span><b>{what}</b>'
-                f'<span class="muted">{e(note or "")}</span>'
-                f'<form method="post" action="{url}"><button class="del" title="{title}">×</button></form></div>')
+    def entry(ts: float, what: str, note: str | None, url: str, title: str, edit: str = "") -> str:
+        """Eine Zahlung/Übergabe mit Datum und Uhrzeit; edit = URL zum nachträglichen Ändern (nur Übergaben)."""
+        btn = (f'<button type="button" class="del hoed" title="{e(t("Datum, Uhrzeit oder Notiz ändern"))}" '
+               f'onclick="this.closest(\'.ho\').nextElementSibling.hidden^=1">✎</button>') if edit else ""
+        row = (f'<div class="ho"><span class="hot">{fmt_date(ts, "date_s")} <small>{datetime.fromtimestamp(ts).strftime("%H:%M")}</small></span>'
+               f'<b>{what}</b><span class="muted">{e(note or "")}</span>'
+               f'<span class="hob">{btn}<form method="post" action="{url}"><button class="del" title="{title}">×</button></form></span></div>')
+        if edit:
+            row += (f'<form class="hof hoe" method="post" action="{edit}" hidden>'
+                    f'<label class="lf dtt">{t("Übergeben am")}<input name="when" type="datetime-local" required '
+                    f'value="{datetime.fromtimestamp(ts).strftime("%Y-%m-%dT%H:%M")}"></label>'
+                    f'<label class="lf nt">{t("Notiz")}<input name="note" value="{e(note or "")}" placeholder="{e(t("optional"))}"></label>'
+                    f'<button class="btn">{t("Speichern")}</button></form>')
+        return row
 
     pay_rows = "".join(entry(p["ts"], fmt_num(p["amount"], 2, "€"), p["note"], f'api/payments/{p["id"]}/delete', t("Zahlung löschen"))
                        for p in payments)
-    ho_rows = "".join(entry(h["ts"], _pcs(h["qty"]), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"))
-                      for h in handovers)
+    ho_rows = "".join(entry(h["ts"], _pcs(h["qty"]), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"),
+                            f'api/handovers/{h["id"]}/edit') for h in handovers)
     price_form = (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab">'
                   f'<label class="lf fp">{t("Endpreis €")}<input name="final_price" inputmode="decimal" value="{fmt_input(job.get("final_price"))}" '
                   f'placeholder="{fmt_input(round(suggest, 2)) if suggest is not None else ""}"></label>'
@@ -2081,7 +2098,8 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
     if job.get("state") == "done" and d < n:
         ho_form = (f'<form class="hof" method="post" action="api/jobs/{jid}/handover?redirect=1">'
                    f'<label class="lf amt">{t("Stück")}<input name="qty" type="number" min="1" max="{n - d}" value="{n - d}" inputmode="numeric"></label>'
-                   f'<label class="lf dt">{t("Datum")}<input name="date" type="date" value="{today}"></label>'
+                   f'<label class="lf dtt">{t("Übergeben am")}<input name="date" type="datetime-local" '
+                   f'value="{datetime.now().strftime("%Y-%m-%dT%H:%M")}"></label>'
                    f'<label class="lf nt">{t("Notiz")}<input name="note" placeholder="{e(t("optional"))}"></label>'
                    f'<button class="btn primary">{t("Übergabe eintragen")}</button></form>')
     pay_state = (t("bezahlt") if due is not None and rest < 0.005 else
@@ -3544,7 +3562,7 @@ def csv_rows(store: Store, f: dict[str, str | None]) -> list[list[Any]]:
     mg = margins(store)
     at = header.index(t("Gesamt €")) + 1
     header[at:at] = [f"{n} +{fmt_input(p)} % €" for n, p in mg]
-    header += [t("Endpreis €"), t("Zu zahlen €"), t("Bezahlt €"), t("Übergeben Stück"), t("Gehört zu Projekt"), t("Aufteilung"),
+    header += [t("Endpreis €"), t("Zu zahlen €"), t("Bezahlt €"), t("Übergeben Stück"), t("Übergeben am"), t("Gehört zu Projekt"), t("Aufteilung"),
                t("Zubehör €"), t("Zubehör"), t("Arbeit min"), t("Design min"), t("Arbeit + Design €"), t("Montiert Stück")]
     out: list[list[Any]] = [header]
     q = db_filters(f)
@@ -3573,7 +3591,7 @@ def csv_rows(store: Store, f: dict[str, str | None]) -> list[list[Any]]:
             j["cost"], j.get("cost_filament"), j.get("cost_printer"), j.get("cost_total"), *[round(mprice(j, m), 2) if mprice(j, m) is not None else None for m in mg],
             t("ja") if j.get("is_scrap") else t("nein"), defect_label(j, icon=False) if j.get("is_scrap") else None,
             (charge_text(j) or t("nicht berechnet")) if j.get("is_scrap") else None, j.get("project_title"), j.get("project_url"), j.get("local_path"), j.get("job_note"),
-            j.get("final_price"), due, paid, delivered, codes.get(j.get("project_id") or 0), split,
+            j.get("final_price"), due, paid, delivered, fmt_ts(j["handed_ts"]) if j.get("handed_ts") and not j.get("_shares") else None, codes.get(j.get("project_id") or 0), split,
             j.get("cost_extras"), _extras.csv_extras(store, j) or None,
             round(sum(_extras.work_minutes(j)[:2]), 1) or None, j.get("design_min"), j.get("cost_work"), j.get("mounted"),
         ])

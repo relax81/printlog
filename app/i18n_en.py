@@ -1824,4 +1824,12 @@ EN: dict[str, str] = {
     'Der Druck wurde abgebrochen.': 'The print was cancelled.',
     'Als Fehldruck markiert.': 'Marked as failed print.',
     'Im Papierkorb bleibt er 30 Tage wiederherstellbar.': 'In the trash it can be restored for 30 days.',
+    'Übergeben am': 'Handed over on',
+    'Datum, Uhrzeit oder Notiz ändern': 'Change date, time or note',
+    'Übergeben am {d}': 'Handed over on {d}',
+    'zuletzt am {d}': 'last on {d}',
+    'Datum ändern …': 'Change date …',
+    'übergeben {d}': 'handed over {d}',
+    'übergeben am {d}': 'handed over on {d}',
+    '{d}/{n} übergeben, zuletzt am {dt}': '{d}/{n} handed over, last on {dt}',
 }

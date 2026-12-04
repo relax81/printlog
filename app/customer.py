@@ -258,6 +258,11 @@ def _history(store: Store, cid: int, d: dict[str, Any], period: str, nobill: boo
                     else t("{v} bezahlt, zuletzt am {d}", v=fmt_num(o["paid"], 2, "€"), d=fmt_date(pays[-1]["ts"], "dm")))
         elif o["state"] == "open":
             link = t("noch nicht bezahlt")
+        dlv, qty = j.get("delivered") or 0, j.get("quantity") or 1
+        if not nobill and dlv and j.get("handed_ts"):
+            ho = (t("übergeben am {d}", d=fmt_date(j["handed_ts"], "dm")) if dlv >= qty
+                  else t("{d}/{n} übergeben, zuletzt am {dt}", d=dlv, n=qty, dt=fmt_date(j["handed_ts"], "dm")))
+            link = f"{link} · {ho}" if link else ho
         events.append({"kind": "print", "ts": j["start_ts"], "title": j.get("task_name") or t("Druck"),
                        "href": f'job?id={j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["id"]}',
                        "ref": code_label(j.get("code")), "price": o["price"], "profit": o.get("profit"),
