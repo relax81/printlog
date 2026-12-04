@@ -913,7 +913,9 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount"{"" if n_open else " hidden"}>{n_open}</span>') +
-             view_link("pay", _payhist.I_PAY, t("Zahlungen")) + view_link("stock", I_BOX, t("Vorrat")))
+             view_link("pay", _payhist.I_PAY, t("Zahlungen")) +
+             # Der Vorrat wohnt im Lager (Tab „Drucke“), hier nur ein Link dorthin
+             f'<a href="storage?tab=drucke&amp;f=free" title="{e(t("Vorrat im Lager ansehen"))}">{I_BOX}<span class="t">{e(t("Vorrat"))} ↗</span></a>')
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
     body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
 <div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, Projekt-ID …"))}"></label>
@@ -967,8 +969,6 @@ def results(store: Store, f: dict[str, str | None]) -> str:
     marker = f'<span id="opendata" hidden data-n="{store.count_jobs(pending="1")}"></span>'
     if f.get("view") == "todo":
         return marker + _todo_view(store, q)
-    if f.get("view") == "stock":
-        return marker + _split.stock_view(store, f)
     if f.get("view") == "pay":
         return marker + _payhist.view(store, f)
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"

@@ -181,13 +181,34 @@ def picker_data(store: Store) -> str:
     return f'<script type="application/json" id="ldata">{raw}</script>'
 
 
-def loc_chip(j: dict[str, Any], cls: str = "bdg") -> str:
-    """Chip „📦 Lagerort“ an einem Druck: antippen öffnet die Auswahl."""
+def loc_chip(j: dict[str, Any], cls: str = "bdg", link: bool = True) -> str:
+    """Chip „📦 Lagerort“ an einem Druck.
+
+    Mit Lagerort: der Name führt zur Seite des Lagerorts (alles, was dort liegt), „▾“ öffnet die Auswahl
+    zum Verschieben. Ohne Lagerort (oder ``link=False``) öffnet der ganze Chip die Auswahl.
+    """
     attrs = f'data-lid="{j["id"]}" data-lname="{e(j.get("task_name") or "")}"'
     if j.get("location_id") and j.get("location_name"):
+        if link:
+            return (f'<span class="{cls} lcx"><a class="lcl" href="loc?id={j["location_id"]}" title="{e(t("Alles an diesem Lagerort"))}">'
+                    f'📦 {e(j["location_name"])}</a><span role="button" tabindex="0" class="lc lcm" {attrs} data-cur="{j["location_id"]}" '
+                    f'title="{e(t("Lagerort ändern"))}" aria-label="{e(t("Lagerort ändern"))}">▾</span></span>')
         return (f'<span role="button" tabindex="0" class="{cls} kset lc" {attrs} data-cur="{j["location_id"]}" '
                 f'title="{e(t("Lagerort ändern"))}">📦 {e(j["location_name"])}</span>')
     return f'<span role="button" tabindex="0" class="kchip lc lnone" {attrs}>📦 {t("＋ Lagerort")}</span>'
+
+
+def _here_chip(j: dict[str, Any]) -> str:
+    """Auf der Seite des Lagerorts: nur „Verschieben“ (der Ort steht schon oben)."""
+    return (f'<span role="button" tabindex="0" class="tag kset lc" data-lid="{j["id"]}" data-lname="{e(j.get("task_name") or "")}" '
+            f'data-cur="{j.get("location_id") or ""}" title="{e(t("Lagerort ändern"))}">⇄ {t("Verschieben")}</span>')
+
+
+def acc_pic(a: dict[str, Any], cls: str = "ic") -> str:
+    """Foto des Zubehörs, sonst sein Symbol."""
+    if a.get("image"):
+        return f'<img class="{cls} aph" src="images/{e(a["image"])}" alt="" loading="lazy">'
+    return f'<span class="{cls}">{e(a.get("icon") or "🔹")}</span>'
 
 
 def loc_cell(aid: Any, a: dict[str, Any]) -> str:
@@ -233,6 +254,14 @@ LOC_CSS = """
 .lc.lnone,.lacc.lnone{border-color:color-mix(in srgb,var(--fg) 30%,var(--line));color:var(--muted)}
 .lc.lnone:hover,.lacc.lnone:hover{color:var(--accent);border-color:var(--accent)}
 .lacc{cursor:pointer;display:inline-flex;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.lcx{display:inline-flex!important;align-items:stretch;padding:0!important;border:1px solid var(--line);border-radius:999px;overflow:hidden;
+ background:color-mix(in srgb,var(--fg) 5%,transparent);font-weight:700;max-width:100%;vertical-align:middle}
+.lcx .lcl{padding:2px 6px 2px 11px;color:var(--fg);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lcx .lcl:hover{color:var(--accent);text-decoration:underline}
+.lcx .lcm{cursor:pointer;padding:2px 10px 2px 7px;border-left:1px solid var(--line);color:var(--muted);display:inline-flex;align-items:center;font-size:12px}
+.lcx .lcm:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.lcx:hover{border-color:var(--accent)}
+img.aph{object-fit:cover!important;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 """
 
 
@@ -257,7 +286,7 @@ table.acc a.acode:hover{color:var(--accent)}
 .locnew{border:1.5px dashed var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .locnew input{width:100%;box-sizing:border-box}
 .lgx{display:grid;gap:2px}.lgx .r{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}
-.lgx .r:last-child{border-bottom:0}.lgx .r .ic{font-size:24px;text-align:center}.lgx .r img,.lgx .r .ph{width:44px;height:44px;border-radius:8px;object-fit:contain;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
+.lgx .r:last-child{border-bottom:0}.lgx .r[hidden]{display:none}.lgx .r .ic{font-size:24px;text-align:center}.lgx .r img,.lgx .r .ph{width:44px;height:44px;border-radius:8px;object-fit:contain;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 .lgx .r b a{color:var(--fg);text-decoration:none}.lgx .r b a:hover{color:var(--accent)}.lgx .r small{display:block;color:var(--muted);font-size:12.5px}
 .lgx .r .tag{font-size:12.5px}
 .lgcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:16px}
@@ -274,14 +303,30 @@ table.acc a.acode:hover{color:var(--accent)}
 .ifacts .lowv b{color:var(--warn)}.ifacts .outv b{color:var(--bad)}
 .lgform.b3{grid-template-columns:repeat(3,minmax(0,180px))}.lgform.b3 input{width:100%;box-sizing:border-box}
 .lgp{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
-.lgp .r{grid-template-columns:52px minmax(0,1fr) auto 170px}.lgp .r[hidden]{display:none}
+.lgp .r{grid-template-columns:52px minmax(0,1fr) auto 170px 120px}.lgp .ga{text-align:right}.lgp .ga .btn{white-space:nowrap}.lgp .r[hidden]{display:none}
 .lgp .r .pic{display:block;width:52px;height:52px}.lgp .r .pic img,.lgp .r .pic .ph,.lgp .r .pic .mos{width:52px;height:52px;border-radius:10px;object-fit:contain}
 .lgp .nm b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lgp .nm .pid{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;font-weight:600}
 .lgp .av{text-align:right}.lgp .av b{display:block;font-size:16px}.lgp .av small{display:block;color:var(--muted);font-size:12px}
 .lgp .av.ok b{color:var(--ok)}.lgp .av.run b{color:var(--warn)}.lgp .av.gone b{color:var(--muted)}
 .lgp .av small.opn{color:var(--warn);white-space:nowrap}.lgp .r.st-gone{opacity:.65}
 @media (max-width:700px){.lgp{padding:2px 10px}.lgp .r{grid-template-columns:52px minmax(0,1fr) auto;gap:4px 10px}
- .lgp .r .pic{grid-row:span 2}.lgp .r .lo{grid-column:2;grid-row:2;justify-self:start}.lgp .r .av{grid-column:3;grid-row:1/span 2}}
+ .lgp .r .pic{grid-row:span 2}.lgp .r .lo{grid-column:2;grid-row:2;justify-self:start;max-width:100%;min-width:0}.lgp .r .av{grid-column:3;grid-row:1/span 2}
+ .lgp .r .ga{grid-column:2/-1;grid-row:3}.lgp .r .ga:empty{display:none}}
+.lgcard .lgp{border:0;padding:0;background:none}.lgnote{margin:-6px 0 12px}
+.lgx .r .pic{display:block;text-decoration:none}.lgx .r .pic>img,.lgx .r .pic>.ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.lgx .r small .neg{color:var(--bad);font-weight:700}
+.lgedit summary{cursor:pointer;font-weight:700;color:var(--muted)}.lgedit[open] summary{margin-bottom:12px}
+.lgedit summary code{font-size:12.5px}
+.locc .go{margin-top:auto;font-size:13px;font-weight:700;color:var(--accent)}
+.lgopen{font-weight:700;font-size:14px;white-space:nowrap}
+.ihero{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start;margin:0 0 14px}
+.iph{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;display:grid;gap:8px}
+.iph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block;cursor:zoom-in}
+.iph .none{aspect-ratio:1;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:64px;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
+.iph form{margin:0;display:flex;gap:6px;flex-wrap:wrap}.iph .btn{flex:1;justify-content:center;min-height:0;padding:7px 10px;font-size:13.5px}
+.iph input[type=file]{display:none}
+.ihero .ifacts{margin:0}
+@media (max-width:700px){.ihero{grid-template-columns:1fr}.iph{max-width:260px}}
 @media (max-width:700px){
  table.acc tr{grid-template-columns:repeat(6,minmax(0,1fr))!important}
  table.acc td:nth-child(1){grid-column:span 1}table.acc td:nth-child(1):before,table.acc td:nth-child(9):before{display:none}
@@ -295,14 +340,20 @@ table.acc a.acode:hover{color:var(--accent)}
 """
 
 TABS_JS = """
-document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new),.lgp .r')],none=document.querySelector('.lgnone');
-  let g=null,l=null;
+document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new),.lgp .r,.lgx.la .r')],none=document.querySelector('.lgnone');
+  const open=bar.querySelector('.lgopen');let g=null,l=null;
   function apply(){const q=(s.value||'').trim().toLowerCase();rows.forEach(r=>{r.hidden=!!((q&&!r.dataset.n.includes(q))||(g!==null&&r.dataset.g!==g)||(l!==null&&r.dataset.l!==l))});
-    if(none)none.hidden=rows.some(r=>!r.hidden)}
+    if(none)none.hidden=rows.some(r=>!r.hidden);
+    // Ein Lagerort gewählt: Link zur Seite mit allem, was dort liegt
+    if(open){open.hidden=!l;if(l)open.href='loc?id='+encodeURIComponent(l)}}
   s.addEventListener('input',apply);
   bar.querySelectorAll('.chs').forEach(ch=>ch.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
     ch.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-    const v=b.dataset.v===undefined?null:b.dataset.v;if(ch.dataset.k==='g')g=v;else l=v;apply()}))});
+    const v=b.dataset.v===undefined?null:b.dataset.v;if(ch.dataset.k==='g')g=v;else l=v;apply()}));
+  // Vorauswahl aus der Adresse, z. B. storage?tab=drucke&f=free (Link „Vorrat“ in der Druckliste)
+  const P=new URLSearchParams(location.search);
+  bar.querySelectorAll('.chs').forEach(ch=>{const v=P.get(ch.dataset.k==='g'?'f':'l');if(v===null)return;
+    const b=[...ch.querySelectorAll('button[data-v]')].find(x=>x.dataset.v===v);if(b)b.click()})});
 document.querySelectorAll('a.abs').forEach(a=>{const u=new URL(a.href);a.textContent=u.pathname+u.search});
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{try{navigator.clipboard.writeText(b.dataset.copy);
   const o=b.textContent;b.textContent=_t("Kopiert");setTimeout(()=>b.textContent=o,1200)}catch(_){}}));
@@ -321,15 +372,61 @@ def _kpis(store: Store, accs: list[dict[str, Any]], locs: list[dict[str, Any]]) 
             f'<div class="kpi"><span>📦 {t("Lagerorte")}</span><b>{len(locs)}</b><small>{t("{n} Drucke eingelagert", n=sum(r["n_jobs"] for r in locs))}</small></div></div>')
 
 
-def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
-    """Tab „Drucke“: eingelagerte Drucke mit Suche, Filter nach Stand und Lagerort, verfügbarer Stückzahl."""
-    from .pages import _pid, _thumb, mosaic
-    from .split import stock_text, unit_word
+def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
+    """Eine Zeile eingelagerter Druck: Bild, Name, Lagerort, verfügbar, „Abgeben …“ bei Vorrat.
 
+    ``here`` = auf der Seite des Lagerorts (Chip zeigt dann nur „Verschieben“ statt des Ortsnamens als Link).
+    """
+    from .pages import _pid, _thumb, mosaic
+    from .split import give_config, stock_text, stock_value, unit_word
+
+    proj = j.get("kind") == "project"
+    pic = mosaic(j.get("_kids") or store.children([j["id"]]).get(j["id"], [])) if proj else _thumb(j)
+    sub = [fmt_date(j.get("start_ts"), "date") if j.get("start_ts") else ""]
+    if j.get("split"):
+        sub.append(t("{n} gedruckt", n=unit_word(j, j["_stock"]["total"])))
+    elif (j.get("quantity") or 1) > 1:
+        sub.append(t("{n} Stk.", n=j["quantity"]))
+    if j.get("customer_name") and not j.get("split"):
+        sub.append("👤 " + j["customer_name"])
+    if j.get("is_scrap"):
+        sub.append("⚠ " + t("Fehldruck"))
+    if j["_status"] == "free":
+        avail = stock_text(j, short=True) if j.get("split") else unit_word(j, j["_free"])
+        big, small, cls = avail, t("verfügbar"), "ok"
+    elif j["_status"] == "cust":
+        big, small, cls = unit_word(j, j["_open"]), t("für Kunden"), "run"
+    else:
+        big, small, cls = "–", t("übergeben") if not j.get("is_scrap") else t("nicht verfügbar"), "gone"
+    extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
+             if j["_status"] == "free" and j["_open"] else "")
+    give = ""
+    if j.get("split") and j["_status"] == "free":
+        val = stock_value(j, j.get("_kids") or [])
+        if val:
+            extra += f'<small class="calc">{t("Wert {v}", v=fmt_num(val, 2, "€"))}</small>'
+        cfg = json.dumps(give_config(store, j, j.get("_kids") or [], projects=False), ensure_ascii=False)
+        give = f'<button type="button" class="btn sm primary spgive" data-give="{e(cfg)}">↗ {t("Abgeben …")}</button>'
+    hay = " ".join(x for x in (j.get("task_name"), code_label(j.get("code")), j.get("location_name"), j.get("customer_name"),
+                                 j.get("project_title"), *(s.get("customer_name") for s in j.get("_shares") or [])) if x).casefold()
+    href = f'job?id={j["id"]}' + ("#split" if j.get("split") else "")
+    chip = _here_chip(j) if here else loc_chip(j, "tag")
+    return (f'<div class="r st-{j["_status"]}" data-n="{e(hay)}" data-g="{j["_status"]}" data-l="{j.get("location_id") or ""}">'
+            f'<a class="pic" href="{href}">{pic}</a>'
+            f'<div class="nm"><b><a href="{href}">{"📦 " if proj else ""}{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
+            f'<small>{e(" · ".join(x for x in sub if x))}</small></div>'
+            f'<span class="lo">{chip}</span>'
+            f'<div class="av {cls}"><b>{e(big)}</b><small>{e(small)}</small>{extra}</div>'
+            f'<span class="ga">{give}</span></div>')
+
+
+def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
+    """Tab „Drucke“: Heimat des Vorrats. Eingelagerte Drucke mit Suche, Filter nach Stand und Lagerort,
+    verfügbarer Stückzahl und „Abgeben …“ für Vorrat (früher Ansicht „Vorrat“ der Druckliste)."""
     items = stored_prints(store)
     if not items:
-        return (f'<p class="muted">{t("Noch keine Drucke im Lager. Einen Lagerort bekommt ein Druck über den Chip „📦 Lagerort“ auf der Detailseite, "
-                "in der Ansicht „Vorrat“ oder für mehrere Drucke über „Auswählen“ in der Druckliste. Was beim Aufteilen keinem Kunden "
+        return (f'<p class="muted">{t("Noch keine Drucke im Lager. Einen Lagerort bekommt ein Druck über den Chip „📦 Lagerort“ auf der Detailseite "
+                "oder für mehrere Drucke über „Auswählen“ in der Druckliste. Was beim Aufteilen keinem Kunden "
                 "zugeordnet wird, erscheint hier automatisch als Vorrat.")}</p>')
     n = {k: sum(1 for r in items if r["_status"] == k) for k in ("free", "cust", "gone")}
     sch = (f'<span class="chs" data-k="g"><button type="button" class="on">{t("Alle")} ({len(items)})</button>'
@@ -341,45 +438,17 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
            + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
            + (f'<button type="button" data-v="">{t("ohne Ort")}</button>' if any(not i.get("location_id") for i in items) else "")
            + '</span>')
-    rows = ""
-    for j in items:
-        proj = j.get("kind") == "project"
-        pic = mosaic(j.get("_kids") or store.children([j["id"]]).get(j["id"], [])) if proj else _thumb(j)
-        sub = [fmt_date(j.get("start_ts"), "date") if j.get("start_ts") else ""]
-        if j.get("split"):
-            sub.append(t("{n} gedruckt", n=unit_word(j, j["_stock"]["total"])))
-        elif (j.get("quantity") or 1) > 1:
-            sub.append(t("{n} Stk.", n=j["quantity"]))
-        if j.get("customer_name") and not j.get("split"):
-            sub.append("👤 " + j["customer_name"])
-        if j.get("is_scrap"):
-            sub.append("⚠ " + t("Fehldruck"))
-        if j["_status"] == "free":
-            avail = stock_text(j, short=True) if j.get("split") else unit_word(j, j["_free"])
-            big, small, cls = avail, t("verfügbar"), "ok"
-        elif j["_status"] == "cust":
-            big, small, cls = unit_word(j, j["_open"]), t("für Kunden"), "run"
-        else:
-            big, small, cls = "–", t("übergeben") if not j.get("is_scrap") else t("nicht verfügbar"), "gone"
-        extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
-                 if j["_status"] == "free" and j["_open"] else "")
-        hay = " ".join(x for x in (j.get("task_name"), code_label(j.get("code")), j.get("location_name"), j.get("customer_name"),
-                                     j.get("project_title"), *(s.get("customer_name") for s in j.get("_shares") or [])) if x).casefold()
-        href = f'job?id={j["id"]}' + ("#split" if j.get("split") else "")
-        rows += (f'<div class="r st-{j["_status"]}" data-n="{e(hay)}" data-g="{j["_status"]}" data-l="{j.get("location_id") or ""}">'
-                 f'<a class="pic" href="{href}">{pic}</a>'
-                 f'<div class="nm"><b><a href="{href}">{"📦 " if proj else ""}{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
-                 f'<small>{e(" · ".join(x for x in sub if x))}</small></div>'
-                 f'<span class="lo">{loc_chip(j, "tag")}</span>'
-                 f'<div class="av {cls}"><b>{e(big)}</b><small>{e(small)}</small>{extra}</div></div>')
-    return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}</div>
-<p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). Antippen öffnet den Druck, der Chip „📦“ verschiebt ihn.")}</p>
+    rows = "".join(_print_row(store, j) for j in items)
+    return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}
+<a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
+<p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). „Abgeben“ gibt Stück aus dem Vorrat an einen Kunden, in ein Projekt oder bucht sie aus. Der Ortsname im Chip öffnet den Lagerort, „▾“ verschiebt.")}</p>
 <div class="lgx lgp">{rows}</div><p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>"""
 
 
 def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
     from .pages import KPICK_CSS, KPICK_JS, MOS_CSS
+    from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
     from .ui import layout
 
     accs = accessories(store)
@@ -387,8 +456,9 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     tab = tab if tab in ("orte", "drucke") else "zubehoer"
     banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
     tabs = (f'<nav class="lgtabs"><a href="storage" class="{"on" if tab == "zubehoer" else ""}">🧰 {t("Zubehör")}</a>'
-            f'<a href="storage?tab=drucke" class="{"on" if tab == "drucke" else ""}">🧩 {t("Drucke")}</a>'
+            f'<a href="storage?tab=drucke" class="{"on" if tab == "drucke" else ""}">🧩 {t("Drucke & Vorrat")}</a>'
             f'<a href="storage?tab=orte" class="{"on" if tab == "orte" else ""}">📦 {t("Lagerorte")}</a></nav>')
+    kpis = _kpis(store, accs, locs)
     if tab == "zubehoer":
         groups = sorted({a["grp"] for a in accs if a.get("grp")}, key=str.casefold)
         gch = (f'<span class="chs" data-k="g"><button type="button" class="on">{t("Alle Gruppen")}</button>'
@@ -398,34 +468,38 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
                + f'<button type="button" data-v="">{t("ohne Ort")}</button></span>') if used else ""
         content = f"""<form method="post" action="storage" class="settings">
-<div class="lgbar"><input type="search" placeholder="{e(t("Zubehör suchen …"))}" autocomplete="off">{gch}{lch}</div>
-<p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt.")}</p>
+<div class="lgbar"><input type="search" placeholder="{e(t("Zubehör suchen …"))}" autocomplete="off">{gch}{lch}
+<a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
+<p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt. Ein Foto bekommt ein Artikel auf seiner eigenen Seite (Kennung A-… antippen).")}</p>
 {inventory_rows(store)}
 <div class="lgsave"><button class="btn primary">{t("Speichern")}</button><span class="muted">{t("Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div></form>"""
     elif tab == "drucke":
-        content = _prints_tab(store, locs)
+        kpis = stock_kpis(store)
+        content = _prints_tab(store, locs) + projects_data(store)
     else:
         cards = ""
         for r in locs:
             shown = jobs_at(store, r["id"])[:4]
             imgs = "".join(f'<img src="images/{e(j.get("image") or j.get("kid_image"))}" alt="" loading="lazy">'
                            if j.get("image") or j.get("kid_image") else "<i>🧩</i>" for j in shown)
-            icons = [a.get("icon") or "🔹" for a in accs if a.get("location_id") == r["id"]][:6 - len(shown)]
-            imgs += "".join(f"<i>{e(i)}</i>" for i in icons)
+            here = [a for a in accs if a.get("location_id") == r["id"]][:6 - len(shown)]
+            imgs += "".join(f'<img class="aph" src="images/{e(a["image"])}" alt="" loading="lazy">' if a.get("image")
+                            else f'<i>{e(a.get("icon") or "🔹")}</i>' for a in here)
             sub = " · ".join(x for x in (tn(r["n_acc"], "{n} Zubehör", "{n} Zubehör") if r["n_acc"] else "",
                                          tn(r["n_jobs"], "{n} Druck", "{n} Drucke") if r["n_jobs"] else "") if x) or t("leer")
             cards += (f'<a class="locc" href="loc?c={e(r["code"])}"><b>📦 {e(r["name"])}</b><span class="cd">{LOC_PREFIX}{e(r["code"])}</span>'
                       + (f'<small>{e(r["note"])}</small>' if r.get("note") else "")
-                      + f'<small>{e(sub)}</small>' + (f'<span class="imgs">{imgs}</span>' if imgs else "") + '</a>')
+                      + f'<small>{e(sub)}</small>' + (f'<span class="imgs">{imgs}</span>' if imgs else "")
+                      + f'<span class="go">{t("Inhalt ansehen →")}</span></a>')
         cards += (f'<form class="locnew" method="post" action="storage/locations"><b>＋ {t("Neuer Lagerort")}</b>'
                   f'<input name="name" maxlength="80" required placeholder="{e(t("z. B. Kiste 3, Regal oben"))}">'
                   f'<input name="note" maxlength="200" placeholder="{e(t("Notiz (optional)"))}">'
                   f'<button class="btn primary">{t("Anlegen")}</button></form>')
-        content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, in der Ansicht „Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
+        content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'<div class="locs">{cards}</div>')
-    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}'
-            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{_kpis(store, accs, locs)}{tabs}{content}{picker_data(store)}')
-    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS if tab == "drucke" else "") + TABS_JS
+    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{SPLIT_CSS if tab == "drucke" else ""}</style>{banner}'
+            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}')
+    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS if tab == "drucke" else "") + TABS_JS
     return layout(t("Lager"), "storage", body, js)
 
 
@@ -437,50 +511,59 @@ def _id_box(prefix: str, code: str, kind: str) -> str:
 
 
 def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
+    """Seite eines Lagerorts: alles, was dort liegt (Zubehör mit Foto und Drucke mit verfügbarer Stückzahl)."""
     from .extras import SETTINGS_CSS, accessories
-    from .pages import KPICK_CSS, KPICK_JS
+    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS
+    from .split import SPLIT_CSS, SPLIT_JS, projects_data
     from .ui import layout
 
     lid = loc["id"]
     accs = [a for a in accessories(store) if a.get("location_id") == lid]
-    jobs = jobs_at(store, lid)
+    prints = [j for j in stored_prints(store) if j.get("location_id") == lid]
     banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
-    arows = "".join(
-        f'<div class="r"><span class="ic">{e(a.get("icon") or "🔹")}</span><div><b><a href="item?c={e(a["code"])}">{e(a["name"])}</a></b>'
-        f'<small>{t("{n} auf Lager", n=fmt_input(round(a.get("stock") or 0, 2)))}{" · " + e(a["grp"]) if a.get("grp") else ""}</small></div>'
-        f'<span>{_acc_move(a)}</span></div>' for a in accs)
-    jrows = ""
-    for j in jobs:
-        src = j.get("image") or j.get("kid_image")
-        pic = f'<img src="images/{e(src)}" alt="" loading="lazy">' if src else '<div class="ph"></div>'
-        sub = [fmt_date(j.get("start_ts"), "date") if j.get("start_ts") else "", code_label(j.get("code"))]
-        if j.get("customer_name"):
-            sub.append("👤 " + j["customer_name"])
-        if (j.get("quantity") or 1) > 1:
-            sub.append(t("{n} Stk.", n=j["quantity"]))
-        jrows += (f'<div class="r">{pic}<div><b><a href="job?id={j["id"]}">{"📦 " if j.get("kind") == "project" else ""}{e(j.get("task_name") or "–")}</a></b>'
-                  f'<small>{e(" · ".join(x for x in sub if x))}</small></div><span>{loc_chip({**j, "location_name": loc["name"]}, "tag")}</span></div>')
-    body = f"""<style>{SETTINGS_CSS}{KPICK_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}
+    arows = ""
+    for a in accs:
+        stock, res = a.get("stock") or 0, a.get("reserved") or 0
+        warn = f' · <span class="neg">{t("fehlt für reservierte Stück")}</span>' if stock < 0 else ""
+        arows += (f'<div class="r" data-n="{e((a.get("name") or "").casefold() + " " + (a.get("grp") or "").casefold())}">'
+                  f'<a href="item?c={e(a["code"])}" class="pic">{acc_pic(a)}</a><div><b><a href="item?c={e(a["code"])}">{e(a["name"])}</a></b>'
+                  f'<small>{t("{n} auf Lager", n=fmt_input(round(stock, 2)))}'
+                  f'{" · " + t("{n} reserviert", n=fmt_input(round(res, 2))) if res else ""}{" · " + e(a["grp"]) if a.get("grp") else ""}{warn}</small></div>'
+                  f'<span>{_acc_move(a, here=True)}</span></div>')
+    jrows = "".join(_print_row(store, j, here=True) for j in prints)
+    n_free = sum(1 for j in prints if j["_status"] == "free")
+    summary = " · ".join(x for x in (tn(len(accs), "{n} Zubehör", "{n} Zubehör") if accs else "",
+                                     tn(len(prints), "{n} Druck", "{n} Drucke") if prints else "",
+                                     t("{n} davon verfügbar", n=n_free) if prints else "") if x) or t("leer")
+    search = (f'<div class="lgbar"><input type="search" placeholder="{e(t("Hier suchen …"))}" autocomplete="off"></div>'
+              if len(accs) + len(prints) > 6 else "")
+    body = f"""<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{SPLIT_CSS}</style>{banner}
 <p><a href="storage?tab=orte">← {t("Lagerorte")}</a></p>
-<div class="lghead"><h1>📦 {e(loc["name"])}</h1></div>
-<div class="lgcard">{_id_box(LOC_PREFIX, loc["code"], "loc")}
+<div class="lghead"><h1>📦 {e(loc["name"])}</h1><span class="muted">{e(summary)}</span></div>
+{f'<p class="muted lgnote">{e(loc["note"])}</p>' if loc.get("note") else ""}
+{search}
+<div class="lgcard"><h2>🧩 {t("Drucke hier")} <small class="muted">({len(prints)})</small></h2>
+{f'<div class="lgx lgp in">{jrows}</div>' if jrows else f'<p class="muted">{t("Keine Drucke an diesem Ort. Zuweisen über den Chip „📦 Lagerort“ auf der Detailseite oder im Lager unter „Drucke & Vorrat“.")}</p>'}</div>
+<div class="lgcard"><h2>🧰 {t("Zubehör hier")} <small class="muted">({len(accs)})</small></h2>
+{f'<div class="lgx la">{arows}</div>' if arows else f'<p class="muted">{t("Kein Zubehör an diesem Ort.")}</p>'}</div>
+<p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>
+<details class="lgcard lgedit"><summary>{t("Lagerort bearbeiten")} · <code>{LOC_PREFIX}{e(loc["code"])}</code></summary>
+{_id_box(LOC_PREFIX, loc["code"], "loc")}
 <form method="post" action="storage/locations" class="lgform" style="margin-top:12px"><input type="hidden" name="id" value="{lid}">
 <label>{t("Name")}<input name="name" value="{e(loc["name"])}" maxlength="80" required></label>
 <label>{t("Notiz")}<input name="note" value="{e(loc.get("note") or "")}" maxlength="200" placeholder="{e(t("z. B. Keller, linkes Regal"))}"></label>
 <div class="row"><button class="btn primary">{t("Speichern")}</button><span class="sp" style="flex:1"></span>
-<button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm({e(json.dumps(t("Lagerort löschen? Zubehör und Drucke darin sind danach ohne Lagerort.")))})">🗑 {t("Löschen")}</button></div></form></div>
-<div class="lgcard"><h2>🧰 {t("Zubehör hier")} <small class="muted">({len(accs)})</small></h2>
-{f'<div class="lgx">{arows}</div>' if arows else f'<p class="muted">{t("Kein Zubehör an diesem Ort.")}</p>'}</div>
-<div class="lgcard"><h2>🧩 {t("Drucke hier")} <small class="muted">({len(jobs)})</small></h2>
-{f'<div class="lgx">{jrows}</div>' if jrows else f'<p class="muted">{t("Keine Drucke an diesem Ort. Zuweisen über den Chip „📦 Lagerort“ auf der Detailseite oder in der Ansicht „Vorrat“.")}</p>'}</div>
-{picker_data(store)}"""
-    return layout(loc["name"], "storage", body, KPICK_JS + LPICK_JS + LPICK_RELOAD_JS + MOVE_JS + TABS_JS)
+<button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm({e(json.dumps(t("Lagerort löschen? Zubehör und Drucke darin sind danach ohne Lagerort.")))})">🗑 {t("Löschen")}</button></div></form></details>
+{picker_data(store)}{projects_data(store)}"""
+    return layout(loc["name"], "storage", body, KPICK_JS + LPICK_JS + LPICK_RELOAD_JS + MOVE_JS + SPLIT_JS + TABS_JS)
 
 
-def _acc_move(a: dict[str, Any]) -> str:
+def _acc_move(a: dict[str, Any], here: bool = False) -> str:
     """Chip zum Verschieben eines Zubehörs (speichert sofort)."""
     cur = a.get("location_id") or ""
     txt = f'📦 {e(a["loc_name"])}' if a.get("loc_name") else f'📦 {t("＋ Lagerort")}'
+    if here:
+        txt = f'⇄ {t("Verschieben")}'
     cls = "kset" if a.get("loc_name") else "kchip lnone"
     return (f'<span role="button" tabindex="0" class="tag {cls} amove" data-aid="{a["id"]}" data-cur="{cur}" '
             f'data-lname="{e(a.get("name") or "")}">{txt}</span>')
@@ -519,11 +602,23 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
         uses += (f'<div class="r">{pic}<div><b><a href="job?id={x["job_id"]}">{e(x.get("task_name") or "–")}</a></b>'
                  f'<small>{e(fmt_date(x.get("start_ts"), "date"))} · {e(code_label(x.get("code")))}</small></div>'
                  f'<span>{t("{n} Stk.", n=fmt_input(round(n, 2)))}{" ✓" if (x.get("used") or 0) >= n - 1e-9 else ""}</span></div>')
+    if a.get("image"):
+        pic = f'<a href="images/{e(a["image"])}" target="_blank" rel="noopener"><img src="images/{e(a["image"])}" alt="{e(a["name"])}"></a>'
+        drop = (f'<button class="btn" name="remove" value="1" formnovalidate '
+                f'onclick="return confirm({e(json.dumps(t("Foto entfernen?")))})" title="{e(t("Foto entfernen"))}">🗑</button>')
+    else:
+        pic, drop = f'<div class="none">{e(a.get("icon") or "🔹")}</div>', ""
+    photo = (f'<div class="iph">{pic}<form method="post" action="storage/item/photos" enctype="multipart/form-data">'
+             f'<input type="hidden" name="id" value="{aid}">'
+             f'<label class="btn">📷 {t("Foto ändern") if a.get("image") else t("Foto hinzufügen")}'
+             f'<input type="file" name="photo" accept="image/*" onchange="this.form.submit()"></label>{drop}</form></div>')
+    if saved == "nophoto":
+        banner = f'<div class="banner warn">{t("Das Foto konnte nicht gelesen werden (JPG, PNG, WebP oder HEIC, bis 20 MB).")}</div>'
     body = f"""<style>{SETTINGS_CSS}{KPICK_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}
 <p><a href="storage">← {t("Lager")}</a></p>
 <div class="lghead"><h1>{e(a.get("icon") or "🔹")} {e(a["name"])}</h1>{_acc_move(a)}</div>
 <p class="muted">{e(a.get("grp") or "")}{buy}</p>
-{facts}
+<div class="ihero">{photo}<div>{facts}</div></div>
 <div class="lgcard">{_id_box(ACC_PREFIX, a["code"], "item")}
 <form method="post" action="storage/item" class="lgform b3" style="margin-top:12px"><input type="hidden" name="id" value="{aid}">
 <label>{t("Zugang (Stk.)")}<input class="num" name="aq" inputmode="decimal" placeholder="100"></label>

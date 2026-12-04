@@ -97,7 +97,7 @@ def reserved(store: Store) -> dict[int, float]:
 
 def job_extras(store: Store, job_id: int) -> list[dict[str, Any]]:
     rows = store._conn.execute(
-        "SELECT x.*, a.icon, a.stock, a.warn_at, a.name AS acc_name FROM job_extras x "
+        "SELECT x.*, a.icon, a.image AS acc_image, a.stock, a.warn_at, a.name AS acc_name FROM job_extras x "
         "LEFT JOIN accessories a ON a.id = x.accessory_id WHERE x.job_id = ? ORDER BY x.id", (job_id,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -430,8 +430,9 @@ def _inner(store: Store, job: dict[str, Any], xs: list[dict[str, Any]], act: str
                    f'<button name="qty" value="{x["qty"] - 1:g}" aria-label="{e(t("weniger"))}">−</button>'
                    f'<i>{fmt_input(x["qty"])}{"/" + e(t("Stk.")) if x["per_piece"] else ""}</i>'
                    f'<button name="qty" value="{x["qty"] + 1:g}" aria-label="{e(t("mehr"))}">+</button></form>')
-        rows += (f'<div class="zr{"" if x.get("accessory_id") else " fr"}"><div class="ic">{ic}</div>'
-                 f'<div class="l"><b>{e(x.get("name") or "?")}</b><small>{sub}</small></div>{stp}'
+        rows += ((f'<div class="zr"><img class="ic aph" src="images/{e(x["acc_image"])}" alt="" loading="lazy">' if x.get("acc_image") and x.get("accessory_id")
+                 else f'<div class="zr{"" if x.get("accessory_id") else " fr"}"><div class="ic">{ic}</div>')
+                 + f'<div class="l"><b>{e(x.get("name") or "?")}</b><small>{sub}</small></div>{stp}'
                  f'<div class="v">{fmt_num(cost, 2, "€")}</div>'
                  f'<form method="post" action="api/jobs/{jid}/extras"><input type="hidden" name="extra" value="{x["id"]}">'
                  f'<button class="x" name="qty" value="0" title="{e(t("Entfernen"))}">✕</button></form></div>')
@@ -490,7 +491,8 @@ def picker(store: Store, job: dict[str, Any]) -> str:
               t("{n} frei", n=fmt_input(round(free, 2))) if free > 0 else t("{n} auf Lager, alles reserviert", n=fmt_input(round(a.get("stock") or 0, 2))))
         tiles += (f'<button type="button" class="tl {cls}" data-id="{a["id"]}" data-g="{e(a.get("grp") or "")}" data-n="{e((a.get("name") or "").casefold())}" '
                   f'data-p="{a.get("unit_price") or 0}"><span class="q"><span data-d="-1">−</span><em>1</em><span data-d="1">+</span></span>'
-                  f'<i>{e(a.get("icon") or "🔹")}</i><b>{e(a["name"])}</b><small>{t("{p}/Stk.", p=fmt_num(a.get("unit_price"), 2, "€"))}</small>'
+                  + (f'<img class="aph" src="images/{e(a["image"])}" alt="" loading="lazy">' if a.get("image") else f'<i>{e(a.get("icon") or "🔹")}</i>')
+                  + f'<b>{e(a["name"])}</b><small>{t("{p}/Stk.", p=fmt_num(a.get("unit_price"), 2, "€"))}</small>'
                   f'<span class="st {cls}">{e(st)}</span></button>')
     if not tiles:
         tiles = f'<p class="muted">{t("Das Inventar ist noch leer.")} <a href="storage#neu">{t("Zubehör im Lager anlegen →")}</a></p>'
@@ -525,7 +527,7 @@ BOX_CSS = """
 .zk .mini button{padding:2px 9px;border:0;background:none;color:var(--muted);font-weight:600;font-size:12px;cursor:pointer;min-height:0}
 .zk .mini button.on{background:color-mix(in srgb,var(--accent) 25%,var(--card));color:var(--fg)}
 .zr{display:grid;grid-template-columns:38px minmax(0,1fr) auto 64px 26px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.zr .ic{width:38px;height:38px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:19px}
+.zr .ic{width:38px;height:38px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:19px}.zr img.ic{object-fit:cover;padding:0;box-sizing:border-box}
 .zr.fr .ic{border-style:dashed;color:var(--muted)}
 .zr .l b{display:block;font-size:15px}.zr .l small{display:block;color:var(--muted);font-size:12.5px}
 .zr em{font-style:normal}.zr em.ok{color:var(--ok)}.zr em.warn{color:var(--warn)}.zr em.bad{color:var(--bad)}
@@ -554,7 +556,7 @@ BOX_CSS = """
 .inv .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .inv .tl{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:118px;
  position:relative;text-align:left;color:var(--fg);cursor:pointer;font:inherit}
-.inv .tl i{font-style:normal;font-size:24px}.inv .tl b{font-size:14px;line-height:1.25}.inv .tl small{color:var(--muted);font-size:12.5px}
+.inv .tl i{font-style:normal;font-size:24px}.inv .tl img.aph{width:44px;height:44px;border-radius:9px}.inv .tl b{font-size:14px;line-height:1.25}.inv .tl small{color:var(--muted);font-size:12.5px}
 .inv .tl .st{margin-top:auto;font-size:12.5px;font-weight:600;color:var(--muted)}.inv .tl .st.low{color:var(--warn)}.inv .tl .st.out{color:var(--bad)}
 .inv .tl.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
 .inv .tl .q{position:absolute;top:8px;right:8px;display:none;align-items:center;border:1px solid var(--accent);border-radius:999px;font-size:13px;font-weight:700;background:var(--card)}
@@ -618,6 +620,13 @@ def inventory_rows(store: Store) -> str:
     """Zeilen des Inventars (Seite „Lager“, Tab „Zubehör“) samt Zeile für neues Zubehör."""
     from .storage import loc_cell
 
+    def thumb(a: dict[str, Any]) -> str:
+        """Foto als kleines Vorschaubild über dem Symbol (Foto ändern auf der Seite des Artikels)."""
+        if not a.get("image"):
+            return ""
+        return (f'<a class="athumb" href="item?c={e(a.get("code") or "")}" title="{e(t("Foto auf der Seite des Artikels ändern"))}">'
+                f'<img class="aph" src="images/{e(a["image"])}" alt="" loading="lazy"></a>')
+
     rows = ""
     for a in accessories(store):
         aid = a["id"]
@@ -628,7 +637,7 @@ def inventory_rows(store: Store) -> str:
                if a.get("url") and str(a["url"]).startswith(("http://", "https://")) else "")
         code = f'<a class="acode" href="item?c={e(a.get("code") or "")}" title="{e(t("Eigene Seite des Artikels"))}">A-{e(a.get("code") or "")}</a>' if a.get("code") else ""
         rows += (f'<tr id="a{aid}" data-g="{e(a.get("grp") or "")}" data-l="{a.get("location_id") or ""}" data-n="{e((a.get("name") or "").casefold())}">'
-                 f'<td data-l="{e(t("Symbol"))}"><input class="ico" name="acc_icon__{aid}" value="{e(a.get("icon") or "")}" maxlength="4" list="zk_icons"></td>'
+                 f'<td data-l="{e(t("Symbol"))}">{thumb(a)}<input class="ico" name="acc_icon__{aid}" value="{e(a.get("icon") or "")}" maxlength="4" list="zk_icons"></td>'
                  f'<td class="nm" data-l="{e(t("Name"))}"><input name="acc_name__{aid}" value="{e(a["name"])}" maxlength="80">'
                  f'<span class="lk"><input name="acc_url__{aid}" value="{e(a.get("url") or "")}" type="url" placeholder="{e(t("Kauflink"))} https://…">{buy}</span>{code}</td>'
                  f'<td data-l="{e(t("Gruppe"))}"><input name="acc_grp__{aid}" value="{e(a.get("grp") or "")}" maxlength="40" list="zk_groups"></td>'
@@ -661,6 +670,7 @@ def inventory_rows(store: Store) -> str:
 SETTINGS_CSS = """
 table.acc{width:100%}table.acc input{width:100%;box-sizing:border-box;min-width:0}
 table.acc input.ico{width:42px;padding:6px 0;text-align:center;font-size:18px}
+table.acc .athumb{display:block;margin-bottom:4px}table.acc .athumb img{width:42px;height:42px;border-radius:9px;display:block}
 table.acc input.num{width:64px;text-align:right}table.acc td{padding:6px;vertical-align:top}
 table.acc td.nm{min-width:220px}table.acc td.nm>input{font-weight:600}
 table.acc .lk{display:flex;gap:6px;align-items:center;margin-top:4px}table.acc td.nm .lk input{font-size:12.5px;padding:4px 10px;height:30px;min-height:0}

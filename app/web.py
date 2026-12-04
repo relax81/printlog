@@ -251,6 +251,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     @routes.get("/")
     async def index(request: web.Request) -> web.Response:
         f = _filters(request)
+        if f.get("view") == "stock":  # alte Ansicht „Vorrat“ → Lager
+            raise web.HTTPSeeOther("storage?tab=drucke&f=free")
         if request.query.get("partial"):
             return _html(results(store, f))
         return _html(page_jobs(store, f, ha_state.connected))
@@ -1350,30 +1352,35 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         while (part := await reader.next()) is not None:
             if getattr(part, "name", None) != "photo" or not getattr(part, "filename", None):
                 continue
-            ctype = (part.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            ext = IMAGE_TYPES.get(ctype)
-            if not ext:
-                suffix = Path(part.filename).suffix.lower()
-                ext = ".jpg" if suffix == ".jpeg" else (suffix if suffix in IMAGE_TYPES.values() else None)
-            if not ext:
+            name = await _receive_photo(part, f"photo_{job_id}_{int(time.time())}_{n}")
+            if not name:
                 continue
-            name = f"photo_{job_id}_{int(time.time())}_{n}{ext}"
-            target = image_dir / name
-            size = 0
-            with target.open("wb") as fh:
-                while chunk := await part.read_chunk(256 * 1024):
-                    size += len(chunk)
-                    if size > MAX_PHOTO_BYTES:
-                        break
-                    fh.write(chunk)
-            if size == 0 or size > MAX_PHOTO_BYTES:
-                target.unlink(missing_ok=True)
-                continue
-            target = await asyncio.get_running_loop().run_in_executor(None, shrink_photo, target)
-            name = target.name
             store.add_photo(job_id, name)
             n += 1
         raise web.HTTPSeeOther(f"../../../job?id={job_id}&saved=photo{n}")
+
+    async def _receive_photo(part: Any, base: str) -> str | None:
+        """Ein hochgeladenes Foto speichern und verkleinern. Gibt den Dateinamen zurück, bei Fehlern None."""
+        ctype = (part.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        ext = IMAGE_TYPES.get(ctype)
+        if not ext:
+            suffix = Path(part.filename).suffix.lower()
+            ext = ".jpg" if suffix == ".jpeg" else (suffix if suffix in IMAGE_TYPES.values() else None)
+        if not ext:
+            return None
+        target = image_dir / f"{base}{ext}"
+        size = 0
+        with target.open("wb") as fh:
+            while chunk := await part.read_chunk(256 * 1024):
+                size += len(chunk)
+                if size > MAX_PHOTO_BYTES:
+                    break
+                fh.write(chunk)
+        if size == 0 or size > MAX_PHOTO_BYTES:
+            target.unlink(missing_ok=True)
+            return None
+        target = await asyncio.get_running_loop().run_in_executor(None, shrink_photo, target)
+        return target.name
 
     @routes.post("/api/photos/{pid:\\d+}/delete")
     async def api_photo_delete(request: web.Request) -> web.Response:
@@ -1404,7 +1411,13 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.post("/storage")
     async def storage_save(request: web.Request) -> web.Response:
-        zk.save_inventory(store, await request.post())
+        form = await request.post()
+        gone = [zk.accessory(store, int(str(k).split("__", 1)[1])) for k in form
+                if str(k).startswith("acc_del__") and str(k).split("__", 1)[1].isdigit()]
+        zk.save_inventory(store, form)
+        for a in gone:  # Foto gelöschter Artikel mit entfernen
+            if a and a.get("image") and not zk.accessory(store, a["id"]):
+                (image_dir / a["image"]).unlink(missing_ok=True)
         recompute_all(store)
         raise web.HTTPSeeOther("storage?saved=1")
 
@@ -1441,9 +1454,47 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         lg.item_booking(store, a["id"], parse_num(form.get("aq")), parse_num(form.get("ap")), parse_num(form.get("take")))
         raise web.HTTPSeeOther(f"../item?c={a['code']}&saved=1")
 
+    @routes.post("/storage/item/photos")
+    async def storage_item_photo(request: web.Request) -> web.Response:
+        """Foto eines Zubehörs hochladen (ersetzt das alte) oder mit remove=1 entfernen."""
+        fields: dict[str, str] = {}
+        new_name: str | None = None
+        tried = False
+        if not request.content_type.startswith("multipart/"):  # nur „Entfernen“ ohne Datei
+            form = await request.post()
+            fields = {k: str(form.get(k) or "")[:20] for k in ("id", "remove")}
+        reader = await request.multipart() if not fields else None
+        while reader and (part := await reader.next()) is not None:
+            pname = getattr(part, "name", None)
+            if pname == "photo" and getattr(part, "filename", None):
+                aid = fields.get("id", "")
+                a = zk.accessory(store, int(aid)) if aid.isdigit() else None
+                if not a:
+                    raise web.HTTPSeeOther("../../storage")
+                tried = True
+                new_name = await _receive_photo(part, f"acc_{a['id']}_{int(time.time())}")
+            elif pname in ("id", "remove"):
+                fields[pname] = (await part.text())[:20]
+        aid = fields.get("id", "")
+        a = zk.accessory(store, int(aid)) if aid.isdigit() else None
+        if not a:
+            if new_name:
+                (image_dir / new_name).unlink(missing_ok=True)
+            raise web.HTTPSeeOther("../../storage")
+        if new_name or fields.get("remove"):
+            zk.save_accessory(store, a["id"], image=new_name)
+            if a.get("image") and a["image"] != new_name:
+                (image_dir / a["image"]).unlink(missing_ok=True)
+        saved = "nophoto" if tried and not new_name else "1"
+        raise web.HTTPSeeOther(f"../../item?c={a['code']}&saved={saved}")
+
     @routes.get("/loc")
     async def loc_page(request: web.Request) -> web.Response:
         """Feste Adresse eines Lagerorts (L-XXXX), z. B. für einen QR-Code."""
+        lid = request.query.get("id") or ""
+        if lid.isdigit():  # Link aus einem Lagerort-Chip → feste Adresse
+            loc = lg.location(store, int(lid))
+            raise web.HTTPSeeOther(f"loc?c={loc['code']}" if loc else "storage?tab=orte")
         item = lg.parse_item_code("L" + (request.query.get("c") or "")[-4:])
         loc = lg.by_code(store, "locations", item[1]) if item else None
         if not loc:

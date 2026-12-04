@@ -25,14 +25,11 @@ from .pages import (
     SHARE_JS,
     _deal_box,
     _pcs,
-    _pid,
     _share_button,
-    _thumb,
     amount_due,
     billable,
     customer_badges,
     customer_picker,
-    mosaic,
 )
 from .ui import e, fmt_date, fmt_input, fmt_num, layout
 
@@ -507,17 +504,9 @@ def stock_count(store: Store) -> int:
     return len(store.stock_items())
 
 
-def stock_view(store: Store, f: dict[str, str | None]) -> str:
-    from .storage import loc_chip
-
-    items = store.stock_items()
-    q = (f.get("q") or "").strip().lower()
-    if q:
-        items = [j for j in items if q in (j.get("task_name") or "").lower() or q in code_label(j.get("code")).lower()
-                 or q in (j.get("location_name") or "").lower()]
-    if not items:
-        empty = t("Nichts im Vorrat. Teile einen Druck mit mehreren Stück über „✂ Aufteilen“ auf, dann landet der Rest hier.")
-        return f'<div class="oempty">{empty}</div>'
+def stock_kpis(store: Store, items: list[dict[str, Any]] | None = None) -> str:
+    """Kacheln für den Vorrat (Lager → Drucke): Anzahl, Wert, zuletzt abgegeben, ältester Vorrat."""
+    items = store.stock_items() if items is None else items
     pieces = sets = parts = 0.0
     value = 0.0
     for j in items:
@@ -530,38 +519,16 @@ def stock_view(store: Store, f: dict[str, str | None]) -> str:
         value += stock_value(j, j["_kids"]) or 0
     mix = [x for x in (_pcs(int(pieces)) if pieces else "", tn(int(sets), "{n} Satz", "{n} Sätze") if sets else "",
                        tn(int(round(parts)), "{n} Einzelteil", "{n} Einzelteile") if parts else "") if x]
-    oldest = min(items, key=lambda j: j.get("start_ts") or 0)
+    oldest = min(items, key=lambda j: j.get("start_ts") or 0) if items else {}
     days = (datetime.now().date() - datetime.fromtimestamp(oldest.get("start_ts") or 0).date()).days if oldest.get("start_ts") else 0
     given = store.stock_given(datetime.now().timestamp() - 90 * 86400)
-    kpis = (f'<div class="kpis okpis"><div class="kpi"><span>📦 {t("Im Vorrat")}</span><b>{tn(len(items), "{n} Modell", "{n} Modelle")}</b>'
-            f'<small>{e(" · ".join(mix))}</small></div>'
+    return (f'<div class="kpis"><div class="kpi"><span>📦 {t("Im Vorrat")}</span><b>{tn(len(items), "{n} Modell", "{n} Modelle")}</b>'
+            f'<small>{e(" · ".join(mix)) or t("leer")}</small></div>'
             f'<div class="kpi run"><span>{t("Wert (Kosten)")}</span><b class="calc">{fmt_num(value, 2, "€")}</b>'
             f'<small>{t("zum Selbstkostenpreis")}</small></div>'
             f'<div class="kpi"><span>{t("Aus dem Vorrat abgegeben")}</span><b>{tn(given, "{n}×", "{n}×")}</b><small>{t("letzte 90 Tage")}</small></div>'
-            f'<div class="kpi"><span>{t("Ältester Vorrat")}</span><b>{tn(days, "{n} Tag", "{n} Tage")}</b><small>{e(oldest.get("task_name") or "")}</small></div></div>')
-    rows = []
-    for j in items:
-        st = j["_stock"]
-        given_to = ", ".join(f'{fmt_input(q2)} {n}' for n, _, q2 in _groups(j))
-        sub = [fmt_date(j["start_ts"], "dm") if j.get("start_ts") else "–",
-               t("{n} gedruckt", n=unit_word(j, st["total"]))]
-        if given_to:
-            sub.append(t("an {who}", who=given_to))
-        if st["loose"]:
-            sub.append(t("lose: {x}", x=", ".join(f'{fmt_input(round(n, 2))}× {k.get("task_name") or "?"}'
-                                                    for k in j["_kids"] for kid, n in st["loose"].items() if kid == k["id"] and n > 0)))
-        pic = mosaic(j["_kids"]) if j.get("kind") == "project" else _thumb(j)
-        u = unit_cost(j)
-        cfg = json.dumps(give_config(store, j, j["_kids"], projects=False), ensure_ascii=False)
-        rows.append(f'<div class="or vr">{pic}<div class="oname"><b><a href="job?id={j["id"]}#split">{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
-                    f'<span>{e(" · ".join(sub))}</span><span class="vloc">{loc_chip(j, "tag")}</span></div>'
-                    f'<div class="vc"><b>{e(stock_text(j, short=True))}</b><span>{t("im Vorrat")}</span></div>'
-                    f'<div class="vc calc"><b>{fmt_num(u, 2, "€")}</b><span>{t("Kosten pro Satz") if j.get("kind") == "project" else t("Kosten/Stk.")}</span></div>'
-                    f'<div class="vc calc"><b>{fmt_num(stock_value(j, j["_kids"]), 2, "€")}</b><span>{t("Wert")}</span></div>'
-                    f'<div class="oact"><button type="button" class="btn primary spgive" data-give="{e(cfg)}">↗ {t("Abgeben …")}</button></div></div>')
-    hint = t("Im Vorrat liegt, was beim Aufteilen keinem Kunden zugeordnet wurde. „Abgeben“ legt einen neuen Anteil für den Kunden an "
-             "(mit heutigem Datum) oder gibt Stück in ein Projekt, „Ausbuchen“ ohne Kunde für selbst Verwendetes oder Kaputtes.")
-    return f'{kpis}<section class="og vg">{"".join(rows)}</section><p class="ohint">{hint}</p>{projects_data(store)}'
+            f'<div class="kpi"><span>{t("Ältester Vorrat")}</span><b>{tn(days, "{n} Tag", "{n} Tage") if items else "–"}</b>'
+            f'<small>{e(oldest.get("task_name") or "")}</small></div></div>')
 
 
 SPLIT_CSS = """
