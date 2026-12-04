@@ -27,6 +27,7 @@ from . import models as mdl
 from . import orders as od
 from . import plates as pl
 from . import projhints as _projhints
+from . import defhints as _defhints
 from . import qr as _qr
 from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
@@ -953,6 +954,37 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPNotFound()
         form = await request.post()
         _projhints.answer(store, job_id, str(form.get("do") or "") == "add")
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(hints|job\?id=\d+)", back):
+            back = f"job?id={job_id}"
+        raise web.HTTPSeeOther("../../../" + back)
+
+    @routes.post("/api/jobs/{job_id:\\d+}/reprhint")
+    async def api_reprhint(request: web.Request) -> web.Response:
+        """Hinweis „Ist das der Nachdruck von …?“ beantworten: do = yes | no, charge = none | pct | full (Fehldruck berechnen)."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        charge = str(form.get("charge") or "")
+        value = parse_num(form["value"]) if "value" in form else None
+        _defhints.answer_reprint(store, job_id, str(form.get("do") or "") == "yes",
+                                 charge if charge in ("none", "pct", "full") else "", value)
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(hints|job\?id=\d+)", back):
+            back = f"job?id={job_id}"
+        raise web.HTTPSeeOther("../../../" + back)
+
+    @routes.post("/api/jobs/{job_id:\\d+}/defhint")
+    async def api_defhint(request: web.Request) -> web.Response:
+        """Hinweis „Fehldruck: Ursache fehlt“: do = Ursache | ok (kein Fehldruck) | no (nicht mehr fragen)."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        if _defhints.answer_cause(store, job_id, str(form.get("do") or "")) == "note":
+            # „Sonstiges“: gleich zur Notiz im Fehldruck-Kasten
+            raise web.HTTPSeeOther(f"../../../job?id={job_id}#fd")
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|job\?id=\d+)", back):
             back = f"job?id={job_id}"

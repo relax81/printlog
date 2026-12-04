@@ -19,14 +19,17 @@ import time
 from typing import Any
 
 from .db import Store, code_label
+from .defhints import REPRINT_OPEN_SQL
 from .i18n import t, tn
 from .ui import e, fmt_date
 
 WINDOW_DAYS = 7
 
-# Offene Frage: Druck ohne Projekt, dessen vorgeschlagenes Projekt es noch gibt.
+# Offene Frage: Druck ohne Projekt, dessen vorgeschlagenes Projekt es noch gibt. Solange die Glocke fragt, ob er der
+# Nachdruck eines Fehldrucks ist (app/defhints.py), wartet diese Frage: ein Ja legt ihn ohnehin ins Projekt des Fehldrucks.
 OPEN_SQL = ("jobs.kind IS NULL AND jobs.project_id IS NULL AND COALESCE(jobs.proj_hint, '') <> '' "
-            "AND EXISTS (SELECT 1 FROM jobs p WHERE p.id = CAST(jobs.proj_hint AS INTEGER) AND p.kind = 'project')")
+            "AND EXISTS (SELECT 1 FROM jobs p WHERE p.id = CAST(jobs.proj_hint AS INTEGER) AND p.kind = 'project') "
+            f"AND NOT ({REPRINT_OPEN_SQL})")
 
 
 def _learned(store: Store, model_id: int | None) -> set[int]:
