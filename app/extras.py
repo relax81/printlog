@@ -624,6 +624,13 @@ def inventory_rows(store: Store) -> str:
         stock = a.get("stock") or 0
         cls = "outb" if stock <= 0 else "lowb" if a.get("warn_at") is not None and stock - (a.get("reserved") or 0) <= a["warn_at"] else ""
         res = f'<small class="muted">{t("{n} reserviert", n=fmt_input(round(a["reserved"], 2)))}</small>' if a.get("reserved") else ""
+        # Fehlmenge: Bestand reicht nicht für die reservierten Stück (oder ist schon unter null)
+        missing = round((a.get("reserved") or 0) - stock, 2)
+        if missing > 0:
+            tip = (t("Es wurde mehr verbraucht, als im Bestand stand. Neue Packung unter „Zugang“ eintragen oder den Bestand korrigieren.")
+                   if stock < 0 else t("Der Bestand reicht nicht für alles, was schon für Drucke reserviert ist."))
+            res += (f'<small class="miss" title="{e(tip)}">⚠ {t("fehlen {n} Stk.", n=fmt_input(missing))}'
+                    f'{" " + t("für Reserviertes") if a.get("reserved") else ""}</small>')
         buy = (f'<a class="buy" href="{e(a["url"])}" target="_blank" rel="noopener" title="{e(t("Kauflink öffnen"))}">🛒</a>'
                if a.get("url") and str(a["url"]).startswith(("http://", "https://")) else "")
         code = f'<a class="acode" href="item?c={e(a.get("code") or "")}" title="{e(t("Eigene Seite des Artikels"))}">A-{e(a.get("code") or "")}</a>' if a.get("code") else ""
@@ -653,9 +660,23 @@ def inventory_rows(store: Store) -> str:
     groups = sorted({a["grp"] for a in accessories(store) if a.get("grp")}, key=str.casefold)
     lists = ('<datalist id="zk_icons">' + "".join(f'<option value="{i}">' for i in ICONS) + '</datalist>'
              '<datalist id="zk_groups">' + "".join(f'<option value="{e(g)}">' for g in groups) + '</datalist>')
-    return (f'<div class="wrap"><table class="stack acc"><thead><tr><th></th><th>{t("Name")} · {t("Kauflink")}</th><th>{t("Gruppe")}</th>'
+    ro = " ro" if rows else ""
+    bar = (f'<div class="accbar"><button type="button" class="btn accedit">✎ {t("Bearbeiten")}</button>'
+           f'<button type="button" class="btn accadd">＋ {t("Neues Zubehör")}</button>'
+           f'<span class="muted">{t("Zum Ändern von Bestand, Preis oder Zugang erst „Bearbeiten“ antippen.")}</span></div>') if rows else ""
+    return (f'{bar}<div class="wrap"><table class="stack acc{ro}"><thead><tr><th></th><th>{t("Name")} · {t("Kauflink")}</th><th>{t("Gruppe")}</th>'
             f'<th>{t("Lagerort")}</th><th>{t("Packung")}</th><th class="n">{t("Bestand")}</th><th class="n">{t("Warnen ab")}</th><th>{t("Zugang")}</th><th></th></tr></thead>'
-            f'<tbody>{rows}{new}</tbody></table></div>{lists}')
+            f'<tbody>{rows}{new}</tbody></table></div>{lists}<script>{ACC_JS}</script>')
+
+
+# Inventar: erst lesen, „Bearbeiten“ schaltet die Felder frei (ein versehentlicher Tipp ändert sonst Bestand oder Preis)
+ACC_JS = """(()=>{const tb=document.querySelector('table.acc.ro');if(!tb)return;
+const ins=tb.querySelectorAll('input:not([type=hidden])');ins.forEach(i=>{i.readOnly=true;i.tabIndex=-1});
+function edit(focusNew){tb.classList.remove('ro');ins.forEach(i=>{i.readOnly=false;i.removeAttribute('tabindex')});
+ document.querySelector('.accbar').hidden=true;const f=focusNew?tb.querySelector('tr.new input[name=acc_name__new]'):null;
+ if(f){f.scrollIntoView({block:'center'});f.focus()}}
+document.querySelector('.accedit').onclick=()=>edit(false);document.querySelector('.accadd').onclick=()=>edit(true);
+if(location.hash==='#neu')edit(true)})();"""
 
 
 SETTINGS_CSS = """
@@ -670,6 +691,16 @@ table.acc .lowb input{color:var(--warn);font-weight:700}table.acc .outb input{co
 table.acc .buy{text-decoration:none;font-size:18px}table.acc .del{white-space:nowrap;font-size:15px;color:var(--muted);display:inline-flex;gap:4px;align-items:center;padding-top:8px}
 table.acc .del input{width:auto}
 table.acc tr.new td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+table.acc td small.miss{color:var(--bad);font-weight:600;cursor:help}
+.accbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 10px}.accbar[hidden]{display:none}.accbar .muted{font-size:12.5px}
+/* Nur lesen: Felder sehen aus wie Text, Zugang/Löschen/neue Zeile erst nach „Bearbeiten“ */
+table.acc.ro input:not([type=checkbox]){border-color:transparent;background:none;pointer-events:none;padding-left:2px;padding-right:2px}
+@media (min-width:701px){table.acc.ro input.num{text-align:right}}table.acc.ro input::placeholder{color:transparent}
+table.acc.ro input::-webkit-calendar-picker-indicator{display:none!important}
+table.acc.ro .lk input,table.acc.ro tr.new,table.acc.ro td:nth-child(8)>*,table.acc.ro td:nth-child(9)>*,table.acc.ro th:nth-child(8){display:none}
+table.acc.ro .lk{margin-top:0}table.acc.ro .lk:not(:has(.buy)){display:none}
+form:has(table.acc.ro) .lgsave{display:none}
+@media (max-width:700px){table.acc.ro td:nth-child(8),table.acc.ro td:nth-child(9){display:none}}
 """
 
 
