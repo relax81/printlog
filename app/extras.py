@@ -475,10 +475,10 @@ def _inner(store: Store, job: dict[str, Any], xs: list[dict[str, Any]], act: str
     return head + f'<div class="zkg">{work}{acc}{summe}</div>'
 
 
-def picker(store: Store, job: dict[str, Any]) -> str:
-    """Dialog „Zubehör hinzufügen“: Kacheln aus dem Inventar."""
+def picker(store: Store, job: dict[str, Any], qty: int | None = None) -> str:
+    """Dialog „Zubehör hinzufügen“: Kacheln aus dem Inventar (``qty`` = Stückzahl für den Hinweis, sonst die des Drucks)."""
     items = accessories(store)
-    q = job.get("quantity") or 1
+    q = qty or job.get("quantity") or 1
     groups = sorted({a["grp"] for a in items if a.get("grp")}, key=str.casefold)
     chips = f'<button type="button" class="on" data-g="">{t("Alle")}</button>' + "".join(
         f'<button type="button" data-g="{e(g)}">{e(g)}</button>' for g in groups)
