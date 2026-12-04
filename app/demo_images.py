@@ -280,3 +280,51 @@ def photo(path: Path, shape: str, colors: list[str], qty: int, seed: int) -> Non
     bg = Image.composite(bg, Image.new("RGB", (W, H), (0, 0, 0)), vign.point(lambda v: 150 + v * 105 // 255))
     bg = bg.filter(ImageFilter.GaussianBlur(0.6))
     bg.save(path, "JPEG", quality=82, progressive=True)
+
+
+def accessory_photo(path: Path, kind: str, seed: int) -> None:
+    """„Foto“ von Zubehör auf hellem Tisch: Schlüsselringe, Kugelkette oder Magnete."""
+    rnd = random.Random(seed)
+    W = H = 900
+    bg = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(bg)
+    for y in range(H):
+        f = y / H
+        d.line([(0, y), (W, y)], fill=(int(62 - 16 * f), int(112 - 26 * f), int(88 - 20 * f)))  # grüne Schneidematte
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    shade = Image.new("L", (W, H), 0)
+    ld, sd = ImageDraw.Draw(layer), ImageDraw.Draw(shade)
+    for x in range(0, W, 75):
+        d.line([(x, 0), (x, H)], fill=(96, 150, 122), width=2)
+    for y in range(0, H, 75):
+        d.line([(0, y), (W, y)], fill=(96, 150, 122), width=2)
+    metal, dark, light = (196, 200, 208, 255), (110, 114, 124, 255), (246, 248, 250, 255)
+    if kind == "ring":
+        for k in range(3):
+            cx, cy, r = 230 + k * 220 + rnd.randint(-20, 20), 330 + (k % 2) * 250 + rnd.randint(-20, 20), 150
+            sd.ellipse([cx - r + 14, cy - r + 20, cx + r + 14, cy + r + 20], outline=150, width=22)
+            ld.ellipse([cx - r, cy - r, cx + r, cy + r], outline=dark, width=22)
+            ld.ellipse([cx - r + 4, cy - r + 4, cx + r - 4, cy + r - 4], outline=metal, width=12)
+            ld.arc([cx - r + 6, cy - r + 6, cx + r - 6, cy + r - 6], 200, 300, fill=light, width=5)
+    elif kind == "kette":
+        for k in range(4):
+            y0 = 190 + k * 160
+            for i in range(26):
+                x = 110 + i * 27
+                y = y0 + 40 * math.sin(i / 4 + k)
+                sd.ellipse([x - 11 + 10, y - 11 + 14, x + 11 + 10, y + 11 + 14], fill=140)
+                ld.ellipse([x - 11, y - 11, x + 11, y + 11], fill=dark)
+                ld.ellipse([x - 9, y - 9, x + 9, y + 9], fill=metal)
+                ld.ellipse([x - 6, y - 7, x, y - 2], fill=light)
+    else:  # Magnete
+        for _ in range(14):
+            cx, cy, r = rnd.randint(170, 730), rnd.randint(170, 730), 48
+            sd.ellipse([cx - r + 10, cy - r + 16, cx + r + 10, cy + r + 16], fill=150)
+            ld.ellipse([cx - r, cy - r + 12, cx + r, cy + r + 12], fill=dark)
+            ld.ellipse([cx - r, cy - r, cx + r, cy + r], fill=metal)
+            ld.ellipse([cx - r + 14, cy - r + 10, cx - 4, cy - 10], fill=light)
+    shade = shade.filter(ImageFilter.GaussianBlur(12))
+    bg = Image.composite(Image.new("RGB", (W, H), (60, 58, 54)), bg, shade.point(lambda v: v * 100 // 255))
+    bg.paste(layer, (0, 0), layer)
+    bg = Image.blend(bg, ImageChops.add(bg, _noise(W, H), scale=1.0, offset=-128), 0.25)
+    bg.save(path, "JPEG", quality=84)

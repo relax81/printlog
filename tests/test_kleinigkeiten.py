@@ -70,4 +70,5 @@ def test_alles_bezahlt_auf_druckseite() -> None:
     html = page_job(store, store.get(jid), None)
     assert 'name="rest" value="1"' in html and "Alles bezahlt (4,00 €)" in html
     store.add_payment(jid, 4.0, now, None)
-    assert "Alles bezahlt (" not in page_job(store, store.get(jid), None)
+    # nur der Seiteninhalt: die Versionszeile unten kann den Titel des letzten PRs enthalten
+    assert "Alles bezahlt (" not in page_job(store, store.get(jid), None).split("<footer")[0]

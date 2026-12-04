@@ -95,7 +95,8 @@ def test_seiten() -> None:
     ip = lg.page_item(store, zk.accessory(store, aid), None)
     assert "A-" in ip and "Regal" in ip
     jp = page_job(store, store.get(j), None)
-    assert 'class="bdg kset lc"' in jp and "api/locations/assign" in jp
+    # Ortsname führt zur Seite des Lagerorts, „▾“ öffnet die Auswahl
+    assert 'class="bdg lcx"' in jp and f'loc?id={lid}' in jp and 'class="lc lcm"' in jp and "api/locations/assign" in jp
     lst = page_jobs(store, _f(), True)
     assert "lbtn" in lst and 'name="loc"' in lst
     assert 'href="storage"' in page_settings(store, None)
