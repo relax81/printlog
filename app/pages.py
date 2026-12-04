@@ -2386,6 +2386,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     elif work:
         price_rows += f'<p class="muted wnote">{t("Marge auf Druck + Zubehör, Arbeit zum Stundensatz (außer „inkl. Arbeit“)")}</p>'
     pj_banner = pj_strip = ""
+    rp_card = _defhints.reprint_card(store, job, f"job?id={job['id']}") if job.get("reprint_hint") else ""
     if parent:
         sibs = store.children([parent["id"]]).get(parent["id"], [])
         pos = next((i + 1 for i, k in enumerate(sibs) if k["id"] == job["id"]), 0)
@@ -2540,7 +2541,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
 {ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button>
 <button type="button" data-tab="ph" class="{on("ph").strip()}">{t("Fotos ({n})", n=len(photos))}</button></div>
-<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else ""}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
+<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
 {_sec("druck", t("Druck"), druck_sum, f'<div class="facts">{facts}</div>{side}')}
 {_sec("mat", t("Material"), mat_sum, mat_bar + mat_rows)}
 {_sec("fotos", t("Eigene Fotos"), tn(len(photos), "{n} Foto", "{n} Fotos"), _upload_form(job["id"]) + photo_box + more)}
@@ -2567,7 +2568,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {f'<div class="photos lg">{_photo_tiles(photos)}</div>' if photos else f'<p class="muted">{t("Noch keine eigenen Fotos.")}</p>'}</div></section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
-    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_storage.LOC_CSS}</style>"
+    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}</style>"
                   + body + customer_picker(customers) + _storage.picker_data(store) + sp + _extras.picker(store, job),
                   ACT_JS + DETAIL_JS + SHARE_JS + KPICK_JS + KPICK_DETAIL_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS
                   + _split.SPLIT_JS + _extras.box_js(job))
@@ -3680,6 +3681,7 @@ from . import split as _split  # noqa: E402  (nutzt Helfer aus diesem Modul)
 from . import extras as _extras  # noqa: E402
 from . import models as _models
 from . import projhints as _projhints  # noqa: E402
+from . import defhints as _defhints  # noqa: E402
 from . import storage as _storage  # noqa: E402
 from . import orders as _orders  # noqa: E402
 from . import bulkpay as _bulkpay  # noqa: E402

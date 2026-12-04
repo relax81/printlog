@@ -557,11 +557,11 @@ def open_hints(store: Store) -> list[dict[str, Any]]:
 
 
 def hint_count(store: Store) -> int:
-    from . import orders, projhints
+    from . import defhints, orders, projhints
 
     # Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen.
     n = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1").fetchone()[0]
-    return int(n) + orders.question_count(store) + projhints.count(store)
+    return int(n) + orders.question_count(store) + projhints.count(store) + defhints.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -729,12 +729,18 @@ def page_hints(store: Store) -> str:
     from . import extras
     from .ui import layout
 
-    from . import orders, projhints
+    from . import defhints, orders, projhints
 
     allm = names(store)
     cards = "".join(hint_card(store, j, "hints", allm, with_job=True) for j in open_hints(store))
     ocards = orders.hint_cards(store)
     pcards = "".join(projhints.card(store, j, "hints") for j in projhints.open_jobs(store))
+    rcards = "".join(defhints.reprint_card(store, j, "hints") for j in defhints.reprint_jobs(store))
+    fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
+    older = defhints.older_without_cause(store)
+    if fcards and older:
+        fcards += (f'<p class="muted">{e(tn(older, "Dazu {n} älterer Fehldruck ohne Ursache", "Dazu {n} ältere Fehldrucke ohne Ursache"))}'
+                   f' – <a href="./?status=fd:none">{e(t("in der Druckliste ansehen"))} →</a></p>')
     low = extras.low_stock(store)
     stock = ""
     if low:
@@ -747,14 +753,16 @@ def page_hints(store: Store) -> str:
                      f'<span class="muted">{e(t("{n} frei", n=fmt_input(round(free, 2))))}</span>{buy}</li>')
         stock = (f'<h2>🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
                  f'<ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>')
-    empty = "" if cards or ocards or pcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
-    intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
+    empty = "" if cards or ocards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
+    intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck eines Fehldrucks ist und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
     body = (f'<h2 style="margin-top:4px">🔔 {e(t("Hinweise"))}</h2>{intro}'
+            f'{"<h2>🔁 " + e(t("Nachdruck?")) + "</h2>" if rcards else ""}<div class="mhl">{rcards}</div>'
+            f'{"<h2>⚠ " + e(t("Fehldruck: Ursache fehlt")) + "</h2>" if fcards else ""}<div class="mhl">{fcards}</div>'
             f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
             f'{"<h2>📦 " + e(t("Zum Projekt?")) + "</h2>" if pcards else ""}<div class="mhl">{pcards}</div>'
             f'{"<h2>🧩 " + e(t("Modell prüfen")) + "</h2>" if cards else ""}<div class="mhl">{cards}</div>{empty}{stock}')
-    return layout(t("Hinweise"), "", f'<style>{CSS}</style>{body}')
+    return layout(t("Hinweise"), "", f'<style>{CSS}{defhints.CSS}</style>{body}')
 
 
 FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt")}

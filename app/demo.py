@@ -352,6 +352,36 @@ def _project_hint(store: Store, pid: int | None, now: float) -> None:
     store.update(jid, proj_hint=str(pid))
 
 
+def _defect_hints(store: Store, now: float) -> None:
+    """Glocke „Nachdruck?“ (Kopie eines jungen Fehldrucks mit Kunde, ein paar Stunden später) und „Ursache fehlt“."""
+    store.set_setting("defhints_since", f"{now - 14 * 86400:.0f}")
+    store.set_setting("defhints_cause_seen", f"{now:.0f}")
+    f = store._conn.execute(  # noqa: SLF001
+        f"SELECT jobs.* FROM jobs JOIN customers c ON c.id = jobs.customer_id WHERE jobs.kind IS NULL AND {Store.SCRAP_SQL} = 1 "
+        "AND COALESCE(c.no_billing, 0) = 0 AND jobs.model_id IS NOT NULL AND jobs.image IS NOT NULL AND jobs.start_ts < ? "
+        "AND jobs.start_ts > ? AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reprint_of = jobs.id) ORDER BY jobs.start_ts DESC LIMIT 1",
+        (now - 6 * 3600, now - 12 * 86400)).fetchone()
+    if not f:
+        # Sonst den schon verknüpften Nachdruck eines jungen Fehldrucks wieder lösen und als Frage stellen
+        r = store._conn.execute(  # noqa: SLF001
+            f"SELECT r.id, r.reprint_of FROM jobs r JOIN jobs f ON f.id = r.reprint_of JOIN customers c ON c.id = f.customer_id "
+            f"WHERE COALESCE(c.no_billing, 0) = 0 AND f.start_ts > ? AND {Store.SCRAP_SQL.replace('jobs.', 'r.')} = 0 "
+            "ORDER BY f.start_ts DESC LIMIT 1", (now - 30 * 86400,)).fetchone()
+        if r:
+            store.update(r["id"], reprint_of=None, reprint_hint=str(r["reprint_of"]))
+        return
+    f = dict(f)
+    skip = {"id", "code", "project_id", "created_at", "proj_hint", "order_item_id", "order_state", "location_id", "model_hint",
+            "scrap", "defect", "defect_charge", "defect_value", "job_note", "progress", "reprint_hint", "defect_ask", "split"}
+    row = {c: v for c, v in f.items() if c not in skip and v is not None}
+    start = min((f["start_ts"] or now) + 3 * 3600, now - 2 * 3600)
+    dur = max(3600.0, (f.get("end_ts") or start) - (f.get("start_ts") or start))
+    row.update(start_ts=start, end_ts=start + dur, final_ts=start + dur + 300, printer_start_ts=start,
+               status="fertig", state="done", model_state="auto")
+    jid = store.insert(**row)
+    store.update(jid, reprint_hint=str(f["id"]))
+
+
 def _models(store: Store, image_dir: Path, L: Any) -> None:
     """Modelle wie nach dem ersten Start erkennen, dann zwei offene Fragen für die Glocke."""
     from . import models as mdl
@@ -877,6 +907,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
     _locations(store, L)
     _orders(store, cust_ids, pid, now, L)
     _project_hint(store, pid, now)
+    _defect_hints(store, now)
 
     store.set_setting("demo_lang", lang)
     store.set_setting("demo_ts", f"{now:.0f}")
