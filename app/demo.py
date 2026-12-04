@@ -352,6 +352,32 @@ def _project_hint(store: Store, pid: int | None, now: float) -> None:
     store.update(jid, proj_hint=str(pid))
 
 
+def _fresh(store: Store, now: float) -> None:
+    """Karte „Neu gedruckt“: die Drucke der letzten zwei Tage gelten als neu, dazu ein Druck mit viel mehr Objekten auf
+    derselben Platte (Stückzahl-Vorschlag gelb)."""
+    store.set_setting("fresh_since", f"{now - 2 * 86400:.0f}")
+    r = store._conn.execute(  # noqa: SLF001
+        "SELECT * FROM jobs j WHERE kind IS NULL AND state = 'done' AND model_id IS NOT NULL AND customer_id IS NOT NULL "
+        "AND COALESCE(quantity, 1) > 1 AND COALESCE(weight_g, filament_g) > 0 AND project_id IS NULL AND COALESCE(split, 0) = 0 "
+        "AND order_item_id IS NULL AND (SELECT COUNT(*) FROM jobs k WHERE k.model_id = j.model_id) >= 3 "
+        "ORDER BY start_ts DESC LIMIT 1").fetchone()
+    if not r:
+        return
+    k = dict(r)
+    skip = {"id", "code", "project_id", "created_at", "proj_hint", "order_item_id", "order_state", "location_id", "model_hint",
+            "customer_id", "fresh", "quantity", "split"}
+    row = {c: v for c, v in k.items() if c not in skip and v is not None}
+    f = 3.8
+    start = now - 5 * 3600
+    dur = ((k.get("end_ts") or 0) - (k.get("start_ts") or 0)) * f
+    row.update(start_ts=start, end_ts=start + dur, final_ts=start + dur + 300, printer_start_ts=start, model_state="auto",
+               quantity=k.get("quantity"))
+    for key in ("weight_g", "filament_g", "cost_total", "cost_filament", "cost", "kwh", "cost_printer"):
+        if row.get(key):
+            row[key] = round(row[key] * f, 3)
+    store.insert(**row)
+
+
 def _models(store: Store, image_dir: Path, L: Any) -> None:
     """Modelle wie nach dem ersten Start erkennen, dann zwei offene Fragen für die Glocke."""
     from . import models as mdl
@@ -878,6 +904,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
     _locations(store, L)
     _orders(store, cust_ids, pid, now, L)
     _project_hint(store, pid, now)
+    _fresh(store, now)
 
     store.set_setting("demo_lang", lang)
     store.set_setting("demo_ts", f"{now:.0f}")

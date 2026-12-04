@@ -1,0 +1,84 @@
+"""Karte „Neu gedruckt“: Vorschläge (Stückzahl aus Gewicht, Kunde, Arbeit), alles übernehmen, nicht nötig.
+
+Aufruf: python -m pytest tests
+"""
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from multidict import MultiDict  # noqa: E402
+
+from app import extras  # noqa: E402
+from app import fresh  # noqa: E402
+from app import models as mdl  # noqa: E402
+from app import orders as od  # noqa: E402
+from app.db import Store  # noqa: E402
+
+
+def _store() -> Store:
+    store = Store(Path(tempfile.mkdtemp()) / "t.db")
+    store.set_setting("models_ready", "1")
+    return store
+
+
+def _job(store: Store, name: str, ago: float, g: float, qty: int | None = None, mid: int | None = None, **f) -> int:
+    now = time.time()
+    return store.insert(printer="h2s", task_name=name, state="done", status="fertig", start_ts=now - ago, end_ts=now - ago + 3000,
+                        weight_g=g, quantity=qty, model_id=mid, model_state="auto" if mid else None, cost_total=1.0,
+                        created_at=now, **f)
+
+
+def test_nur_neue_drucke() -> None:
+    store = _store()
+    old = _job(store, "Alt", 5 * 86400, 10)
+    assert fresh.count(store) == 0  # erster Aufruf setzt den Startpunkt
+    new = _job(store, "Neu", -60, 10)
+    assert fresh.count(store) == 1 and [j["id"] for j in fresh.open_jobs(store)] == [new]
+    assert not fresh.is_open(store, store.get(old))
+    fresh.dismiss(store, new)
+    assert fresh.count(store) == 0
+
+
+def test_stueckzahl_aus_gewicht() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Lena", None, None, 20)
+    mid = mdl.create_model(store, "Haken")
+    _job(store, "Haken", 3 * 86400, 48, 6, mid, customer_id=cid)
+    same = _job(store, "Haken", 3600, 50, 6, mid, customer_id=cid)
+    s = fresh.qty_suggest(store, store.get(same))
+    assert s["qty"] == 6 and s["sure"]
+    more = _job(store, "Haken", 1800, 184, 6, mid)  # gleiche Platte, viel mehr Objekte
+    s = fresh.qty_suggest(store, store.get(more))
+    assert s["qty"] == 23 and not s["sure"]
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    html = fresh.card(store, store.get(more))
+    assert 'value="23"' in html and "bitte prüfen" in html and "Zuletzt 6 Stück" in html
+    assert 'value="Lena"' in html  # Kunde, für den das Modell meist gedruckt wurde
+    assert "Passt, alles übernehmen" in html and "Nicht nötig" in html
+
+
+def test_alles_uebernehmen() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Café", None, None, 20)
+    mid = mdl.create_model(store, "Untersetzer")
+    prev = _job(store, "Untersetzer", 3 * 86400, 40, 4, mid, customer_id=cid, post_min=5)
+    extras.add_extra(store, prev, None, 1, True, "Filzgleiter", 0.1)
+    oid = od.create_order(store, cid, "Café-Set", None, None, None)
+    item = od.add_item(store, oid, mid, None, 20)
+    store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
+    j = _job(store, "Untersetzer", 1800, 80, 4, mid)
+    html = fresh.card(store, store.get(j))
+    assert "Café-Set" in html and 'name="copy_work"' in html
+    form = MultiDict(model=str(mid), order_item=str(item), customer="Café", quantity="8", copy_work=str(prev), loc="Kiste 3")
+    fresh.apply(store, j, form)
+    got = store.get(j)
+    assert got["fresh"] == 1 and got["order_item_id"] == item and got["customer_id"] == cid
+    assert got["quantity"] == 8 and got["post_min"] == 5 and got["location_name"] == "Kiste 3"
+    xs = extras.job_extras(store, j)
+    assert xs and xs[0]["name"] == "Filzgleiter"
+    assert fresh.count(store) == 0
+    assert "Alles durchgesehen" in fresh.page(store)
