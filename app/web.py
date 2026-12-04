@@ -118,8 +118,11 @@ def _db_filters(f: dict[str, str | None]) -> dict[str, str | None]:
 
 
 def _day_ts(day: str) -> float | None:
-    """Datum aus einem Formular (JJJJ-MM-TT) als Zeitpunkt; heute = jetzt, sonst 12 Uhr."""
+    """Datum aus einem Formular (JJJJ-MM-TT) als Zeitpunkt; heute = jetzt, sonst 12 Uhr.
+    Mit Uhrzeit (JJJJ-MM-TTTHH:MM aus datetime-local) genau dieser Zeitpunkt."""
     day = day.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?", day):
+        return datetime.fromisoformat(day.replace(" ", "T")).timestamp()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         return None
     d = datetime.strptime(day, "%Y-%m-%d")
@@ -1398,6 +1401,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def api_credit_delete(request: web.Request) -> web.Response:
         customer_id = store.delete_credit(int(request.match_info["cid"]))
         raise web.HTTPSeeOther(f"../../../customer?id={customer_id}#guthaben" if customer_id else "../../../customers")
+
+    @routes.post("/api/handovers/{hid:\\d+}/edit")
+    async def api_handover_edit(request: web.Request) -> web.Response:
+        """Übergabe nachträglich ändern: when (Datum + Uhrzeit), note."""
+        form = await request.post()
+        job_id = store.update_handover(int(request.match_info["hid"]), _day_ts(str(form.get("when") or "")),
+                                       str(form.get("note") or "").strip() or None)
+        if job_id is None:
+            raise web.HTTPNotFound()
+        raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab")
 
     @routes.post("/api/handovers/{hid:\\d+}/delete")
     async def api_handover_delete(request: web.Request) -> web.Response:

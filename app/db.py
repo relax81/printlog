@@ -335,6 +335,8 @@ class Store:
 
     # Übergebene Stück (Summe der Übergaben, auch Teilabholungen) und Soll-Stückzahl
     DELIVERED_SQL = "(SELECT COALESCE(SUM(h.qty),0) FROM handovers h WHERE h.job_id = jobs.id)"
+    # Zeitpunkt der letzten Übergabe (für „übergeben am …“)
+    HANDED_TS_SQL = "(SELECT MAX(h.ts) FROM handovers h WHERE h.job_id = jobs.id)"
     QTY_SQL = "COALESCE(jobs.quantity, 1)"
     # Kunde mit Häkchen „Keine Abrechnung“ (z. B. Eigenbedarf): Kosten zählen, aber nie offen/unbezahlt/nicht übergeben.
     NOBILL_SQL = "COALESCE((SELECT cb.no_billing FROM customers cb WHERE cb.id = jobs.customer_id), 0) = 1"
@@ -669,7 +671,7 @@ class Store:
         marks = ", ".join("?" for _ in project_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.project_id IN ({marks}) "
             "ORDER BY jobs.start_ts, jobs.id", project_ids).fetchall()
         for r in rows:
@@ -884,7 +886,7 @@ class Store:
         marks = ", ".join("?" for _ in parent_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
             "(SELECT p.task_name FROM jobs p WHERE p.id = jobs.project_id) AS project_name, "
             "(SELECT p.code FROM jobs p WHERE p.id = jobs.project_id) AS project_code FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.kind = 'share' AND jobs.share_of IN ({marks}) "
@@ -1199,6 +1201,17 @@ class Store:
             self._conn.execute("INSERT INTO handovers (job_id, qty, ts, note) VALUES (?, ?, ?, ?)",
                                (job_id, qty, ts or time.time(), note))
 
+    def update_handover(self, handover_id: int, ts: float | None = None, note: str | None = None) -> int | None:
+        """Datum/Uhrzeit und Notiz einer Übergabe nachträglich ändern; gibt die job_id zurück."""
+        row = self._conn.execute("SELECT job_id FROM handovers WHERE id = ?", (handover_id,)).fetchone()
+        if not row:
+            return None
+        with self._lock, self._conn:
+            if ts:
+                self._conn.execute("UPDATE handovers SET ts = ? WHERE id = ?", (ts, handover_id))
+            self._conn.execute("UPDATE handovers SET note = ? WHERE id = ?", (note, handover_id))
+        return row["job_id"]
+
     def delete_handover(self, handover_id: int) -> int | None:
         row = self._conn.execute("SELECT job_id FROM handovers WHERE id = ?", (handover_id,)).fetchone()
         with self._lock, self._conn:
@@ -1293,7 +1306,7 @@ class Store:
     def get(self, job_id: int) -> dict[str, Any] | None:
         row = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
             "WHERE jobs.id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
@@ -1357,7 +1370,7 @@ class Store:
         order = Store.SORTS.get(sort or "new", Store.SORTS["new"])
         rows = self._conn.execute(
             f"SELECT jobs.*, {Store.LAST_TS_SQL} AS last_ts, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id {where} "
             f"ORDER BY {order} LIMIT ? OFFSET ?",
             [*args, limit, offset],
@@ -1693,7 +1706,7 @@ class Store:
         fmt = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}[period]
         q = (f"SELECT strftime('{fmt}', jobs.start_ts, 'unixepoch', 'localtime') bucket, jobs.*, customers.name AS customer_name, "
              f"customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
+             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
              "(SELECT MAX(p.ts) FROM payments p WHERE p.job_id = jobs.id) AS last_pay_ts "
              "FROM jobs JOIN customers ON customers.id = jobs.customer_id "
              f"WHERE jobs.project_id IS NULL AND {Store.UNSPLIT_SQL} AND {Store.INORDER_SQL} IS NULL "

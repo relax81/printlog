@@ -274,6 +274,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     and free pieces, books a new pack or takes pieces out, and lists the prints that use it. The IDs also work in
     `go?q=L-XXXX`. This prepares QR codes for quick moving by scan later.
 - **Selling prices** – two named margins, an optional margin per customer and a fixed final price per print.
+- **Hand-over with date and time** – marking a print as handed over saves when it happened (quick menu: now; Billing tab: any date and time). The badge reads e.g. "handed over 4 Dec", the menu and Billing tab show the exact time, and ✎ changes date, time or note later. The date also shows in the customer history, on the receipt and as "Handed over on" in the CSV.
 - **Customers** – partial payments and partial hand-overs, gifts, open amounts per customer. Tick **No billing** for
   a customer you only use for your own prints (e.g. models you upload): costs and statistics still count, but there are
   never open amounts, unpaid or not-handed-over badges, no "Billing" tab and no payment status on receipt or PDF.
@@ -862,6 +863,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     reserviert und frei, bucht eine neue Packung oder eine Entnahme und listet die Drucke, die es verwenden. Die Kennungen
     gehen auch in `go?q=L-XXXX`. Damit sind spätere QR-Codes zum schnellen Verschieben per Scan vorbereitet.
 - **Verkaufspreise** – zwei benannte Margen, optional eine Marge pro Kunde und ein fester Endpreis pro Druck.
+- **Übergabe mit Datum und Uhrzeit** – wer einen Druck als übergeben markiert, speichert dabei, wann (Schnellmenü: jetzt; Tab „Abrechnung“: beliebiges Datum mit Uhrzeit). Das Badge zeigt z. B. „übergeben 4.12.“, Menü und Abrechnung die genaue Uhrzeit, mit ✎ lassen sich Datum, Uhrzeit und Notiz nachträglich ändern. Das Datum steht auch im Verlauf der Kundenseite, auf dem Bon und als „Übergeben am“ im CSV.
 - **Kunden** – Teilzahlungen und Teilübergaben, Verschenktes, offene Beträge pro Kunde. Mit dem Häkchen **Keine Abrechnung**
   wird ein Kunde zum reinen Sammelplatz für Eigenbedarf (z. B. Modelle für eigene Uploads): Kosten und Statistik zählen
   weiter, aber es gibt nie Offenes, keine Badges „nicht bezahlt/nicht übergeben“, keinen Tab „Abrechnung“ und keinen Zahlungsstand auf Bon und PDF.
