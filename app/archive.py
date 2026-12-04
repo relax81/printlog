@@ -237,6 +237,8 @@ def check_db(path: Path) -> dict[str, Any]:
         refs = {r[0] for r in conn.execute("SELECT image FROM jobs WHERE image IS NOT NULL")}
         if "photos" in tables:
             refs |= {r[0] for r in conn.execute("SELECT file FROM photos")}
+        if "accessories" in tables and "image" in {r[1] for r in conn.execute("PRAGMA table_info(accessories)")}:
+            refs |= {r[0] for r in conn.execute("SELECT image FROM accessories WHERE image IS NOT NULL")}
         logo = conn.execute("SELECT value FROM settings WHERE key = 'bon_logo'").fetchone()
         if logo and logo[0]:
             refs.add(logo[0])

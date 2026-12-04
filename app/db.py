@@ -426,6 +426,9 @@ class Store:
         if "code" not in have:
             # feste Kennung für Links/QR-Codes, angezeigt als A-XXXX
             self._conn.execute("ALTER TABLE accessories ADD COLUMN code TEXT")
+        if "image" not in have:
+            # eigenes Foto (Dateiname im Bilder-Ordner), ersetzt in Listen das Symbol
+            self._conn.execute("ALTER TABLE accessories ADD COLUMN image TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(order_items)")}
         if "by_plate" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN by_plate INTEGER")  # 1 = pro Platte verfolgen (Sätze)
@@ -1906,11 +1909,12 @@ class Store:
         }
 
     def image_files(self) -> set[str]:
-        """Alle Bilddateien, auf die die Datenbank verweist (Cover, Fotos, Papierkorb, Bon-Logo)."""
+        """Alle Bilddateien, auf die die Datenbank verweist (Cover, Fotos, Papierkorb, Zubehör-Fotos, Bon-Logo)."""
         c = self._conn
         names = {r[0] for r in c.execute("SELECT image FROM jobs WHERE image IS NOT NULL")}
         names |= {r[0] for r in c.execute("SELECT file FROM photos")}
         names |= {r[0] for r in c.execute("SELECT json_extract(data, '$.image') FROM trash") if r[0]}
+        names |= {r[0] for r in c.execute("SELECT image FROM accessories WHERE image IS NOT NULL")}
         logo = self.settings().get("bon_logo")
         return names | ({logo} if logo else set())
 

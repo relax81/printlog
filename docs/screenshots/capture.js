@@ -71,10 +71,10 @@ const hdr = { 'Accept-Language': lang };
     await p.screenshot({ path: `${out}/assign-customer.png`, clip: { x: 0, y: r.y - 8, width: 1440, height: r.h + 16 }, fullPage: true });
   }
   {
-    // Aufteilen: Zeile in der Liste, Kasten „Aufteilung“, Fenster „Aufteilen“, Ansicht „Vorrat“ (aufgeteilte Drucke der Demo)
+    // Aufteilen: Zeile in der Liste, Kasten „Aufteilung“, Fenster „Aufteilen“, Vorrat im Lager (aufgeteilte Drucke der Demo)
     await p.setViewportSize({ width: 1440, height: 900 });
-    await p.goto(base + '?view=stock'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
-    const href = await p.$eval('.vr .oname a', a => a.getAttribute('href').split('#')[0]);
+    await p.goto(base + 'storage?tab=drucke&f=free'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
+    const href = await p.$eval('.lgp .r:has(.spgive) .nm a', a => a.getAttribute('href').split('#')[0]);
     await p.screenshot({ path: `${out}/stock.png` });
     await p.goto(base); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
     const row = await p.evaluate(h => { const el = document.querySelector(`.jr[data-href="${h}"]`); const b = el.getBoundingClientRect();
@@ -110,11 +110,13 @@ const hdr = { 'Accept-Language': lang };
     const d = await p.$eval('#bpdlg .bpd', el => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
     await p.screenshot({ path: `${out}/pay-all.png`, clip: { x: Math.max(0, d.x - 30), y: Math.max(0, d.y - 30), width: d.w + 60, height: d.h + 60 } });
   }
-  // Lager: Lagerorte und Seite eines Lagerorts (der mit Drucken aus dem Vorrat)
+  // Lager: Lagerorte, Seite eines Lagerorts (mit Drucken und Zubehör) und ein Zubehör mit Foto
   await shot('locations', 'storage?tab=orte', { h: 620 });
-  await shot('stored-prints', 'storage?tab=drucke', { h: 1000 });
-  const loc = await p.$eval('.locc:has(img)', a => a.getAttribute('href'));
-  await shot('location', loc, { h: 700 });
+  const loc = await p.$eval('.locc:has(img.aph)', a => a.getAttribute('href'));
+  await shot('location', loc, { h: 760 });
+  await p.goto(base + 'storage'); await p.waitForLoadState('networkidle');
+  const item = await p.$eval('table.acc tr:has(.athumb) a.acode', a => a.getAttribute('href'));
+  await shot('accessory-item', item, { h: 620 });
   // Modelle: Hinweise (Glocke) und Modellliste
   await shot('hints', 'hints', { h: 760 });
   await shot('models', 'models', { h: 860 });
@@ -151,7 +153,7 @@ const hdr = { 'Accept-Language': lang };
   const ph = await b.newContext({ ...devices['iPhone 13'], locale: lang === 'de' ? 'de-DE' : lang, colorScheme: scheme, extraHTTPHeaders: hdr });
   await ph.addInitScript(init);
   const q = await ph.newPage();
-  for (const [n, u] of [['phone-list', ''], ['phone-detail', `job?id=${job}`], ['phone-open', '?view=todo'], ['phone-stock', '?view=stock']]) {
+  for (const [n, u] of [['phone-list', ''], ['phone-detail', `job?id=${job}`], ['phone-open', '?view=todo'], ['phone-stock', 'storage?tab=drucke&f=free']]) {
     await q.goto(base + u); await q.waitForLoadState('networkidle'); await q.waitForTimeout(600);
     await q.screenshot({ path: `${out}/${n}.png` });
   }

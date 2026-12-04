@@ -28,7 +28,7 @@ from aiohttp import web
 from . import printers as pcfg
 from .costing import compute
 from .db import Store
-from .demo_images import cover, photo
+from .demo_images import accessory_photo, cover, photo
 from .i18n import resolve
 from .ui import DEMO
 
@@ -802,6 +802,9 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
             ("beutel", "🛍️", ("Organza-Beutel", "Organza bag"), ("Verpackung", "Packaging"), 50, 7.50, 38, 10)):
         acc[key] = zk.save_accessory(store, None, icon=icon, name=L(de_en), grp=L(grp), pack_qty=pq, pack_price=pp,
                                      unit_price=round(pp / pq, 4), stock=st, warn_at=wa)
+        if key != "beutel":  # Fotos vom Zubehör (der Beutel zeigt, wie es ohne Foto aussieht)
+            accessory_photo(image_dir / f"acc_{acc[key]}.jpg", key, acc[key])
+            zk.save_accessory(store, acc[key], image=f"acc_{acc[key]}.jpg")
     tags = [j for j in jobs if j["obj"][0] == "Schlüsselanhänger mit Namen" and j["cust"] is not None
             and j["status"] == "fertig" and not j["scrap"]]
     for k, j in enumerate(tags):
