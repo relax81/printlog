@@ -2540,7 +2540,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
 {ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button>
 <button type="button" data-tab="ph" class="{on("ph").strip()}">{t("Fotos ({n})", n=len(photos))}</button></div>
-<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
+<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else ""}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
 {_sec("druck", t("Druck"), druck_sum, f'<div class="facts">{facts}</div>{side}')}
 {_sec("mat", t("Material"), mat_sum, mat_bar + mat_rows)}
 {_sec("fotos", t("Eigene Fotos"), tn(len(photos), "{n} Foto", "{n} Fotos"), _upload_form(job["id"]) + photo_box + more)}
@@ -3678,7 +3678,8 @@ DATA_CSS = """
 
 from . import split as _split  # noqa: E402  (nutzt Helfer aus diesem Modul)
 from . import extras as _extras  # noqa: E402
-from . import models as _models  # noqa: E402
+from . import models as _models
+from . import projhints as _projhints  # noqa: E402
 from . import storage as _storage  # noqa: E402
 from . import orders as _orders  # noqa: E402
 from . import bulkpay as _bulkpay  # noqa: E402

@@ -26,6 +26,7 @@ from . import extras as zk
 from . import models as mdl
 from . import orders as od
 from . import plates as pl
+from . import projhints as _projhints
 from . import qr as _qr
 from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
@@ -939,6 +940,19 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             mdl.dismiss(store, job_id)
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|models|job\?id=\d+)", back):
+            back = f"job?id={job_id}"
+        raise web.HTTPSeeOther("../../../" + back)
+
+    @routes.post("/api/jobs/{job_id:\\d+}/projhint")
+    async def api_projhint(request: web.Request) -> web.Response:
+        """Hinweis „Gehört der Druck zu diesem Projekt?“ beantworten: do = add | no."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        _projhints.answer(store, job_id, str(form.get("do") or "") == "add")
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(hints|job\?id=\d+)", back):
             back = f"job?id={job_id}"
         raise web.HTTPSeeOther("../../../" + back)
 

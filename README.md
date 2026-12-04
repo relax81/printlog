@@ -170,10 +170,18 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   (and the agreed price, if empty). Quicker still, when creating or **editing a free-text item**: under *Estimate and
   cost* paste a screenshot right there (Ctrl+V, drag & drop or 📋 *Paste screenshot*) or type time, grams and printer
   yourself; the cost per plate is calculated as you go and can be overwritten.
-- **Notices** – a 🔔 bell at the top counts open questions (prints to check, accessories to restock). The **Notices** page
-  answers them in one tap (*Yes, model X* / *Other model …* / *New model*). Each card shows the print's project or
-  MakerWorld title with the slicer file name below, because model names come from the file name. The list shows a coloured dot on such prints
-  and the print page a banner. Optionally printlog also sends a Home Assistant notification (*Settings → View*).
+- **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to and whether it is
+  the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
+  right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
+  name, image and weight per piece match (green), are unsure (orange) or differ (red). One tap answers (*Yes, same model* /
+  *Other model …*); **✕ Fine, own model** keeps the print as its own model and never suggests that pair again. Names with
+  the same start but a different suffix (e.g. `…Figure_hat` and `…Figure_body`) count as different parts, not as the same
+  model. **Add to project?** – once you have grouped prints into a project, printlog suggests adding another finished print
+  to it if it was printed within a week of the project and is the same model, a part that was in a project with one of its
+  models before, or has the same start of its name: *＋ Add to project* or *✕ Doesn't belong*. On the **Models** page a model
+  that was in a project with other models shows *belongs to …*. Accessories to restock are listed on the page but do not count
+  in the bell. The list shows a coloured dot on prints with an open model question and the print page a banner. Optionally
+  printlog also sends a Home Assistant notification (*Settings → View*).
 - **Trash bin** with restore; deleted prints are removed for good only after a configurable number of days.
 - **Robust** – after a restart or a lost connection, printlog replays missed prints from Home Assistant's history (up to 7 days).
 
@@ -711,10 +719,18 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Noch schneller beim Anlegen oder **Bearbeiten einer Freitext-Position**: unter *Schätzung und Kosten* direkt einen
   Screenshot einfügen (Strg+V, hineinziehen oder 📋 *Screenshot einfügen*) oder Zeit, Gramm und Drucker selbst eintragen; die
   Kosten je Platte rechnen sich mit und lassen sich überschreiben.
-- **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen (Drucke prüfen, Zubehör nachkaufen). Auf der Seite **Hinweise**
-  beantwortest du sie mit einem Tipp (*Ja, Modell X* / *Anderes Modell …* / *Neues Modell*). Jede Karte zeigt den Projekt-
-  bzw. MakerWorld-Titel des Drucks und darunter den Dateinamen aus dem Slicer, denn danach sind Modelle benannt. Die Liste zeigt bei solchen
-  Drucken einen farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
+- **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört und ob er dasselbe
+  Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
+  jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
+  Bild und Gewicht pro Stück passen (grün), unsicher sind (orange) oder abweichen (rot). Ein Tipp beantwortet sie (*Ja, gleiches
+  Modell* / *Anderes Modell …*); **✕ Passt so, eigenes Modell** behält den Druck als eigenes Modell und schlägt dieses Paar nie
+  wieder vor. Namen mit gleichem Anfang, aber anderem Zusatz (z. B. `…Figur_hat` und `…Figur_Korpus`) gelten als verschiedene
+  Teile, nicht als dasselbe Modell. **Zum Projekt?** – hast du Drucke einmal zu einem Projekt zusammengefasst, schlägt printlog
+  vor, einen weiteren fertigen Druck dazuzunehmen, wenn er innerhalb einer Woche gedruckt wurde und dasselbe Modell ist, schon
+  einmal mit einem Modell des Projekts im selben Projekt lag oder gleich anfängt: *＋ Zum Projekt* oder *✕ Gehört nicht dazu*.
+  Auf der Seite **Modelle** steht bei einem Modell, das mit anderen in einem Projekt lag, *gehört zu …*. Zubehör zum Nachkaufen
+  steht weiter auf der Seite, zählt aber nicht in der Glocke mit. Die Liste zeigt bei Drucken mit offener Modellfrage einen
+  farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
   (*Einstellungen → Ansicht*).
 - **Papierkorb** mit Wiederherstellen; endgültig gelöscht wird erst nach einstellbaren Tagen.
 - **Robust** – nach einem Neustart oder Verbindungsabbruch holt printlog verpasste Drucke aus dem Verlauf von Home Assistant nach (bis 7 Tage).

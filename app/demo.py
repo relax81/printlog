@@ -333,6 +333,25 @@ def _locations(store: Store, L: Any) -> None:
     lg.assign_jobs(store, wait, box2)
 
 
+def _project_hint(store: Store, pid: int | None, now: float) -> None:
+    """Glocke „Zum Projekt?“: noch ein Druck desselben Modells kurz nach dem Beispielprojekt, ohne Projekt."""
+    store.set_setting("projhints_since", f"{now - 30 * 86400:.0f}")
+    if not pid:
+        return
+    kids = [dict(r) for r in store._conn.execute(  # noqa: SLF001
+        "SELECT * FROM jobs WHERE project_id = ? AND kind IS NULL AND model_id IS NOT NULL ORDER BY start_ts DESC", (pid,))]
+    if not kids:
+        return
+    k = kids[0]
+    skip = {"id", "code", "project_id", "created_at", "proj_hint", "order_item_id", "order_state", "location_id", "model_hint"}
+    row = {c: v for c, v in k.items() if c not in skip and v is not None}
+    start = min((k["start_ts"] or now) + 20 * 3600, now - 3 * 3600)
+    dur = (k.get("end_ts") or start) - (k.get("start_ts") or start)
+    row.update(start_ts=start, end_ts=start + dur, final_ts=start + dur + 300, printer_start_ts=start, model_state="auto")
+    jid = store.insert(**row)
+    store.update(jid, proj_hint=str(pid))
+
+
 def _models(store: Store, image_dir: Path, L: Any) -> None:
     """Modelle wie nach dem ersten Start erkennen, dann zwei offene Fragen für die Glocke."""
     from . import models as mdl
@@ -857,6 +876,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
     _models(store, image_dir, L)
     _locations(store, L)
     _orders(store, cust_ids, pid, now, L)
+    _project_hint(store, pid, now)
 
     store.set_setting("demo_lang", lang)
     store.set_setting("demo_ts", f"{now:.0f}")
