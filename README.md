@@ -178,7 +178,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the order, or whoever this model is usually printed for), quantity, work & accessories like last time, and storage location.
   The quantity is suggested from the weight per piece of the model's recent prints, so the same plate with 23 instead of 6
   objects is noticed; anything unsure is marked orange with the reason. **✓ Looks good, apply all** saves the card,
-  **Later** goes to the next one, **✕ Not needed** stops asking. Only prints that finish after the update are asked about.
+  **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
+  customer) whether to charge it. Only prints that finish after the update are asked about.
 - **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to and whether it is
   the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
@@ -736,7 +737,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort. Die
   Stückzahl kommt aus dem Gewicht pro Stück der letzten Drucke des Modells, so fällt dieselbe Platte mit 23 statt 6 Objekten
   auf; Unsicheres ist orange markiert, mit Begründung. **✓ Passt, alles übernehmen** speichert die Karte, **Später** geht zur
-  nächsten, **✕ Nicht nötig** fragt nicht mehr. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
+  nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den
+  Papierkorb geht und (bei Kunde) ob er berechnet wird. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
 - **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört und ob er dasselbe
   Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
