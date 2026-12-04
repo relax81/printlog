@@ -504,6 +504,8 @@ form.fb .fclear[hidden]{display:none}
 @media (max-width:700px){.fbrow{flex-wrap:wrap}.fsearch{flex:1 0 100%}form.fb .vseg{margin-right:auto}form.fb .vseg a:not(.on) .t{display:none}form.fb .vseg a{padding:0 12px}
  .pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px 2px}.pills::-webkit-scrollbar{display:none}
  .pills .conn{display:none}}
+/* Schmales Handy: Ansichten nur als Symbole, damit „Nach Tagen“ und „Auswählen“ in derselben Zeile bleiben */
+@media (max-width:480px){form.fb .vseg a .t{display:none}form.fb .vseg a{padding:0 10px}form.fb .fbrow{gap:6px}}
 """
 
 JOBS_JS = """
@@ -912,7 +914,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
                 f'<span class="t">{e(label)}</span>{extra}</a>')
 
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
-             view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount"{"" if n_open else " hidden"}>{n_open}</span>') +
+             view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount" title="{e(t("Offene Posten: Geld oder Übergabe fehlt"))}"{"" if n_open else " hidden"}>{n_open}</span>') +
              view_link("pay", _payhist.I_PAY, t("Zahlungen")) + view_link("stock", I_BOX, t("Vorrat")))
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
     body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
@@ -989,7 +991,7 @@ def results(store: Store, f: dict[str, str | None]) -> str:
         (t("🧵 Filament"), fmt_num(tot["cost_filament"], 2, "€"), fmt_num((tot["weight"] or 0) / 1000, 2, "kg"), False, True),
         (t("🖨 Drucker"), fmt_num(tot["cost_printer"], 2, "€"), t("Abschr. + Wartung"), False, True),
         (t("Offen"), fmt_num(tot.get("open_amount") or 0, 2, "€"),
-         tn(tot.get("open_n") or 0, "{n} Posten offen", "{n} Posten offen") if tot.get("open_n") else t("alles bezahlt"), False, True,
+         _open_sub(store.count_jobs(pending="1", **q), tot.get("open_n") or 0), False, True,
          _bulkpay.open_button(int(f["customer"]), "btn bpay kbp")
          if (f.get("customer") or "").isdigit() and tot.get("open_n") else ""),
         (t("Fehldrucke"), fmt_num(tot["scrap_cost"], 2, "€"), tn(tot["scrap_n"], "{n} Druck", "{n} Drucke")
@@ -1144,6 +1146,15 @@ def _todo_row(j: dict[str, Any], photo: str | None, kids: list[dict[str, Any]] |
             f'{pay_html}{ho_html}<div class="oact">{acts}</div></div>')
 
 
+def _open_sub(n_open: int, n_money: int) -> str:
+    """Unterzeile der Kachel „Offen“: Posten wie im Reiter „Offen“, davon mit offenem Geld."""
+    if not n_open:
+        return t("alles bezahlt")
+    if n_money == n_open:
+        return tn(n_open, "{n} Posten offen", "{n} Posten offen")
+    return t("{n} Posten offen · {m} mit Geld", n=n_open, m=n_money)
+
+
 def _todo_view(store: Store, q: dict[str, Any]) -> str:
     """Offene Posten: Drucke mit offenem Betrag oder offenen Stück, nach Kunden gruppiert."""
     jobs = store.list_jobs(pending="1", **q)
@@ -1185,8 +1196,8 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
     o_sum = sum((_orders.price_of(o)[0] or 0) - sum(d["amount"] for d in o["deposits"]) for o in all_o)
     o_line = (f'<small class="calc">{t("+ {v} in laufenden Aufträgen", v=fmt_num(max(o_sum, 0), 2, "€"))}</small>' if all_o else "")
     kpis = (f'<div class="kpis okpis"><div class="kpi warn"><span>{t("💶 Noch zu bekommen")}</span><b class="calc">{fmt_num(money, 2, "€")}</b>'
-            f'<small>{tn(n_pay, "{n} Druck", "{n} Drucke")}</small>{o_line}</div>'
-            f'<div class="kpi run"><span>{t("📦 Noch zu übergeben")}</span><b>{_pcs(pieces)}</b><small>{tn(n_ho, "{n} Druck", "{n} Drucke")}</small></div>'
+            f'<small>{t("{n} von {total} Posten", n=n_pay, total=len(allj))}</small>{o_line}</div>'
+            f'<div class="kpi run"><span>{t("📦 Noch zu übergeben")}</span><b>{_pcs(pieces)}</b><small>{t("{n} von {total} Posten", n=n_ho, total=len(allj))}</small></div>'
             f'<div class="kpi"><span>{t("Kunden")}</span><b>{len(groups)}</b><small>{t("mit Offenem")}</small></div>'
             f'<div class="kpi"><span>{t("Ältester Posten")}</span><b>{tn(oldest, "{n} Tag", "{n} Tage")}</b><small>{t("seit Druckstart")}</small></div></div>')
     out = []
@@ -1833,6 +1844,7 @@ DETAIL_CSS = """
 .ho{display:grid;grid-template-columns:80px auto 1fr auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .ho form{margin:0}
 .hof{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:12px;align-items:flex-end}.hof input{background:var(--bg)}
+.hof.payq{align-items:center}.hof.payq .muted{font-size:12.5px}
 .hof .lf.amt{flex:0 0 104px}.hof .lf.amt input{text-align:right}.hof .lf.dt{flex:0 0 160px}.hof .lf.nt{flex:1 1 160px}
 .hof .lf.fp{flex:0 0 130px}.hof .lf.fp input{text-align:right}.hof>.muted{align-self:center}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px 16px}
@@ -2050,13 +2062,17 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                   f'<label class="lf fp">{t("Endpreis €")}<input name="final_price" inputmode="decimal" value="{fmt_input(job.get("final_price"))}" '
                   f'placeholder="{fmt_input(round(suggest, 2)) if suggest is not None else ""}"></label>'
                   f'<button class="btn">{t("Speichern")}</button></form>')
-    pay_form = ""
+    pay_form = pay_quick = ""
     if due is not None and rest >= 0.005:
+        # Wie im Menü unter „Offen“: ein Tipp bucht den offenen Rest mit heutigem Datum, das Formular darunter ist für Teilbeträge
+        pay_quick = (f'<form class="hof payq" method="post" action="api/jobs/{jid}/pay?redirect=1"><input type="hidden" name="rest" value="1">'
+                     f'<button class="btn primary">✓ {t("Alles bezahlt ({v})", v=fmt_num(rest, 2, "€"))}</button>'
+                     f'<span class="muted">{t("mit heutigem Datum · Teilbetrag oder anderes Datum: Formular unten")}</span></form>')
         pay_form = (f'<form class="hof" method="post" action="api/jobs/{jid}/pay?redirect=1">'
                     f'<label class="lf amt">{t("Betrag €")}<input name="amount" inputmode="decimal" value="{fmt_input(round(rest, 2))}"></label>'
                     f'<label class="lf dt">{t("Datum")}<input name="date" type="date" value="{today}"></label>'
                     f'<label class="lf nt">{t("Notiz")}<input name="note" placeholder="{e(t("optional"))}"></label>'
-                    f'<button class="btn primary">{t("Zahlung eintragen")}</button></form>')
+                    f'<button class="btn">{t("Zahlung eintragen")}</button></form>')
     ho_form = ""
     if job.get("state") == "done" and d < n:
         ho_form = (f'<form class="hof" method="post" action="api/jobs/{jid}/handover?redirect=1">'
@@ -2098,7 +2114,7 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                        f'<button class="btn">{t("Rabatt entfernen")}</button></form>')
     pay_body = pay_body or (f'<div class="deal"><div><span>{e(t("{name} zahlt", name=job.get("customer_name") or t("Kunde")))}</span><b>{fmt_num(shown_due, 2, "€")}</b>'
             f'<small class="calc">{e(src)}</small></div><div><span>{t("Stand")}</span><b>{fmt_num(paid, 2, "€")}</b><small>{pay_state}</small></div></div>'
-            f'{price_form}{pay_rows}{pay_form}{gift_form}')
+            f'{pay_quick}{price_form}{pay_rows}{pay_form}{gift_form}')
     pay_body = fd_note + pay_body
     ho_body = (f'<div class="deal"><div><span>{t("Übergeben")}</span><b>{t("{d} von {n} Stück", d=min(d, n), n=n)}</b>'
                f'<small>{t("alles übergeben") if d >= n else t("noch {k} offen", k=n - d)}</small></div></div>{ho_rows}{ho_form}')
@@ -2629,6 +2645,12 @@ PROJ_CSS = """
  display:flex;align-items:center;white-space:nowrap;overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 80%,transparent);box-sizing:border-box;text-decoration:none;min-width:4px}
 .tl .bk.bad{background:color-mix(in srgb,var(--bad) 35%,var(--card));border-color:var(--bad)}
 .tl .bk.run{background:color-mix(in srgb,var(--run) 40%,var(--card));border-color:var(--run)}
+.tl .bk.num{justify-content:center;padding:0;font-size:11px;min-width:16px}
+.tlleg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px}.tlleg[hidden]{display:none}
+.tlleg a{color:var(--fg);text-decoration:none}.tlleg a.bad{color:var(--bad)}
+.tlleg b{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:5px;font-size:11px;margin-right:3px;
+ background:color-mix(in srgb,var(--accent) 55%,var(--card));border:1px solid color-mix(in srgb,var(--accent) 80%,transparent)}
+.tlleg a.bad b{background:color-mix(in srgb,var(--bad) 35%,var(--card));border-color:var(--bad)}
 .tl .ax{display:grid;grid-template-columns:76px 1fr;gap:10px;font-size:11.5px;color:var(--muted);margin-top:4px}
 .tl .ax div{position:relative;height:16px}.tl .ax i{position:absolute;font-style:normal;transform:translateX(-50%);white-space:nowrap}
 .tl .ax i:first-child{transform:none}.tl .ax i:last-child{transform:translateX(-100%)}
@@ -2663,7 +2685,7 @@ def _timeline(kids: list[dict[str, Any]], names: dict[str, str]) -> str:
             cls = "bad" if k.get("is_scrap") else "run" if k["state"] != "done" else ""
             label = ("⚠ " if k.get("is_scrap") else "") + (k.get("task_name") or "–")
             tip = f'{k.get("task_name") or "–"} · {fmt_date(k["start_ts"], "dm_hm")} · {fmt_dur(k["start_ts"], k["end_ts"])}'
-            bars += (f'<a class="bk {cls}" href="job?id={k["id"]}" title="{e(tip)}" '
+            bars += (f'<a class="bk {cls}" href="job?id={k["id"]}" data-tip="{e(e(tip))}" data-l="{e(label)}" aria-label="{e(tip)}" '
                      f'style="left:{a:.3f}%;width:{min(w, 100 - a):.3f}%">{e(label)}</a>')
         rows.append(f'<div class="ln"><span>{e(names.get(key, ks[0].get("printer_name") or key))}</span><div class="tr">{bars}</div></div>')
     multi_day = datetime.fromtimestamp(t0).date() != datetime.fromtimestamp(t1).date()
@@ -2678,7 +2700,18 @@ def _timeline(kids: list[dict[str, Any]], names: dict[str, str]) -> str:
         most = max(most, sum(1 for o in items if o["start_ts"] < e_ and (o["end_ts"] or now) > s_))
     sub = t("bis zu {n} Drucker gleichzeitig", n=most) if most > 1 else t("nacheinander gedruckt")
     return (f'<div class="box"><div class="boxh"><h3>{t("Zeitleiste")}</h3><span class="muted">{sub}</span></div>'
-            f'<div class="tl">{"".join(rows)}<div class="ax"><span></span><div>{"".join(ticks)}</div></div></div></div>')
+            f'<div class="tl">{"".join(rows)}<div class="ax"><span></span><div>{"".join(ticks)}</div></div></div>'
+            f'<div class="tlleg" hidden></div><script>{TL_JS}</script></div>')
+
+
+# Zeitleiste: Passt der Name nicht in einen kurzen Balken, steht dort eine Nummer und darunter eine Legende
+# (statt nur „G“ oder „L“). Am Desktop zeigt Darüberfahren zusätzlich Name, Start und Dauer.
+TL_JS = """(()=>{const s=document.currentScript,box=s.parentElement,tl=box.querySelector('.tl'),leg=box.querySelector('.tlleg');
+function fit(){leg.textContent='';let n=0;tl.querySelectorAll('.bk').forEach(b=>{b.textContent=b.dataset.l;b.classList.remove('num');
+ if(b.scrollWidth>b.clientWidth+1){n++;b.textContent=n;b.classList.add('num');
+  const a=document.createElement('a');a.href=b.getAttribute('href');a.className=b.classList.contains('bad')?'bad':'';
+  const i=document.createElement('b');i.textContent=n;a.append(i,' '+b.dataset.l);leg.append(a)}});leg.hidden=!n}
+fit();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(fit,150)})})();"""
 
 
 def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], names: dict[str, str]) -> str:
@@ -3246,14 +3279,14 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
     lang_opts = opt("auto", t("Automatisch (Sprache des Browsers)"), cur_lang) + "".join(
         opt(k, v, cur_lang) for k, v in LANGS.items())
     panes = [
-        pane("kosten", t("Kosten"), f"""<h2 style="margin-top:0">{t("Drucker: Abschreibung und Wartung")}</h2>
+        pane("drucker", t("Drucker"), f"""<h2 style="margin-top:0">{t("Drucker: Abschreibung und Wartung")}</h2>
 <p class="muted">{t("Kosten pro Druckstunde = Anschaffung ÷ Lebensdauer in Druckstunden + Wartung pro 1000 Druckstunden ÷ 1000. Wartung meint alles, was mit der Laufzeit verschleißt und ersetzt oder gepflegt wird (Düse, Riemen, Fett, Filter, Druckplatte). Leere Felder zählen nicht.")}</p>
 <div class="wrap"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Anschaffung €")}</th><th class="n">{t("Lebensdauer h")}</th>
 <th class="n">{t("Wartung €/1000 h")}</th><th class="n">{t("= pro Stunde")}</th></tr></thead>
 <tbody>{"".join(printer_rows)}</tbody></table></div>
-<p class="muted">{t("Den Strompreis stellst du im Tab „Strom“ ein.")}</p>"""),
+<p class="muted">{t("Den Strompreis stellst du im Tab „Strom“ ein.")}</p>
+<div class="psep"></div>{printers_html}"""),
         pane("strom", t("Strom"), _energy.settings_pane(store)),
-        pane("drucker", t("Drucker"), printers_html),
         pane("filament", t("Filament"), f"""<h2 style="margin-top:0">{t("Filamentpreise nach Typ")}</h2>
 <p class="muted">{t("Standardpreis pro Kilogramm, gilt für alle Filamente dieses Typs.")}</p>
 <div class="fgrid">{type_rows}</div>
@@ -3289,13 +3322,17 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <span class="ig"><input class="num" id="trash_days" name="trash_days" inputmode="numeric" value="{e(cfg.get("trash_days") or "30")}"><i>{t("Tage")}</i></span>
 <a class="btn sm" href="trash">{t("Papierkorb öffnen ({n})", n=store.trash_count())}</a></span>
 <small class="fhint muted">{t("Gelöschte Drucke landen erst im Papierkorb und lassen sich dort wiederherstellen. Nach dieser Zeit werden sie samt Fotos endgültig gelöscht.")}</small></div>
+{_demo_row()}
+</div>"""),
+        pane("auto", t("Automatik"), f"""<h2 style="margin-top:0">{t("Automatik")}</h2>
+<p class="muted">{t("Was printlog bei einem neuen Druck selbst erledigt und wie es dir Bescheid gibt.")}</p>
+<div class="fbox">
 <div class="frow"><label class="flbl" for="s_oauto">📋 {t("Aufträge: Druck zuordnen")}</label><select id="s_oauto" name="order_auto">{"".join(opt(k, t(v), _orders.auto_mode(store)) for k, v in _orders.AUTO_MODES.items())}</select>
 <small class="fhint muted">{t("Startet ein Druck, der zu einem offenen Auftrag passt (gleiches Modell oder gleicher Name), ordnet printlog ihn zu. Passen mehrere Aufträge, fragt die Glocke. „Immer fragen“ ordnet nie selbst zu.")}</small></div>
 <div class="frow"><label class="flbl" for="s_hn">🔔 {t("Hinweise an Home Assistant")}</label><span class="fctl">
 <input id="s_hn" name="hint_notify" value="{e(cfg.get("hint_notify") or "")}" placeholder="notify.mobile_app_… / persistent_notification" maxlength="120">
 <a class="btn sm" href="hints">{t("Hinweise öffnen")}</a> <a class="btn sm" href="models">🧩 {t("Modelle")}</a></span>
 <small class="fhint muted">{t("Fragt printlog bei einem Druck nach dem Modell, kann es dir zusätzlich eine Nachricht schicken: Dienst eintragen, z. B. notify.mobile_app_handy, oder persistent_notification für eine Meldung in Home Assistant. Leer = nur die Glocke oben.")}</small></div>
-{_demo_row()}
 </div>"""),
         pane("backup", t("Daten &amp; Backup"), _data_pane(store, names, backup_html, safety or [], data_msg or {})),
         pane("windows", "Windows", f"""<h2 style="margin-top:0">{t("Ordner-Links (Windows)")}</h2>
@@ -3315,7 +3352,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
                          for i, (k, _, h) in enumerate(panes))
     body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}<form method="post" enctype="multipart/form-data" class="settings">
 <button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></button>
-<input type="hidden" name="tab" value="kosten">
+<input type="hidden" name="tab" value="drucker">
 <div class="stabs" role="tablist">{tabs}</div>
 {panes_html}
 <div class="sbar"><button class="primary" type="submit">{t("Speichern")}</button>
@@ -3375,9 +3412,12 @@ SETTINGS_CSS = """
 .stabs{display:flex;gap:4px;margin:0 0 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;
   width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .stabs::-webkit-scrollbar{display:none}
-.stabs button{border:0;background:none;min-height:0;padding:8px 16px;border-radius:9px;color:var(--muted);font-weight:700;white-space:nowrap;flex:0 0 auto}
+.stabs button{border:0;background:none;min-height:0;padding:8px 13px;border-radius:9px;color:var(--muted);font-weight:700;white-space:nowrap;flex:0 0 auto}
 .stabs button.on{background:var(--accent);color:var(--bg)}
 .spane{display:none}.spane.on{display:block}
+.psep{height:1px;background:var(--line);margin:26px 0 6px}
+/* Breiter als das Handy: Reiter brechen lieber um, statt hinten abgeschnitten zu werden */
+@media (min-width:701px){.stabs{flex-wrap:wrap;width:auto;overflow:visible}.stabs button{padding:8px 10px}}
 .sbar{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px;padding:12px 0;
   background:linear-gradient(transparent,var(--bg) 30%)}
 .spane[data-pane=windows].on~.sbar{display:none}
@@ -3416,7 +3456,7 @@ button.lnk{border:0;background:none;padding:0;color:var(--bad);text-decoration:u
 
 SETTINGS_JS = """
 const sf=document.querySelector('form.settings');
-function stab(n){if(!sf.querySelector('.spane[data-pane="'+n+'"]'))return;
+function stab(n){if(n==='kosten')n='drucker';if(!sf.querySelector('.spane[data-pane="'+n+'"]'))return;
   sf.querySelectorAll('.stabs button').forEach(b=>{const on=b.dataset.tab===n;b.classList.toggle('on',on);if(on)b.scrollIntoView({block:'nearest',inline:'nearest'})});
   sf.querySelectorAll('.spane').forEach(p=>p.classList.toggle('on',p.dataset.pane===n));
   sf.querySelector('input[name=tab]').value=n}
