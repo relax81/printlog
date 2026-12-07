@@ -119,7 +119,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **Once / Spread** (over N prints). On the first start the existing history is sorted into models silently, without questions.
   Mark models you print a lot with a **★ favourite**; filter chips show favourites, models printed often (5+), models not
   printed for a while, or the models of one customer. Each model shows who it is mostly printed for and how many pieces fit
-  on a plate, and **Print again …** puts it straight into an order (see below).
+  on a plate, and **Print again** puts it straight into an order (see below).
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -132,7 +132,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
-  **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again …** on the
+  **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
@@ -699,7 +699,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Historie still in Modelle ein, ohne Rückfragen.
   Modelle, die du oft druckst, markierst du mit einem **★ Favoriten**; Filter-Chips zeigen Favoriten, oft gedruckte (5+),
   lange nicht gedruckte oder die Modelle eines Kunden. Jedes Modell zeigt, für wen es meist gedruckt wird und wie viele Stück
-  auf eine Platte passen, und **Wieder drucken …** legt es direkt in einen Auftrag (siehe unten).
+  auf eine Platte passen, und **Wieder drucken** legt es direkt in einen Auftrag (siehe unten).
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
@@ -713,7 +713,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
   Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
-  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken …** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
+  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
   Freitext der gleiche Name), ordnet printlog ihn zu, trägt die Stück pro Platte vom letzten guten Druck des Modells ein und

@@ -167,3 +167,23 @@ def test_umbenennen_behaelt_alten_namen() -> None:
     mdl.save_model(store, mid, name="Wolfbox")
     al = {r["alias"] for r in store._conn.execute("SELECT alias FROM model_aliases WHERE model_id = ?", (mid,))}
     assert "wolfbox" not in al and "wolf aufbewahrungsbox" in al
+
+
+def test_alias_form_nicht_verschachtelt() -> None:
+    """Alias-Chips dürfen kein eigenes <form> im Modell-Formular öffnen: das beendet sonst das äußere Formular
+    zu früh, Design-Kasten und Knöpfe rutschen aus dem Raster und „Speichern“ sendet nichts."""
+    import re
+
+    store = _store()
+    a = _job(store, "Wolfbox", time.time() - 86400, img_hash="ffff0000ffff0000", gcode_plate=1)
+    mdl.recognize(store, a, IMG)
+    mid = store.get(a)["model_id"]
+    mdl.save_model(store, mid, name="Wolf-Aufbewahrungsbox")
+    html = mdl.page_models(store)
+    row = html[html.index(f'id="m{mid}"'):]
+    outer = row[row.index('<form'):row.index('</form>')]
+    assert "<form" not in outer[5:]  # kein zweites <form> vor dem Ende des Modell-Formulars
+    assert 'name="design_min"' in outer and 'class="btn msave"' in outer
+    assert re.search(rf'<form id="al{mid}_0"[^>]*hidden><input type="hidden" name="unalias" value="wolfbox">', html)
+    assert f'form="al{mid}_0"' in html
+    assert "Wieder drucken …" not in html and "Zusammenlegen …" not in html
