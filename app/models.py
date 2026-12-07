@@ -789,6 +789,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     for r in store._conn.execute("SELECT * FROM model_aliases ORDER BY alias"):
         aliases.setdefault(r["model_id"], []).append(r["alias"])
     all_rows = sorted(rows, key=lambda r: r["name"].casefold())
+    by_id = {r["id"]: r for r in rows}
     total = len(rows)
     n_fav = sum(1 for r in rows if r.get("fav"))
     flt = flt if flt in FILTERS else ""
@@ -816,7 +817,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         "ORDER BY start_ts")}
     here = "models" + ("?" + "&".join(p for p in (f"f={flt}" if flt else "", f"c={cid}" if cid else "", ) if p) if flt or cid else "")
     favs = ""
-    items = ""
+    rendered: list[tuple[int, str]] = []
     for r in rows:
         mid = r["id"]
         act = f"api/models/{mid}"
@@ -830,9 +831,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         if plates.get(mid):
             meta.append(tn(plates[mid], "zuletzt {n} Stk. pro Platte", "zuletzt {n} Stk. pro Platte"))
         meta_html = f'<span class="mfor">{e(" · ".join(meta))}</span>' if meta else ""
-        if groups.get(mid):
-            gp = groups[mid]
-            meta_html += (f'<span class="mfor">📦 {e(t("gehört zu"))} <a href="job?id={gp[0]}">{e(gp[1] or "–")}</a></span>')
+        # Teile eines Projekts stehen in der Projektkarte, dort ist „gehört zu“ überflüssig
         star = (f'<button form="fav{mid}" class="mstar{" on" if fav else ""}" title="{e(t("Favorit entfernen") if fav else t("Als Favorit markieren"))}" '
                 f'aria-pressed="{"true" if fav else "false"}">{"★" if fav else "☆"}</button>')
         # Alias-Formulare liegen außerhalb des Modell-Formulars (verschachtelte <form> beendet sonst das äußere zu früh)
@@ -845,7 +844,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         spread = r.get("design_mode") == "spread"
         dot_ = f' <a class="mdot y" href="hints" title="{e(t("offene Hinweise"))}"></a>' if r.get("open") else ""
         dm = fmt_input(r.get("design_min")) if r.get("design_min") else ""
-        items += (
+        rendered.append((mid, 
             f'<div class="mdrow" id="m{mid}" data-n="{e(r["name"].casefold())}"><div class="mimg">{_img(r)}</div>'
             f'<form method="post" action="{act}" class="mdf"><div class="mdname"><div class="mnl">{star}<input name="name" value="{e(r["name"])}" maxlength="120" aria-label="{e(t("Name"))}"></div>'
             f'<small class="muted">{dot_.strip()}<a href="./?model={mid}">{e(t("{n} Drucke", n=r["n"]))}</a>'
@@ -859,7 +858,9 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
             f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
             f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Wieder drucken"))}</button>'
-            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button></div></form></div>')
+            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button></div></form></div>'))
+    items, pforms = _bundle(store, rendered, groups, by_id, opened=bool(q or cid or flt))
+    favs += pforms
     data = json.dumps([{"id": r["id"], "name": r["name"], "n": r["n"], "img": r.get("image") or ""} for r in all_rows],
                       ensure_ascii=False).replace("</", "<\\/")
     if not items:
@@ -884,7 +885,73 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}</style>{body}', js + od.AGAIN_JS)
 
 
+def _bundle(store: Store, rendered: list[tuple[int, str]], groups: dict[int, tuple[int, str]],
+            by_id: dict[int, dict[str, Any]], opened: bool) -> tuple[str, str]:
+    """Modelle, die zu einem Projekt gehören, unter einer Projektkarte bündeln (Bild, Teile, Set wieder drucken,
+    aufklappbar). Die Karte steht dort, wo ihr erstes Teil in der Sortierung stünde. Bei Suche/Filter ist sie
+    aufgeklappt, damit der Treffer sichtbar ist. Liefert (Liste, versteckte Formulare)."""
+    seq: list[tuple[str, Any]] = []
+    cards: dict[int, list[tuple[int, str]]] = {}
+    for mid, html in rendered:
+        g = groups.get(mid)
+        if not g:
+            seq.append(("m", html))
+            continue
+        if g[0] not in cards:
+            cards[g[0]] = []
+            seq.append(("p", g[0]))
+        cards[g[0]].append((mid, html))
+    if not cards:
+        return "".join(x for k, x in seq), ""
+    members: dict[int, list[int]] = {}
+    for mid, g in groups.items():
+        members.setdefault(g[0], []).append(mid)
+    ph = ",".join("?" * len(cards))
+    info = {r["id"]: dict(r) for r in store._conn.execute(
+        f"SELECT p.id, p.task_name, p.customer_id, COUNT(k.id) AS n, MAX(k.start_ts) AS last FROM jobs p "
+        f"LEFT JOIN jobs k ON k.project_id = p.id AND k.kind IS NULL AND NOT {Store.SCRAP_SQL.replace('jobs.', 'k.')} "
+        f"WHERE p.id IN ({ph}) GROUP BY p.id", list(cards))}
+    cname = {c["id"]: c["name"] for c in store.customers() if c.get("id")}
+    out, forms = "", ""
+    for kind, x in seq:
+        if kind == "m":
+            out += x
+            continue
+        pid, parts_ = x, cards[x]
+        p = info.get(pid) or {"task_name": groups[parts_[0][0]][1], "n": 0}
+        allm = [m for m in members.get(pid, []) if m in by_id] or [m for m, _ in parts_]
+        allm.sort(key=lambda m: (m not in dict(parts_), -(by_id.get(m, {}).get("last") or 0)))
+        imgs = [by_id[m]["image"] for m in allm if by_id.get(m, {}).get("image")][:4]
+        mos = (f'<div class="pmos n{len(imgs)}">' + "".join(f'<img src="images/{e(i)}" alt="" loading="lazy">' for i in imgs) + "</div>"
+               if imgs else '<span class="ph"></span>')
+        meta = [tn(len(allm), "{n} Teil", "{n} Teile"), t("{n} Drucke im Projekt", n=p.get("n") or 0)]
+        if p.get("last"):
+            meta.append(t("zuletzt {d}", d=fmt_date(p["last"])))
+        if p.get("customer_id") in cname:
+            meta.append(t("für {c}", c=cname[p["customer_id"]]))
+        if len(parts_) < len(allm):
+            meta.append(t("{n} passend", n=len(parts_)))
+        forms += (f'<form id="pa{pid}" method="post" action="orders/from_project" hidden>'
+                  f'<input type="hidden" name="project" value="{pid}"></form>')
+        again = (f'<button form="pa{pid}" class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
+                 f'🔁\u00a0{e(t("Set wieder drucken"))}</button>') if p.get("n") else ""
+        op = " open" if opened else ""
+        out += (f'<div class="mproj{op}" id="p{pid}"><div class="mphd"><div class="mpimg">{mos}</div>'
+                f'<div class="mpinfo"><small class="lb">📦 {e(t("Projekt"))}</small><a class="mpn" href="job?id={pid}">{e(p.get("task_name") or "–")}</a>'
+                f'<small class="muted">{e(" · ".join(meta))}</small></div>'
+                f'<div class="mact">{again}<button type="button" class="btn mptog" aria-expanded="{"true" if opened else "false"}" aria-controls="pp{pid}">'
+                f'<span class="ar">▸</span>\u00a0{e(tn(len(parts_), "{n} Teil", "{n} Teile"))}</button></div></div>'
+                f'<div class="mpparts" id="pp{pid}">{"".join(h for _, h in parts_)}</div></div>')
+    return out, forms
+
+
 MODELS_JS = r"""
+// Projektkarten auf- und zuklappen; Sprung auf ein Teil (#m…) öffnet seine Karte
+document.querySelectorAll('.mproj').forEach(c=>{const b=c.querySelector('.mptog');
+  const set=o=>{c.classList.toggle('open',o);b.setAttribute('aria-expanded',o)};
+  b.onclick=()=>set(!c.classList.contains('open'));
+  c.querySelector('.mphd').addEventListener('click',ev=>{if(!ev.target.closest('a,button'))set(!c.classList.contains('open'))});
+  if(location.hash&&c.querySelector(location.hash.replace(/[^#\w-]/g,'')))set(true)});
 // Design: Umschalter einmalig / verteilt; Speichern hervorheben, sobald etwas geändert ist
 document.querySelectorAll('.mdf').forEach(f=>{
   const sync=()=>{const sp=f.querySelector('input[name=design_mode][value=spread]').checked;
@@ -965,6 +1032,15 @@ CSS = """
 .lowl li{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .msrch input{width:100%;max-width:420px;margin:4px 0 10px}
 .ml{display:flex;flex-direction:column;gap:10px}
+.mproj{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:14px;padding:12px 14px}
+.mphd{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;cursor:pointer}
+.mpimg .pmos{width:64px;height:64px}.mpimg .ph{width:64px;height:64px;border-radius:10px;display:block;background:var(--bg)}
+.mpinfo{min-width:0}.mpinfo .lb{display:block;text-transform:uppercase;letter-spacing:.05em;font-weight:700;font-size:10.5px;color:var(--muted)}
+.mpn{display:block;font-weight:700;font-size:16px;color:var(--fg);text-decoration:none;overflow-wrap:anywhere;margin:1px 0 3px}.mpn:hover{text-decoration:underline}
+.mpinfo small.muted{display:block}
+.mphd .mact .btn{white-space:nowrap;width:auto}.mptog .ar{display:inline-block;transition:transform .15s}.mproj.open .mptog .ar{transform:rotate(90deg)}
+.mpparts{display:none;flex-direction:column;gap:8px;margin-top:12px;padding-left:14px;border-left:2px solid var(--line)}
+.mproj.open .mpparts{display:flex}.mpparts .mdrow{background:color-mix(in srgb,var(--fg) 3%,var(--card))}
 .mdrow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);
  border-radius:14px;padding:12px 14px}
 .mdrow.mdhl{box-shadow:0 0 0 2px var(--accent)}
@@ -1008,6 +1084,8 @@ CSS = """
 @media (max-width:1000px){.mdf{grid-template-columns:minmax(0,1fr) 270px}.mact{grid-column:1/-1;justify-content:flex-end}}
 @media (max-width:760px){.mhint{flex-direction:column}.mhj{width:auto}
  .mdbox{justify-self:stretch}.mact{justify-content:stretch;flex-wrap:wrap}.mact .btn{flex:1 1 auto}
+ .mphd{grid-template-columns:52px minmax(0,1fr)}.mphd .mact{grid-column:1/-1}.mpimg .pmos,.mpimg .ph{width:52px;height:52px}
+ .mpparts{padding-left:0;border-left:0}
  .mdrow{grid-template-columns:52px minmax(0,1fr);align-items:start}.mimg img,.mimg .ph{width:52px;height:52px}
  .mdf{grid-template-columns:minmax(0,1fr)}.mdf>*{min-width:0}
  .mmpop{position:fixed;left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-width:none;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom))}
