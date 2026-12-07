@@ -176,6 +176,29 @@ async def _live_states(ha: Any, store: Store) -> dict[str, Any] | None:
         return None
 
 
+def _save_track(store: Store, form: Any) -> None:
+    """Einstellungen → Drucker → „Abschreibung verfolgen“."""
+    import time
+
+    from .costing import deprec_stop
+
+    rates = store.printer_rates()
+    for printer in printer_names(store):
+        r = rates.get(printer, {})
+        hours_before = r.get("hours_before")
+        raw = str(form.get(f"ptotal__{printer}") or "").strip()
+        if raw != str(form.get(f"ptotal_shown__{printer}") or "").strip():  # nur geändert neu rechnen
+            total = parse_num(raw)
+            hours_before = None if total is None else round(max(total - store.printer_hours(printer), 0.0), 2)
+        store.set_printer_track(printer, hours_before=hours_before, paid_before=parse_num(form.get(f"paid_before__{printer}")),
+                                abs_hide=None if form.get(f"abs_show__{printer}") else 1)
+    if form.get("deprec_stop"):
+        if deprec_stop(store) is None:
+            store.set_setting("deprec_stop", f"{time.time():.0f}")
+    else:
+        store.set_setting("deprec_stop", None)
+
+
 def _save_printers(store: Store, form: Any) -> str | None:
     """Einstellungen → Drucker speichern. Gibt einen Hinweis zurück oder None."""
     from . import printers as pcfg
@@ -384,6 +407,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_printer_rate(
                 printer, **{fld: parse_num(form.get(f"{fld}__{printer}")) for fld in Store.RATE_FIELDS}
             )
+        if form.get("deprec_form"):
+            _save_track(store, form)
         if form.get("fdel"):
             store.delete_filament(str(form["fdel"]))
         if str(form.get("fnew_name") or "").strip():

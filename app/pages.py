@@ -686,7 +686,8 @@ def cust_chip(j: dict[str, Any], cls: str = "tag") -> str:
     attrs = f'data-kid="{j["id"]}" data-kname="{e(j.get("task_name") or "")}"'
     if j.get("customer_id") and j.get("customer_name"):
         return (f'<span role="button" tabindex="0" class="{cls} kset kc" {attrs} data-cur="{j["customer_id"]}" '
-                f'title="{e(t("Kunde ändern"))}">👤 {e(j["customer_name"])}</span>')
+                f'title="{e(t("Eigenbedarf (Keine Abrechnung) · Kunde ändern") if j.get("customer_nobill") else t("Kunde ändern"))}">'
+                f'{"🏠" if j.get("customer_nobill") else "👤"} {e(j["customer_name"])}</span>')
     s = j.get("_sug")
     if s:
         why = tn(s[2], "gleiches Modell {n}×", "gleiches Modell {n}×")
@@ -2959,6 +2960,9 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
         sub = " · ".join(e(x) for x in (c["contact"], c["note"]) if x)
         mg = c.get("margin_pct")
         mtag = (f' <span class="otag none calc" title="{e(t("Marge %"))}">+{fmt_input(mg)} %</span>' if mg else "")
+        if c.get("no_billing"):
+            mtag += f' <span class="otag none own" title="{e(t("Keine Abrechnung: zählt in der Statistik als Eigenbedarf"))}">🏠 {t("Eigenbedarf")}</span>'
+
         return (f'<tr class="crow"><td class="cn"><a class="cname" href="customer?id={c["id"]}" title="{e(t("Kundenseite mit Statistik"))}"><b>{e(c["name"])}</b></a>{mtag}{f"<small>{sub}</small>" if sub else ""}</td>'
                 f'<td class="n" data-l="{e(t("Drucke"))}">{c["n"]}</td>'
                 f'<td class="n wide" data-l="{e(t("Offen"))}">{_open_tags(c)}</td>'
@@ -2997,7 +3001,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     body = f"""<style>.osum{{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}}
 .otag{{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap;text-decoration:none;
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}}
-.otag.none{{color:var(--muted)}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
+.otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
 .gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}}.gper select,.gper input{{width:auto}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
 {banner}<div class="chead"><h2>{t("Kunden")}</h2>
 <button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
@@ -3162,6 +3166,49 @@ def _own_name(f: dict[str, Any]) -> str:
     key, vendor = f["key"], f.get("vendor") or ""
     return key[len(vendor):].strip() if vendor and key.lower().startswith(vendor.lower() + " ") else key
 
+TRACK_CSS = """
+.abset{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.abset h3{margin:0 0 4px;font-size:16px}.abset>p{margin:0 0 8px;font-size:13.5px}
+.abset .opt{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;font-weight:600}
+.abset .opt input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto}.abset .opt small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
+.abset td input[type=checkbox]{width:18px;height:18px}
+.abst{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap;background:color-mix(in srgb,var(--fg) 8%,var(--card));color:var(--muted)}
+.abst.ok{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--ok)}
+"""
+
+
+def _track_block(store: Store, names: dict[str, str], rates: dict[str, dict[str, Any]]) -> str:
+    """Einstellungen → Drucker: „Abschreibung verfolgen“ für den Balken in Statistik → Drucker."""
+    from .costing import deprec_stop
+    from .deprec import printer_status
+
+    rows = ""
+    for key, name in names.items():
+        r = rates.get(key, {})
+        st = printer_status(store, key, r)
+        shown = "" if r.get("hours_before") is None else f'{st["hours"]:.0f}'
+        if st["pct"] is None:
+            stand = "–"
+        elif st["pct"] >= 100:
+            stand = f'<span class="abst ok">✓ {fmt_num(st["pct"], 0, "%")}</span>'
+        else:
+            stand = f'<span class="abst">{fmt_num(st["pct"], 0, "%")}</span>'
+        rows += (f'<tr><td>{e(name)}</td><td class="n" data-l="{e(t("In Statistik"))}"><input type="checkbox" name="abs_show__{e(key)}" value="1"'
+                 f'{"" if r.get("abs_hide") else " checked"}></td>'
+                 f'<td class="n" data-l="{e(t("Druckstunden laut Drucker"))}"><input class="num" name="ptotal__{e(key)}" value="{shown}" inputmode="decimal" '
+                 f'placeholder="{fmt_num(st["logged"], 0)}"><input type="hidden" name="ptotal_shown__{e(key)}" value="{shown}"></td>'
+                 f'<td class="n" data-l="{e(t("Von Kunden vorher €"))}"><input class="num" name="paid_before__{e(key)}" value="{fmt_input(r.get("paid_before"))}" '
+                 f'inputmode="decimal" placeholder="–"></td><td class="n" data-l="{e(t("Stand"))}">{stand}</td></tr>')
+    on = " checked" if deprec_stop(store) is not None else ""
+    return (f'<style>{TRACK_CSS}</style><div class="abset" id="abschreibung"><h3>{t("Abschreibung verfolgen")}</h3>'
+            f'<p class="muted">{t("Für „Drucker abbezahlt“ in Statistik → Drucker. Druckstunden laut Drucker: was das Druckermenü jetzt anzeigt, printlog rechnet die Stunden vor seinem Start selbst heraus (leer = Drucker startet mit printlog). Von Kunden vorher: optional, was Kunden vor printlog schon eingespielt haben.")}</p>'
+            f'<div class="wrap" style="border:0"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("In Statistik")}</th>'
+            f'<th class="n">{t("Druckstunden laut Drucker")}</th><th class="n">{t("Von Kunden vorher €")}</th><th class="n">{t("Stand")}</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></div><input type="hidden" name="deprec_form" value="1">'
+            f'<label class="opt"><input type="checkbox" name="deprec_stop" value="1"{on}><span>{t("Ist das Ziel erreicht, keine Abschreibung mehr rechnen, nur noch Wartung")}'
+            f'<small>{t("Gilt nur für Drucke ab dem Einschalten, und dort ab der Stunde, in der das Ziel erreicht ist. Ältere Drucke behalten ihre Kosten und Preise.")}</small></span></label></div>')
+
+
 def page_settings(store: Store, saved: str | None, logo: str | None = None,
                   live: dict[str, Any] | None = None, printer_msg: str | None = None,
                   safety: list[dict[str, Any]] | None = None, data_msg: dict[str, str] | None = None) -> str:
@@ -3180,7 +3227,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
         printer_rows.append(
             f"<tr><td>{e(name)}</td>"
             + field(key, "purchase_eur", r, t("z. B. {v}", v=1299), t("Anschaffung €"))
-            + field(key, "life_hours", r, t("z. B. {v}", v=5000), t("Lebensdauer h"))
+            + field(key, "life_hours", r, t("z. B. {v}", v=5000), t("Abschreiben über h"))
             + field(key, "maint_per_1000h", r, t("z. B. {v}", v=75), t("Wartung €/1000 h"))
             + f'<td class="n" data-l="{e(t("= pro Stunde"))}">{fmt_num(rate, 3, "€/h")}</td></tr>'
         )
@@ -3306,10 +3353,11 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
         opt(k, v, cur_lang) for k, v in LANGS.items())
     panes = [
         pane("drucker", t("Drucker"), f"""<h2 style="margin-top:0">{t("Drucker: Abschreibung und Wartung")}</h2>
-<p class="muted">{t("Kosten pro Druckstunde = Anschaffung ÷ Lebensdauer in Druckstunden + Wartung pro 1000 Druckstunden ÷ 1000. Wartung meint alles, was mit der Laufzeit verschleißt und ersetzt oder gepflegt wird (Düse, Riemen, Fett, Filter, Druckplatte). Leere Felder zählen nicht.")}</p>
-<div class="wrap"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Anschaffung €")}</th><th class="n">{t("Lebensdauer h")}</th>
+<p class="muted">{t("Kosten pro Druckstunde = Anschaffung ÷ Abschreibungsstunden + Wartung pro 1000 Druckstunden ÷ 1000. „Abschreiben über“ ist dein Ziel, nach wie vielen Druckstunden der Kaufpreis wieder drin sein soll, keine Lebensdauer. Wartung meint alles, was mit der Laufzeit verschleißt und ersetzt oder gepflegt wird (Düse, Riemen, Fett, Filter, Druckplatte). Leere Felder zählen nicht.")}</p>
+<div class="wrap"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Anschaffung €")}</th><th class="n">{t("Abschreiben über h")}</th>
 <th class="n">{t("Wartung €/1000 h")}</th><th class="n">{t("= pro Stunde")}</th></tr></thead>
 <tbody>{"".join(printer_rows)}</tbody></table></div>
+{_track_block(store, names, rates)}
 <p class="muted">{t("Den Strompreis stellst du im Tab „Strom“ ein.")}</p>
 <div class="psep"></div>{printers_html}"""),
         pane("strom", t("Strom"), _energy.settings_pane(store)),

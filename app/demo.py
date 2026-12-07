@@ -43,9 +43,11 @@ SEED = 4711              # gleiche Zahlen bei jedem Erzeugen, nur die Daten wand
 # Leistung in W je Material (Durchschnitt über den Druck), Abschreibung/Wartung, ab wann im Einsatz
 PRINTERS = [
     {"key": "a1mini", "name": "A1 mini", "watts": {"PLA": 72, "PETG": 92, "TPU": 70}, "max_g": 80, "per_day": 0.45,
-     "since": DAYS, "rate": {"purchase_eur": 219, "life_hours": 3000, "maint_per_1000h": 65}},
+     "since": DAYS, "rate": {"purchase_eur": 219, "life_hours": 3000, "maint_per_1000h": 65},
+     "track": {"hours_before": 2650, "paid_before": 120}},
     {"key": "p1s", "name": "P1S", "watts": {"PLA": 118, "PETG": 158, "ASA": 176, "TPU": 110}, "max_g": 260, "per_day": 0.62,
-     "since": 300, "rate": {"purchase_eur": 599, "life_hours": 4000, "maint_per_1000h": 70}},
+     "since": 300, "rate": {"purchase_eur": 599, "life_hours": 4000, "maint_per_1000h": 70},
+     "track": {"hours_before": 1120}},
     {"key": "h2s", "name": "H2S", "watts": {"PLA": 146, "PETG": 196, "ASA": 218, "TPU": 140}, "max_g": 420, "per_day": 0.7,
      "since": 72, "rate": {"purchase_eur": 1399, "life_hours": 5000, "maint_per_1000h": 100}},
 ]
@@ -671,6 +673,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
         "ext": f"sensor.demo_{p['key']}_external_spool", "energy": f"sensor.demo_plug_{p['key']}_energy"}) for p in PRINTERS])
     for p in PRINTERS:
         store.set_printer_rate(p["key"], **p["rate"])
+        store.set_printer_track(p["key"], **p.get("track", {}))  # Drucker abbezahlt: alte Drucker mit Vorgeschichte
     for k, v in TYPE_PRICES.items():
         store.set_material_price(k, "type", v)
     for k, v in NAME_PRICES.items():
