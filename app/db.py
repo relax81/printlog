@@ -1702,13 +1702,23 @@ class Store:
 
     # ---- Statistik ----------------------------------------------------------
 
+    @staticmethod
+    def bucket_sql(period: str, col: str) -> str:
+        """SQL-Ausdruck für den Bucket-Schlüssel: Tag (2026-03-05), Woche (Datum des Montags) oder Monat (2026-03).
+
+        Die Woche heißt nach ihrem Montag, so bleibt eine Woche über den Jahreswechsel ein Bucket."""
+        if period == "week":
+            return f"strftime('%Y-%m-%d', {col}, 'unixepoch', 'localtime', 'weekday 0', '-6 days')"
+        fmt = {"day": "%Y-%m-%d", "month": "%Y-%m"}[period]
+        return f"strftime('{fmt}', {col}, 'unixepoch', 'localtime')"
+
     def billing_rows(self, period: str, since: float, until: float, customer_id: int | None = None,
                      nobill: bool = False) -> list[dict[str, Any]]:
         """Abgerechnete Aufträge im Zeitraum (Einzeldrucke, Projekte, Anteile) mit Bucket, für Einnahmen und Gewinn.
 
         nobill=True nimmt auch Kunden mit „Keine Abrechnung“ mit (für die Kundenseite)."""
-        fmt = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}[period]
-        q = (f"SELECT strftime('{fmt}', jobs.start_ts, 'unixepoch', 'localtime') bucket, jobs.*, customers.name AS customer_name, "
+        bucket = Store.bucket_sql(period, "jobs.start_ts")
+        q = (f"SELECT {bucket} bucket, jobs.*, customers.name AS customer_name, "
              f"customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
              f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
              "(SELECT MAX(p.ts) FROM payments p WHERE p.job_id = jobs.id) AS last_pay_ts "
@@ -1740,9 +1750,9 @@ class Store:
 
     def buckets(self, period: str, since: float, until: float) -> list[dict[str, Any]]:
         """Summen pro Zeitraum (day/week/month) und Drucker."""
-        fmt = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}[period]
+        bucket = Store.bucket_sql(period, "jobs.start_ts")
         rows = self._conn.execute(
-            f"SELECT strftime('{fmt}', start_ts, 'unixepoch', 'localtime') bucket, printer, "
+            f"SELECT {bucket} bucket, printer, "
             "COUNT(*) n, SUM(CASE WHEN end_ts > start_ts THEN end_ts - start_ts ELSE 0 END) / 3600.0 hours, "
             "COALESCE(SUM(COALESCE(filament_g, weight_g)),0) grams, COALESCE(SUM(kwh),0) kwh, "
             "COALESCE(SUM(cost),0) cost_energy, COALESCE(SUM(cost_filament),0) cost_filament, "
@@ -1803,9 +1813,9 @@ class Store:
                 self.create_project([reprint_id], into=pid[0])
 
     def material_buckets(self, period: str, since: float, until: float) -> list[dict[str, Any]]:
-        fmt = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}[period]
+        bucket = Store.bucket_sql(period, "jobs.start_ts")
         rows = self._conn.execute(
-            f"SELECT strftime('{fmt}', start_ts, 'unixepoch', 'localtime') bucket, "
+            f"SELECT {bucket} bucket, "
             "COALESCE(json_extract(m.value, '$.type'), '?') mtype, "
             "SUM(json_extract(m.value, '$.grams') * CASE WHEN jobs.status = 'abgebrochen' "
             "AND jobs.progress IS NOT NULL THEN jobs.progress / 100.0 ELSE 1 END) grams "

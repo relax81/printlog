@@ -210,6 +210,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Statistics** by day, week or month, in four tabs that share the time range: **Overview** (key figures, print hours
   per printer, filament by material, yearly heat map of print hours), **Printers** (table per printer with success rate,
   energy and costs, plus average power), **Failed prints** and **Money** (revenue, profit, cost split, customers).
+  **Time range:** quick picks (30 days, this month, last month, this year, 12 months, everything), a **custom range**
+  with two date fields (the phone's own date picker), arrows ‹ › to step to the previous or next range of the same length,
+  bars per day, week or month (automatic by length) and an optional **previous year** comparison under the key figures and
+  revenue/profit. The range is part of the address, so it survives a reload and can be bookmarked.
   **Where the money goes** (Overview) breaks costs down step by step: raw cost (filament + power) → + printer
   (depreciation + maintenance) → + accessories & work → own costs → income → profit. Switch between *Customers* (same
   figures as under Money), *Own use* (customers with **No billing**: printer costs and your own time are only shown struck
@@ -821,6 +825,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   meisten Gramm. Druckplatte (z. B. Textured PEI, Cool Plate) und Betttemperatur kommen aus den Sensoren `print_bed_type`
   und `bed_target_temperature` der Bambu-Integration und stehen auch auf der Detailseite. **Einnahmen und Gewinn**: Umsatz, bezahlt,
   offen, Selbstkosten, Gewinn und Verschenktes, ein Diagramm Umsatz = Selbstkosten + Gewinn und eine Tabelle pro Kunde.
+  **Zeitraum:** Schnellwahl (30 Tage, dieser Monat, letzter Monat, dieses Jahr, 12 Monate, alles), **eigener Zeitraum**
+  mit zwei Datumsfeldern (am Handy der normale Datumswähler), Pfeile ‹ › zum Blättern um einen gleich langen Zeitraum,
+  Säulen pro Tag, Woche oder Monat (automatisch nach Länge) und optional der **Vergleich mit dem Vorjahr** unter den
+  Kennzahlen sowie bei Umsatz und Gewinn. Der Zeitraum steht in der Adresse, bleibt also beim Neuladen und lässt sich merken.
 - **Kalender** mit Drucken, Stunden, Kosten und Vorschaubildern pro Tag.
 - **Daten & Backup** in den Einstellungen: Komplettsicherung als ein **ZIP** (Datenbank, Fotos, Logo, alle Einstellungen) zum
   Herunterladen und Wiedereinspielen, **CSV-Export** (Excel-tauglich), geplantes **Backup** in einen eingehängten Ordner und
