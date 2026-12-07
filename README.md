@@ -134,6 +134,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
   **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
+  **🔁 Print again as order** on a project page creates a new order for the project's customer with one item per part
+  (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
   *automatic*. If several orders match, the 🔔 bell asks which one (due first is suggested), or *no order* for stock and own
@@ -740,6 +742,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
   Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
+  **🔁 Als Auftrag wieder drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
+  Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
+  passt du danach an.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
   Freitext der gleiche Name), ordnet printlog ihn zu, trägt die Stück pro Platte vom letzten guten Druck des Modells ein und
   markiert ihn als *automatisch*. Passen mehrere Aufträge, fragt die 🔔 Glocke, welcher (der zuerst fällige ist vorgeschlagen),

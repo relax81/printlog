@@ -1238,6 +1238,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             back = "hints"
         raise web.HTTPSeeOther("../" + back)
 
+    @routes.post("/orders/from_project")
+    async def order_from_project(request: web.Request) -> web.Response:
+        """Projektseite: „Als Auftrag wieder drucken“ → neuer Auftrag mit einer Position pro Teil."""
+        form = await request.post()
+        pid = str(form.get("project") or "")
+        oid = od.from_project(store, int(pid)) if pid.isdigit() else None
+        if not oid:
+            raise web.HTTPSeeOther(f"../job?id={pid}" if pid.isdigit() else "../")
+        raise web.HTTPSeeOther(f"../order?id={oid}")
+
     @routes.post("/orders/again")
     async def order_again(request: web.Request) -> web.Response:
         form = await request.post()

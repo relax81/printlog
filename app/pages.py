@@ -2663,7 +2663,7 @@ PROJ_CSS = """
 .ptab .st{display:flex;flex-wrap:wrap;gap:4px}.ptab .st .bdg{font-size:12px;padding:2px 9px}
 .ptab form{margin:0}.ptab .x{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;min-height:0;padding:4px 8px}
 .ptab .x:hover{color:var(--bad)}
-.addf{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}.addf select{flex:1 1 260px;min-width:0;background:var(--bg)}
+.addf{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}.addf form.again{margin:0}.addf select{flex:1 1 260px;min-width:0;background:var(--bg)}
 .tl{position:relative;margin-top:6px}
 .tl .ln{display:grid;grid-template-columns:76px 1fr;gap:10px;align-items:center;height:34px}
 .tl .ln>span{font-size:13px;font-weight:700;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2767,6 +2767,10 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
     cands = store.project_candidates(p)
     add = ""
     from_stock = _split.stock_button(store, p)
+    if any(not k.get("is_scrap") for k in kids):
+        from_stock += (f'<form method="post" action="orders/from_project" class="again"><input type="hidden" name="project" value="{p["id"]}">'
+                       f'<button class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
+                       f'🔁 {e(t("Als Auftrag wieder drucken"))}</button></form>')
     if cands:
         # Durchsuchbare Auswahl (wie „＋ Aus Vorrat“), Fehldrucke tragen eine rote Pille
         items = [{"id": c["id"], "title": c.get("task_name") or "–", "code": code_label(c.get("code")),
