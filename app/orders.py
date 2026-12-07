@@ -1318,6 +1318,31 @@ def often_card(store: Store, cid: int) -> str:
 
 # ---- Druckseite: Chip ----------------------------------------------------------------
 
+def from_project(store: Store, pid: int) -> int | None:
+    """„Als Auftrag wieder drucken“: neuer Auftrag für den Kunden des Projekts, eine Position pro Modell mit 1 Stück
+    (bei Modellen mit mehreren Platten: 1 Satz). Drucke ohne Modell werden Freitext-Positionen. Fehldrucke zählen nicht."""
+    from . import models as mdl
+
+    p = store.get(pid)
+    if not p or p.get("kind") != "project":
+        return None
+    kids = [k for k in store.children([pid]).get(pid, []) if not k.get("is_scrap") and k.get("kind") is None]
+    if not kids:
+        return None
+    oid = create_order(store, p.get("customer_id"), p.get("task_name"), None)
+    seen: set[Any] = set()
+    for k in kids:
+        mid = k.get("model_id") if k.get("model_state") not in ("suggest", "critical") else None
+        name = mdl.clean_name(k.get("task_name")) or t("Position")
+        key = mid or name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        url = k.get("project_url") or p.get("project_url")
+        add_item(store, oid, mid, None if mid else name, 1, url=url)
+    return oid
+
+
 def order_of_project(store: Store, pid: int) -> dict[str, Any] | None:
     """Auftrag, über den ein Projekt abgerechnet wurde oder zu dem seine Drucke gehören."""
     r = store._conn.execute(

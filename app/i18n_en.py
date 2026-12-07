@@ -1930,4 +1930,6 @@ EN: dict[str, str] = {
     'Neues Teil': 'New part',
     'Wieder automatisch': 'Back to automatic',
     'Alles, was bisher „{p}“ enthielt, enthält danach beide Teile.': 'Everything that contained “{p}” will then contain both parts.',
+    'Als Auftrag wieder drucken': 'Print again as order',
+    'Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen.': 'New order with one item per part, 1 piece each. You can adjust quantities afterwards.',
 }
