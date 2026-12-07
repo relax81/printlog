@@ -830,8 +830,13 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             meta_html += (f'<span class="mfor">📦 {e(t("gehört zu"))} <a href="job?id={gp[0]}">{e(gp[1] or "–")}</a></span>')
         star = (f'<button form="fav{mid}" class="mstar{" on" if fav else ""}" title="{e(t("Favorit entfernen") if fav else t("Als Favorit markieren"))}" '
                 f'aria-pressed="{"true" if fav else "false"}">{"★" if fav else "☆"}</button>')
-        al = "".join(f'<form method="post" action="{act}" class="al"><input type="hidden" name="unalias" value="{e(a)}">'
-                     f'<span>{e(a)}</span><button title="{e(t("Alias entfernen"))}">×</button></form>' for a in aliases.get(mid, []))
+        # Alias-Formulare liegen außerhalb des Modell-Formulars (verschachtelte <form> beendet sonst das äußere zu früh)
+        al = ""
+        for i, a in enumerate(aliases.get(mid, [])):
+            favs += (f'<form id="al{mid}_{i}" method="post" action="{act}" hidden>'
+                     f'<input type="hidden" name="unalias" value="{e(a)}"></form>')
+            al += (f'<span class="al"><span>{e(a)}</span>'
+                   f'<button form="al{mid}_{i}" title="{e(t("Alias entfernen"))}">×</button></span>')
         spread = r.get("design_mode") == "spread"
         dot_ = f' <a class="mdot y" href="hints" title="{e(t("offene Hinweise"))}"></a>' if r.get("open") else ""
         dm = fmt_input(r.get("design_min")) if r.get("design_min") else ""
@@ -848,8 +853,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<label><input type="radio" name="design_mode" value="spread"{" checked" if spread else ""}><span>{e(t("Verteilt"))}</span></label></div>'
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
             f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
-            f'<button type="button" class="btn oagain" data-model="{mid}">↻ {e(t("Wieder drucken …"))}</button>'
-            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢ {e(t("Zusammenlegen …"))}</button></div></form></div>')
+            f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Wieder drucken"))}</button>'
+            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button></div></form></div>')
     data = json.dumps([{"id": r["id"], "name": r["name"], "n": r["n"], "img": r.get("image") or ""} for r in all_rows],
                       ensure_ascii=False).replace("</", "<\\/")
     if not items:
@@ -981,7 +986,7 @@ CSS = """
 .mseg input:checked+span{background:var(--accent);color:var(--bg)}.mseg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
 .mr2 .spn{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}.mr2 .spn[hidden]{display:none}
 .mr2 .spn input{width:38px;text-align:right;padding:4px 6px;min-height:0;height:28px}
-.mact{display:flex;gap:6px}.mact .btn{min-height:0;padding:6px 10px;white-space:nowrap}.mact .btn{width:100%;justify-content:center}
+.mact{display:flex;gap:6px;align-items:stretch}.mact .btn{min-height:0;padding:6px 12px;flex:0 0 auto;width:min-content;justify-content:center;text-align:center;white-space:normal;line-height:1.25}
 .mdf.dirty .msave{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 .mmpop{position:absolute;z-index:70;width:360px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line);border-radius:16px;
  box-shadow:0 24px 70px rgba(0,0,0,.45);padding:12px;font-size:14px;display:flex;flex-direction:column}
@@ -995,9 +1000,9 @@ CSS = """
 .mmpop .it img,.mmpop .it .ph{width:34px;height:34px;border-radius:8px;object-fit:cover;background:var(--bg);flex:none}
 .mmpop .it .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mmpop .it small{margin-left:auto;color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap;padding-left:8px}
 .mmpop .none{color:var(--muted);padding:10px 8px}.mmf{display:none}
-@media (max-width:1000px){.mdf{grid-template-columns:minmax(0,1fr) 270px}.mact{grid-column:1/-1;justify-content:flex-end}.mact .btn{width:auto}}
+@media (max-width:1000px){.mdf{grid-template-columns:minmax(0,1fr) 270px}.mact{grid-column:1/-1;justify-content:flex-end}}
 @media (max-width:760px){.mhint{flex-direction:column}.mhj{width:auto}
- .mdbox{justify-self:stretch}.mact{justify-content:stretch}.mact .btn{flex:1}
+ .mdbox{justify-self:stretch}.mact{justify-content:stretch;flex-wrap:wrap}.mact .btn{flex:1 1 auto}
  .mdrow{grid-template-columns:52px minmax(0,1fr);align-items:start}.mimg img,.mimg .ph{width:52px;height:52px}
  .mdf{grid-template-columns:minmax(0,1fr)}.mdf>*{min-width:0}
  .mmpop{position:fixed;left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-width:none;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom))}
