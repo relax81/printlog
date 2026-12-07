@@ -534,6 +534,7 @@ def _orders(store: Store, cust_ids: list[int], pid: int | None, now: float, L: A
     if len(billing) > 5:
         _plate_order(store, billing[5], now, L)
         _shared_parts(store, billing[2], billing[5], now, L)
+        _split_figure(store, billing[2], now, L)
     # 4) Archiv: das Beispielprojekt war ein Auftrag
     if pid:
         kids = [k for k in store.children([pid]).get(pid, []) if not k.get("kind")]
@@ -604,6 +605,58 @@ def _plate_order(store: Store, cid: int, now: float, L: Any) -> None:
         pl.set_cell(store, item, s, 5, "stock")  # Clips aus dem Vorrat
     for k, p in enumerate((plates[0], plates[0], plates[1], plates[2])):
         od.link(store, job(p, now - (3 - k * 0.5) * day), iid)
+
+
+def _split_figure(store: Store, cid: int, now: float, L: Any) -> None:
+    """Demo für Teile (app/parts.py): dieselbe Figur mal aufgeteilt auf zwei Drucker, mal alles auf einer Platte,
+    und eine offene Frage „Was ist auf dieser Platte?“ für einen Druck aus einer neuen Datei."""
+    from . import models as mdl
+    from . import orders as od
+    from . import parts
+    from . import plates as pl
+
+    conn = store._conn  # noqa: SLF001
+    base = conn.execute("SELECT * FROM jobs WHERE kind IS NULL AND state = 'done' AND cost_total IS NOT NULL "
+                        "ORDER BY start_ts DESC LIMIT 1").fetchone()
+    imgs = [r[0] for r in conn.execute("SELECT DISTINCT image FROM jobs WHERE kind IS NULL AND image IS NOT NULL LIMIT 8")]
+    prs = [r[0] for r in conn.execute("SELECT printer FROM jobs WHERE kind IS NULL GROUP BY printer ORDER BY COUNT(*) DESC")]
+    if not base or not imgs or not prs:
+        return
+    p1, p2 = prs[0], prs[1] if len(prs) > 1 else prs[0]
+    fields = {k: base[k] for k in base.keys() if k not in ("id", "code", "order_item_id", "order_state", "order_cands",
+                                                          "project_id", "split", "customer_id", "model_hint", "model_cands", "location_id")}
+    name = L(("Actionfigur Ritter", "Action figure knight"))
+    home = "Actionfigur_Ritter.gcode.3mf"
+
+    def job(plate: int, mins: int, grams: float, start: float, printer: str, file: str = home, img: int = 5) -> int:
+        f = dict(fields)
+        f.update(task_name=name, model_id=mid, model_state="auto", gcode_plate=plate, gcode_file=file, quantity=1, printer=printer,
+                 start_ts=start, end_ts=start + mins * 60, filament_g=grams, weight_g=grams,
+                 cost_total=round(grams * 0.025 + mins / 60 * 0.12, 2), cost_work=0.0, image=imgs[img % len(imgs)],
+                 customer_id=cid, created_at=start, parts_ask=0)
+        return store.insert(**f)
+
+    day = 86400
+    parts.since(store)
+    store.set_setting("parts_since", f"{now - 30 * day:.0f}")
+    mid = mdl.create_model(store, name)
+    split = [(1, 110, 34.0, p1), (2, 150, 41.0, p2), (3, 190, 58.0, p1)]  # Arme+Hände, Beine, Torso+Kopf
+    for k, (pn, m, g, pr) in enumerate(split):
+        job(pn, m, g, now - (35 - k) * day, pr)
+    pl.save_plates(store, {"id": 0, "model_id": mid}, [{"plate": 1, "name": L(("Arme + Hände", "Arms + hands"))},
+                                                       {"plate": 2, "name": L(("Beine", "Legs"))},
+                                                       {"plate": 3, "name": L(("Torso + Kopf", "Torso + head"))}])
+    oid = od.create_order(store, cid, L(("Ritter für den Spieleabend", "Knights for game night")),
+                          datetime.fromtimestamp(now + 6 * day).date().isoformat(), None, None)
+    iid = od.add_item(store, oid, mid, None, 3)
+    for k, (pn, m, g, pr) in enumerate(split):  # Satz 1 aufgeteilt auf zwei Drucker
+        od.link(store, job(pn, m, g, now - (4 - k * 0.2) * day, pr), iid)
+    big = job(1, 430, 131.0, now - 2 * day, p1)  # Satz 2: alles auf einer Platte
+    od.link(store, big, iid)
+    parts.set_job(store, big, [1, 2, 3], model_id=mid)
+    small = job(1, 95, 30.0, now - 0.3 * day, p2, file="Actionfigur_Ritter_klein.gcode.3mf")  # neue Datei: printlog fragt nach
+    od.link(store, small, iid)
+    store.update(small, parts_ask=1)
 
 
 def _shared_parts(store: Store, cid: int, other: int, now: float, L: Any) -> None:

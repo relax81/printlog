@@ -147,8 +147,18 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   *not needed* – a tap on a field opens a small menu: print, take from stock or not needed. Plates in a **choice group**
   (e.g. “Design” A or B) are alternatives: one per set, pick the other one with *Choose for set n*. New prints are assigned to the plate they belong to, and only
   while that plate is still needed. *From stock* fields are booked out of stock for the customer at **To billing**
-  (at 0 € when an agreed price is set). Plate names and groups are set under *Edit plates* and apply to every order
+  (at 0 € when an agreed price is set). Plate names and groups are set under *Edit parts* and apply to every order
   with that model.
+  **Parts instead of plate numbers:** the rows of the table are really *parts* of a set (e.g. “Arms + hands”, “Legs”).
+  By default part n is plate n of the file the model was first printed with. Print the same figure split differently
+  – everything on one plate, or finer on a smaller printer – and each print simply ticks off the parts it contains, on
+  whichever printer it ran (costs are always calculated per real print and printer). When a print for an order comes from
+  a new print file, or its weight does not fit the part, the bell asks **“What is on this plate?”**: tick the parts, add
+  a new part, or split one (✂, e.g. “Arms + legs” → “Arms”, “Legs”; older prints then count as both). The answer is
+  remembered for that file and plate. On the order page every assigned print has a ▦ chip to correct its parts later.
+  *Edit parts* also lets you split or merge parts. Prints with several parts do not distort the per-part averages
+  (time, grams, cost). A print whose file name has an extra suffix (model only suggested) is now asked about in the bell
+  instead of being left without an order.
   **Shared parts:** a plate can be marked as a *shared part* – its own model such as “Head + hands” that several
   figures use. Stock of that part is then shared: when an order needs it and pieces are in stock (split prints of the part
   or of any plate marked as the same part), the order page suggests *take from stock* for the open sets. Colours are
@@ -745,7 +755,18 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   *Für Satz n wählen*. Neue Drucke werden der Platte
   zugeordnet, zu der sie gehören, und nur solange diese Platte noch gebraucht wird. Felder *aus Vorrat* bucht **Zur
   Abrechnung** für den Kunden aus dem Vorrat aus (zu 0 €, wenn ein Preis vereinbart ist). Plattennamen und Gruppen stellst
-  du unter *Platten bearbeiten* ein, sie gelten für alle Aufträge mit diesem Modell.
+  du unter *Teile bearbeiten* ein, sie gelten für alle Aufträge mit diesem Modell.
+  **Teile statt Plattennummern:** Die Zeilen der Tabelle sind eigentlich *Teile* eines Satzes (z. B. „Arme + Hände“,
+  „Beine“). Standardmäßig ist Teil n die Platte n der Datei, mit der das Modell zuerst gedruckt wurde. Druckst du dieselbe
+  Figur anders aufgeteilt – alles auf einer Platte oder feiner auf einem kleineren Drucker –, hakt jeder Druck einfach die
+  Teile ab, die er enthält, egal auf welchem Drucker (die Kosten rechnet printlog immer pro echtem Druck und Drucker).
+  Kommt ein Druck für einen Auftrag aus einer neuen Druckdatei oder passt sein Gewicht nicht zum Teil, fragt die Glocke
+  **„Was ist auf dieser Platte?“**: Teile anhaken, ein neues Teil anlegen oder eins aufteilen (✂, z. B. „Arme + Beine“ →
+  „Arme“, „Beine“; ältere Drucke zählen dann für beide). Die Antwort merkt sich printlog für diese Datei und Platte. Im
+  Auftrag hat jeder zugeordnete Druck einen ▦-Chip, um seine Teile nachträglich zu korrigieren. Unter *Teile bearbeiten*
+  kannst du Teile auch aufteilen oder zusammenlegen. Drucke mit mehreren Teilen verfälschen die Durchschnittswerte pro
+  Teil (Zeit, Gramm, Kosten) nicht. Ein Druck, dessen Dateiname einen Zusatz hat (Modell nur vermutet), wird jetzt in der
+  Glocke nachgefragt, statt ohne Auftrag zu bleiben.
   **Gemeinsame Teile:** Eine Platte lässt sich als *gemeinsames Teil* markieren – ein eigenes Modell wie „Kopf + Hände“, das
   mehrere Figuren nutzen. Der Vorrat dieses Teils ist dann gemeinsam: Braucht ein Auftrag es und liegen Teile im Vorrat
   (aufgeteilte Drucke des Teils oder einer Platte, die als dasselbe Teil markiert ist), schlägt die Auftragsseite *aus Vorrat

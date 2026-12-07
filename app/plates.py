@@ -86,26 +86,47 @@ def known_colors(store: Store, limit: int = 400) -> list[tuple[str, str]]:
     return list(seen.items())[:40]
 
 
-def plate_stats(store: Store, model_id: int) -> dict[int, dict[str, Any]]:
-    """Je Plattennummer eines Modells aus den letzten guten Drucken: Minuten, Gramm, Stück, Kosten, Farben."""
+def plate_stats(store: Store, model_id: int, skip_job: int | None = None) -> dict[int, dict[str, Any]]:
+    """Je Teil eines Modells aus den letzten guten Drucken: Minuten, Gramm, Stück, Kosten, Farben.
+
+    Zählt Drucke, die nur dieses Teil enthalten. Gibt es keinen, zählen Drucke mit mehreren Teilen anteilig
+    (z. B. alles auf einer Platte: Zeit/Gramm/Kosten ÷ Anzahl Teile). ``single`` sagt, welche Quelle es ist.
+    """
+    from . import parts as _parts
+
+    ctx = _parts.context(store, model_id)
     rows = [dict(r) for r in store._conn.execute(
-        f"SELECT gcode_plate, quantity, start_ts, end_ts, filament_g, weight_g, cost_total, cost_work, materials FROM jobs "
-        f"WHERE model_id = ? AND kind IS NULL AND gcode_plate IS NOT NULL AND state = 'done' AND NOT {Store.SCRAP_SQL} "
-        "ORDER BY start_ts DESC", (model_id,))]
-    by: dict[int, list[dict[str, Any]]] = {}
+        f"SELECT id, gcode_plate, gcode_file, parts, quantity, start_ts, end_ts, filament_g, weight_g, cost_total, cost_work, materials "
+        f"FROM jobs WHERE model_id = ? AND kind IS NULL AND (gcode_plate IS NOT NULL OR parts IS NOT NULL) AND state = 'done' "
+        f"AND NOT {Store.SCRAP_SQL} ORDER BY start_ts DESC", (model_id,))]
+    single: dict[int, list[dict[str, Any]]] = {}
+    multi: dict[int, list[tuple[dict[str, Any], int]]] = {}
     for r in rows:
-        lst = by.setdefault(int(r["gcode_plate"]), [])
-        if len(lst) < STATS_N:
-            lst.append(r)
+        if r["id"] == skip_job:
+            continue
+        cols, src = _parts.job_cols(r, ctx)
+        if src == "new" or not cols:
+            continue
+        if len(cols) == 1:
+            lst = single.setdefault(cols[0], [])
+            if len(lst) < STATS_N:
+                lst.append(r)
+        else:
+            for c in cols:
+                lst2 = multi.setdefault(c, [])
+                if len(lst2) < STATS_N:
+                    lst2.append((r, len(cols)))
     out: dict[int, dict[str, Any]] = {}
-    for p, rs in by.items():
-        mins = [(r["end_ts"] - r["start_ts"]) / 60 for r in rs if r["start_ts"] and r["end_ts"] and r["end_ts"] > r["start_ts"]]
-        grams = [g for g in ((r["filament_g"] if r["filament_g"] is not None else r["weight_g"]) for r in rs) if g]
-        cost = [r["cost_total"] for r in rs if r["cost_total"] is not None]
-        work = [r["cost_work"] or 0 for r in rs if r["cost_total"] is not None]
+    for p in set(single) | set(multi):
+        rs = [(r, 1) for r in single[p]] if p in single else multi[p]
+        mins = [(r["end_ts"] - r["start_ts"]) / 60 / k for r, k in rs if r["start_ts"] and r["end_ts"] and r["end_ts"] > r["start_ts"]]
+        grams = [g / k for g, k in (((r["filament_g"] if r["filament_g"] is not None else r["weight_g"]), k) for r, k in rs) if g]
+        cost = [r["cost_total"] / k for r, k in rs if r["cost_total"] is not None]
+        work = [(r["cost_work"] or 0) / k for r, k in rs if r["cost_total"] is not None]
         out[p] = {"min": sum(mins) / len(mins) if mins else None, "g": sum(grams) / len(grams) if grams else None,
-                  "pieces": max(1, int(rs[0]["quantity"] or 1)), "cost": sum(cost) / len(cost) if cost else None,
-                  "work": sum(work) / len(work) if work else 0.0, "colors": _colors(rs[0].get("materials")), "n": len(rs)}
+                  "pieces": max(1, int(rs[0][0]["quantity"] or 1)), "cost": sum(cost) / len(cost) if cost else None,
+                  "work": sum(work) / len(work) if work else 0.0, "colors": _colors(rs[0][0].get("materials")), "n": len(rs),
+                  "single": p in single}
     return out
 
 
@@ -122,11 +143,10 @@ def _info(store: Store, model_id: int | None, item_id: int | None) -> dict[int, 
 
 
 def model_plate_numbers(store: Store, model_id: int) -> list[int]:
-    """Bekannte Plattennummern eines Modells (aus Drucken und Einträgen)."""
-    nums = {int(r[0]) for r in store._conn.execute(
-        "SELECT DISTINCT gcode_plate FROM jobs WHERE model_id = ? AND kind IS NULL AND gcode_plate IS NOT NULL", (model_id,))}
-    nums |= {int(r[0]) for r in store._conn.execute("SELECT plate FROM plate_info WHERE model_id = ?", (model_id,))}
-    return sorted(nums)
+    """Bekannte Teile eines Modells (Platten der Stammdatei, benannte und zugeordnete Teile), siehe app/parts.py."""
+    from . import parts as _parts
+
+    return sorted(_parts.columns(store, model_id))
 
 
 def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -188,34 +208,42 @@ def cells(store: Store, item: dict[str, Any], plates: list[dict[str, Any]]) -> d
 def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Fortschritt pro Feld aus den zugeordneten Drucken.
 
-    Drucke zählen bei ihrer Plattennummer, der Reihe nach für die Sätze, die diese Platte drucken. Drucke ohne
-    (passende) Plattennummer füllen die ersten offenen Felder. Fehldrucke zählen nicht.
+    Jeder Druck enthält ein oder mehrere Teile (app/parts.py). Er hakt der Reihe nach den ersten Satz ab, in dem alle
+    seine Teile noch offen sind (sonst jedes Teil einzeln im ersten offenen Satz). Drucke ohne (passende) Teile füllen
+    die ersten offenen Felder. Fehldrucke zählen nicht.
     """
+    from . import parts as _parts
+
     plates = plates_of(store, item) if plates is None else plates
     want = cells(store, item, plates)
     nums = [p["plate"] for p in plates]
+    ctx = _parts.context(store, item.get("model_id"))
     jobs = [j for j in item.get("jobs") or [] if not j.get("is_scrap")]
-    done = {p: [j for j in jobs if j["state"] == "done" and j.get("gcode_plate") == p] for p in nums}
-    run = {p: [j for j in jobs if j["state"] != "done" and j.get("gcode_plate") == p] for p in nums}
-    loose = [j for j in jobs if j.get("gcode_plate") not in nums]
-    loose.sort(key=lambda j: (j["state"] != "done", j.get("start_ts") or 0))
+    jobs.sort(key=lambda j: (j["state"] != "done", j.get("start_ts") or 0, j.get("id") or 0))
     qty = int(item["qty"])
     g: dict[tuple[int, int], dict[str, Any]] = {}
-    extra: dict[int, int] = {}
     for p in nums:
-        need = [s for s in range(1, qty + 1) if want[(s, p)] == "print"]
-        d, r = done[p], run[p]
-        for k, s in enumerate(need):
-            if k < len(d):
-                g[(s, p)] = {"state": "done", "job": d[k]}
-            elif k < len(d) + len(r):
-                g[(s, p)] = {"state": "running", "job": r[k - len(d)]}
-            else:
-                g[(s, p)] = {"state": "open"}
-        extra[p] = max(0, len(d) - len(need))
         for s in range(1, qty + 1):
-            if want[(s, p)] != "print":
-                g[(s, p)] = {"state": want[(s, p)]}
+            g[(s, p)] = {"state": "open"} if want[(s, p)] == "print" else {"state": want[(s, p)]}
+    extra: dict[int, int] = {p: 0 for p in nums}
+    loose = []
+    for j in jobs:
+        cols = [c for c in _parts.job_cols(j, ctx)[0] if c in nums]
+        if not cols:
+            loose.append(j)
+            continue
+        st = "done" if j["state"] == "done" else "running"
+        s = next((s for s in range(1, qty + 1) if all(g[(s, c)]["state"] == "open" for c in cols)), None)
+        if s is not None:
+            for c in cols:
+                g[(s, c)] = {"state": st, "job": j}
+            continue
+        for c in cols:
+            s = next((s for s in range(1, qty + 1) if g[(s, c)]["state"] == "open"), None)
+            if s is not None:
+                g[(s, c)] = {"state": st, "job": j}
+            elif st == "done":
+                extra[c] += 1
     for j in loose:  # ohne Plattennummer: erstes offenes Feld
         cell = next(((s, p) for p in nums for s in range(1, qty + 1) if g[(s, p)]["state"] == "open"), None)
         if not cell:
@@ -223,8 +251,12 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
         g[cell] = {"state": "done" if j["state"] == "done" else "running", "job": j, "loose": True}
     sets_done = sum(1 for s in range(1, qty + 1) if all(g[(s, p)]["state"] in ("done", "stock", "skip") for p in nums))
     open_cells = [(s, p) for (s, p), c in g.items() if c["state"] == "open"]
-    return {"cells": g, "want": want, "sets_done": sets_done, "open": open_cells, "extra": extra,
-            "running": [c["job"] for c in g.values() if c["state"] == "running"]}
+    running, seen = [], set()
+    for c in g.values():
+        if c["state"] == "running" and c["job"]["id"] not in seen:
+            seen.add(c["job"]["id"])
+            running.append(c["job"])
+    return {"cells": g, "want": want, "sets_done": sets_done, "open": open_cells, "extra": extra, "running": running}
 
 
 def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -260,15 +292,18 @@ def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
             "rest_min": rest_min, "missing": missing, "cost": cost, "work": work, "cost_missing": cost_missing}
 
 
-def needs_plate(store: Store, item: dict[str, Any], plate: int | None) -> bool:
-    """Braucht die Position noch einen Druck dieser Platte (offenes Feld)? Ohne Nummer: irgendein offenes Feld."""
-    sm = summary(store, item)
+def needs_job(store: Store, item: dict[str, Any], job: dict[str, Any]) -> bool:
+    """Braucht die Position noch einen Druck mit diesen Teilen (offenes Feld)? Ohne Teile: irgendein offenes Feld."""
+    from . import parts as _parts
+
+    sm = item.get("pl") or summary(store, item)
     if not sm:
         return True
     nums = {p["plate"] for p in sm["plates"]}
-    if plate is None or plate not in nums:
+    cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
+    if not cols:
         return bool(sm["grid"]["open"])
-    return any(p == plate for _s, p in sm["grid"]["open"])
+    return any(p in cols for _s, p in sm["grid"]["open"])
 
 
 # ---- Ändern ---------------------------------------------------------------------------

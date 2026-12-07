@@ -232,6 +232,14 @@ CREATE TABLE IF NOT EXISTS plate_colors (
     colors  TEXT NOT NULL,                -- JSON-Liste #RRGGBB
     PRIMARY KEY (item_id, plate)
 );
+-- Welche Teile eine Platte einer bestimmten Druckdatei enthält (andere Aufteilung desselben Modells), siehe app/parts.py
+CREATE TABLE IF NOT EXISTS plate_layout (
+    model_id INTEGER NOT NULL,
+    file     TEXT NOT NULL,               -- Druckdatei (gcode_file), '' = unbekannt
+    plate    INTEGER NOT NULL,            -- Plattennummer in dieser Datei
+    parts    TEXT NOT NULL,               -- JSON-Liste der Teilnummern
+    PRIMARY KEY (model_id, file, plate)
+);
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -317,6 +325,8 @@ class Store:
         "model_hint": "INTEGER",      # 1 = offener Hinweis
         "gcode_plate": "INTEGER",     # Plattennummer aus gcode_filename (plate_N)
         "gcode_file": "TEXT",         # Datei aus gcode_file_downloaded
+        "parts": "TEXT",              # JSON-Liste der Teile auf dieser Platte (von Hand), sonst automatisch (app/parts.py)
+        "parts_ask": "INTEGER",       # 1 = Glocke fragt „Was ist auf dieser Platte?“, 0 = geprüft
         "img_hash": "TEXT",
         "location_id": "INTEGER",     # Lagerort (Tabelle locations)
         "order_item_id": "INTEGER",   # Auftragsposition, für die dieser Druck gedruckt wurde (app/orders.py)
@@ -1939,7 +1949,8 @@ class Store:
     # ---- Datensicherung: Einspielen und Zurücksetzen ------------------------
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
-                      "orders", "order_items", "plate_info", "plate_cells", "plate_colors")
+                      "orders", "order_items", "plate_info", "plate_cells", "plate_colors",
+                      "plate_layout")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).
