@@ -10,6 +10,7 @@ from typing import Any
 
 from . import beds
 from . import moneyflow as _money
+from . import statrange as _rng
 from . import stats_flow as _flow
 from .costing import parse_materials
 from .db import Store
@@ -35,44 +36,41 @@ def _series_color(i: int) -> str:
     return f"var(--s{i % 8 + 1})"
 
 
-def _buckets(period: str, today: date) -> tuple[list[str], list[str], datetime, datetime]:
-    """Schlüssel (wie SQLite strftime), Beschriftungen und Zeitraum."""
-    n = PERIODS[period][1]
+def range_buckets(gran: str, start: date, end: date) -> tuple[list[str], list[str], datetime, datetime]:
+    """Schlüssel (wie Store.bucket_sql), Beschriftungen und Zeitraum [since, until) für start..end (inklusive)."""
     keys: list[str] = []
     labels: list[str] = []
-    if period == "day":
-        start = today - timedelta(days=n - 1)
-        for i in range(n):
+    if gran == "day":
+        for i in range((end - start).days + 1):
             d = start + timedelta(days=i)
             keys.append(d.strftime("%Y-%m-%d"))
             labels.append(fmt_date(datetime(d.year, d.month, d.day), "dm"))
-        since = datetime.combine(start, datetime.min.time())
-        until = datetime.combine(today + timedelta(days=1), datetime.min.time())
-    elif period == "week":
-        monday = today - timedelta(days=today.weekday())
-        start = monday - timedelta(weeks=n - 1)
-        for i in range(n):
-            d = start + timedelta(weeks=i)
-            keys.append(d.strftime("%Y-W%W"))
+    elif gran == "week":
+        d = start - timedelta(days=start.weekday())
+        while d <= end:
+            keys.append(d.strftime("%Y-%m-%d"))  # Woche heißt nach ihrem Montag
             labels.append(fmt_date(datetime(d.year, d.month, d.day), "dm"))
-        since = datetime.combine(start, datetime.min.time())
-        until = datetime.combine(monday + timedelta(weeks=1), datetime.min.time())
+            d += timedelta(weeks=1)
     else:
-        y, m = today.year, today.month
-        months = []
-        for _ in range(n):
-            months.append((y, m))
-            m -= 1
-            if m == 0:
-                y, m = y - 1, 12
-        months.reverse()
-        for y, m in months:
+        y, m = start.year, start.month
+        while (y, m) <= (end.year, end.month):
             keys.append(f"{y}-{m:02d}")
             labels.append(f"{m:02d}/{str(y)[2:]}")
-        since = datetime(months[0][0], months[0][1], 1)
-        ny, nm = (today.year + (today.month == 12), today.month % 12 + 1)
-        until = datetime(ny, nm, 1)
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    since = datetime.combine(start, datetime.min.time())
+    until = datetime.combine(end + timedelta(days=1), datetime.min.time())
     return keys, labels, since, until
+
+
+def _buckets(period: str, today: date) -> tuple[list[str], list[str], datetime, datetime]:
+    """Wie früher: letzte 30 Tage, 12 Wochen bzw. 12 Monate bis heute (Kundenseite, Tests)."""
+    if period == "day":
+        return range_buckets("day", today - timedelta(days=PERIODS["day"][1] - 1), today)
+    if period == "week":
+        monday = today - timedelta(days=today.weekday())
+        return range_buckets("week", monday - timedelta(weeks=PERIODS["week"][1] - 1), monday + timedelta(days=6))
+    s, e_ = _rng.preset_range("12m", today)
+    return range_buckets("month", s, e_)
 
 
 def _nice_step(v: float) -> float:
@@ -283,21 +281,28 @@ def discount_note(disc: float) -> str:
     return f'<span class="tipn">{t("nach {v} Rabatt", v=fmt_num(disc, 2, "€"))}</span>'
 
 
-def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any], cost_card: str = "") -> str:
-    """Tab „Geld“: Kennzahlen, Umsatz- und Kostendiagramm nebeneinander, darunter die Kunden."""
+def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any], cost_card: str = "",
+                  prev: dict[str, float] | None = None) -> str:
+    """Tab „Geld“: Kennzahlen, Umsatz- und Kostendiagramm nebeneinander, darunter die Kunden.
+
+    prev = Summen des Vorjahreszeitraums (Vergleich mit Vorjahr) oder None."""
     tot = rv["tot"]
+
+    def vj(k: str) -> str:
+        return _rng.delta_html(tot[k], prev.get(k, 0), lambda v: fmt_num(v, 2, "€")) if prev is not None else ""
+
     if not tot["n"] and not tot["gift"]:
         return (f'<div class="card"><h3>{t("Einnahmen und Gewinn")}</h3>'
                 f'<p class="muted" style="margin:0">{t("Im Zeitraum keine abgerechneten Drucke.")}</p></div>'
                 + (f'<div class="grid2" style="margin-top:12px">{cost_card}</div>' if cost_card else ""))
     pct = f' · {fmt_num(tot["profit"] / tot["cost"] * 100, 0, "%")} {t("auf die Selbstkosten")}' if tot["cost"] > 0 else ""
     kp = (f'<div><span>{t("Umsatz")}</span><b>{fmt_num(tot["revenue"], 2, "€")}</b>'
-          f'<small>{tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge")}</small></div>'
+          f'<small>{tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge")}</small>{vj("revenue")}</div>'
           f'<div><span>{t("Bezahlt")}</span><b>{fmt_num(tot["paid"], 2, "€")}</b>'
           f'<small>{t("{v} offen", v=fmt_num(tot["open"], 2, "€"))}</small></div>'
           f'<div><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small></div>'
           f'<div class="{"pos" if tot["profit"] >= 0 else "neg"}"><span>{t("Gewinn")}</span><b>{fmt_num(tot["profit"], 2, "€")}</b>'
-          f'<small>{pct.lstrip(" ·") or "–"}{tip_note(tot["tip"])}{discount_note(tot["disc"])}</small></div>'
+          f'<small>{pct.lstrip(" ·") or "–"}{tip_note(tot["tip"])}{discount_note(tot["disc"])}</small>{vj("profit")}</div>'
           + (f'<div><span>{t("Gewinn pro Druckstunde")}</span><b>{fmt_num(tot["profit"] / tot["hours"], 2, "€")}</b>'
              f'<small>{t("{h} für Kunden", h=fmt_hours(tot["hours"]))}</small></div>' if tot.get("hours") else "")
           + (f'<div><span>{t("Verschenkt")}</span><b>{fmt_num(tot["gift"], 2, "€")}</b><small>{t("Kosten, nicht im Gewinn")}</small></div>'
@@ -344,11 +349,30 @@ fromHash();addEventListener('hashchange',fromHash)})();
 """
 
 
-def page_stats(store: Store, period: str, power: str = "material") -> str:
-    if period not in PERIODS:
-        period = "month"
+def _first_day(store: Store) -> date | None:
+    ts = store._conn.execute("SELECT MIN(start_ts) FROM jobs WHERE kind IS NULL AND start_ts > 0").fetchone()[0]
+    return date.fromtimestamp(ts) if ts else None
+
+
+def _totals(rows: list[dict[str, Any]]) -> dict[str, float]:
+    tot: dict[str, float] = defaultdict(float)
+    for r in rows:
+        for k in ("n", "hours", "grams", "kwh", "cost_total", "cost_energy", "cost_filament", "ok", "failed"):
+            tot[k] += r[k] or 0
+    return tot
+
+
+def page_stats(store: Store, period: str = "", power: str = "material", query: dict[str, str] | None = None) -> str:
+    """Statistik. query = Adressparameter (r, from, to, period, vj, power), siehe statrange."""
+    q = dict(query or {})
+    q.setdefault("period", period or "")
+    q.setdefault("power", power)
+    today = date.today()
+    rg = _rng.resolve(q, today, _first_day(store) if q.get("r") == "all" else None)
+    period = rg.gran
+    power = q.get("power") or "material"
     names = printer_names(store)
-    keys, labels, since, until = _buckets(period, date.today())
+    keys, labels, since, until = range_buckets(rg.gran, rg.start, rg.end)
     rows = store.buckets(period, since.timestamp(), until.timestamp())
     mrows = store.material_buckets(period, since.timestamp(), until.timestamp())
 
@@ -385,18 +409,33 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
         for k in ("n", "hours", "grams", "kwh", "cost_total", "cost_energy", "cost_filament", "ok", "failed"):
             tot[k] += r[k] or 0
             per_printer[r["printer"]][k] += r[k] or 0
-    rate = f'{tot["ok"] / (tot["ok"] + tot["failed"]) * 100:.0f} %' if tot["ok"] + tot["failed"] else "–"
+    def _rate(d: dict[str, float]) -> float | None:
+        return d["ok"] / (d["ok"] + d["failed"]) * 100 if d["ok"] + d["failed"] else None
+
+    rate = f'{_rate(tot):.0f} %' if _rate(tot) is not None else "–"
     kpis = [
-        (t("Druckstunden"), fmt_hours(tot["hours"])),
-        (t("Drucke"), str(int(tot["n"]))),
-        (t("Erfolgsquote"), rate),
-        (t("Filament"), fmt_num(tot["grams"] / 1000, 2, "kg")),
-        (t("Energie"), fmt_num(tot["kwh"], 1, "kWh")),
-        (t("Gesamtkosten"), fmt_num(tot["cost_total"], 2, "€")),
+        (t("Druckstunden"), fmt_hours(tot["hours"]), "hours", fmt_hours),
+        (t("Drucke"), str(int(tot["n"])), "n", lambda v: str(int(v))),
+        (t("Erfolgsquote"), rate, "", None),
+        (t("Filament"), fmt_num(tot["grams"] / 1000, 2, "kg"), "grams", lambda v: fmt_num(v / 1000, 2, "kg")),
+        (t("Energie"), fmt_num(tot["kwh"], 1, "kWh"), "kwh", lambda v: fmt_num(v, 1, "kWh")),
+        (t("Gesamtkosten"), fmt_num(tot["cost_total"], 2, "€"), "cost_total", lambda v: fmt_num(v, 2, "€")),
     ]
-    kpi_html = "".join(f'<div class="kpi"><span class="muted">{e(k)}</span><b>{e(v)}</b></div>' for k, v in kpis[:-1])
+    prev_since = prev_until = None
+    vj: dict[str, str] = {}
+    if rg.compare:
+        prev_since, prev_until = rg.prev_year(today)
+        pt = _totals(store.buckets(rg.gran, prev_since.timestamp(), prev_until.timestamp()))
+        for _l, _v, k, f in kpis:
+            if k:
+                vj[k] = _rng.delta_html(tot[k], pt[k], f)
+        pr_ = _rate(pt)
+        vj["rate"] = f'<small class="vj">{e(t("Vorjahr {v}", v=f"{pr_:.0f} %" if pr_ is not None else "–"))}</small>'
+    kpi_html = "".join(f'<div class="kpi"><span class="muted">{e(lbl)}</span><b>{e(v)}</b>{vj.get(k or "rate", "")}</div>'
+                       for lbl, v, k, _f in kpis[:-1])
     kpi_html += (f'<div class="kpi"><span class="muted">{e(kpis[-1][0])}</span><b>{e(kpis[-1][1])}</b>'
-                 f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["cost_energy"] + tot["cost_filament"], 2, "€"))}</small></div>')
+                 f'<small class="rk calc">{t("Rohkosten {v}", v=fmt_num(tot["cost_energy"] + tot["cost_filament"], 2, "€"))}</small>'
+                 f'{vj.get("cost_total", "")}</div>')
 
     printer_rows = "".join(
         f'<tr><td><span class="sw" style="background:{c}"></span>{e(lbl)}</td>'
@@ -409,11 +448,6 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
         for p, lbl, c in printer_series if p in per_printer
     ) or f'<tr><td colspan="7" class="muted">{t("Im Zeitraum noch keine Drucke.")}</td></tr>'
 
-    seg = "".join(
-        f'<a href="stats?period={k}{"&amp;power=plate" if power == "plate" else ""}" class="{"on" if k == period else ""}">{t(lbl)}</a>' for k, (lbl, _) in PERIODS.items()
-    )
-    range_txt = {"day": t("letzte 30 Tage"), "week": t("letzte 12 Wochen"), "month": t("letzte 12 Monate")}[period]
-
     hours_card = f'<div class="card"><h3>{t("Druckstunden pro Drucker")}</h3>{bar_chart(keys, labels, printer_series, hours, _fmt_h)}</div>'
     cost_card = f'<div class="card"><h3>{t("Kosten")}</h3>{bar_chart(keys, labels, cost_series, costs, _fmt_eur)}</div>'
     mat_card = f'<div class="card"><h3>{t("Verdrucktes Filament nach Material")}</h3>{bar_chart(keys, labels, mat_series, grams, _fmt_g)}</div>'
@@ -421,11 +455,13 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
 <table class="stack"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Stunden")}</th><th class="n">{t("Erfolg")}</th>
 <th class="n">{t("Filament")}</th><th class="n">{t("Energie")}</th><th class="n">{t("Kosten")}</th></tr></thead><tbody>{printer_rows}</tbody></table></div></div>"""
     heat = f'<h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2><div class="card">{heatmap(store)}</div>'
-    power_card = _power_card(store, names, period, power)
+    power_card = _power_card(store, names, rg, power)
     defects = _defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])
     fl = _money.flow(store, since.timestamp(), until.timestamp())
     rv = revenue_data(store, period, since.timestamp(), until.timestamp(), fl["hours"])
-    revenue = _revenue_card(keys, labels, rv, cost_card)
+    prev_rv = (revenue_data(store, period, prev_since.timestamp(), prev_until.timestamp())["tot"]
+               if prev_since and prev_until else None)
+    revenue = _revenue_card(keys, labels, rv, cost_card, prev_rv)
     kpis_div = f'<div class="kpis">{kpi_html}</div>'
 
     panes = [
@@ -440,10 +476,10 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
                    for i, (k, lbl, _) in enumerate(panes))
     panes_html = "".join(f'<section class="tpane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
                          for i, (k, _, h) in enumerate(panes))
-    body = f"""<style>{TABS_CSS}{_flow.FLOW_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
-<div class="stper"><span class="seg">{seg}</span><span class="muted">{range_txt}</span></div></div>
+    body = f"""<style>{TABS_CSS}{_rng.RANGE_CSS}{_flow.FLOW_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
+{_rng.header(rg, today)}</div>
 {panes_html}"""
-    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS + _flow.FLOW_JS)
+    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS + _rng.RANGE_JS + _flow.FLOW_JS)
 
 
 def power_data(store: Store, by: str = "material") -> list[dict[str, Any]]:
@@ -478,7 +514,7 @@ def power_data(store: Store, by: str = "material") -> list[dict[str, Any]]:
     return [{"printer": p, "col": c, **v} for (p, c), v in out.items()]
 
 
-def _power_card(store: Store, names: dict[str, str], period: str, by: str) -> str:
+def _power_card(store: Store, names: dict[str, str], rg: Any, by: str) -> str:
     by = "plate" if by == "plate" else "material"
     data = power_data(store, by)
     if not data:
@@ -509,7 +545,7 @@ def _power_card(store: Store, names: dict[str, str], period: str, by: str) -> st
     head = "".join(f'<th class="n">{e(head_lbl[c])}</th>' for c in cols)
     body = "".join(
         f'<tr><td>{e(names.get(p, p))}</td>{td(p, "")}{"".join(td(p, c) for c in cols)}</tr>' for p in printers)
-    seg = "".join(f'<a href="stats?period={period}&amp;power={k}#power" class="{"on" if k == by else ""}">{t(lbl)}</a>'
+    seg = "".join(f'<a href="stats?{e(rg.query(power=k if k == "plate" else ""))}#power" class="{"on" if k == by else ""}">{t(lbl)}</a>'
                   for k, lbl in (("material", N_("Material")), ("plate", N_("Druckplatte"))))
     note = (t("Platte und Betttemperatur speichert printlog ab dem Blueprint-Update; ältere Drucke stehen unter „ohne Angabe“.")
             if by == "plate" else t("Material = Hauptmaterial nach Gramm."))

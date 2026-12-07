@@ -37,5 +37,5 @@ def test_zeitraum_ueber_den_tabs():
     store = Store(Path(tempfile.mkdtemp()) / "t.db")
     html = page_stats(store, "day")
     head = html.split('<section class="tpane')[0]
-    assert 'class="stper"' in head and 'href="stats?period=week"' in head
-    assert "letzte 30 Tage" in head
+    assert 'class="stper"' in head and 'href="stats?r=12m' in head and 'href="stats?r=30d' in head
+    assert 'class="on">30 Tage</a>' in head  # alter Link period=day = letzte 30 Tage
