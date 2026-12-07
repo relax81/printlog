@@ -1,6 +1,6 @@
 {
- "number": 86,
- "commit": "7dedb26",
- "date": 1796664583,
- "subject": "Orders: track parts instead of plate numbers (#86)"
+ "number": 88,
+ "commit": "3f1ede2",
+ "date": 1796666464,
+ "subject": "Project page: print again as order (#88)"
 }
