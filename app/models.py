@@ -417,6 +417,7 @@ def delete_model(store: Store, model_id: int) -> None:
         store._conn.execute("UPDATE jobs SET model_id = NULL, model_state = NULL WHERE model_id = ?", (model_id,))
         store._conn.execute("UPDATE order_items SET model_id = NULL WHERE model_id = ?", (model_id,))  # bleibt als Freitext
         store._conn.execute("DELETE FROM plate_info WHERE model_id = ?", (model_id,))
+        store._conn.execute("DELETE FROM plate_layout WHERE model_id = ?", (model_id,))
         store._conn.execute("UPDATE plate_info SET part_model_id = NULL WHERE part_model_id = ?", (model_id,))
 
 
@@ -436,6 +437,8 @@ def merge(store: Store, src: int, dst: int) -> None:
         store._conn.execute("UPDATE plate_info SET model_id = ? WHERE model_id = ? AND plate NOT IN "
                             "(SELECT plate FROM plate_info WHERE model_id = ?)", (dst, src, dst))
         store._conn.execute("UPDATE plate_info SET part_model_id = ? WHERE part_model_id = ?", (dst, src))
+        store._conn.execute("INSERT OR IGNORE INTO plate_layout (model_id, file, plate, parts) "
+                            "SELECT ?, file, plate, parts FROM plate_layout WHERE model_id = ?", (dst, src))
         if a.get("fav") and not b.get("fav"):
             store._conn.execute("UPDATE models SET fav = 1 WHERE id = ?", (dst,))
         if not b.get("design_min") and a.get("design_min"):
@@ -557,11 +560,11 @@ def open_hints(store: Store) -> list[dict[str, Any]]:
 
 
 def hint_count(store: Store) -> int:
-    from . import defhints, orders, projhints
+    from . import defhints, orders, parts, projhints
 
     # Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen.
     n = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1").fetchone()[0]
-    return int(n) + orders.question_count(store) + projhints.count(store) + defhints.count(store)
+    return int(n) + orders.question_count(store) + parts.question_count(store) + projhints.count(store) + defhints.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -729,11 +732,12 @@ def page_hints(store: Store) -> str:
     from . import extras
     from .ui import layout
 
-    from . import defhints, orders, projhints
+    from . import defhints, orders, parts, projhints
 
     allm = names(store)
     cards = "".join(hint_card(store, j, "hints", allm, with_job=True) for j in open_hints(store))
     ocards = orders.hint_cards(store)
+    tcards = "".join(parts.card(store, j, "hints") for j in parts.questions(store))
     pcards = "".join(projhints.card(store, j, "hints") for j in projhints.open_jobs(store))
     rcards = "".join(defhints.reprint_card(store, j, "hints") for j in defhints.reprint_jobs(store))
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
@@ -753,16 +757,17 @@ def page_hints(store: Store) -> str:
                      f'<span class="muted">{e(t("{n} frei", n=fmt_input(round(free, 2))))}</span>{buy}</li>')
         stock = (f'<h2>🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
                  f'<ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>')
-    empty = "" if cards or ocards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
+    empty = "" if cards or ocards or tcards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
     intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck eines Fehldrucks ist und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
     body = (f'<h2 style="margin-top:4px">🔔 {e(t("Hinweise"))}</h2>{intro}'
             f'{"<h2>🔁 " + e(t("Nachdruck?")) + "</h2>" if rcards else ""}<div class="mhl">{rcards}</div>'
             f'{"<h2>⚠ " + e(t("Fehldruck: Ursache fehlt")) + "</h2>" if fcards else ""}<div class="mhl">{fcards}</div>'
             f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
+            f'{"<h2>▦ " + e(t("Was ist auf dieser Platte?")) + "</h2>" if tcards else ""}<div class="mhl">{tcards}</div>'
             f'{"<h2>📦 " + e(t("Zum Projekt?")) + "</h2>" if pcards else ""}<div class="mhl">{pcards}</div>'
             f'{"<h2>🧩 " + e(t("Modell prüfen")) + "</h2>" if cards else ""}<div class="mhl">{cards}</div>{empty}{stock}')
-    return layout(t("Hinweise"), "", f'<style>{CSS}{defhints.CSS}</style>{body}')
+    return layout(t("Hinweise"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}</style>{body}')
 
 
 FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt")}

@@ -25,6 +25,7 @@ from . import version
 from . import extras as zk
 from . import models as mdl
 from . import orders as od
+from . import parts as _parts
 from . import plates as pl
 from . import projhints as _projhints
 from . import fresh as _fresh
@@ -1206,6 +1207,37 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             back = "hints"
         raise web.HTTPSeeOther("../" + back)
 
+    @routes.post("/orders/parts")
+    async def order_parts(request: web.Request) -> web.Response:
+        """„Was ist auf dieser Platte?“ (Glocke und Auftrag): Teile festlegen, neues Teil, Teil aufteilen."""
+        form = await request.post()
+        job = str(form.get("job") or "")
+        j = store.get(int(job)) if job.isdigit() else None
+        if not j or not j.get("order_item_id"):
+            raise web.HTTPBadRequest()
+        it = store._conn.execute("SELECT id, model_id FROM order_items WHERE id = ?", (j["order_item_id"],)).fetchone()
+        if not it:
+            raise web.HTTPBadRequest()
+        mid = it["model_id"]
+        do = str(form.get("do") or "")
+        part = str(form.get("part") or "")
+        if do == "split":
+            if mid and part.isdigit():
+                _parts.split(store, mid, int(part), str(form.get("name_a") or ""), str(form.get("name_b") or ""))
+        elif do == "auto":
+            _parts.set_job(store, j["id"], None)
+        else:
+            cols = [int(x) for x in form.getall("part", []) if str(x).isdigit()]
+            new = str(form.get("new_part") or "").strip()
+            if new and mid:
+                cols.append(_parts.add_part(store, mid, new))
+            if cols:
+                _parts.set_job(store, j["id"], cols, remember=str(form.get("remember") or "") == "1", model_id=mid)
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(hints|job\?id=\d+|order\?id=\d+(#\w+)?)", back):
+            back = "hints"
+        raise web.HTTPSeeOther("../" + back)
+
     @routes.post("/orders/again")
     async def order_again(request: web.Request) -> web.Response:
         form = await request.post()
@@ -1287,6 +1319,17 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             pl.save_plates(store, it, rows, int(n) if n else (0 if "n_plates" in form else None))
             if str(form.get("on")) == "1" or rows:
                 od.set_item(store, item, by_plate=1)
+            extra = f"#pb{item}"
+        elif do == "split_part" and item:
+            it = next(i for i in o["items"] if i["id"] == item)
+            if it["model_id"] and str(form.get("part") or "").isdigit():
+                _parts.split(store, it["model_id"], int(str(form["part"])), str(form.get("name_a") or ""), str(form.get("name_b") or ""))
+            extra = f"#pb{item}"
+        elif do == "merge_part" and item:
+            it = next(i for i in o["items"] if i["id"] == item)
+            k, d = str(form.get("keep") or ""), str(form.get("drop") or "")
+            if it["model_id"] and k.isdigit() and d.isdigit():
+                _parts.merge(store, it["model_id"], int(k), int(d), str(form.get("name") or ""))
             extra = f"#pb{item}"
         elif do == "use_stock" and item:
             it = next(i for i in o["items"] if i["id"] == item)
