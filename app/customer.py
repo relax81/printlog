@@ -310,7 +310,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     if c.get("margin_pct"):
         tags += f'<span class="tag calc">{t("+{p} % Marge", p=fmt_input(c["margin_pct"]))}</span>'
     if nobill:
-        tags += f'<span class="tag">{t("Keine Abrechnung")}</span>'
+        tags += f'<span class="tag" title="{e(t("Keine Abrechnung: zählt in der Statistik als Eigenbedarf"))}">🏠 {t("Eigenbedarf")}</span>'
     seg = "".join(f'<a href="customer?id={cid}{"&period=" + k if k else ""}" class="{"on" if k == period else ""}">{t(v)}</a>'
                   for k, v in PERIODS.items())
     n_open = 0 if nobill else len(_bulkpay.open_items(store, cid))

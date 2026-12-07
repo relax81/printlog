@@ -101,6 +101,35 @@ def hourly_rate(rate: dict[str, Any] | None) -> float | None:
     return total if found else None
 
 
+def deprec_stop(store: Store) -> float | None:
+    """Einstellung „Ist das Ziel erreicht, nur noch Wartung rechnen“ (Standard aus).
+
+    Gespeichert ist der Zeitpunkt des Einschaltens: Es gilt nur für Drucke ab da, ältere behalten ihre Kosten
+    (und damit ihre Preise), auch wenn beim Speichern alles neu berechnet wird.
+    """
+    try:
+        return float(store.settings().get("deprec_stop") or "")
+    except ValueError:
+        return None
+
+
+def printer_cost(rate: dict[str, Any] | None, hours: float, hours_before: float | None = None) -> float | None:
+    """Druckerkosten für ``hours`` Druckstunden.
+
+    ``hours_before`` = Druckstunden des Druckers vor diesem Druck (nur gesetzt, wenn „nach Erreichen nur Wartung“
+    an ist). Dann zählt die Abschreibung nur für die Stunden, die noch unter dem Ziel (``life_hours``) liegen.
+    """
+    if hourly_rate(rate) is None:
+        return None
+    total = 0.0
+    if rate.get("purchase_eur") and rate.get("life_hours"):
+        dep_hours = hours if hours_before is None else max(0.0, min(hours, rate["life_hours"] - hours_before))
+        total += dep_hours * rate["purchase_eur"] / rate["life_hours"]
+    if rate.get("maint_per_1000h"):
+        total += hours * rate["maint_per_1000h"] / 1000
+    return total
+
+
 def compute(job: dict[str, Any], store: Store) -> dict[str, Any]:
     """Gibt die Kostenfelder für einen abgeschlossenen Job zurück."""
     factor = 1.0
@@ -109,9 +138,13 @@ def compute(job: dict[str, Any], store: Store) -> dict[str, Any]:
 
     # Drucker
     cost_printer = None
-    rate = hourly_rate(store.printer_rates().get(job["printer"]))
-    if rate is not None and job.get("start_ts") and job.get("end_ts") and job["end_ts"] > job["start_ts"]:
-        cost_printer = round((job["end_ts"] - job["start_ts"]) / 3600 * rate, 4)
+    rate = store.printer_rates().get(job["printer"])
+    if hourly_rate(rate) is not None and job.get("start_ts") and job.get("end_ts") and job["end_ts"] > job["start_ts"]:
+        before = None
+        since = deprec_stop(store) if rate.get("purchase_eur") and rate.get("life_hours") else None
+        if since is not None and job["start_ts"] >= since:
+            before = (rate.get("hours_before") or 0) + store.printer_hours(job["printer"], until=job["start_ts"])
+        cost_printer = round(printer_cost(rate, (job["end_ts"] - job["start_ts"]) / 3600, before) or 0, 4)
 
     # Filament
     materials = parse_materials(job.get("materials"))

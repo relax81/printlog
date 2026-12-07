@@ -209,7 +209,17 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 
 - **Statistics** by day, week or month, in four tabs that share the time range: **Overview** (key figures, print hours
   per printer, filament by material, yearly heat map of print hours), **Printers** (table per printer with success rate,
-  energy and costs, plus average power), **Failed prints** and **Money** (revenue, profit, cost split, customers). **Average power by printer and material** (or by build plate):
+  energy and costs, plus average power), **Failed prints** and **Money** (revenue, profit, cost split, customers).
+  **Where the money goes** (Overview) breaks costs down step by step: raw cost (filament + power) → + printer
+  (depreciation + maintenance) → + accessories & work → own costs → income → profit. Switch between *Customers* (same
+  figures as under Money), *Own use* (customers with **No billing**: printer costs and your own time are only shown struck
+  through, the main figure is what you actually spent) and *All*. **What you printed for** shows four boxes: customers
+  (profit), own use (raw cost), gifts and prints without a customer (with a link to assign them). Internally costs are
+  always counted in full. **Printer paid off** (Printers tab, whole lifetime): per printer one bar for *depreciation
+  reached* (hours before printlog + recorded hours, all prints, against your *Depreciate over* target; it keeps going past
+  100 %) and one for *paid by customers* (depreciation share of paid customer prints, without maintenance, plus an optional
+  amount from before printlog), with an estimate of when the target is reached. Under Money: **profit per print hour**
+  and a **customer ranking** sortable by profit per print hour, profit or revenue. **Average power by printer and material** (or by build plate):
   watts per printer from the smart plug's meter (start to end, including heat-up), with number of prints and hours;
   failed prints and prints under 10 minutes are left out, multi-material prints count under the material with the most
   grams. The build plate (e.g. Textured PEI, Cool Plate) and bed temperature come from the Bambu integration's
@@ -278,6 +288,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Customers** – partial payments and partial hand-overs, gifts, open amounts per customer. Tick **No billing** for
   a customer you only use for your own prints (e.g. models you upload): costs and statistics still count, but there are
   never open amounts, unpaid or not-handed-over badges, no "Billing" tab and no payment status on receipt or PDF.
+  Such customers carry an **Own use** pill (🏠) in the customer list and on their page, and 🏠 in the customer chip; statistics group them as own use.
   Click a name for the **customer page**: prints, revenue, paid/open, own costs, profit and gifts (all time, this year or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
   hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
@@ -419,7 +430,7 @@ Repeat for every printer. Start a print: it shows up in printlog within a minute
 
 Open **Settings**:
 
-- **Printer** – costs per printer at the top: purchase price, expected lifetime in print hours, maintenance per 1000 print hours (everything that wears with running time: nozzle, belts, grease, filters, build plate). Older values (maintenance per year, wear per hour) are converted automatically so the hourly rate stays the same.
+- **Printer** – costs per printer at the top: purchase price, **Depreciate over** (your target in print hours for when the purchase price should be paid back, not a lifetime), maintenance per 1000 print hours (everything that wears with running time: nozzle, belts, grease, filters, build plate). **Track depreciation** below: per printer whether it shows under *Printer paid off*, the **print hours on the printer** as the printer menu shows them now (printlog works out the hours from before it started) and optionally what customers paid before printlog. The switch **Once the target is reached, maintenance only** (off by default) drops depreciation for prints from when you switch it on, starting with the hour the target is reached; older prints keep their costs and prices. Older values (maintenance per year, wear per hour) are converted automatically so the hourly rate stays the same.
   Below that the Home Assistant entities: printlog fills them in from the first event of each automation. A ✓ shows the live value from Home Assistant,
   ⚠ an entity that does not exist. Set **Fixed power (W)** for printers without a plug. You can also add printers by hand.
 - **Electricity** – your price per kWh. It is stored with each print when it ends, so a change only applies to new prints; optionally retroactively from a date (e.g. after a tariff change) or for prints that have no price yet. Empty = the price comes from Home Assistant as before. The consumption (kWh) still comes from the smart plug via Home Assistant.
@@ -795,7 +806,16 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Statistik** nach Tag, Woche oder Monat, in vier Tabs mit gemeinsamem Zeitraum: **Übersicht** (Kennzahlen,
   Druckstunden pro Drucker, Filament nach Material, Jahres-Heatmap der Druckstunden), **Drucker** (Tabelle pro Drucker mit
   Erfolgsquote, Energie und Kosten, dazu die Ø Leistung), **Fehldrucke** und **Geld** (Umsatz, Gewinn, Kostenanteile,
-  Kunden). **Ø Leistung nach Drucker und Material**
+  Kunden). **Wo das Geld bleibt** (Übersicht) zerlegt die Kosten als Treppe: Rohkosten (Filament + Strom) → + Drucker
+  (Abschreibung + Wartung) → + Zubehör & Arbeit → Selbstkosten → Einnahmen → Gewinn. Umschaltbar zwischen *Kunden*
+  (dieselben Zahlen wie unter Geld), *Eigenbedarf* (Kunden mit **Keine Abrechnung**: Druckerkosten und eigene Zeit nur
+  durchgestrichen, Hauptzahl ist, was du wirklich ausgegeben hast) und *Alle*. **Wofür gedruckt** zeigt vier Kästen:
+  Kunden (Gewinn), Eigenbedarf (Rohkosten), Verschenkt und Drucke ohne Kunde (mit Link zum Zuordnen). Intern wird immer
+  voll gerechnet. **Drucker abbezahlt** (Tab Drucker, gesamte Laufzeit): pro Drucker ein Balken *Abschreibung erreicht*
+  (Stunden vor printlog + erfasste Stunden, alle Drucke, gegen dein Ziel *Abschreiben über*; läuft über 100 % weiter) und
+  einer *Von Kunden bezahlt* (Abschreibungsanteil bezahlter Kundendrucke ohne Wartung, plus optional ein Betrag von vor
+  printlog), dazu eine Schätzung, wann das Ziel erreicht ist. Unter Geld: **Gewinn pro Druckstunde** und eine
+  **Kunden-Rangliste**, sortierbar nach Gewinn pro Druckstunde, Gewinn oder Umsatz. **Ø Leistung nach Drucker und Material**
   (oder nach Druckplatte): Watt pro Drucker aus dem Zähler der Steckdose (Start bis Ende, inkl. Aufheizen), mit Anzahl
   Drucke und Stunden; Fehldrucke und Drucke unter 10 Minuten zählen nicht, mehrfarbige Drucke zählen beim Material mit den
   meisten Gramm. Druckplatte (z. B. Textured PEI, Cool Plate) und Betttemperatur kommen aus den Sensoren `print_bed_type`
@@ -867,6 +887,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Kunden** – Teilzahlungen und Teilübergaben, Verschenktes, offene Beträge pro Kunde. Mit dem Häkchen **Keine Abrechnung**
   wird ein Kunde zum reinen Sammelplatz für Eigenbedarf (z. B. Modelle für eigene Uploads): Kosten und Statistik zählen
   weiter, aber es gibt nie Offenes, keine Badges „nicht bezahlt/nicht übergeben“, keinen Tab „Abrechnung“ und keinen Zahlungsstand auf Bon und PDF.
+  Solche Kunden tragen in der Kundenliste und auf ihrer Seite die Pille **Eigenbedarf** (🏠), im Kunden-Chip ein 🏠; die Statistik fasst sie als Eigenbedarf zusammen.
   Ein Klick auf den Namen öffnet die **Kundenseite**: Drucke, Umsatz, bezahlt/offen, Selbstkosten, Gewinn und Verschenktes
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
   Betrag, Fehldrucke, Übergaben, einen **Verlauf** aus Drucken und Zahlungen, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
@@ -1000,7 +1021,7 @@ Automation erst danach ausschalten, sonst kommen Events doppelt.
 
 Unter **Einstellungen**:
 
-- **Drucker** – oben die Kosten je Drucker: Anschaffungspreis, erwartete Lebensdauer in Druckstunden, Wartung pro 1000 Druckstunden (alles, was mit der Laufzeit verschleißt: Düse, Riemen, Fett, Filter, Druckplatte). Ältere Werte (Wartung pro Jahr, Verschleiß pro Stunde) werden automatisch so umgerechnet, dass der Stundensatz gleich bleibt.
+- **Drucker** – oben die Kosten je Drucker: Anschaffungspreis, **Abschreiben über** (dein Ziel in Druckstunden, bis der Kaufpreis wieder drin sein soll, keine Lebensdauer), Wartung pro 1000 Druckstunden (alles, was mit der Laufzeit verschleißt: Düse, Riemen, Fett, Filter, Druckplatte). Darunter **Abschreibung verfolgen**: pro Drucker, ob er unter *Drucker abbezahlt* erscheint, die **Druckstunden laut Drucker**, wie das Druckermenü sie jetzt zeigt (printlog rechnet die Stunden vor seinem Start selbst heraus), und optional, was Kunden vor printlog schon bezahlt haben. Der Schalter **Ist das Ziel erreicht, nur noch Wartung** (Standard aus) lässt die Abschreibung für Drucke ab dem Einschalten weg, ab der Stunde, in der das Ziel erreicht ist; ältere Drucke behalten Kosten und Preise. Ältere Werte (Wartung pro Jahr, Verschleiß pro Stunde) werden automatisch so umgerechnet, dass der Stundensatz gleich bleibt.
   Darunter die Entitäten aus Home Assistant: printlog füllt sie mit dem ersten Event jeder Automation selbst aus. ✓ zeigt den aktuellen Wert aus Home Assistant,
   ⚠ eine Entität, die es nicht gibt. Für Drucker ohne Steckdose **Feste Leistung (W)** eintragen. Drucker lassen sich auch von Hand anlegen.
 - **Strom** – dein Preis pro kWh. Er wird beim Druckende im Druck gespeichert, eine Änderung gilt also nur für neue Drucke; optional rückwirkend ab einem Datum (z. B. nach einem Tarifwechsel) oder für Drucke, die noch keinen Preis haben. Leer = Preis kommt wie bisher aus Home Assistant. Der Verbrauch (kWh) kommt weiter von der Steckdose über Home Assistant.

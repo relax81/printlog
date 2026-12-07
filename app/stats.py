@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import beds
+from . import moneyflow as _money
+from . import stats_flow as _flow
 from .costing import parse_materials
 from .db import Store
 from .defects import DEFECTS, no_charge
@@ -212,7 +214,8 @@ REVENUE_CSS = """
 """
 
 
-def revenue_data(store: Store, period: str, since: float, until: float) -> dict[str, Any]:
+def revenue_data(store: Store, period: str, since: float, until: float,
+                 hours: dict[int, float] | None = None) -> dict[str, Any]:
     """Einnahmen und Gewinn der abgerechneten Aufträge im Zeitraum (nach Druckstart).
 
     Preis = was der Kunde zahlen soll (Endpreis bzw. Kosten + Kundenmarge, Fehldruck anteilig);
@@ -255,6 +258,9 @@ def revenue_data(store: Store, period: str, since: float, until: float) -> dict[
             d["profit"] += gain
         tot["cost"] += cost
         tot["n"] += 1
+        h = (hours or {}).get(j["id"], 0.0)
+        tot["hours"] += h
+        c["hours"] = c.get("hours", 0.0) + h
         per_bucket[(j["bucket"], "cost")] += min(cost, price)
         per_bucket[(j["bucket"], "profit")] += max(gain, 0)
         if gain < 0:
@@ -292,26 +298,17 @@ def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any], cost_c
           f'<div><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small></div>'
           f'<div class="{"pos" if tot["profit"] >= 0 else "neg"}"><span>{t("Gewinn")}</span><b>{fmt_num(tot["profit"], 2, "€")}</b>'
           f'<small>{pct.lstrip(" ·") or "–"}{tip_note(tot["tip"])}{discount_note(tot["disc"])}</small></div>'
+          + (f'<div><span>{t("Gewinn pro Druckstunde")}</span><b>{fmt_num(tot["profit"] / tot["hours"], 2, "€")}</b>'
+             f'<small>{t("{h} für Kunden", h=fmt_hours(tot["hours"]))}</small></div>' if tot.get("hours") else "")
           + (f'<div><span>{t("Verschenkt")}</span><b>{fmt_num(tot["gift"], 2, "€")}</b><small>{t("Kosten, nicht im Gewinn")}</small></div>'
              if tot["gift"] else ""))
     series = [("cost", t("Selbstkosten"), "color-mix(in srgb,var(--fg) 28%,transparent)"), ("profit", t("Gewinn"), "var(--ok)"), ("loss", t("Verlust"), "var(--bad)")]
     if not any(v for (_, k), v in rv["buckets"].items() if k == "loss"):
         series = series[:2]
-    rows = "".join(
-        f'<tr><td><a href="customer?id={c["id"]}">{e(c["name"])}</a></td>'
-        f'<td class="n" data-l="{e(t("Drucke"))}">{c["n"]}</td>'
-        f'<td class="n" data-l="{e(t("Umsatz"))}">{fmt_num(c["revenue"], 2, "€")}</td>'
-        f'<td class="n" data-l="{e(t("Bezahlt"))}">{fmt_num(c["paid"], 2, "€")}</td>'
-        f'<td class="n" data-l="{e(t("Offen"))}">{fmt_num(c["open"], 2, "€") if c["open"] >= 0.005 else "–"}</td>'
-        f'<td class="n {"pos" if c["profit"] >= 0 else "neg"}" data-l="{e(t("Gewinn"))}">{fmt_num(c["profit"], 2, "€")}</td>'
-        f'<td class="n" data-l="{e(t("Verschenkt"))}">{fmt_num(c["gift"], 2, "€") if c["gift"] else "–"}</td></tr>'
-        for c in rv["customers"])
     return (f'<style>{REVENUE_CSS}</style><div class="rvk">{kp}</div>'
             f'<div class="grid2"><div class="card"><h3>{t("Umsatz = Selbstkosten + Gewinn")}</h3>'
             f'{bar_chart(keys, labels, series, rv["buckets"], _fmt_eur)}</div>{cost_card}</div>'
-            f'<div class="card" style="margin-top:12px"><h3>{t("Kunden im Zeitraum")}</h3><div class="wrap" style="border:0"><table class="stack rvt">'
-            f'<thead><tr><th>{t("Kunde")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Umsatz")}</th><th class="n">{t("Bezahlt")}</th>'
-            f'<th class="n">{t("Offen")}</th><th class="n">{t("Gewinn")}</th><th class="n">{t("Verschenkt")}</th></tr></thead><tbody>{rows}</tbody></table></div></div>'
+            f'{_flow.rank_card(rv)}'
             f'<p class="muted" style="font-size:13px;margin:8px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte. Ohne Kunden mit „Keine Abrechnung“ und ohne Fehldrucke, die nicht berechnet werden.")}</p>')
 
 
@@ -426,13 +423,16 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
     heat = f'<h2>{t("Druckstunden pro Tag, letzte 12 Monate")}</h2><div class="card">{heatmap(store)}</div>'
     power_card = _power_card(store, names, period, power)
     defects = _defect_cards(store, since.timestamp(), until.timestamp(), tot["cost_total"])
-    revenue = _revenue_card(keys, labels, revenue_data(store, period, since.timestamp(), until.timestamp()), cost_card)
+    fl = _money.flow(store, since.timestamp(), until.timestamp())
+    rv = revenue_data(store, period, since.timestamp(), until.timestamp(), fl["hours"])
+    revenue = _revenue_card(keys, labels, rv, cost_card)
     kpis_div = f'<div class="kpis">{kpi_html}</div>'
 
     panes = [
-        ("ov", t("Übersicht"), f'{kpis_div}<div class="grid2">{hours_card}{mat_card}</div>{heat}'),
+        ("ov", t("Übersicht"), f'{kpis_div}{_flow.stairs_card(fl, rv)}{_flow.groups_card(fl, rv)}'
+                               f'<div class="grid2">{hours_card}{mat_card}</div>{heat}'),
         ("pr", "Printers" if is_en() else "Drucker",  # „Drucker“ heißt sonst „Printer“
-         f'{printers_card}{power_card}'),
+         f'{_flow.printers_card(store)}{printers_card}{power_card}'),
         ("fd", t("Fehldrucke"), defects),
         ("geld", t("Geld"), revenue),
     ]
@@ -440,10 +440,10 @@ def page_stats(store: Store, period: str, power: str = "material") -> str:
                    for i, (k, lbl, _) in enumerate(panes))
     panes_html = "".join(f'<section class="tpane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
                          for i, (k, _, h) in enumerate(panes))
-    body = f"""<style>{TABS_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
+    body = f"""<style>{TABS_CSS}{_flow.FLOW_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
 <div class="stper"><span class="seg">{seg}</span><span class="muted">{range_txt}</span></div></div>
 {panes_html}"""
-    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS)
+    return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS + _flow.FLOW_JS)
 
 
 def power_data(store: Store, by: str = "material") -> list[dict[str, Any]]:

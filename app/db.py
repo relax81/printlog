@@ -399,6 +399,10 @@ class Store:
         for col in ("maint_per_year", "hours_per_year"):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE printer_rates ADD COLUMN {col} REAL")
+        for col in ("hours_before", "paid_before", "abs_hide"):
+            # Abschreibung verfolgen: Stunden vor printlog, von Kunden schon eingespielt, Anzeige aus
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE printer_rates ADD COLUMN {col} REAL")
         if "maint_per_1000h" not in have:
             # Wartung jetzt pro 1000 Druckstunden. Alte Werte (€/Jahr ÷ Druckstunden/Jahr und
             # Verschleiß €/h) so umrechnen, dass der Stundensatz gleich bleibt. Die alten Spalten
@@ -1864,6 +1868,30 @@ class Store:
         return row is not None
 
     RATE_FIELDS = ("purchase_eur", "life_hours", "maint_per_1000h")
+    TRACK_FIELDS = ("hours_before", "paid_before", "abs_hide")
+
+    def printer_hours(self, printer: str, until: float | None = None) -> float:
+        """Erfasste Druckstunden eines Druckers (alle echten Drucke mit Ende, auch Fehldrucke), optional vor ``until``."""
+        q = ("SELECT COALESCE(SUM(end_ts - start_ts), 0) / 3600.0 FROM jobs "
+             f"WHERE printer = ? AND {Store.REAL_SQL} AND end_ts > start_ts")
+        args: list[Any] = [printer]
+        if until is not None:
+            q += " AND start_ts < ?"
+            args.append(until)
+        return float(self._conn.execute(q, args).fetchone()[0] or 0)
+
+    def set_printer_track(self, printer: str, **values: float | None) -> None:
+        """Werte für „Abschreibung verfolgen“ (Statistik → Drucker abbezahlt)."""
+        fields = {k: values.get(k) for k in self.TRACK_FIELDS}
+        cols = ", ".join(fields)
+        marks = ", ".join("?" for _ in fields)
+        updates = ", ".join(f"{k} = excluded.{k}" for k in fields)
+        with self._lock, self._conn:
+            self._conn.execute(
+                f"INSERT INTO printer_rates (printer, {cols}) VALUES (?, {marks}) "
+                f"ON CONFLICT(printer) DO UPDATE SET {updates}",
+                (printer, *fields.values()),
+            )
 
     def set_printer_rate(self, printer: str, **values: float | None) -> None:
         fields = {k: values.get(k) for k in self.RATE_FIELDS}
