@@ -1,6 +1,6 @@
 {
- "number": 85,
- "commit": "38baca3",
- "date": 1796664333,
- "subject": "Models page: fix button bar overlapping design box when a model has aliases (#85)"
+ "number": 86,
+ "commit": "7dedb26",
+ "date": 1796664583,
+ "subject": "Orders: track parts instead of plate numbers (#86)"
 }
