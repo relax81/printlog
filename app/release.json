@@ -1,6 +1,6 @@
 {
- "number": 84,
- "commit": "251cc4f",
- "date": 1796659600,
- "subject": "Statistics: free time range picker with previous-year comparison (#84)"
+ "number": 85,
+ "commit": "38baca3",
+ "date": 1796664333,
+ "subject": "Models page: fix button bar overlapping design box when a model has aliases (#85)"
 }
