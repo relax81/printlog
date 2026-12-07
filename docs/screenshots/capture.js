@@ -119,7 +119,11 @@ const hdr = { 'Accept-Language': lang };
   await shot('accessory-item', item, { h: 620 });
   // Modelle: Hinweise (Glocke) und Modellliste
   await shot('hints', 'hints', { h: 760 });
-  await shot('models', 'models', { h: 860 });
+  // Modelle: erste Projektkarte aufgeklappt, Liste so verschoben, dass Karte und Teile zu sehen sind
+  await shot('models', 'models', { h: 860, before: async () => {
+    await p.click('.mproj .mptog');
+    await p.evaluate(() => { const c = document.querySelector('.mproj'); scrollTo(0, c.getBoundingClientRect().top + scrollY - 260); });
+    await p.waitForTimeout(300); } });
   // Aufträge: Übersicht und ein Auftrag in Arbeit
   await shot('orders', 'orders', { h: 820 });
   const ord = await p.evaluate(() => { const cs = [...document.querySelectorAll('.ocard')].filter(a => !a.querySelector('.opos small'));

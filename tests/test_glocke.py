@@ -154,8 +154,21 @@ def test_zum_projekt_gelernt_und_zeitfenster() -> None:
 
 def test_modelle_seite_gehoert_zu() -> None:
     store = _store()
-    pid, hat, _ = _project(store, time.time() - 86400)
+    pid, hat, body = _project(store, time.time() - 86400)
     groups = ph.group_of(store)
     assert groups[store.get(hat)["model_id"]] == (pid, "Brick-Figur")
     html = mdl.page_models(store)
-    assert "gehört zu" in html and "Brick-Figur" in html
+    # Teile stehen gebündelt unter einer Projektkarte statt verstreut mit „gehört zu“
+    card = html[html.index(f'id="p{pid}"'):]
+    card = card[:card.index('id="mmpop"')]
+    assert "Brick-Figur" in card and "2 Teile" in card and "gehört zu" not in html
+    for j in (hat, body):
+        assert f'id="m{store.get(j)["model_id"]}"' in card
+    assert f'<form id="pa{pid}" method="post" action="orders/from_project"' in html and f'form="pa{pid}"' in html
+    assert 'class="mproj"' in html  # ohne Suche zugeklappt
+    lone = _job(store, "Handyständer", time.time())
+    mdl.recognize(store, lone, IMG)
+    html = mdl.page_models(store, q="hat")
+    assert 'class="mproj open"' in html and "1 passend" in html and f'id="m{store.get(lone)["model_id"]}"' not in html
+    html = mdl.page_models(store)
+    assert html.index('id="m' + str(store.get(lone)["model_id"]) + '"') < html.index(f'id="p{pid}"')  # neuestes zuerst
