@@ -1,6 +1,6 @@
 {
- "number": 91,
- "commit": "f85189f",
- "date": 1796691655,
- "subject": "Calculator: choose a printer per plate (#91)"
+ "number": 92,
+ "commit": "44b6833",
+ "date": 1796694196,
+ "subject": "Orders: per-plate calculation, new order page with tiles and gift tick (#92)"
 }
