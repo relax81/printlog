@@ -188,3 +188,22 @@ def test_platte_mit_einem_teil_im_auftrag() -> None:
     dh.check_pending(store)
     assert store.get(b)["reprint_hint"] == str(a)
     assert _row(store, oid, 1) == ["open", "done", "open"]
+
+
+def test_position_ohne_modell_mit_slicer_platten() -> None:
+    """Leifs echter Fall: Freitext-Position aus der Slicer-Datei (kein Modell), Platte 2 „Brustschild & Fahne“."""
+    store, mid, oid, iid = _setup(qty=1)
+    o2 = od.create_order(store, None, "Brickmen", None, None, None)
+    it = od.add_item(store, o2, None, "VFL Set", 1)
+    store._conn.execute("UPDATE order_items SET by_plate = 1, n_plates = 2 WHERE id = ?", (it,))
+    for p, n in ((1, "Korpus"), (2, "Brustschild & Fahne")):
+        store._conn.execute("INSERT INTO plate_info (item_id, plate, name, parts, created_at) VALUES (?, ?, ?, 'a, b', 0)", (it, p, n))
+    a = _job(store, "VFL Set_Brustschild & Fahne", 2, None, ago=3000, gcode_file="VFL Set.gcode.3mf", scrap=1)
+    od.link(store, a, it)
+    html = page_job(store, store.get(a), None)
+    assert 'value="Brustschild"' in html and 'value="Fahne"' in html
+    pf.set_names(store, a, ["Brustschild", "Fahne"])
+    pf.set_failed(store, a, [2])
+    assert store.get(a)["is_scrap"] == 0 and pf.names_of(store, store.get(a)) == ["Fahne"]
+    i = od.order(store, o2)["items"][0]
+    assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "open" and i["pl"]["grid"]["cells"][(1, 2)]["miss"]["id"] == a
