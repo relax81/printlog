@@ -1464,7 +1464,13 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         elif do == "cell" and item:
             it = next(i for i in o["items"] if i["id"] == item)
             m = re.fullmatch(r"(\d+):(\d+)(?::(print|stock|skip))?", str(form.get("cell") or ""))
-            if m:
+            pk = re.fullmatch(r"(\d+):(\d+)", str(form.get("pick") or ""))
+            if pk:  # passender Druck direkt aus dem Plattenmenü
+                jid = int(pk.group(1))
+                free = store._conn.execute("SELECT 1 FROM jobs WHERE id = ? AND order_item_id IS NULL AND kind IS NULL", (jid,)).fetchone()
+                if free:
+                    od.link_to(store, jid, item, int(pk.group(2)))
+            elif m:
                 pl.set_cell(store, it, int(m.group(1)), int(m.group(2)), m.group(3))
             extra = f"#pb{item}"
         elif do == "by_plate" and item:

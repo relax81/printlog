@@ -107,10 +107,10 @@ def set_job(store: Store, job_id: int, cols: list[int] | None, remember: bool = 
     if not j:
         return
     cols = load(cols or [])
+    mid = model_id or j.get("model_id")
+    home = context(store, mid).get("home") if mid else None  # vor dem Sperren: context() kann eine Einstellung schreiben
     with store._lock, store._conn:
         store._conn.execute("UPDATE jobs SET parts = ?, parts_ask = 0 WHERE id = ?", (json.dumps(cols) if cols else None, job_id))
-        mid = model_id or j.get("model_id")
-        home = context(store, mid).get("home") if mid else None
         if remember and cols and mid and file_key(j) and file_key(j) != home and j.get("gcode_plate"):
             store._conn.execute("INSERT OR REPLACE INTO plate_layout (model_id, file, plate, parts) VALUES (?, ?, ?, ?)",
                                 (mid, file_key(j), int(j["gcode_plate"]), json.dumps(cols)))

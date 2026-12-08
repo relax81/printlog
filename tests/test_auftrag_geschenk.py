@@ -149,3 +149,71 @@ def test_aelteren_druck_der_platte_zuordnen() -> None:
     # Druck-Details: Kasten „Zu Auftrag …“ nur für Drucke ohne Auftrag
     other = _plate_job(store, "Brick+VFL+Bochum_Korpus", 1, 1, 3600)
     assert "Zu Auftrag" in od.job_link_box(store, store.get(other)) and od.job_link_box(store, store.get(old)) == ""
+
+
+def _set_item(store: Store, name: str, slicer: str | None = "VFL Bochum Brickmen Set.gcode.3mf") -> tuple[int, int, int]:
+    from app import plates as pl
+
+    cid = store.save_customer(None, "Siggi", None, None, None)
+    oid = od.create_order(store, cid, "Brickmen", None, None, None)
+    it = od.add_item(store, oid, None, name, 1, n_plates=2, slicer_file=slicer)
+    pl.save_estimates(store, it, [{"plate": 1, "name": "Korpus & Arme", "est_min": 60, "est_cost": 2.0},
+                                  {"plate": 2, "name": "Beine", "est_min": 30, "est_cost": 1.0}])
+    return cid, oid, it
+
+
+def test_einzelteil_uebernimmt_nicht_das_modell_der_position() -> None:
+    """Beine-Druck mit eigenem Modell der Platte zuordnen: Position bleibt „Brickmen Set“ mit ihren Platten."""
+    store = _store()
+    _, oid, it = _set_item(store, "VFL Bochum Brickmen Set")
+    beine = mdl.create_model(store, "Brick+VFL+Bochum Beine")
+    old = _plate_job(store, "Brick+VFL+Bochum_Beine", 1, 1, 3600)
+    store.update(old, model_id=beine, model_state="confirmed")
+    assert od.link_to(store, old, it, 2)
+    i = od.order(store, oid)["items"][0]
+    assert i["model_id"] is None and i["label"] == "VFL Bochum Brickmen Set"
+    assert [p["name"] for p in i["pl"]["plates"]] == ["Korpus & Arme", "Beine"]
+    assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "done"
+    assert store._conn.execute("SELECT COUNT(*) FROM plate_info WHERE model_id = ?", (beine,)).fetchone()[0] == 0
+    # Druck aus der eigenen Slicer-Datei: Modell wird wie bisher übernommen
+    whole = mdl.create_model(store, "Brickmen Satz")
+    j2 = store.insert(printer="h2s", task_name="Korpus", state="done", status="fertig", start_ts=time.time() - 600,
+                      end_ts=time.time(), cost_total=1.0, cost_work=0.0, filament_g=10.0, quantity=1,
+                      gcode_file="VFL Bochum Brickmen Set.gcode.3mf", gcode_plate=1, created_at=time.time(),
+                      model_id=whole, model_state="auto")
+    assert od.link_to(store, j2, it, 1)
+    assert od.order(store, oid)["items"][0]["model_id"] == whole
+
+
+def test_reparatur_falsch_uebernommenes_modell() -> None:
+    """Schon passiert (vor dem Fix): Position hatte das Beine-Modell samt Platten übernommen → einmalig zurück."""
+    from app import plates as pl
+
+    store = _store()
+    _, oid, it = _set_item(store, "VFL Bochum Brickmen Set")
+    beine = mdl.create_model(store, "Brick+VFL+Bochum Beine")
+    old = _plate_job(store, "Brick+VFL+Bochum_Beine", 1, 1, 3600)
+    store.update(old, model_id=beine, model_state="confirmed", order_item_id=it)
+    with store._conn:
+        store._conn.execute("UPDATE order_items SET model_id = ? WHERE id = ?", (beine, it))
+    pl.adopt(store, it, beine)
+    assert od.order(store, oid)["items"][0]["label"] == "Brick+VFL+Bochum Beine"
+    od.repair_adopted(store)
+    i = od.order(store, oid)["items"][0]
+    assert i["model_id"] is None and i["label"] == "VFL Bochum Brickmen Set"
+    assert [p["name"] for p in i["pl"]["plates"]] == ["Korpus & Arme", "Beine"]
+    assert store._conn.execute("SELECT COUNT(*) FROM plate_info WHERE model_id = ?", (beine,)).fetchone()[0] == 0
+    od.repair_adopted(store)  # nur einmal
+    assert store._conn.execute("SELECT COUNT(*) FROM plate_info WHERE item_id = ?", (it,)).fetchone()[0] == 2
+
+
+def test_passende_drucke_im_plattenmenue() -> None:
+    """Plattenmenü zeigt passende Drucke ohne Auftrag; der Beine-Druck steht nur bei der Platte „Beine“."""
+    store = _store()
+    _, oid, it = _set_item(store, "VFL Bochum Brickmen Set")
+    beine = _plate_job(store, "Brick+VFL+Bochum_Beine", 1, 1, 3600)
+    o = od.order(store, oid)
+    picks = od._plate_picks(store, o, o["items"][0])
+    assert [j["id"] for j in picks[2]] == [beine] and picks[1] == []
+    html = od.page_order(store, o)
+    assert f'name="pick" value="{beine}:2"' in html and f'value="{beine}:1"' not in html

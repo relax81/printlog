@@ -2040,4 +2040,6 @@ EN: dict[str, str] = {
     "Suchen": "Search",
     "Bei Positionen pro Platte wählst du rechts die Platte. Steht ihr Name im Druck, ist sie schon gewählt.": "For items per plate, pick the plate on the right. If its name is in the print, it is already selected.",
     "Vorhandenen Druck zuordnen …": "Assign an existing print …",
+    "Diesen Druck für Platte {n} zuordnen": "Assign this print to plate {n}",
+    "passt zur Platte": "matches this plate",
 }

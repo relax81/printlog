@@ -427,17 +427,65 @@ def per_plate(store: Store, model_id: int | None, plate: int | None = None) -> i
 
 
 def adopt_models(store: Store) -> None:
-    """Freitext-Position bekommt das Modell, sobald ihr erster Druck einem Modell zugeordnet ist."""
+    """Freitext-Position bekommt das Modell, sobald ihr erster Druck einem Modell zugeordnet ist.
+
+    Hat die Position mehrere Platten, nur von einem Druck aus ihrer Slicer-Datei bzw. einem Modell gleichen Namens:
+    ein einzeln gedrucktes Teil („…_Beine“) ist nicht der ganze Satz."""
     rows = store._conn.execute(
-        "SELECT i.id, (SELECT j.model_id FROM jobs j WHERE j.order_item_id = i.id AND j.model_id IS NOT NULL AND j.kind IS NULL "
-        "AND j.model_state IN ('auto', 'confirmed', 'new') ORDER BY j.start_ts LIMIT 1) AS mid FROM order_items i "
-        "WHERE i.model_id IS NULL").fetchall()
+        "SELECT i.id, i.name, i.slicer_file, i.n_plates, (SELECT COUNT(*) FROM plate_info p WHERE p.item_id = i.id) AS np "
+        "FROM order_items i WHERE i.model_id IS NULL").fetchall()
     for r in rows:
-        if not r["mid"]:
+        jobs = store._conn.execute(
+            "SELECT j.model_id, j.gcode_file, m.name AS model_name FROM jobs j JOIN models m ON m.id = j.model_id "
+            "WHERE j.order_item_id = ? AND j.kind IS NULL AND j.model_state IN ('auto', 'confirmed', 'new') ORDER BY j.start_ts",
+            (r["id"],)).fetchall()
+        multi = (r["np"] or 0) > 1 or (r["n_plates"] or 0) > 1 or bool(r["slicer_file"])
+        mid = None
+        for j in jobs:
+            if not multi or _whole(r, j["gcode_file"], j["model_name"]):
+                mid = j["model_id"]
+                break
+        if not mid:
             continue
         with store._lock, store._conn:
-            store._conn.execute("UPDATE order_items SET model_id = ? WHERE id = ?", (r["mid"], r["id"]))
-        _plates.adopt(store, r["id"], r["mid"])
+            store._conn.execute("UPDATE order_items SET model_id = ? WHERE id = ?", (mid, r["id"]))
+        _plates.adopt(store, r["id"], mid)
+
+
+def _whole(item: Any, gcode_file: Any, model_name: Any) -> bool:
+    """Steht dieser Druck bzw. dieses Modell für die ganze Position (gleiche Slicer-Datei oder gleicher Name)?"""
+    from . import models as mdl
+
+    if item["slicer_file"] and same_file(item["slicer_file"], gcode_file):
+        return True
+    a, b = mdl.normalize(item["name"]), mdl.normalize(model_name)
+    return bool(a) and bool(b) and (a == b or same_file(item["slicer_file"], model_name))
+
+
+def repair_adopted(store: Store) -> None:
+    """Einmalig: Positionen mit eigener Slicer-Datei, die das Modell eines einzeln gedruckten Teils übernommen hatten,
+    wieder zu Freitext machen; ihre Platten kommen vom Modell zurück an die Position."""
+    if store.settings().get("repair_adopt_v95"):
+        return
+    rows = store._conn.execute(
+        "SELECT i.id, i.name, i.slicer_file, i.model_id, m.name AS model_name FROM order_items i JOIN models m ON m.id = i.model_id "
+        "WHERE i.slicer_file IS NOT NULL AND i.slicer_file != ''").fetchall()
+    for r in rows:
+        files = [x[0] for x in store._conn.execute(
+            "SELECT gcode_file FROM jobs WHERE order_item_id = ? AND model_id = ?", (r["id"], r["model_id"]))]
+        if any(_whole(r, f, r["model_name"]) for f in files) or _whole(r, None, r["model_name"]):
+            continue
+        others = store._conn.execute("SELECT COUNT(*) FROM order_items WHERE model_id = ? AND id != ?",
+                                     (r["model_id"], r["id"])).fetchone()[0]
+        with store._lock, store._conn:
+            cols = [c["name"] for c in store._conn.execute("PRAGMA table_info(plate_info)") if c["name"] not in ("id", "model_id", "item_id")]
+            cl = ", ".join(cols)
+            store._conn.execute(f"INSERT INTO plate_info (item_id, model_id, {cl}) SELECT ?, NULL, {cl} FROM plate_info WHERE model_id = ?",
+                                (r["id"], r["model_id"]))
+            if not others:
+                store._conn.execute("DELETE FROM plate_info WHERE model_id = ?", (r["model_id"],))
+            store._conn.execute("UPDATE order_items SET model_id = NULL WHERE id = ?", (r["id"],))
+    store.set_setting("repair_adopt_v95", "1")
 
 
 def candidates(store: Store, o: dict[str, Any], limit: int = 12, q: str | None = None) -> list[dict[str, Any]]:
@@ -1399,6 +1447,24 @@ def _swatches(colors: list[str], want: bool = False) -> str:
     return "".join(f'<i class="{cls}" style="background:{e(c)}" title="{e(tip + c)}"></i>' for c in colors[:4])
 
 
+def _job_title(j: dict[str, Any]) -> str:
+    n = j.get("task_name") or str(j.get("gcode_file") or "").rsplit("/", 1)[-1] or "?"
+    return n if len(n) <= 48 else n[:46] + "…"
+
+
+def _plate_picks(store: Store, o: dict[str, Any], i: dict[str, Any], per: int = 3) -> dict[int, list[dict[str, Any]]]:
+    """Fürs Plattenmenü: pro Platte bis zu ``per`` Drucke ohne Auftrag. Zuerst die, die zu dieser Platte passen
+    (Name „…_Beine“ oder Teile), dann die neuesten, die keiner anderen Platte zugeordnet werden."""
+    out: dict[int, list[dict[str, Any]]] = {}
+    cands = [dict(c, guess=guess_plate(store, i, c)) for c in candidates(store, o, limit=12)]
+    cands = [c for c in cands if not c["is_scrap"]]
+    for p in i["pl"]["plates"]:
+        mine = [c for c in cands if c["guess"] == p["plate"]]
+        rest = [c for c in cands if c["guess"] is None]
+        out[p["plate"]] = (mine + rest)[:per]
+    return out
+
+
 def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> str:
     """Unter einer Position: Tabelle Platte × Satz, oder der Knopf zum Einschalten."""
     hid = f'<input type="hidden" name="item" value="{i["id"]}">'
@@ -1426,6 +1492,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
         if p["grp"]:
             groups.setdefault(p["grp"], []).append(p)
     body = ""
+    picks = _plate_picks(store, o, i) if any(c["state"] == "open" for c in g.values()) else {}
 
     def row(p: dict[str, Any]) -> str:
         meta = []
@@ -1469,6 +1536,11 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 menu = "".join(f'<button name="cell" value="{s}:{p["plate"]}:{k}"{" class=on disabled" if k == cur else ""}>{lab2}</button>'
                                for k, lab2 in opts)
                 if st == "open":
+                    for j in picks.get(p["plate"], []):
+                        when = fmt_date(j.get("start_ts"), "dm_hm")
+                        menu += (f'<button class="pmjob" name="pick" value="{j["id"]}:{p["plate"]}" '
+                                 f'title="{e(t("Diesen Druck für Platte {n} zuordnen", n=p["plate"]))}">📋 {e(_job_title(j))}'
+                                 f' <small>{e(when)}{" · " + e(t("passt zur Platte")) if j.get("guess") == p["plate"] else ""}</small></button>')
                     menu += (f'<a class="pmlink" href="order?id={o["id"]}&link=1&plate={i["id"]}:{p["plate"]}#od">'
                              f'🔗 {e(t("Vorhandenen Druck zuordnen …"))}</a>')
                 tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}" title="{e(t("Ändern"))}">{lab} <i>▾</i></summary>'
@@ -1887,6 +1959,8 @@ white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:in
 .pmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
 .pmenu button{border:0;background:none;color:var(--fg);font:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;cursor:pointer;text-align:left;white-space:nowrap}
 .pmenu button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}.pmenu .pmlink{font-size:12.5px;padding:6px 9px;border-radius:7px;white-space:nowrap;border-top:1px solid var(--line);margin-top:2px;color:var(--accent);text-decoration:none}
+.pmenu .pmjob{font-size:12.5px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.pmenu .pmjob small{color:var(--muted);font-size:11px;margin-left:4px}
 .pmenu .pmlink:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .osearch{display:flex;gap:8px;margin:6px 0 8px}.osearch input{flex:1;min-width:0}.ohint{font-size:12.5px;margin:0 0 8px}.pmenu button.on{opacity:.45;cursor:default}.pc.skip{color:var(--muted);opacity:.6}
 button.pc:hover{border-color:var(--accent)}

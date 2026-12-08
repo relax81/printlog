@@ -164,6 +164,8 @@ def create_app() -> web.Application:
     if not store.settings().get("language") and (store.count_jobs() or store.customers()):
         # Bestehende Installationen von vor der Sprachwahl bleiben deutsch; neue folgen dem Browser.
         store.set_setting("language", "de")
+    from . import orders as _orders
+    _orders.repair_adopted(store)  # einmalig: Positionen, die das Modell eines einzelnen Teils übernommen hatten
     ha = HomeAssistant(HA_URL, HA_TOKEN, session=None)  # type: ignore[arg-type]
     app = web.Application(client_max_size=60 * 1024**2)  # Foto-Uploads
     app["store"] = store
