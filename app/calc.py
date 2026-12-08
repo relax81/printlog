@@ -348,7 +348,7 @@ def page_calc(store: Store, order_id: int | None = None) -> str:
             f'<button class="btn primary" name="do" value="new">＋ {e(t("Als neuen Auftrag anlegen"))}</button></form>')
     body = (f'<a class="back" href="orders">← {e(t("Aufträge"))}</a>'
             f'<h2>🧮 {e(t("Kosten vorab kalkulieren"))}</h2>'
-            f'<p class="muted kintro">{e(t("MakerWorld-Link oder Screenshot einfügen, oder Werte von Hand eintragen. printlog rechnet mit deinen Einstellungen und vergleicht die Drucker."))}</p>'
+            f'<p class="muted kintro">{e(t("MakerWorld-Link, Screenshot oder Slicer-Datei einfügen, oder Werte von Hand eintragen. printlog rechnet mit deinen Einstellungen und vergleicht die Drucker."))}</p>'
             f'{widget(prm)}{acts}')
     return layout(t("Kalkulieren"), "orders", f'<style>{CSS}</style>{body}', CALC_JS)
 
@@ -369,8 +369,13 @@ def widget(prm: dict[str, Any], dialog: bool = False) -> str:
             f'aria-label="{e(t("MakerWorld-Link"))}"><button type="button" class="btn primary kfetch">{e(t("Auslesen"))}</button>'
             f'<label class="btn kshot" title="{e(t("Screenshot aus Bambu Studio (Slicing-Ergebnis) oder von MakerWorld: einfügen mit Strg+V, hierher ziehen oder auswählen"))}">'
             f'<input type="file" accept="image/*" class="kshotin" hidden>📋 {e(t("Screenshot"))}</label>'
+            f'<label class="btn kslc" title="{e(t("Geslicte Datei aus Bambu Studio oder OrcaSlicer (.gcode.3mf) oder G-Code: Platten, Zeit, Filament und Teile werden ausgelesen"))}">'
+            f'<input type="file" accept=".3mf,.gcode,.gco,.g" class="kslcin" hidden>📄 {e(t("Slicer-Datei"))}</label>'
             f'<button type="button" class="btn khand">✏️ {e(t("Von Hand"))}</button></div>'
-            f'<small class="muted kshint">{e(t("Oder einen Screenshot einfügen (Strg+V): Slicing-Ergebnis aus Bambu Studio oder MakerWorld-Profil."))}</small>'
+            f'<small class="muted kshint">{e(t("Oder einen Screenshot einfügen (Strg+V): Slicing-Ergebnis aus Bambu Studio oder MakerWorld-Profil."))} '
+            f'{e(t("Slicer-Datei (.gcode.3mf oder .gcode) auswählen oder hierher ziehen. Sie wird nach dem Einlesen gelöscht."))}</small>'
+            f'<label class="kkeep"><input type="checkbox" class="kkeepin"> {e(t("Datei behalten"))} '
+            f'<span class="muted">{e(t("(hängt dann an der Position und ist dort herunterladbar)"))}</span></label>'
             f'<div class="kmsg muted"></div></div>'
             f'<div class="kbody" hidden></div></div>')
 
@@ -420,7 +425,10 @@ dialog.kdlg{width:min(1100px,96vw);max-height:92vh;padding:0;border:1px solid va
 dialog.kdlg::backdrop{background:#0008}.kdlg .kdh{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
 .kdlg .kdh b{flex:1;font-size:17px}.kdlg .kdb{padding:14px 16px}
 .kdlg .kdf{display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
-.kcalc{margin:8px 0 2px}
+.kcalc{margin:8px 0 2px}.kslc{cursor:pointer}
+.kkeep{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:13px;cursor:pointer}.kkeep input{width:auto;min-height:0;margin:0}
+.kobj{display:block;font-size:12px;color:var(--muted);margin:-4px 0 4px;line-height:1.35}
+.kph img{cursor:zoom-in}.kph img.big{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:auto;z-index:50;box-shadow:0 10px 40px #000a;cursor:zoom-out;background:#22252a}
 @media (max-width:860px){.kgrid{grid-template-columns:minmax(0,1fr)}.kopts{grid-template-columns:repeat(2,minmax(0,1fr))}.ktot{grid-template-columns:repeat(2,minmax(0,1fr))}
  table.kcmp .hm{display:none}}
 """
@@ -444,7 +452,9 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
  function start(d){const prof=d.profiles?d.profiles[d.profile||0]:null;
   S={title:d.title||'',url:d.url||'',profiles:d.profiles||null,profile:d.profile||0,printer:null,sets:S?S.sets:1,pieces:S?S.pieces:1,
    work_min:S?S.work_min:'',extras:S?S.extras:'',margin:S?S.margin:(opt.margin||(P.margins[0]||{}).key||''),
-   hint:d.printer||null,compatible:d.compatible||null,plates:[],source:d.source||'hand',ocr:d.ocr||null};
+   hint:d.printer||null,compatible:d.compatible||null,plates:[],source:d.source||'hand',ocr:d.ocr||null,
+   slicer:d.source==='slicer'?{file:d.file,keep:d.keep||null}:(S&&S.slicer&&d.source==='hand'?S.slicer:null)};
+  if(d.pieces)S.pieces=d.pieces;
   if(prof)useProfile(S.profile);else{S.plates=(d.plates||[blank()]).map(p=>({...p,on:true,fil:(p.fil||[]).map(f=>({...f,key:filKey(f)}))}))}
   if(opt.customer){const m=P.margins.find(x=>x.customer&&x.customer.toLowerCase()===opt.customer.toLowerCase());if(m)S.margin=m.key}
   body.hidden=false;render();calc()}
@@ -458,6 +468,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    <span class="kpn"><input class="kpname" value="${esc(p.name)}" placeholder="${esc(_t("Platte")+' '+(i+1))}"></span>
    <input class="kmin" value="${esc(hm(p.minutes))}" placeholder="${esc(_t("h:mm"))}" aria-label="${esc(_t("Druckzeit"))}">
    ${S.plates.length>1?`<button type="button" class="kx kdelp" title="${esc(_t("Platte entfernen"))}">✕</button>`:''}</div>
+   ${p.objects&&p.objects.length?`<small class="kobj">${esc(_t("Teile:"))} ${esc(p.objects.join(', '))}</small>`:''}
    ${p.fil.map((f,j)=>`<div class="kfil" data-j="${j}"><input type="color" class="kcol" value="${esc(f.color||'#888888')}" aria-label="${esc(_t("Farbe"))}">
     <select class="kfk">${filOpts(f.key)}</select><input class="kg" inputmode="decimal" value="${f.grams==null?'':esc(num(f.grams,f.grams%1?1:0).replace(/\s/g,''))}" placeholder="g" aria-label="${esc(_t("Gramm"))}">
     <button type="button" class="kx kdelf" title="${esc(_t("Filament entfernen"))}">✕</button></div>`).join('')}
@@ -480,6 +491,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
  function bind(){const q=s=>body.querySelector(s);
   q('.ktitle').oninput=ev=>{S.title=ev.target.value};
   const pr=q('.kprof');if(pr)pr.onchange=ev=>{useProfile(+ev.target.value);render();calc()};
+  body.querySelectorAll('.kph img').forEach(im=>im.onclick=()=>im.classList.toggle('big'));
   body.querySelectorAll('.kplate').forEach(el=>{const p=S.plates[+el.dataset.i];
    const on=el.querySelector('.kon');if(on)on.onchange=()=>{p.on=on.checked;el.classList.toggle('off',!p.on);calc()};
    el.querySelector('.kpname').oninput=ev=>{p.name=ev.target.value};
@@ -497,7 +509,9 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   q('.kmar').onchange=ev=>{S.margin=ev.target.value;calc()}}
  function payload(){return {title:S.title,url:S.url,printer:S.printer,compatible:S.compatible,sets:S.sets,pieces:S.pieces,
   work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,
-  fil:p.fil.map(f=>({key:f.key,type:f.type,color:f.color,grams:f.grams}))}))}}
+  fil:p.fil.map(f=>({key:f.key,type:f.type,color:f.color,grams:f.grams}))})),slicer:slicerInfo()}}
+ function slicerInfo(){if(!S.slicer)return null;const on=S.plates.filter(p=>p.on),t=on.find(p=>p.thumb&&p.thumb.startsWith('data:'));
+  return {...S.slicer,image:t?t.thumb:null,names:on.map(p=>p.name||(p.objects||[]).join(', ').slice(0,80))}}
  function calc(){clearTimeout(timer);timer=setTimeout(async()=>{const my=++seq;
   try{const r=await fetch(opt.base+'api/calc/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload(),hint:S.hint})});
    const d=await r.json();if(my!==seq)return;Q=d;if(!S.printer&&d.sel)S.printer=d.sel;show()}catch(_){}} ,180)}
@@ -527,16 +541,28 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    if(d.error){say(d.error,'bad');return}
    d.url=urlIn.value.trim();d.title=S?S.title:'';say(d.note,'warn');start(d)}
   catch(_){say(_t("Das ist kein lesbares Bild."),'bad')}}
+ const isSlc=f=>/\.(3mf|gcode|gco|g)$/i.test(f.name||'');
+ async function slicerFile(file){if(!file)return;if(!isSlc(file)){say(_t("Bitte eine Slicer-Datei wählen (.gcode.3mf oder .gcode)."),'bad');return}
+  const keep=root.querySelector('.kkeepin').checked;
+  say(_t("Lese Slicer-Datei …")+' '+file.name+(file.size>5e6?' ('+num(file.size/1048576,0)+' MB)':''));
+  try{const r=await fetch(opt.base+'api/calc/slicer?keep='+(keep?1:0)+'&name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+   const d=await r.json();if(d.error){say(d.error,'bad');return}
+   d.url=urlIn.value.trim();if(S&&S.title&&S.source!=='slicer')d.title=S.title;
+   const n=d.plates.length;
+   say('✓ '+d.file+' · '+n+' '+(n===1?_t("Platte"):_t("Platten"))+' · '+(d.keep?_t("Datei wird behalten"):_t("Datei gelöscht")),'ok');start(d)}
+  catch(_){say(_t("Die Datei konnte nicht gelesen werden."),'bad')}}
+ const slcIn=root.querySelector('.kslcin');slcIn.onchange=()=>{slicerFile(slcIn.files[0]);slcIn.value=''};
  const shotIn=root.querySelector('.kshotin');shotIn.onchange=()=>{ocrFile(shotIn.files[0]);shotIn.value=''};
  document.addEventListener('paste',ev=>{if(!root.offsetParent)return;const it=[...(ev.clipboardData||{}).items||[]].find(i=>i.type&&i.type.startsWith('image/'));
   if(it){ev.preventDefault();ocrFile(it.getAsFile())}});
  root.addEventListener('dragover',ev=>{ev.preventDefault();root.classList.add('kdrop')});
  root.addEventListener('dragleave',ev=>{if(!root.contains(ev.relatedTarget))root.classList.remove('kdrop')});
- root.addEventListener('drop',ev=>{ev.preventDefault();root.classList.remove('kdrop');const f=[...ev.dataTransfer.files].find(x=>x.type.startsWith('image/'));if(f)ocrFile(f)});
+ root.addEventListener('drop',ev=>{ev.preventDefault();root.classList.remove('kdrop');const fs=[...ev.dataTransfer.files];
+  const s=fs.find(isSlc);if(s){slicerFile(s);return}const f=fs.find(x=>x.type.startsWith('image/'));if(f)ocrFile(f)});
  root.querySelector('.kfetch').onclick=()=>fetchLink(urlIn.value);
  urlIn.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();fetchLink(urlIn.value)}};
  root.querySelector('.khand').onclick=()=>{say('');start({url:urlIn.value.trim(),source:'hand'})};
- return {fetchLink,start,state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
+ return {fetchLink,start,slicerFile,pickSlicer:()=>slcIn.click(),state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
 const dec=(v,d)=>{let x=(+v).toFixed(d).replace(/\.?0+$/,'');return lang==='en'?x:x.replace('.',',')};
 return {init,hm,pmin,pnum,dec,eur}})();
 (()=>{const root=document.querySelector('.kc:not(.kdlgw)');if(!root)return;const base=document.baseURI.replace(/[^/]*$/,'');
@@ -601,6 +627,10 @@ DIALOG_JS = r"""
   if(u&&ui.value!==u){ui.value=u;if(/makerworld\.com/i.test(u))C.fetchLink(u)}
   dlg.showModal()}
  document.querySelectorAll('.kcalc').forEach(b=>b.onclick=()=>open(b));
+ // Slicer-Datei aus der Schnellkalkulation: Dialog öffnen und dort die Datei wählen (mit „Datei behalten“) bzw. die gezogene Datei lesen
+ document.querySelectorAll('.kqslc').forEach(b=>{const k=b.closest('details').querySelector('.kcalc');b.onclick=()=>{open(k);C.pickSlicer()};
+  b.closest('details').addEventListener('drop',ev=>{const f=[...ev.dataTransfer.files].find(x=>/\.(3mf|gcode|gco|g)$/i.test(x.name));
+   if(f){ev.preventDefault();ev.stopImmediatePropagation();open(k);C.slicerFile(f)}},true)});
  take.onclick=()=>{const Q=C.quote(),S=C.state();if(!Q||!btn)return;
   if(btn.dataset.order){const f=document.createElement('form');f.method='post';f.action='calc/order';f.hidden=true;
    f.innerHTML='<input name="do" value="into"><input name="order"><input name="data">';f.order.value=btn.dataset.order;
@@ -612,5 +642,7 @@ DIALOG_JS = r"""
   set('est',PLCalc.hm(Q.minutes/n));set('est_g',Q.grams?PLCalc.dec(Q.grams/n,1):'');set('est_printer',Q.sel);
   set('est_cost',PLCalc.dec((Q.per_set+Q.extras/Q.sets)/n,2));{const c=f.querySelector('[name=est_cost]');if(c)c.dataset.manual=''}
   if(Q.price!=null){let v=Q.price.toFixed(2);if(lang!=='en')v=v.replace('.',',');set('agreed',v,1)}
+  {let h=f.querySelector('input[name=slicer]');const sl=C.payload().slicer;
+   if(sl){if(!h){h=document.createElement('input');h.type='hidden';h.name='slicer';f.appendChild(h)}h.value=JSON.stringify(sl)}else if(h)h.remove()}
   const d=f.querySelector('details.omore');if(d)d.open=true;close()}})();
 """

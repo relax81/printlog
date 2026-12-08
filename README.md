@@ -187,6 +187,17 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   (and the agreed price, if empty). Quicker still, when creating or **editing a free-text item**: under *Estimate and
   cost* paste a screenshot right there (Ctrl+V, drag & drop or 📋 *Paste screenshot*) or type time, grams and printer
   yourself; the cost per plate is calculated as you go and can be overwritten.
+- **Slicer file** – the most precise source for an estimate: in the calculator (and under *Estimate and cost* of an item)
+  choose 📄 *Slicer file* or drop the file onto it. Best is the sliced file from Bambu Studio or OrcaSlicer (**.gcode.3mf**,
+  *File → Export*): per plate printlog reads print time, filaments (type, colour, grams per slot), the plate name, the
+  objects on the plate (shown as *Parts*, used as plate names if the plate has none) and a small preview image; the
+  printer from the project is preselected. With a single plate the number of objects becomes *pieces per set*. A plain
+  **.gcode** (Bambu Studio, OrcaSlicer, PrusaSlicer …) counts as one plate; only its header and end are read. An unsliced
+  project .3mf has no times – printlog says so. The file is only read and **deleted right away**. Tick **Keep file** before
+  uploading to keep it: it is then attached to the item (📄 link to download) and deleted together with the item or order;
+  kept files that never make it into an order are removed after a day. They live under `/data/slicer` and are not part of
+  the ZIP backup. The item remembers the file name, so prints of that file are matched to it even if the print job is named
+  differently.
 - **Just printed** – a bar above the print list (*N new prints to review*) opens one card per finished print with
   everything that is still open, pre-filled: model (recognised or the bell's suggestion), order or project, customer (from
   the order, or whoever this model is usually printed for), quantity, work & accessories like last time, and storage location.
@@ -802,6 +813,18 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Noch schneller beim Anlegen oder **Bearbeiten einer Freitext-Position**: unter *Schätzung und Kosten* direkt einen
   Screenshot einfügen (Strg+V, hineinziehen oder 📋 *Screenshot einfügen*) oder Zeit, Gramm und Drucker selbst eintragen; die
   Kosten je Platte rechnen sich mit und lassen sich überschreiben.
+- **Slicer-Datei** – die genaueste Quelle für eine Schätzung: im Rechner (und unter *Schätzung und Kosten* einer Position)
+  📄 *Slicer-Datei* wählen oder die Datei hineinziehen. Am besten die geslicte Datei aus Bambu Studio oder OrcaSlicer
+  (**.gcode.3mf**, *Datei → Exportieren*): pro Platte liest printlog Druckzeit, Filamente (Typ, Farbe, Gramm pro Fach), den
+  Plattennamen, die Objekte auf der Platte (als *Teile* angezeigt, ohne Plattennamen auch als Name) und ein kleines
+  Vorschaubild; der Drucker aus dem Projekt ist vorausgewählt. Bei nur einer Platte wird die Anzahl der Objekte zu
+  *Stück pro Satz*. Reiner **.gcode** (Bambu Studio, OrcaSlicer, PrusaSlicer …) zählt als eine Platte; gelesen werden nur
+  Anfang und Ende. Ein ungeslictes Projekt-3MF hat keine Zeiten – printlog sagt das. Die Datei wird nur eingelesen und
+  **sofort gelöscht**. Mit dem Häkchen **Datei behalten** vor dem Hochladen bleibt sie: Sie hängt dann an der Position
+  (📄-Link zum Herunterladen) und wird mit der Position bzw. dem Auftrag gelöscht; behaltene Dateien, die nie in einen
+  Auftrag übernommen werden, verschwinden nach einem Tag. Sie liegen unter `/data/slicer` und sind nicht Teil der
+  ZIP-Sicherung. Die Position merkt sich den Dateinamen, Drucke dieser Datei werden ihr also auch dann zugeordnet, wenn der
+  Druckauftrag anders heißt.
 - **Neu gedruckt** – eine Leiste über der Druckliste (*N neue Drucke zum Durchsehen*) öffnet pro fertigem Druck eine Karte
   mit allem, was noch offen ist, vorbelegt: Modell (erkannt oder der Vorschlag der Glocke), Auftrag oder Projekt, Kunde (vom
   Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort.
