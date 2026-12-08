@@ -654,6 +654,9 @@ def _split_figure(store: Store, cid: int, now: float, L: Any) -> None:
     big = job(1, 430, 131.0, now - 2 * day, p1)  # Satz 2: alles auf einer Platte
     od.link(store, big, iid)
     parts.set_job(store, big, [1, 2, 3], model_id=mid)
+    from . import partfail  # Teil-Fehldruck: die Beine von Satz 2 sind misslungen, Rest gut
+    partfail.set_failed(store, big, [2])
+    store.update(big, defect="settings", job_note=L(("Beine mit Fäden, Rest gut", "Legs stringy, rest fine")))
     small = job(1, 95, 30.0, now - 0.3 * day, p2, file="Actionfigur_Ritter_klein.gcode.3mf")  # neue Datei: printlog fragt nach
     od.link(store, small, iid)
     store.update(small, parts_ask=1)

@@ -153,6 +153,9 @@ def _rewrite(store: Store, model_id: int, fn) -> None:  # noqa: ANN001
                             (json.dumps(fn(load(r["parts"]))), model_id, r["file"], r["plate"]))
     for r in store._conn.execute(f"SELECT id, parts FROM jobs WHERE {MINE} AND parts IS NOT NULL", (model_id, model_id)).fetchall():
         store._conn.execute("UPDATE jobs SET parts = ? WHERE id = ?", (json.dumps(fn(load(r["parts"]))), r["id"]))
+    # misslungene Teile eines Teil-Fehldrucks wandern mit (aufgeteilt: beide neuen Teile gelten als misslungen)
+    for r in store._conn.execute(f"SELECT id, fail_parts FROM jobs WHERE {MINE} AND fail_parts IS NOT NULL", (model_id, model_id)).fetchall():
+        store._conn.execute("UPDATE jobs SET fail_parts = ? WHERE id = ?", (json.dumps(fn(load(r["fail_parts"]))), r["id"]))
 
 
 def split(store: Store, model_id: int, part: int, name_a: str | None, name_b: str | None) -> int | None:

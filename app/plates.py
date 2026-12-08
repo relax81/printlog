@@ -23,6 +23,7 @@ import time
 from typing import Any
 
 from .db import Store
+from .defects import fail_parts, partial
 from .i18n import N_, t
 
 STATES = ("print", "stock", "skip")
@@ -233,17 +234,24 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
     extra: dict[int, int] = {p: 0 for p in nums}
     extra_jobs: dict[int, list[dict[str, Any]]] = {p: [] for p in nums}
     loose = []
+    misses: list[tuple[int | None, int, dict[str, Any]]] = []
     for j in jobs:
         cols = [c for c in _parts.job_cols(j, ctx)[0] if c in nums]
+        bad = set(fail_parts(j)) & set(cols) if partial(j) else set()
+        if bad:  # Teil-Fehldruck: nur die guten Teile haken ab, die misslungenen bleiben offen
+            cols = [c for c in cols if c not in bad]
         if not cols:
-            loose.append(j)
+            if not bad:
+                loose.append(j)
             continue
         st = "done" if j["state"] == "done" else "running"
         s = next((s for s in range(1, qty + 1) if all(g[(s, c)]["state"] == "open" for c in cols)), None)
         if s is not None:
             for c in cols:
                 g[(s, c)] = {"state": st, "job": j}
+            misses += [(s, c, j) for c in bad]
             continue
+        misses += [(None, c, j) for c in bad]
         for c in cols:
             s = next((s for s in range(1, qty + 1) if g[(s, c)]["state"] == "open"), None)
             if s is not None:
@@ -256,6 +264,9 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
         if not cell:
             break
         g[cell] = {"state": "done" if j["state"] == "done" else "running", "job": j, "loose": True}
+    for s, c, j in misses:  # offenes Feld des misslungenen Teils im selben Satz markieren (bis der Nachdruck es füllt)
+        if s is not None and g[(s, c)]["state"] == "open" and "miss" not in g[(s, c)]:
+            g[(s, c)] = {**g[(s, c)], "miss": j}
     sets_done = sum(1 for s in range(1, qty + 1) if all(g[(s, p)]["state"] in ("done", "stock", "skip") for p in nums))
     open_cells = [(s, p) for (s, p), c in g.items() if c["state"] == "open"]
     running, seen = [], set()

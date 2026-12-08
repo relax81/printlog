@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from .costing import hourly_rate, material_notes, parse_materials
 from .db import Store, code_label
 from . import qr as _qr
-from .defects import apply_charge, charge_src, charge_text, charged, defect_label, no_charge
+from .defects import apply_charge, charge_src, charge_text, charged, defect_label, no_charge, partial
 from .i18n import N_, note as t_note, t, tn
 from .pages import _short, _status_of, fmt_hours, margins, price_base, print_hours, printers_of
 from .ui import STATIC_DIR, bon_tagline, fmt_date, fmt_dur, fmt_input, fmt_num, printer_names
@@ -145,7 +145,7 @@ def collect(store: Store, job: dict[str, Any], image_dir: Path, status: bool = T
     # Fehldruck: anteilig/fester Betrag/voll berechnen oder (ohne Berechnung) nichts
     base = due
     nocharge = no_charge(job) and has_customer
-    if charged(job) and has_customer:
+    if (charged(job) or partial(job)) and has_customer:
         due, src = apply_charge(job, due), charge_src(job, due)
     elif nocharge:
         due, src = 0.0, t("Fehldruck, wird nicht berechnet")
