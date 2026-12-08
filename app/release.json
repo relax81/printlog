@@ -1,6 +1,6 @@
 {
- "number": 93,
- "commit": "0e6dc54",
- "date": 1796695682,
- "subject": "Calculator: how often per plate, clear set wording, stock share booked on billing (#93)"
+ "number": 94,
+ "commit": "f543708",
+ "date": 1796698498,
+ "subject": "Orders: assign older prints to a specific plate (#94)"
 }
