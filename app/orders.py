@@ -257,16 +257,23 @@ def _due(text: Any) -> str | None:
 
 
 def create_order(store: Store, customer_id: int | None, title: str | None = None, due: Any = None,
-                 agreed_price: float | None = None, note: str | None = None) -> int:
+                 agreed_price: float | None = None, note: str | None = None, gift: bool = False) -> int:
+    if gift:
+        agreed_price = None
     with store._lock, store._conn:
         cur = store._conn.execute(
-            "INSERT INTO orders (customer_id, title, due, agreed_price, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (customer_id, (title or "").strip()[:120] or None, _due(due), agreed_price, (note or "").strip() or None, time.time()))
+            "INSERT INTO orders (customer_id, title, due, agreed_price, note, gift, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (customer_id, (title or "").strip()[:120] or None, _due(due), agreed_price, (note or "").strip() or None,
+             1 if gift else None, time.time()))
         return int(cur.lastrowid)
 
 
 def save_order(store: Store, oid: int, **f: Any) -> None:
-    allowed = {k: v for k, v in f.items() if k in ("customer_id", "title", "due", "agreed_price", "note", "closed")}
+    allowed = {k: v for k, v in f.items() if k in ("customer_id", "title", "due", "agreed_price", "note", "closed", "gift")}
+    if "gift" in allowed:
+        allowed["gift"] = 1 if allowed["gift"] else None
+        if allowed["gift"]:
+            allowed["agreed_price"] = None
     if "due" in allowed:
         allowed["due"] = _due(allowed["due"])
     if "title" in allowed:
@@ -479,7 +486,9 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         return None, t("Abrechnen hat nicht geklappt.")
     if o.get("customer_id"):
         store.assign_customer([target], o["customer_id"])
-    if o.get("agreed_price") is not None:
+    if o.get("gift"):
+        store.update(target, gift=1)
+    elif o.get("agreed_price") is not None:
         store.update(target, final_price=o["agreed_price"])
     tj = store.get(target) or {}
     if tj.get("kind") == "project" and o["items"]:
@@ -490,7 +499,7 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
     notes: list[str] = []
     for i in o["items"]:
         if i.get("pl") and i["pl"]["n_stock"]:
-            notes += _plates.book_stock(store, i, o.get("customer_id"), free=o.get("agreed_price") is not None)
+            notes += _plates.book_stock(store, i, o.get("customer_id"), free=bool(o.get("gift")) or o.get("agreed_price") is not None)
     extra = surplus(o) if stock else 0
     if extra:
         tj = store.get(target) or {}
@@ -776,13 +785,17 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     if o["state"] in ("done", "billed"):
         est = estimate(o)
         price = o.get("agreed_price") if o.get("agreed_price") is not None else est["price"]
-        if o["state"] == "billed" and o.get("billed"):
+        if o.get("gift"):
+            price = None
+        elif o["state"] == "billed" and o.get("billed"):
             from .pages import amount_due
             price = amount_due(o["billed"])  # echter Preis des Projekts statt Schätzung
         bits = []
         if o["state"] == "billed":
             bits.append(e(t("abgerechnet")))
-        if price is not None:
+        if o.get("gift"):
+            bits.append(f'<span class="ogift">{e(t("🎁 Geschenk"))}</span>')
+        elif price is not None:
             bits.append(f'<b class="calc">{fmt_num(price, 2, "€")}</b>')
         foot += f'<div class="ofoot">{" · ".join(bits)}</div>'
     title = e(o.get("title") or "")
@@ -874,7 +887,7 @@ document.querySelectorAll('.oseg button').forEach(b=>b.onclick=()=>{
 
 # ---- Seite „Auftrag“ ----------------------------------------------------------------
 
-def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] | None = None) -> str:
+def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] | None = None, store: Store | None = None) -> str:
     """Zusatzfelder einer Position: Projektlink und, für Freitext, eine Schnellkalkulation (Platten, Stück pro Platte,
     Druckzeit, Gramm, Drucker, Kosten je Platte) mit Screenshot-Einfügen direkt im Formular."""
     i = i or {}
@@ -893,37 +906,131 @@ def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] 
             + (f'<label>{e(t("Drucker"))}<select name="est_printer">{opts}</select></label>' if opts else "")
             + f'<label>{e(t("Kosten je Platte"))}<input name="est_cost" inputmode="decimal" class="num" value="{fmt_input(round(cost, 2)) if cost is not None else ""}" placeholder="€"></label>')
     open_ = " open" if i or est else ""
+    sc = _calc.stored(i) if store is not None and i else None
+    calc_box = (f'<div class="kqcalc">{_calc.table_html(store, sc)}</div>'
+                f'<input type="hidden" name="calc" value="{e(json.dumps(sc, ensure_ascii=False))}">') if sc and store is not None else ""
+    hide = ' style="display:none"' if calc_box else ""
     return (f'{link}<details class="w omore kq"{open_}><summary>{e(t("Schätzung und Kosten (für Neues)"))}</summary>'
             f'<div class="kqsrc"><label class="btn sm kqfile">📋 {e(t("Screenshot einfügen"))}<input type="file" accept="image/*" hidden></label>'
             f'<button type="button" class="btn sm kqslc" title="{e(t("Geslicte Datei aus Bambu Studio oder OrcaSlicer (.gcode.3mf) oder G-Code: Platten, Zeit, Filament und Teile werden ausgelesen"))}">📄 {e(t("Slicer-Datei"))}</button>'
             f'<small class="muted">{e(t("Bambu Studio oder MakerWorld: Strg+V, hierher ziehen oder auswählen. Oder die Werte unten eintragen."))}</small>'
             f'<button type="button" class="btn sm lnk kcalc">🧮 {e(t("Ausführlich kalkulieren"))}</button></div>'
             f'<div class="kqmsg muted"></div>'
-            f'<div class="omg">{more}</div>'
-            f'<small class="muted">{e(t("Kosten je Platte rechnet sich aus Zeit, Gramm und Drucker, du kannst sie auch selbst eintragen. Sobald ein Druck da ist, zählen dessen Werte."))}</small></details>')
+            f'{calc_box}<div class="omg"{hide}>{more}</div>'
+            f'<small class="muted kqnote"{hide}>{e(t("Kosten je Platte rechnet sich aus Zeit, Gramm und Drucker, du kannst sie auch selbst eintragen. Sobald ein Druck da ist, zählen dessen Werte."))}</small></details>')
 
 
 def _calc_printers(store: Store) -> list[tuple[str, str]]:
     return [(p["key"], p["name"]) for p in _calc.params(store)["printers"]]
 
 
+def _gift_box(on: bool = False) -> str:
+    """Häkchen „Geschenk“: Auftrag ohne Preis, nie offen; beim Abrechnen wird das Projekt als verschenkt markiert."""
+    return (f'<label class="w ogiftbox"><input type="checkbox" name="gift" value="1"{" checked" if on else ""} onchange="this.form.agreed.disabled=this.checked">'
+            f'<span><b>🎁 {e(t("Geschenk"))}</b><small>{e(t("Wird verschenkt: kein Preis, zählt nirgends als offen. Kosten bleiben in der Statistik."))}</small></span></label>')
+
+
+def _tile(src: str, icon: str, title: str, sub: str) -> str:
+    return f'<button type="button" class="ntile" data-src="{src}"><i>{icon}</i><b>{e(title)}</b><small>{e(sub)}</small></button>'
+
+
 def page_new(store: Store, customer_id: int | None = None) -> str:
+    """Neuer Auftrag: 1 Was wird gedruckt? (Quellen als Kacheln, nicht eingeklappt), 2 Für wen und bis wann?, 3 Preis mit
+    Häkchen „Geschenk“, darunter Notiz. Die Kacheln öffnen den Rechner; übernommen wird die Platten-Tabelle."""
     c = store.customer(customer_id) if customer_id else None
-    form = (f'<form method="post" action="orders" class="oform card">'
-            f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c["name"]) if c else ""}" autocomplete="off" '
-            f'placeholder="{e(t("Name (neu oder vorhanden)"))}"></label>'
-            f'<label>{e(t("Titel"))}<input name="title" maxlength="120" placeholder="{e(t("z. B. Nachbestellung Herbst"))}"></label>'
-            f'<label>{e(t("Bis"))}<input type="date" name="due"></label>'
-            f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" inputmode="decimal" placeholder="{e(t("optional, €"))}"></label>'
-            f'<label class="w">{e(t("Erste Position"))}<span class="orow2"><input name="item" list="modellist" autocomplete="off" '
+    tiles = (_tile("slc", "📄", t("Slicer-Datei"), t(".gcode.3mf oder .gcode, hierher ziehen"))
+             + _tile("shot", "📋", t("Screenshot"), t("Bambu Studio oder MakerWorld, Strg+V"))
+             + _tile("link", "🔗", t("MakerWorld-Link"), t("Profile, Platten, Gramm"))
+             + _tile("hand", "✏️", t("Von Hand"), t("Zeit, Gramm, Drucker")))
+    what = (f'<section class="card ncard n1"><h3><i>1</i>{e(t("Was wird gedruckt?"))}</h3>'
+            f'<span class="orow2"><input name="item" list="modellist" autocomplete="off" aria-label="{e(t("Position"))}" '
             f'placeholder="{e(t("Modell oder Freitext …"))}"><input name="qty" inputmode="numeric" value="1" class="num" aria-label="{e(t("Stück"))}"></span>'
-            f'<small class="muted">{e(t("Ein bekanntes Modell aus der Liste oder Freitext für etwas, das du noch nie gedruckt hast."))}</small></label>'
-            f'{_item_more(None, _calc_printers(store))}'
-            f'<label class="w">{e(t("Notiz"))}<textarea name="note" rows="6" class="onotes" placeholder="{e(t("Wünsche, Farben, Maße, Absprachen …"))}"></textarea></label>'
-            f'<div class="w obtns"><a class="btn" href="orders">{e(t("Abbrechen"))}</a><button class="btn primary">{e(t("Auftrag anlegen"))}</button></div>'
-            f'</form>{_custlist(store)}{_modellist(store)}{_calc.dialog(store)}')
+            f'<div class="ndrop"><div class="ntiles">{tiles}</div>'
+            f'<div class="nfoot"><small class="muted nkeeptxt" data-on="{e(t("Datei bleibt an der Position und ist dort herunterladbar."))}" '
+            f'data-off="{e(t("Datei wird nach dem Einlesen gelöscht."))}">{e(t("Datei wird nach dem Einlesen gelöscht."))}</small>'
+            f'<label class="nkeep"><input type="checkbox" class="nkeepin"> {e(t("Datei behalten"))}</label></div></div>'
+            f'<div class="kqslot"></div>'
+            f'<small class="muted nhint">{e(t("Ein bekanntes Modell aus der Liste braucht keine Schätzung. Für Neues: Kachel wählen, danach steht hier die Tabelle mit allen Platten (Teile, Drucker, Zeit, Gramm, Kosten)."))}</small>'
+            f'<div class="oform nmore">{_item_more(None, _calc_printers(store))}</div></section>')
+    who = (f'<section class="card ncard n2"><h3><i>2</i>{e(t("Für wen und bis wann?"))}</h3>'
+           f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c["name"]) if c else ""}" autocomplete="off" '
+           f'placeholder="{e(t("Name (neu oder vorhanden)"))}"></label>'
+           f'<label>{e(t("Titel"))}<input name="title" maxlength="120" placeholder="{e(t("z. B. Nachbestellung Herbst"))}"></label>'
+           f'<label>{e(t("Bis"))}<input type="date" name="due"></label></section>')
+    price = (f'<section class="card ncard n3"><h3><i>3</i>{e(t("Preis"))}</h3>'
+             f'<div class="nprice" hidden><span>{e(t("Kalkuliert:"))} <b class="ncost"></b> {e(t("Kosten"))}</span>'
+             f'<button type="button" class="btn lnk ntakep"></button></div>'
+             f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" class="nagreed" inputmode="decimal" placeholder="{e(t("optional, €"))}"></label>'
+             f'{_gift_box()}</section>')
+    note = (f'<section class="card ncard n4"><label>{e(t("Notiz"))}<textarea name="note" rows="4" class="onotes" '
+            f'placeholder="{e(t("Wünsche, Farben, Maße, Absprachen …"))}"></textarea></label>'
+            f'<div class="obtns"><a class="btn" href="orders">{e(t("Abbrechen"))}</a><button class="btn primary">{e(t("Auftrag anlegen"))}</button></div></section>')
+    form = (f'<form method="post" action="orders" class="nform"><div class="ngrid">{what}<div class="ncol">{who}{price}</div></div>{note}</form>'
+            f'{_custlist(store)}{_modellist(store)}{_calc.dialog(store)}')
     body = f'<a class="back" href="orders">← {e(t("alle Aufträge"))}</a><h2>＋ {e(t("Neuer Auftrag"))}</h2>{form}'
-    return layout(t("Neuer Auftrag"), "orders", f'<style>{CSS}{_calc.CSS}</style>{body}', _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS)
+    return layout(t("Neuer Auftrag"), "orders", f'<style>{CSS}{_calc.CSS}{NEW_CSS}</style>{body}',
+                  _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + NEW_JS)
+
+
+NEW_CSS = """
+.nform{margin:8px 0 14px}.ngrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.ncol{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.ncard input,.ncard textarea,.ncard select{min-width:0;max-width:100%;box-sizing:border-box}.ncard{padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0}.n4{margin-top:16px}
+.ncard h3{display:flex;align-items:center;gap:10px;margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ncard h3 i{font-style:normal;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;
+ background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-size:12.5px;letter-spacing:0}
+.ncard label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:600}
+.ncard input,.ncard textarea{font:inherit;color:var(--fg)}.n1 .orow2{display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:10px}
+.ndrop{border:2px dashed color-mix(in srgb,var(--accent) 55%,transparent);border-radius:14px;padding:12px;
+ background:color-mix(in srgb,var(--accent) 5%,transparent);display:grid;gap:10px}.ndrop.kdrop{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.ntiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ntile{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 8px;cursor:pointer;
+ display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}
+.ntile:hover,.ntile:focus-visible{border-color:var(--accent);outline:none}.ntile i{font-style:normal;font-size:26px;line-height:1.2}
+.ntile b{font-size:14.5px}.ntile small{color:var(--muted);font-size:12px;line-height:1.35}
+.nfoot{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.nfoot small{flex:1 1 200px}
+.ncard label.nkeep{flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-weight:500}
+.nhint{font-size:12.5px}.nmore .kqfile,.nmore .kqslc{display:none}.ntakep{color:var(--accent);font-weight:600}.nprice.off{opacity:.45}.kqslot:empty{display:none}.kqslot+.nhint{display:none}.kqslot:empty+.nhint{display:block}
+.nmore.oform{padding:0;margin:0;grid-template-columns:1fr;background:none;border:0}
+.nprice{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13.5px}.nprice[hidden]{display:none}.nprice span{flex:1 1 auto}
+.ncard .nagreed{font-size:20px;font-weight:700;padding:10px 12px}.ncard .nagreed:disabled{opacity:.45;text-decoration:line-through}
+.ogiftbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.ncard label.ogiftbox,.oform label.ogiftbox{flex-direction:row;align-items:flex-start;gap:10px;color:var(--fg);font-weight:500;cursor:pointer}
+.ogiftbox input{margin-top:3px;width:18px;height:18px}.ogiftbox span{display:grid;gap:2px}.ogiftbox small{color:var(--muted);font-size:12.5px;font-weight:400}
+.ogiftbox:has(input:checked){border-color:#b07cf0;background:color-mix(in srgb,#b07cf0 10%,transparent)}
+.n4 .obtns{display:flex;justify-content:flex-end;gap:10px}.ogift{color:#b07cf0;font-weight:600}
+@media (max-width:900px){.ngrid{grid-template-columns:minmax(0,1fr)}.ncol{min-width:0}}
+@media (max-width:560px){.ncard{padding:14px}.ntiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ntile{padding:10px 6px}
+ .ntile i{font-size:22px}.ntile small{font-size:11.5px}.ndrop{padding:8px}.n1 .orow2{grid-template-columns:minmax(0,1fr) 64px}
+ .n4 .obtns .btn{flex:1}}
+"""
+
+# Neuer Auftrag: Kacheln öffnen den Rechner-Dialog (Slicer-Datei, Screenshot, Link, von Hand), Datei oder Bild auf die
+# Fläche ziehen bzw. einfügen, „Datei behalten“, kalkulierten Preis übernehmen, Geschenk sperrt den Preis.
+NEW_JS = r"""
+(()=>{const f=document.querySelector('form.nform'),dlg=document.getElementById('kdlg');if(!f||!dlg||!dlg.openFor)return;
+ const k=f.querySelector('.kcalc'),keep=f.querySelector('.nkeepin'),kt=f.querySelector('.nkeeptxt'),drop=f.querySelector('.ndrop');
+ const lang=document.documentElement.lang||'de';
+ function go(){dlg.openFor(k);const C=dlg.calc(),kk=dlg.querySelector('.kkeepin');if(kk)kk.checked=keep.checked;return C}
+ keep.onchange=()=>{kt.textContent=keep.checked?kt.dataset.on:kt.dataset.off};
+ f.querySelectorAll('.ntile').forEach(b=>b.onclick=()=>{const C=go(),s=b.dataset.src;
+  if(s==='slc')C.pickSlicer();else if(s==='shot')dlg.querySelector('.kshotin').click();
+  else if(s==='link')dlg.querySelector('.kurlin').focus();else{const h=dlg.querySelector('.khand');if(h)h.click()}});
+ const isSlc=x=>/\.(3mf|gcode|gco|g)$/i.test(x.name);
+ drop.addEventListener('dragover',ev=>{ev.preventDefault();drop.classList.add('kdrop')});
+ drop.addEventListener('dragleave',ev=>{if(!drop.contains(ev.relatedTarget))drop.classList.remove('kdrop')});
+ drop.addEventListener('drop',ev=>{ev.preventDefault();drop.classList.remove('kdrop');const fs=[...ev.dataTransfer.files];
+  const s=fs.find(isSlc);if(s){go().slicerFile(s);return}const i=fs.find(x=>x.type.startsWith('image/'));if(i)go().ocrFile(i)});
+ document.addEventListener('paste',ev=>{if(dlg.open)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='checkbox'){
+   const it0=[...(ev.clipboardData||{}).items||[]].find(i=>i.type&&i.type.startsWith('image/'));if(!it0)return}
+  const it=[...(ev.clipboardData||{}).items||[]].find(i=>i.type&&i.type.startsWith('image/'));if(!it)return;
+  ev.preventDefault();ev.stopImmediatePropagation();go().ocrFile(it.getAsFile())},true);
+ const box=f.querySelector('.nprice'),ag=f.querySelector('.nagreed'),gift=f.querySelector('input[name=gift]'),tp=f.querySelector('.ntakep');
+ const eur=v=>{let x=v.toFixed(2);return lang==='en'?x:x.replace('.',',')};
+ f.addEventListener('kcalc',ev=>{const Q=ev.detail;if(!Q){box.hidden=true;return}
+  f.querySelector('.ncost').textContent=PLCalc.eur(Q.cost);box.hidden=false;
+  if(Q.price!=null){tp.hidden=false;tp.textContent=_t("{p} übernehmen").replace('{p}',PLCalc.eur(Q.price));tp.onclick=()=>{ag.value=eur(Q.price)}}else tp.hidden=true});
+ const sync=()=>{ag.disabled=gift.checked;box.classList.toggle('off',gift.checked)};gift.onchange=sync;sync()})();
+"""
 
 
 def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False) -> str:
@@ -954,7 +1061,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c_name)}" autocomplete="off"></label>'
             f'<label>{e(t("Titel"))}<input name="title" maxlength="120" value="{e(o.get("title") or "")}"></label>'
             f'<label>{e(t("Bis"))}<input type="date" name="due" value="{e(o.get("due") or "")}"></label>'
-            f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" inputmode="decimal" value="{fmt_input(o.get("agreed_price")) if o.get("agreed_price") is not None else ""}" placeholder="{e(t("optional, €"))}"></label>'
+            f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" inputmode="decimal" value="{fmt_input(o.get("agreed_price")) if o.get("agreed_price") is not None else ""}" placeholder="{e(t("optional, €"))}"{" disabled" if o.get("gift") else ""}></label>'
+            f'{_gift_box(bool(o.get("gift")))}'
             f'<label class="w">{e(t("Notiz"))}<textarea name="note" rows="6" class="onotes">{e(o.get("note") or "")}</textarea></label>'
             f'<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
 
@@ -966,6 +1074,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     if st == "billed" and o.get("billed"):
         from .pages import amount_due
         price, price_sub = amount_due(o["billed"]), t("Endpreis")
+    if o.get("gift"):
+        price, price_sub = None, t("Geschenk, wird nicht berechnet")
     pct = est["done"] / est["qty"] * 100 if est["qty"] else 0
     rest = (f'~ {fmt_hours(est["rest_min"] / 60)}' if est["rest_min"] else ("–" if est["plates"] else "✓"))
     rest_sub = (tn(est["plates"], "{n} Platte", "{n} Platten") if est["plates"] else t("alles gedruckt"))
@@ -976,7 +1086,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
           f'<div><small>{e(t("Druckzeit bisher"))}</small><b>{fmt_hours(est["hours"]) if est["hours"] else "–"}</b><em>{e(tn(est["n_jobs"], "{n} Druck", "{n} Drucke"))}</em></div>'
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
           f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em></div>'
-          f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else "–"}</b><em>{e(price_sub)}</em></div></div>')
+          f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b><em>{e(price_sub)}</em></div></div>')
 
     # Positionen
     prs = _calc_printers(store)
@@ -1023,7 +1133,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         rows += (f'<form method="post" action="{act}" class="oform oitem card" id="oi{i["id"]}" hidden><input type="hidden" name="do" value="item">'
                  f'<input type="hidden" name="item" value="{i["id"]}">'
                  + (f'<label class="w">{e(t("Name"))}<input name="name" maxlength="120" value="{e(i.get("name") or "")}"></label>' if not i["model_id"] else "")
-                 + f'{_item_more(i, prs)}<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
+                 + f'{_item_more(i, prs, store)}<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
         rows += _plate_box(store, o, i, act)
     if not rows:
         rows = f'<p class="muted">{e(t("Noch keine Positionen. Füge ein Modell oder Freitext hinzu."))}</p>'
@@ -1090,7 +1200,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         ready = st == "done"
         txt = (t("Alles gedruckt. „Zur Abrechnung“ fasst die Drucke zum Projekt zusammen, danach Endpreis, Zahlung und Übergabe wie gewohnt.")
                if ready else t("Sind alle Positionen gedruckt, rückt der Auftrag in „Fertig · abrechnen“. Abrechnen geht auch vorher."))
-        if o.get("agreed_price") is not None:
+        if o.get("gift"):
+            txt += " " + t("Als Geschenk markiert: Das Projekt wird als verschenkt abgerechnet.")
+        elif o.get("agreed_price") is not None:
             txt += " " + t("Der vereinbarte Preis {p} wird Endpreis.", p=fmt_num(o["agreed_price"], 2, "€"))
         n_extra = surplus(o)
         extra = (f'<label class="ostock"><input type="checkbox" name="stock" value="1" checked> '
@@ -1151,10 +1263,15 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             meta.append("~" + fmt_hours(p["min"] / 60))
         if p["g"]:
             meta.append(fmt_num(p["g"], 0, "g"))
+        if p.get("est"):  # Schätzung aus der Kalkulation: Kosten und Drucker dazu
+            if p["cost"] is not None:
+                meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
+            if p.get("est_printer"):
+                meta.append(names.get(p["est_printer"], p["est_printer"]))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         if not p["n"]:
-            meta.append(t("noch nie gedruckt"))
+            meta.append(t("Schätzung, noch nie gedruckt") if p.get("est") else t("noch nie gedruckt"))
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -1196,7 +1313,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             pm = store._conn.execute("SELECT name FROM models WHERE id = ?", (p["part_model_id"],)).fetchone()
             if pm:
                 part = f' <span class="ptag">🔗 {e(pm["name"])}</span>'
-        return (f'<tr><td><div class="pl"><span class="pnr">{p["plate"]}</span><div><b>{e(p["name"])}</b>{part}'
+        img = f'<img class="pimg" src="images/{e(p["thumb"])}" alt="" loading="lazy">' if p.get("thumb") else ""
+        parts = f'<small class="pparts">{e(t("Teile:"))} {e(p["parts"])}</small>' if p.get("parts") and p["parts"] != p["name"] else ""
+        return (f'<tr><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{part}{parts}'
                 f'<small>{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
 
     for p in order:
@@ -1570,6 +1689,7 @@ CSS = """
 .pm td:first-child{border-radius:9px 0 0 9px;min-width:180px}.pm td:last-child{border-radius:0 9px 9px 0}
 .pm td.pr{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}.pm td.pr .bad{color:var(--bad)}
 .pl{display:flex;gap:9px;align-items:center}.pl small{display:block;color:var(--muted);font-size:12px}
+.pimg{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);object-fit:cover;background:#22252a;flex:none}.pparts{display:block}
 .pnr{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:7px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:700;font-size:12.5px}
 .ptag{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:4px;white-space:nowrap}
 .osw{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin-left:2px}
@@ -1617,7 +1737,9 @@ def delete_deposit(store: Store, oid: int, pay_id: int) -> None:
 
 
 def price_of(o: dict[str, Any]) -> tuple[float | None, str]:
-    """(Preis, Herkunft): vereinbart, sonst geschätzt mit Kundenmarge."""
+    """(Preis, Herkunft): vereinbart, sonst geschätzt mit Kundenmarge; Geschenk ohne Preis."""
+    if o.get("gift"):
+        return None, t("🎁 Geschenk")
     if o.get("agreed_price") is not None:
         return o["agreed_price"], t("vereinbart")
     p = estimate(o)["price"]
@@ -1628,7 +1750,7 @@ def todo_orders(store: Store, customer_id: int | None = None) -> list[dict[str, 
     """Laufende Aufträge mit Kunde (der abgerechnet wird) und mindestens einem Druck oder einer Anzahlung."""
     out = []
     for o in all_orders(store, customer_id):
-        if o["state"] not in ("open", "running", "done") or not o.get("customer_id") or o.get("customer_nobill"):
+        if o["state"] not in ("open", "running", "done") or not o.get("customer_id") or o.get("customer_nobill") or o.get("gift"):
             continue
         o["deposits"] = deposits(store, o["id"])
         if any(i["jobs"] for i in o["items"]) or o["deposits"]:

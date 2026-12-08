@@ -175,10 +175,12 @@ def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
                                    "cost": ps0["cost"] / n if ps0.get("cost") is not None else None,
                                    "work": (ps0.get("work") or 0) / n} if ps0 else {}
             s = {**part_stats[pid], "n": 0}
+        est = not s.get("n") and (i.get("est_min") is not None or i.get("est_cost") is not None)  # Schätzung aus der Kalkulation
         out.append({"plate": p, "name": i.get("name") or t("Platte {n}", n=p), "named": bool(i.get("name")),
                     "grp": (i.get("grp") or "").strip() or None, "part_model_id": i.get("part_model_id"),
-                    "min": s.get("min"), "g": s.get("g"), "pieces": s.get("pieces") or 1,
-                    "cost": s.get("cost") if s.get("cost") is not None else item.get("est_cost"),
+                    "min": s.get("min") or i.get("est_min"), "g": s.get("g") or i.get("est_g"), "pieces": s.get("pieces") or 1,
+                    "cost": s.get("cost") if s.get("cost") is not None else (i.get("est_cost") if i.get("est_cost") is not None else item.get("est_cost")),
+                    "est": est, "est_printer": i.get("est_printer"), "parts": i.get("parts"), "thumb": i.get("thumb"),
                     "work": s.get("work") or 0.0, "colors": s.get("colors") or [], "want": wanted.get(p) or [], "n": s.get("n") or 0})
     return out
 
@@ -358,6 +360,32 @@ def save_plates(store: Store, item: dict[str, Any], rows: list[dict[str, Any]], 
             elif name or grp or part:
                 store._conn.execute(f"INSERT INTO plate_info ({key}, plate, name, grp, part_model_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                                     (val, p, name, grp, part, time.time()))
+
+
+def save_estimates(store: Store, item_id: int, rows: list[dict[str, Any]]) -> None:
+    """Platten einer Freitext-Position aus einer Kalkulation: Name, Teile, Zeit, Gramm, Kosten, Drucker, Bild, Farben.
+
+    Ersetzt die bisherigen Platten-Einträge der Position (Nummer = Reihenfolge der mitgerechneten Platten)."""
+    with store._lock, store._conn:
+        store._conn.execute("DELETE FROM plate_info WHERE item_id = ?", (item_id,))
+        store._conn.execute("DELETE FROM plate_colors WHERE item_id = ?", (item_id,))
+        for r in rows[:MAX_PLATES]:
+            store._conn.execute(
+                "INSERT INTO plate_info (item_id, plate, name, est_min, est_g, est_cost, est_printer, parts, thumb, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (item_id, int(r["plate"]), (r.get("name") or "").strip()[:80] or None, r.get("est_min"), r.get("est_g"),
+                 r.get("est_cost"), r.get("est_printer"), (r.get("parts") or "")[:300] or None, r.get("thumb"), time.time()))
+            cols = parse_colors(r.get("colors") or [])
+            if cols:
+                store._conn.execute("INSERT OR REPLACE INTO plate_colors (item_id, plate, colors) VALUES (?, ?, ?)",
+                                    (item_id, int(r["plate"]), json.dumps(cols)))
+
+
+def clear_estimates(store: Store, item_id: int) -> None:
+    """Kalkulation von der Position nehmen: Schätzwerte pro Platte weg, Namen bleiben."""
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE plate_info SET est_min = NULL, est_g = NULL, est_cost = NULL, est_printer = NULL, "
+                            "parts = NULL, thumb = NULL WHERE item_id = ?", (item_id,))
 
 
 def adopt(store: Store, item_id: int, model_id: int) -> None:

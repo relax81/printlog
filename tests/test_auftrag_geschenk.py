@@ -1,0 +1,66 @@
+"""Neuer Auftrag: Häkchen „Geschenk“ und die neue Seite mit Kacheln.
+
+Aufruf: python -m pytest tests
+"""
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import models as mdl  # noqa: E402
+from app import orders as od  # noqa: E402
+from app.db import Store  # noqa: E402
+from app.pages import billable  # noqa: E402
+
+
+def _store() -> Store:
+    return Store(Path(tempfile.mkdtemp()) / "t.db")
+
+
+def _job(store: Store, name: str, mid: int, qty: int = 2) -> int:
+    now = time.time()
+    return store.insert(printer="h2s", task_name=name, state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                        cost_total=2.0, cost_work=0.0, filament_g=40.0, quantity=qty, model_id=mid, model_state="auto", created_at=now)
+
+
+def test_geschenk_ohne_preis_nie_offen_und_verschenkt_abgerechnet() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Oma", None, None, None)
+    mid = mdl.create_model(store, "Vase")
+    oid = od.create_order(store, cid, "Geburtstag", None, 12.0, None, gift=True)
+    o = od.order(store, oid)
+    assert o["gift"] == 1 and o["agreed_price"] is None  # Preis fällt weg
+    assert od.price_of(o)[0] is None
+    it = od.add_item(store, oid, mid, None, 2)
+    j = _job(store, "Vase", mid)
+    od.link(store, j, it)
+    assert not od.todo_orders(store)  # zählt nicht als offen
+    html = od.page_order(store, od.order(store, oid))
+    assert "Geschenk" in html or "Gift" in html
+    target, err = od.bill(store, oid)
+    assert err is None and target
+    job = store.get(target)
+    assert job["gift"] == 1 and not job.get("final_price")
+    assert not billable(job) or job["gift"]
+
+    # Häkchen wieder weg: normaler Auftrag mit Preis
+    oid2 = od.create_order(store, cid, "Normal", None, None, None)
+    od.save_order(store, oid2, gift=True, agreed_price=5.0)
+    assert od.order(store, oid2)["agreed_price"] is None
+    od.save_order(store, oid2, gift=False, agreed_price=5.0)
+    o2 = od.order(store, oid2)
+    assert not o2["gift"] and o2["agreed_price"] == 5.0
+
+
+def test_neue_seite_kacheln_sichtbar() -> None:
+    store = _store()
+    html = od.page_new(store)
+    for src in ("slc", "shot", "link", "hand"):
+        assert f'data-src="{src}"' in html
+    assert 'name="gift"' in html and 'class="kqslot"' in html and "nkeepin" in html
+    # Kacheln liegen nicht in einem eingeklappten Bereich
+    form = html[html.index("<form method=\"post\" action=\"orders\""):]
+    assert form.index("class=\"ndrop\"") < form.index("<details")

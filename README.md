@@ -125,6 +125,11 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
   For free text you can enter an optional estimate (plates per set, pieces per plate, print time per plate) right away;
   ✏️ next to an item edits these later. The link is copied to the prints assigned to the item.
+  **New order** is laid out in three cards: *1 What gets printed?* with the sources as large tiles right on the page
+  (slicer file, screenshot, MakerWorld link, by hand – drop a file or paste a screenshot onto it, *Keep file* next to it),
+  after which the per-plate table appears there; *2 For whom and by when?*; *3 Price* with the calculated price to take
+  over in one click and a **🎁 Gift** tick: the order has no price, never counts as open, and *To billing* marks the project
+  as given away (costs stay in the statistics). The tick is also under ✏️ *Edit* of an order.
   The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). Assign prints to an item and
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
@@ -183,7 +188,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   MakerWorld does not list as compatible are greyed out. Each plate also has its own **printer** dropdown (e.g. legs on
   the A1 mini, multicolour parts on the H2C): as soon as a plate uses a different printer, the table shows **Your split**
   on top (each plate with its printer, ≈ cost per plate shown at the plate) and the price uses it; tapping a printer below
-  puts all plates back on that one. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
+  puts all plates back on that one. After *Apply* the item keeps the calculation **per plate** instead of averages: a table
+  with every plate (preview, parts, printer, time, grams, cost), the total per set and the price; *🧮 Change* reopens the
+  calculation, *✕ Remove* brings back the plain fields. On the order page each part shows its estimate (≈ cost, printer)
+  until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
   or a customer's) you get the price and the price per piece. **Create as new order** or **Add** to an open order makes a
   free-text item with plates, print time and cost per plate (plate names included), so the order shows an estimated price
   right away. In the new-order form and on an order page the same calculator opens as a dialog and fills in the item
@@ -748,7 +756,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
   haben; lässt du die Position leer, wird der Seitentitel ihr Name. Für Freitext trägst du gleich beim Anlegen optional eine
   Schätzung ein (Platten pro Satz, Stück pro Platte, Druckzeit je Platte); ✏️ neben der Position ändert das später. Der Link
-  wandert an die Drucke, die der Position zugeordnet werden. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
+  wandert an die Drucke, die der Position zugeordnet werden. **Neuer Auftrag** besteht aus drei Karten: *1 Was wird
+  gedruckt?* mit den Quellen als große Kacheln direkt auf der Seite (Slicer-Datei, Screenshot, MakerWorld-Link, von Hand –
+  Datei hineinziehen oder Screenshot einfügen, daneben *Datei behalten*), danach steht dort die Tabelle pro Platte; *2 Für
+  wen und bis wann?*; *3 Preis* mit dem kalkulierten Preis zum Übernehmen per Klick und dem Häkchen **🎁 Geschenk**: Der
+  Auftrag hat keinen Preis, zählt nirgends als offen, und *Zur Abrechnung* markiert das Projekt als verschenkt (Kosten
+  bleiben in der Statistik). Das Häkchen gibt es auch unter ✏️ *Bearbeiten* eines Auftrags. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
   als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
   fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
@@ -811,7 +824,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Jede Platte hat außerdem eine eigene
   **Drucker**-Auswahl (z. B. Beine auf dem A1 mini, Mehrfarbiges auf dem H2C): Sobald eine Platte auf einem anderen Drucker
   liegt, zeigt die Tabelle oben **Deine Aufteilung** (jede Platte mit ihrem Drucker, ≈ Kosten pro Platte an der Platte) und
-  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Das ist nur die erste
+  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Nach *Übernehmen*
+  behält die Position die Kalkulation **pro Platte** statt Durchschnittswerten: eine Tabelle mit jeder Platte (Vorschau,
+  Teile, Drucker, Zeit, Gramm, Kosten), der Summe pro Satz und dem Preis; *🧮 Ändern* öffnet die Kalkulation wieder,
+  *✕ Entfernen* holt die einfachen Felder zurück. Auf der Auftragsseite zeigt jedes Teil seine Schätzung (≈ Kosten,
+  Drucker), bis es gedruckt ist, und *Noch zu drucken* rechnet mit den Zeiten der einzelnen Platten. Das ist nur die erste
   Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
   Marge (allgemein oder die eines Kunden) gibt es den Preis und den Preis pro Stück. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an
