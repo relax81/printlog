@@ -1,6 +1,6 @@
 {
- "number": 94,
- "commit": "f543708",
- "date": 1796698498,
- "subject": "Orders: assign older prints to a specific plate (#94)"
+ "number": 95,
+ "commit": "461e520",
+ "date": 1796699729,
+ "subject": "Pick matching prints in the plate menu; keep item name when assigning a single part (#95)"
 }
