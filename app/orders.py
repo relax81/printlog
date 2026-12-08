@@ -393,6 +393,10 @@ def link(store: Store, job_id: int, item_id: int | None, state: str = "confirmed
     with store._lock, store._conn:
         store._conn.execute("UPDATE jobs SET order_item_id = ?, order_state = ?, order_cands = NULL WHERE id = ?",
                             (item_id, state if item_id is not None else "none", job_id))
+        # Teile, die am Druck ohne Auftrag eingetragen waren, gelten nicht mehr: im Auftrag zählen dessen Teile.
+        # War nur ein Teil misslungen, ist es wieder die ganze Platte, bis du dort die guten Teile wählst.
+        store._conn.execute("UPDATE jobs SET scrap = CASE WHEN fail_parts IS NOT NULL THEN 1 ELSE scrap END, fail_names = NULL, "
+                            "fail_parts = NULL, fail_share = NULL, fail_src = NULL WHERE id = ? AND fail_names IS NOT NULL", (job_id,))
     if cid:
         store.assign_customer([job_id], cid)
     if item_id is not None:
@@ -1369,7 +1373,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             pchip = ""
             if pctx is not None and (j.get("gcode_plate") or j.get("parts")):
                 cols, src = _parts.job_cols(j, pctx)
-                bad = set(fail_parts(j)) if partial(j) else set()
+                bad = set(fail_parts(j)) if partial(j) and not j.get("fail_names") else set()
                 if cols and bad:  # misslungene Teile durchgestrichen
                     lab_h = ", ".join(f'<s class="tfx">{e(pnames.get(c) or t("Platte {n}", n=c))}</s>' if c in bad
                                       else e(pnames.get(c) or t("Platte {n}", n=c)) for c in cols)
@@ -1515,8 +1519,12 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 meta.append(names.get(p["est_printer"], p["est_printer"]))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
-        if not p["n"]:
-            meta.append(t("Schätzung, noch nie gedruckt") if p.get("est") else t("noch nie gedruckt"))
+        printed = any(g[(s, p["plate"])]["state"] in ("done", "running") for s in range(1, qty + 1))
+        if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
+            txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
+                   else "" if printed else t("noch nie gedruckt"))
+            if txt:
+                meta.append(txt)
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -1531,8 +1539,8 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 lab = {"open": f'○ {e(t("offen"))}', "stock": f'📦 {e(t("aus Vorrat"))}',
                        "skip": f'— {e(t("nicht gewählt") if p["grp"] else t("nicht nötig"))}'}[st]
                 miss = c.get("miss") if st == "open" else None
-                if miss:  # Teil-Fehldruck: dieses Teil ist misslungen und muss nachgedruckt werden
-                    lab = f'✕ {e(t("misslungen"))} · {e(t("offen"))}'
+                if miss:  # Fehldruck bzw. Teil-Fehldruck: dieses Teil muss (noch einmal) gedruckt werden
+                    lab = f'✕ {e(t("Fehldruck") if miss.get("is_scrap") else t("misslungen"))} · {e(t("offen"))}'
                 if p["grp"]:
                     taken = any(g[(s, o["plate"])]["state"] in ("done", "running") for o in plates
                                 if o["grp"] == p["grp"] and o["plate"] != p["plate"])
@@ -1547,7 +1555,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 menu = "".join(f'<button name="cell" value="{s}:{p["plate"]}:{k}"{" class=on disabled" if k == cur else ""}>{lab2}</button>'
                                for k, lab2 in opts)
                 if miss:
-                    menu += (f'<a class="pmlink" href="job?id={miss["id"]}#fd">⚠ {e(t("Teil-Fehldruck {ref} ansehen", ref=code_label(miss.get("code")) or ""))}</a>')
+                    menu += (f'<a class="pmlink" href="job?id={miss["id"]}#fd">⚠ {e(t("Fehldruck {ref} ansehen", ref=code_label(miss.get("code")) or "") if miss.get("is_scrap") else t("Teil-Fehldruck {ref} ansehen", ref=code_label(miss.get("code")) or ""))}</a>')
                 if st == "open":
                     for j in picks.get(p["plate"], []):
                         when = fmt_date(j.get("start_ts"), "dm_hm")

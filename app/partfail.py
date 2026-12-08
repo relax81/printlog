@@ -36,16 +36,75 @@ def info(store: Store, job: dict[str, Any]) -> dict[str, Any] | None:
     if job.get("kind"):
         return None
     item = od.item_of_job(store, job)
-    if not item:
+    if item and not own_names(job):
+        plates = pl.plates_of(store, item)
+        names = {p["plate"]: p["name"] for p in plates}
+        grams = {p["plate"]: p.get("g") for p in plates}
+        objs = {p["plate"]: p.get("parts") for p in plates}
+        cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in names]
+        if cols:
+            return {"item": item, "cols": cols, "names": names,
+                    "parts": [{"n": c, "name": names[c], "g": grams.get(c), "objs": objs.get(c)} for c in cols]}
+    own = own_names(job)
+    if len(own) < 2:
         return None
-    plates = pl.plates_of(store, item)
-    names = {p["plate"]: p["name"] for p in plates}
-    grams = {p["plate"]: p.get("g") for p in plates}
-    cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in names]
-    if not cols:
-        return None
-    return {"item": item, "cols": cols, "names": names,
-            "parts": [{"n": c, "name": names[c], "g": grams.get(c)} for c in cols]}
+    # Teile, die du am Druck eingetragen hast (ohne Auftrag; Gewicht unbekannt → Anteil nach Anzahl)
+    parts = [{"n": k + 1, "name": n, "g": None} for k, n in enumerate(own)]
+    return {"item": None, "cols": [p["n"] for p in parts], "names": {p["n"]: p["name"] for p in parts}, "parts": parts}
+
+
+def own_names(job: dict[str, Any]) -> list[str]:
+    """Am Druck eingetragene Teile (Druck ohne Auftrag)."""
+    try:
+        v = json.loads(job.get("fail_names") or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [str(x).strip()[:80] for x in v if str(x).strip()] if isinstance(v, list) else []
+
+
+_SEP = r"\s*(?:&|\+|,|/|\bund\b|\band\b)\s*"
+
+
+def _split_name(v: Any) -> list[str]:
+    import re
+
+    names = [x.strip() for x in re.split(_SEP, str(v or "")) if x.strip()]
+    return names[:12] if len(names) >= 2 else []
+
+
+def name_suggestions(store: Store, job: dict[str, Any], part: dict[str, Any] | None = None) -> list[str]:
+    """Vorschlag, was auf der Platte lag. Bei einem Teil im Auftrag: dessen Name getrennt an „&“, „+“, „,“ oder „und“
+    (z. B. „Brustschild & Fahne“), sonst die Objekte der Slicer-Datei. Ohne Auftrag: Objekte einer hochgeladenen
+    Slicer-Datei (gleiche Datei und Platte), sonst der Druckname nach dem letzten „_“, ebenso getrennt."""
+    from .orders import same_file
+
+    if part:
+        names = _split_name(part.get("name")) or [x.strip() for x in str(part.get("objs") or "").split(",") if x.strip()]
+        if len(names) >= 2:
+            return names[:12]
+    f, p = job.get("gcode_file"), job.get("gcode_plate")
+    if f and p:
+        for r in store._conn.execute(
+                "SELECT i.slicer_file, i.name, pi.parts FROM plate_info pi JOIN order_items i ON i.id = pi.item_id "
+                "WHERE pi.plate = ? AND pi.parts IS NOT NULL AND pi.parts <> '' ORDER BY pi.id DESC", (int(p),)):
+            if same_file(r["slicer_file"], f) or same_file(r["name"], f):
+                names = [x.strip() for x in str(r["parts"]).split(",") if x.strip()]
+                if len(names) >= 2:
+                    return names[:12]
+    return _split_name(str(job.get("task_name") or "").rsplit("_", 1)[-1])
+
+
+def set_names(store: Store, job_id: int, names: list[str]) -> None:
+    """Teile eines Drucks ohne Auftrag eintragen. Ändert sich die Liste, gilt wieder die ganze Platte als Fehldruck."""
+    job = store.get(job_id)
+    if not job:
+        return
+    clean = [n.strip()[:80] for n in names if n and n.strip()][:12]
+    if clean == own_names(job):
+        return
+    store.update(job_id, fail_names=json.dumps(clean, ensure_ascii=False) if len(clean) >= 2 else None,
+                 **({"scrap": 1, "fail_parts": None, "fail_share": None, "fail_src": None} if partial(job) else {}))
+    store.refresh_projects()
 
 
 def suggest(parts: list[dict[str, Any]], failed: list[int], src: str | None = None) -> tuple[float, str]:
@@ -114,28 +173,15 @@ def names_of(store: Store, job: dict[str, Any], which: str = "failed") -> list[s
 def section(store: Store, job: dict[str, Any]) -> str:
     """Abschnitt „Was ist misslungen?“ im Fehldruck-Kasten (nur für Drucke mit bekannten Teilen)."""
     inf = info(store, job)
-    if not inf:
-        return ""
     jid = job["id"]
     act = f"api/jobs/{jid}/failparts"
+    if not inf:
+        return _names_form(store, job, act)
     part = partial(job)
     failed = set(fail_parts(job)) if part else set(inf["cols"])
     if len(inf["parts"]) < 2:
-        # Nur ein Teil bekannt: Hinweis, dass man es aufteilen kann (z. B. „Brustschild & Fahne“)
-        p = inf["parts"][0]
-        split = ""
-        if inf["item"].get("model_id"):
-            split = (f'<details class="ptsp tfsplit"><summary>✂ {e(t("Teil aufteilen"))}</summary>'
-                     f'<form method="post" action="orders/parts"><input type="hidden" name="job" value="{jid}">'
-                     f'<input type="hidden" name="back" value="job?id={jid}"><input type="hidden" name="do" value="split">'
-                     f'<input type="hidden" name="part" value="{p["n"]}">'
-                     f'<p class="muted">{e(t("Alles, was bisher „{p}“ enthielt, enthält danach beide Teile.", p=p["name"]))}</p>'
-                     f'<input name="name_a" maxlength="80" placeholder="{e(t("Name Teil 1, z. B. Brustschild"))}" aria-label="{e(t("Name Teil 1"))}">'
-                     f'<input name="name_b" maxlength="80" placeholder="{e(t("Name Teil 2, z. B. Fahne"))}" aria-label="{e(t("Name Teil 2"))}">'
-                     f'<button class="btn sm">✂ {e(t("Aufteilen"))}</button></form></details>')
-        return (f'<div class="tf"><h4>{e(t("Was ist misslungen?"))}</h4>'
-                f'<p class="muted tfone">{e(t("printlog kennt auf dieser Platte nur ein Teil: „{p}“. Liegen mehrere Teile darauf und ist nur eins misslungen, teile es zuerst auf.", p=p["name"]))}</p>'
-                f'{split}</div>')
+        # Nur ein Teil bekannt (z. B. „Brustschild & Fahne“): eintragen, was darauf lag
+        return _names_form(store, job, act, part=inf["parts"][0])
     hid = '<input type="hidden" name="back" value="fd">'
     rows = ""
     for p in inf["parts"]:
@@ -152,6 +198,8 @@ def section(store: Store, job: dict[str, Any]) -> str:
                  f'<button class="{"" if part else "on"}"{"" if part else " disabled"}>{e(t("Ganze Platte"))}</button></form>')
     seg = (f'<div class="tfseg">{whole_btn}<span class="{"on" if part else ""}">{e(t("Einzelne Teile"))}</span></div>')
     tip = "" if part else f'<p class="muted tftip">{e(t("Ist nur ein Teil misslungen? Tippe bei den guten Teilen auf „✓ gut“."))}</p>'
+    if inf["item"] is None:  # Teile am Druck eingetragen: änderbar
+        tip += f'<details class="tfedit"><summary>{e(t("Teile ändern"))}</summary>{_names_form(store, job, act, bare=True)}</details>'
     left = f'<div><h4>{e(t("Was ist misslungen?"))}</h4>{seg}{tip}<div class="tparts">{rows}</div></div>'
     right = ""
     if part:
@@ -182,6 +230,29 @@ def section(store: Store, job: dict[str, Any]) -> str:
                  f'<small>{e(t("Vorschlag nach Gewicht, wenn printlog die Gramm aller Teile kennt, sonst nach Anzahl. Mit dem Schieber anpassbar."))}</small>'
                  f'</div></div>')
     return f'<div class="tf"><div class="tfrow">{left}{right}</div></div>'
+
+
+def _names_form(store: Store, job: dict[str, Any], act: str, bare: bool = False, part: dict[str, Any] | None = None) -> str:
+    """Druck ohne Auftrag, ohne bekannte Teile oder mit nur einem Teil: eintragen, was auf der Platte lag."""
+    names = own_names(job) or name_suggestions(store, job, part)
+    rows = names + [""] * max(1, 3 - len(names))
+    fields = "".join(f'<input name="name" maxlength="80" value="{e(n)}" placeholder="{e(t("Teil {n}", n=k + 1))}" '
+                     f'aria-label="{e(t("Teil {n}", n=k + 1))}">' for k, n in enumerate(rows))
+    form = (f'<form method="post" action="{act}" class="tfnames"><input type="hidden" name="do" value="names">{fields}'
+            f'<button class="btn sm">{e(t("Teile übernehmen"))}</button></form>')
+    if bare:
+        return form
+    if part:
+        why = t("Was lag auf der Platte? Trag die Teile ein und tippe danach beim guten Teil auf „✓ gut“.")
+        link = ""
+    elif job.get("order_item_id"):
+        why = t("printlog kennt die Teile dieser Platte nicht. Trag ein, was darauf lag – dann kannst du einzelne Teile als misslungen markieren.")
+        link = ""
+    else:
+        why = t("Ist nur ein Teil der Platte misslungen? Trag ein, was darauf lag (mindestens zwei Teile) – dann markierst du einzelne Teile als misslungen.")
+        link = (f'<p class="muted tfhint">{e(t("Gehört der Druck zu einem Auftrag? Dann ordne ihn zuerst zu (oben „📋 Zu Auftrag …“): Dort zählen die guten Teile gleich als fertig."))}</p>')
+    return (f'<div class="tf"><h4>{e(t("Was ist misslungen?"))}</h4><p class="muted tfone">{e(why)}</p>'
+            f'{form}{link}</div>')
 
 
 CSS = """
@@ -215,6 +286,8 @@ CSS = """
 .chipsrc button,.chipsrc span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--muted);background:none;font-family:inherit;cursor:pointer;min-height:0}
 .chipsrc span{cursor:default;line-height:1.4;display:inline-flex;align-items:center}.chipsrc button{line-height:1.4}
 .chipsrc .on{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));color:var(--fg);background:color-mix(in srgb,var(--accent) 15%,var(--card))}
+.tfnames{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:720px}.tfnames input{flex:1 1 160px;min-width:0}
+.tfhint{font-size:13px;margin:8px 0 0}.tfedit{margin:0 0 10px;font-size:13.5px}.tfedit summary{cursor:pointer;color:var(--accent)}.tfedit form{margin-top:8px}
 .tfsplit{margin-top:4px}.tfsplit form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.tfsplit form p{flex-basis:100%;margin:0;font-size:13px}
 @media (max-width:760px){.tfrow{grid-template-columns:1fr;gap:14px}.tfseg{max-width:none}.tp{padding:8px 8px 8px 12px}.tgl button{padding:7px 9px}}
 """

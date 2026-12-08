@@ -1022,6 +1022,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         elif do == "whole":
             store.update(job_id, scrap=1, fail_parts=None, fail_share=None, fail_src=None)
             store.refresh_projects()
+        elif do == "names":
+            _partfail.set_names(store, job_id, [str(x) for x in form.getall("name", [])])
         elif do == "share":
             _partfail.set_share(store, job_id, str(form.get("src") or ""), parse_num(form.get("pct")) if "pct" in form else None)
         raise web.HTTPSeeOther(f"../../../job?id={job_id}#fd")

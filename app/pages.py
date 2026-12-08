@@ -1813,7 +1813,7 @@ def _gallery_card(j: dict[str, Any], names: dict[str, str], photo: str | None,
 DETAIL_CSS = """
 .jd{font-size:16px;line-height:1.45}
 .jtop{display:flex;justify-content:space-between;align-items:center;gap:10px}.jtop .jdel{margin:0}
-.jact{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.jact{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap;justify-content:flex-end}.jact .fdmark{color:var(--bad,#e5484d)}.jfd{margin:0}
 .jord{position:relative}.jord>summary{list-style:none;cursor:pointer}.jord>summary::-webkit-details-marker{display:none}
 .jordf{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(420px,90vw);display:grid;gap:8px;padding:12px;border:1px solid var(--line);
  border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}
@@ -2618,9 +2618,10 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         cust_field = f'<label class="c3">{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>'
         gift_field = (f'<label class="c3">{t("Abrechnung")}<select name="gift">{opt("0", t("berechnen"), "1" if job.get("gift") else "0")}'
                       f'{opt("1", t("🎁 verschenkt (keine Zahlung)"), "1" if job.get("gift") else "0")}</select></label>')
-    sv = "" if job.get("scrap") is None else str(job["scrap"])
-    scrap_opts = (opt("", t("automatisch ({x})", x=t("ja, abgebrochen") if job["status"] == "abgebrochen" else t("nein")), sv)
-                  + opt("1", t("ja, Fehldruck"), sv) + opt("0", t("nein, in Ordnung"), sv))
+    # Fehldruck direkt oben markieren (öffnet den roten Kasten), nicht mehr im Tab „Bearbeiten“.
+    fd_btn = "" if job.get("is_scrap") or partial(job) else (
+        f'<form class="jfd" method="post" action="api/jobs/{job["id"]}?redirect=fd"><input type="hidden" name="scrap" value="1">'
+        f'<button class="btn sm fdmark" title="{e(t("Diesen Druck als Fehldruck markieren, danach Ursache wählen"))}">{t("⚠ Fehldruck")}</button></form>')
 
     # Start-Tab laut Einstellung; nach dem Speichern immer die Übersicht.
     mode = store.settings().get("detail_tab") or "ov"
@@ -2646,7 +2647,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     if fbanner:
         banner += f'<style>{_fresh.CSS}</style>{fbanner}'
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>
-<div class="jact">{_orders.job_link_box(store, job)}{_share_button(job)}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
+<div class="jact">{_orders.job_link_box(store, job)}{_share_button(job)}{fd_btn}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
 {pj_banner}<section class="hero"><div>{big}</div>
 <div><h2 class="jtitle">{e(job["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if xk else ""}">{kpis}</div></div>
 {_sec("prices", t("Anteil am Projekt") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
@@ -2667,7 +2668,6 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <input id="f_qty" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="{job.get("quantity") or ""}" placeholder="1">
 <button type="button" data-step="1" aria-label="{e(t("eins mehr"))}">+</button></div></div></div>
 {cust_field}
-<label class="c3">{t("Fehldruck")}<select name="scrap">{scrap_opts}</select></label>
 {gift_field}
 <label>{t("Projekttitel")}<input name="project_title" value="{e(job.get("project_title") or "")}" placeholder="{e(t("wird beim Speichern aus dem Link geholt, wenn leer"))}"></label>
 <label>{t("Projektlink (MakerWorld, Printables …)")}<input name="project_url" type="url" value="{e(job.get("project_url") or "")}" placeholder="https://makerworld.com/…"></label>

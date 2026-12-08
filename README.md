@@ -84,19 +84,23 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   reported the wrong material (also your own filaments with brand) or 0 g (happens with the Bambu integration right after a cancelled print; the print then
   shows a hint). **＋ Add filament** adds more filaments from your settings with a colour note (e.g. a multi-colour print that only reported one),
   ✕ removes them again. Costs are recalculated, changed entries are marked with ✎.
-- **Failed prints** – cancelled prints count as failed automatically, and you can mark any print yourself, e.g. when it
-  finished but the settings were off. Pick a cause (filament broke, settings, material, adhesion, printer fault, customer changed their mind,
+- **Failed prints** – cancelled prints count as failed automatically, and you can mark any print yourself with
+  **⚠ Failed print** at the top of the print page (next to Share), e.g. when it finished but the settings were off; the red
+  box opens right away, and *Not a failed print* in it takes the mark back. Pick a cause (filament broke, settings, material, adhesion, printer fault, customer changed their mind,
   other) and decide what the customer pays: nothing, a share (in % or as an amount) or the full price. A charged failed
   print then shows under **Open**, on the receipt and in the PDF like any other print. Notes and photos document what
   happened (the note can be typed right in the failed-print box; with **Other** the text field opens straight away), and
   the reprint can be linked. Statistics show failed prints by cause, what was charged and what you carry yourself.
 - **Partial failures** – if only one part on a plate failed (e.g. the badge came out fine but the flag goes in the bin),
   mark the print as failed and tap **✓ fine** on the good parts under *What failed?*. The good parts count as done in the
-  order and are charged as usual; the failed ones stay open there (marked ✕) until they are reprinted, and the bell then asks
+  order and are charged as usual; the failed ones stay open there (marked ✕) until they are reprinted (a whole failed print
+  also shows as ✕ on its open field), and the bell then asks
   *Is this the missing … from PL-XXXX?*. The failed share of the cost is suggested by weight (if printlog knows the grams of
   every part) or by count, and can be changed with a slider; *nothing / share / full* then only applies to that share.
-  Works for prints of an order whose parts printlog knows (from the slicer file or *What is on this plate?*). If a plate
-  has only one known part, the box offers to split it first.
+  In an order, printlog uses the parts it knows (from the slicer file or *What is on this plate?*); if a plate has only one
+  known part (e.g. *Badge & Flag*), you enter what was on it (suggested from the name or the slicer objects); the field in
+  the order then stays open until the failed piece is reprinted. For a print without an order you enter the parts yourself (suggested from
+  the slicer file's objects or from the name, e.g. *…_Badge & Flag*); then the share goes by count.
 - **Projects** – things made of many parts are often printed on several printers at once. Select the prints
   (*Select → 📦 Make project*), give the project a name, a customer and the number of finished items, and the list shows it as
   one row with the summed costs and a ▾ to fold out the single prints. The project gets its own ID, its own page with all prints,
@@ -730,8 +734,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   abgebrochenen Druck; der Druck zeigt dann einen Hinweis). **＋ Filament hinzufügen** ergänzt weitere Filamente aus den
   Einstellungen samt Farbnotiz (z. B. mehrfarbiger Druck, der nur eins gemeldet hat), ✕ entfernt sie wieder. Die Kosten werden neu
   berechnet, geänderte Einträge sind mit ✎ markiert.
-- **Fehldrucke** – abgebrochene Drucke zählen automatisch als Fehldruck, jeder Druck lässt sich auch selbst markieren,
-  z. B. wenn er fertig ist, aber die Einstellungen nicht gepasst haben. Dazu eine Ursache (Filament gebrochen, Einstellungen, Material, Haftung,
+- **Fehldrucke** – abgebrochene Drucke zählen automatisch als Fehldruck, jeder Druck lässt sich auch selbst markieren:
+  oben auf der Druckseite mit **⚠ Fehldruck** (neben Teilen), z. B. wenn er fertig ist, aber die Einstellungen nicht gepasst
+  haben. Der rote Kasten öffnet sich gleich, *Kein Fehldruck* darin nimmt es wieder zurück. Dazu eine Ursache (Filament gebrochen, Einstellungen, Material, Haftung,
   Drucker-Defekt, Kundenwunsch geändert, Sonstiges) und die Wahl, was der Kunde zahlt: nichts, anteilig (in % oder als Betrag)
   oder voll. Ein berechneter Fehldruck steht dann wie jeder andere Druck unter **Offen**, auf dem Bon und im PDF. Notiz und
   Fotos dokumentieren, was passiert ist (die Notiz lässt sich direkt im Fehldruck-Kasten eintippen, bei **Sonstiges** steht
@@ -740,10 +745,14 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Teil-Fehldrucke** – ist auf einer Platte nur ein Teil misslungen (z. B. Brustschild gut, Fahne für die Tonne), markiere
   den Druck als Fehldruck und tippe unter *Was ist misslungen?* bei den guten Teilen auf **✓ gut**. Die guten Teile zählen im
   Auftrag als fertig und werden normal berechnet; die misslungenen bleiben dort offen (mit ✕ markiert), bis sie nachgedruckt
-  sind, und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
+  sind (auch ein ganzer Fehldruck steht mit ✕ an seinem offenen Feld), und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
   Gewicht (wenn es die Gramm aller Teile kennt) oder nach Anzahl vor, per Schieber änderbar; *nichts / anteilig / voll* gilt
-  dann nur für diesen Anteil. Geht bei Drucken eines Auftrags, deren Teile printlog kennt (aus der Slicer-Datei oder
-  *Was ist auf dieser Platte?*). Kennt es auf der Platte nur ein Teil, bietet der Kasten an, es zuerst aufzuteilen.
+  dann nur für diesen Anteil. Im Auftrag nimmt printlog die Teile, die es kennt (aus der Slicer-Datei oder *Was ist auf
+  dieser Platte?*); kennt es auf der Platte nur ein Teil (z. B. *Brustschild & Fahne*), trägst du
+  ein, was darauf lag (Vorschlag aus dem Namen oder den Objekten der Slicer-Datei); das Feld im Auftrag bleibt dann offen,
+  bis das misslungene Stück nachgedruckt ist. Bei einem Druck ohne
+  Auftrag trägst du die Teile selbst ein (Vorschlag aus den Objekten der Slicer-Datei oder aus dem Namen, z. B.
+  *…_Brustschild & Fahne*); der Anteil geht dann nach Anzahl.
 - **Projekte** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke auswählen
   (*Auswählen → 📦 Projekt bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und die Liste zeigt das Projekt als eine
   Zeile mit den summierten Kosten und einem ▾, das die einzelnen Drucke aufklappt. Das Projekt bekommt eine eigene ID, eine
