@@ -135,8 +135,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
   Prints made before the order: *＋ Assign print* has a search for older prints (name, file or PL number) and, for items
   per plate, a plate choice – if the plate's name is in the print (e.g. *…_Beine* → *Beine*) it is preselected. An open
-  field's menu offers *Assign an existing print …* for that plate, and a print's page has *📋 To order …* with the open
-  orders, items and plates.
+  field's menu lists up to three matching prints without an order (those whose name fits the plate first) to pick with one
+  tap, plus *Assign an existing print …* for the search; a print's page has *📋 To order …* with the open orders, items
+  and plates. A print of a single part keeps the item's name and plates: a free-text item with several plates only takes
+  over a model from a print of its own slicer file or a model of the same name.
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
@@ -777,9 +779,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
   fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. Drucke von vor dem Auftrag: *＋ Druck zuordnen* hat eine
   Suche für ältere Drucke (Name, Datei oder PL-Nummer) und bei Positionen pro Platte eine Auswahl der Platte – steht ihr Name
-  im Druck (z. B. *…_Beine* → *Beine*), ist sie schon gewählt. Im Menü eines offenen Felds gibt es *Vorhandenen Druck
-  zuordnen …* für diese Platte, und auf der Seite eines Drucks *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und
-  Platten. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
+  im Druck (z. B. *…_Beine* → *Beine*), ist sie schon gewählt. Das Menü eines offenen Felds zeigt bis zu drei passende
+  Drucke ohne Auftrag (zuerst die, deren Name zur Platte passt) zum direkten Antippen, dazu *Vorhandenen Druck zuordnen …*
+  für die Suche; auf der Seite eines Drucks gibt es *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und Platten. Ein
+  einzeln gedrucktes Teil ändert Name und Platten der Position nicht: Eine Freitext-Position mit mehreren Platten übernimmt
+  ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
