@@ -1953,4 +1953,7 @@ EN: dict[str, str] = {
     'Die Datei ist leer.': 'The file is empty.',
     'Behaltene Slicer-Datei herunterladen': 'Download the kept slicer file',
     'Aus dieser Slicer-Datei geschätzt; Drucke dieser Datei werden der Position zugeordnet': 'Estimated from this slicer file; prints of this file are matched to the item',
+    'Drucker für diese Platte': 'Printer for this plate',
+    'Deine Aufteilung': 'Your split',
+    'Alles auf einem Drucker (Tippen setzt alle Platten auf ihn):': 'Everything on one printer (tap to set all plates to it):',
 }

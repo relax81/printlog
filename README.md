@@ -180,7 +180,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   compares **all your printers**: filament from your prices, printer from depreciation + maintenance, power from the
   printer's average draw in your past prints (or its fixed wattage) × your electricity price (*Settings → Electricity*, otherwise the average of your past prints).
   The printer from the profile is preselected (*detected*), others use the same time as an estimate (~); printers that
-  MakerWorld does not list as compatible are greyed out. With sets, pieces per set, work, accessories and a margin (general
+  MakerWorld does not list as compatible are greyed out. Each plate also has its own **printer** dropdown (e.g. legs on
+  the A1 mini, multicolour parts on the H2C): as soon as a plate uses a different printer, the table shows **Your split**
+  on top (each plate with its printer, ≈ cost per plate shown at the plate) and the price uses it; tapping a printer below
+  puts all plates back on that one. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
   or a customer's) you get the price and the price per piece. **Create as new order** or **Add** to an open order makes a
   free-text item with plates, print time and cost per plate (plate names included), so the order shows an estimated price
   right away. In the new-order form and on an order page the same calculator opens as a dialog and fills in the item
@@ -805,7 +808,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Dann vergleicht printlog **alle deine Drucker**: Filament nach deinen Preisen, Drucker aus Abschreibung + Wartung,
   Strom aus dem Ø-Verbrauch des Druckers in deinen bisherigen Drucken (sonst feste Leistung) × Strompreis
   (*Einstellungen → Strom*, sonst Ø deiner bisherigen Drucke). Der Drucker aus dem Profil ist vorausgewählt (*erkannt*), für andere gilt dieselbe Zeit als Näherung
-  (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
+  (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Jede Platte hat außerdem eine eigene
+  **Drucker**-Auswahl (z. B. Beine auf dem A1 mini, Mehrfarbiges auf dem H2C): Sobald eine Platte auf einem anderen Drucker
+  liegt, zeigt die Tabelle oben **Deine Aufteilung** (jede Platte mit ihrem Drucker, ≈ Kosten pro Platte an der Platte) und
+  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Das ist nur die erste
+  Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
   Marge (allgemein oder die eines Kunden) gibt es den Preis und den Preis pro Stück. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an
   (samt Plattennamen), der Auftrag zeigt also gleich einen geschätzten Preis. Im Formular „Neuer Auftrag“ und auf der
