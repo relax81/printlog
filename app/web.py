@@ -31,11 +31,12 @@ from . import plates as pl
 from . import projhints as _projhints
 from . import fresh as _fresh
 from . import defhints as _defhints
+from . import partfail as _partfail
 from . import qr as _qr
 from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
 from .db import Store, code_label
-from .defects import DEFECTS
+from .defects import DEFECTS, partial
 from .export import bon_png, collect, file_name, label_png, receipt_png, report_pdf
 from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
@@ -708,6 +709,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if "scrap" in form:
             sv = str(form["scrap"])
             fields["scrap"] = int(sv) if sv in ("0", "1") else None
+            if sv == "1" or form.get("fail_clear"):  # ganzer Fehldruck bzw. „Kein Fehldruck“: kein Teil-Fehldruck mehr
+                fields.update(fail_parts=None, fail_share=None, fail_src=None)
         if "project_url" in form:
             url = str(form["project_url"]).strip() or None
             title = str(form.get("project_title") or "").strip() or None
@@ -826,7 +829,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             # Fehldruck-Ursache; eine Ursache zu wählen macht den Druck zum Fehldruck
             dv = str(form["defect"])
             fields["defect"] = dv if dv in DEFECTS else None
-            if fields["defect"] and not job.get("is_scrap"):
+            if fields["defect"] and not job.get("is_scrap") and not partial(job):
                 fields["scrap"] = 1
         if "defect_charge" in form:
             mode = str(form["defect_charge"])
@@ -1005,6 +1008,23 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not re.fullmatch(r"(hints|job\?id=\d+)", back):
             back = f"job?id={job_id}"
         raise web.HTTPSeeOther("../../../" + back)
+
+    @routes.post("/api/jobs/{job_id:\\d+}/failparts")
+    async def api_failparts(request: web.Request) -> web.Response:
+        """Teil-Fehldruck: do = parts (misslungene Teile, part=…), whole (ganze Platte), share (src, pct)."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        do = str(form.get("do") or "")
+        if do == "parts":
+            _partfail.set_failed(store, job_id, [int(x) for x in form.getall("part", []) if str(x).isdigit()])
+        elif do == "whole":
+            store.update(job_id, scrap=1, fail_parts=None, fail_share=None, fail_src=None)
+            store.refresh_projects()
+        elif do == "share":
+            _partfail.set_share(store, job_id, str(form.get("src") or ""), parse_num(form.get("pct")) if "pct" in form else None)
+        raise web.HTTPSeeOther(f"../../../job?id={job_id}#fd")
 
     @routes.post("/api/jobs/{job_id:\\d+}/defhint")
     async def api_defhint(request: web.Request) -> web.Response:

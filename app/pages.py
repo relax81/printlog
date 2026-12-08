@@ -16,7 +16,7 @@ from . import qr as _qr
 from . import beds
 from .costing import KNOWN_TYPES, hourly_rate, material_notes, parse_materials
 from .db import Store, code_label, norm
-from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, no_charge
+from .defects import DEFECTS, apply_charge, charge_src, charge_text, charged, defect_label, fail_parts, fail_share, no_charge, partial
 from .i18n import LANGS, N_, is_en as lang_en, note as t_note, t, tn
 from .ui import (
     DEMO,
@@ -1352,6 +1352,10 @@ def _status_badges(j: dict[str, Any]) -> str:
 
 def defect_badges(j: dict[str, Any], cls: str = "bdg") -> str:
     """Fehldruck mit Ursache und ggf. Berechnung; bei Abbruch ohne Ursache ein leiser Hinweis."""
+    if partial(j):
+        lbl = defect_label(j)
+        return (f'<span class="{cls} st-bad" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen, der Rest ist gut"))}">'
+                f'⚠ {e(t("Teil-Fehldruck"))}{" · " + e(lbl) if lbl else ""}</span>')
     if not j.get("is_scrap"):
         return ""
     lbl = defect_label(j)
@@ -1389,7 +1393,7 @@ def amount_due(j: dict[str, Any], raw: bool = False) -> float | None:
 
     raw=True: ohne einmaligen Rabatt."""
     base = base_due(j)
-    due = apply_charge(j, base) if charged(j) else base
+    due = apply_charge(j, base) if charged(j) or partial(j) else base
     if due is None or raw or not j.get("discount"):
         return due
     return max(0.0, due - j["discount"])  # Rabatt (z. B. „passt so“ bei einer Zahlung) zählt gegen den Preis
@@ -1621,7 +1625,12 @@ def share_of(k: dict[str, Any], project: dict[str, Any]) -> float | None:
     if no_charge(k):
         return 0.0
     c = k["cost_total"]
-    if k.get("is_scrap") and k.get("defect_charge") == "pct":
+    if partial(k):
+        from .defects import fail_factor
+        c = c * fail_factor(k)
+        if k.get("defect_charge") == "amount":
+            c += (k.get("defect_value") or 0) / (1 + (project.get("customer_margin") or 0) / 100)
+    elif k.get("is_scrap") and k.get("defect_charge") == "pct":
         c = c * (k.get("defect_value") or 0) / 100
     elif k.get("is_scrap") and k.get("defect_charge") == "amount":
         c = (k.get("defect_value") or 0) / (1 + (project.get("customer_margin") or 0) / 100)
@@ -1744,6 +1753,8 @@ def _mobile_card(j: dict[str, Any], names: dict[str, str], photo: str | None,
     scrap = ""
     if j.get("is_scrap") and (j["status"] != "abgebrochen" or j.get("defect")):
         scrap = f'<div class="s s-abgebrochen">{e(defect_label(j) or t("Fehldruck"))}</div>'
+    elif partial(j):
+        scrap = f'<div class="s s-abgebrochen">⚠ {e(t("Teil-Fehldruck"))}</div>'
     if charged(j) and billable(j):
         scrap += f'<div class="note">{e(charge_text(j))}</div>'
     q = j.get("quantity")
@@ -2148,21 +2159,33 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
             f'<div class="box"><h3>{t("Übergabe")}</h3>{ho_body}</div></div>')
 
 
+def _partfail_css() -> str:
+    from . import partfail as _partfail
+
+    return _partfail.CSS + ".tfnd{border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.45;margin:0 0 10px}"
+
+
 def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]]) -> str:
     """Kasten „Fehldruck“ in der Übersicht: Ursache, was der Kunde zahlt, Notiz/Fotos und Nachdruck."""
-    if not job.get("is_scrap"):
+    from . import partfail as _partfail
+
+    part = partial(job)
+    if not job.get("is_scrap") and not part:
         return ""
     jid = job["id"]
     act = f"api/jobs/{jid}?redirect=1"
     cur = job.get("defect") if job.get("defect") in DEFECTS else ""
-    if job["status"] == "abgebrochen":
+    bad_names = _partfail.names_of(store, job) if part else []
+    if part:
+        sub = t("{p} misslungen, der Rest ist gut", p=", ".join(bad_names) or t("Ein Teil"))
+    elif job["status"] == "abgebrochen":
         sub = t("Abgebrochen bei {p} %", p=int(job["progress"])) if job.get("progress") is not None else t("Abgebrochen")
     else:
         sub = t("Druck ist fertig, aber nicht so wie gedacht")
     if not cur:
         sub += " · " + t("Ursache auswählen")
-    head = (f'<div class="fdh"><b>⚠ {t("Fehldruck")}</b><span class="muted">{e(sub)}</span><span class="sp"></span>'
-            f'<form method="post" action="{act}"><input type="hidden" name="scrap" value="0">'
+    head = (f'<div class="fdh"><b>⚠ {t("Teil-Fehldruck") if part else t("Fehldruck")}</b><span class="muted">{e(sub)}</span><span class="sp"></span>'
+            f'<form method="post" action="{act}"><input type="hidden" name="scrap" value="0"><input type="hidden" name="fail_clear" value="1">'
             f'<button class="btn sm" title="{e(t("Doch in Ordnung: zählt dann wieder als normaler Druck"))}">{t("Kein Fehldruck")}</button></form></div>')
     cats = "".join(
         f'<button class="cat{" on" if k == cur else ""}" name="defect" value="{"" if k == cur else k}" '
@@ -2172,7 +2195,7 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
 
     cost = job.get("cost_total")
     if has_billing(job):
-        mode = job.get("defect_charge") if charged(job) else "none"
+        mode = job.get("defect_charge") if charged(job) or (part and job.get("defect_charge") in ("pct", "amount", "full")) else "none"
         seg = "".join(f'<button name="defect_charge" value="{v}" class="{"on" if (mode in ("pct", "amount") and v == "part") or mode == v else ""}">{lbl}</button>'
                       for v, lbl in (("none", t("Nichts")), ("part", t("Anteilig")), ("full", t("Voll"))))
         base = base_due(job)
@@ -2187,20 +2210,37 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
                    f'<button class="btn">{t("Speichern")}</button>'
                    f'<span class="muted" style="font-size:13px">{t("von {v}", v=fmt_num(base, 2, "€"))} '
                    f'({t("Endpreis") if job.get("final_price") is not None else t("Kosten + Kundenmarge")})</span></form>')
-        due = amount_due(job) if mode != "none" else 0.0
+        due = amount_due(job) if mode != "none" or part else 0.0
         gap = None if cost is None or due is None else cost - due
+        if part:  # Teil-Fehldruck: links der Preis der guten Teile plus Regel, rechts der Anteil, den du trägst
+            s_ = fail_share(job)
+            fcost = (cost or 0) * s_
+            fdue = (due or 0) - (base or 0) * (1 - s_) if due is not None and base is not None else None
+            gap = None if cost is None or fdue is None else fcost - fdue
+        if part:
+            left = (f'<div><span>{e(t("{name} zahlt", name=name))}</span><b class="calc">{fmt_num(due, 2, "€")}</b>'
+                    f'<small class="calc">{e(t("gute Teile: {p} % von {v}", p=round((1 - fail_share(job)) * 100), v=fmt_num(base, 2, "€")))}'
+                    f'{"" if mode == "none" else " · " + e(t("misslungene: {v}", v=fmt_num(fdue, 2, "€")))}</small></div>')
+            right = (f'<div class="{"bad" if gap is not None and gap >= 0.005 else "ok"}"><span>{t("Fehldruck-Kosten") if gap is None or gap >= 0.005 else t("Gedeckt")}</span>'
+                     f'<b class="calc">{fmt_num(max(gap, 0) if gap is not None else None, 2, "€")}</b>'
+                     f'<small class="calc">{e(t("{p} % von {c} – trägst du selbst", p=round(fail_share(job) * 100), c=fmt_num(cost, 2, "€")))}</small></div>')
+            title = t("Was zahlt {name} für {p}?", name=name, p=", ".join(bad_names) or t("die misslungenen Teile"))
+            bill = (f'<div><h4>{e(title)}</h4>'
+                    f'<form class="bseg" method="post" action="{act}">{seg}</form>{amt}<div class="res">{left}{right}</div></div>')
         left = (f'<div><span>{e(t("{name} zahlt", name=name))}</span><b class="calc">{fmt_num(due, 2, "€")}</b>'
                 f'<small>{(t("zählt nicht zum Projektpreis") if mode == "none" else t("fließt in den Projektpreis ein")) if job.get("project_id") else t("nichts, fällt aus „Offen“ heraus") if mode == "none" else t("steht unter „Offen“ und auf dem Bon")}</small></div>')
         right = (f'<div class="{"bad" if gap is not None and gap >= 0.005 else "ok"}"><span>{t("Ungedeckt") if gap is None or gap >= 0.005 else t("Gedeckt")}</span>'
                  f'<b class="calc">{fmt_num(max(gap, 0) if gap is not None else None, 2, "€")}</b>'
                  f'<small class="calc">{t("Kosten {c} − {d}", c=fmt_num(cost, 2, "€"), d=fmt_num(due, 2, "€"))}</small></div>')
-        bill = (f'<div><h4>{e(t("Was bekommt {name} berechnet?", name=name))}</h4>'
-                f'<form class="bseg" method="post" action="{act}">{seg}</form>{amt}<div class="res">{left}{right}</div></div>')
+        if not part:
+            bill = (f'<div><h4>{e(t("Was bekommt {name} berechnet?", name=name))}</h4>'
+                    f'<form class="bseg" method="post" action="{act}">{seg}</form>{amt}<div class="res">{left}{right}</div></div>')
     else:
         why = t("Ohne Kunde gibt es nichts zu berechnen.") if not job.get("customer_id") else t("Kunde mit „Keine Abrechnung“.")
+        fc = (cost or 0) * fail_share(job) if part and cost is not None else cost
         bill = (f'<div><h4>{t("Berechnung")}</h4><p class="muted" style="margin:0 0 10px">{why}</p>'
-                f'<div class="res"><div class="bad"><span>{t("Fehldruck-Kosten")}</span><b class="calc">{fmt_num(cost, 2, "€")}</b>'
-                f'<small>{t("trägst du selbst")}</small></div></div></div>')
+                f'<div class="res"><div class="bad"><span>{t("Fehldruck-Kosten")}</span><b class="calc">{fmt_num(fc, 2, "€")}</b>'
+                f'<small>{e(t("{p} % von {c} – trägst du selbst", p=round(fail_share(job) * 100), c=fmt_num(cost, 2, "€"))) if part else t("trägst du selbst")}</small></div></div></div>')
 
     # Notiz direkt hier bearbeiten; bei „Sonstiges“ ohne Notiz steht das Textfeld gleich offen.
     jn = job.get("job_note") or ""
@@ -2238,8 +2278,11 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
                        f'<button class="btn">{t("Zuordnen")}</button></form>')
         else:
             rp_html = f'<p class="muted" style="margin:0;font-size:14px">{t("Noch kein späterer Druck, der als Nachdruck passt.")}</p>'
+    if part and not rps:
+        rp_html = (f'<div class="tfnd">🔁 {e(t("{p} bleiben im Auftrag offen. Sobald sie nachgedruckt sind, fragt die Glocke nach.", p=", ".join(bad_names)))}</div>'
+                   + rp_html)
     what = f'<div><h4>{t("Was ist passiert?")}</h4>{note}{pics}<h4 style="margin-top:12px">{t("Nachdruck")}</h4>{rp_html}</div>'
-    return f'<div class="box fdbox" id="fd">{head}<div class="fdg">{cause}{bill}{what}</div></div>'
+    return f'<div class="box fdbox" id="fd">{head}{_partfail.section(store, job)}<div class="fdg">{cause}{bill}{what}</div></div>'
 
 
 def _deal_strip(job: dict[str, Any]) -> str:
@@ -2414,6 +2457,10 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         badges += f'<a class="bdg st st-bad" href="#ov" data-goto="ov">⚠ {t("Fehldruck")}{" · " + e(lbl) if lbl else ""}</a>'
         if charged(job) and billable(job):
             badges += f'<span class="bdg st st-warn">{e(charge_text(job))}</span>'
+    elif partial(job):
+        from . import partfail as _partfail
+        bad = ", ".join(_partfail.names_of(store, job))
+        badges += f'<a class="bdg st st-bad" href="#fd" data-goto="ov">⚠ {t("Teil-Fehldruck")}{" · " + e(bad) if bad else ""}</a>'
     if job.get("reprint_of"):
         orig = store.get(job["reprint_of"])
         if orig:
@@ -2633,7 +2680,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {f'<div class="photos lg">{_photo_tiles(photos)}</div>' if photos else f'<p class="muted">{t("Noch keine eigenen Fotos.")}</p>'}</div></section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
-    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}</style>"
+    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}</style>"
                   + body + customer_picker(customers) + _storage.picker_data(store) + sp + _extras.picker(store, job),
                   ACT_JS + DETAIL_JS + SHARE_JS + KPICK_JS + KPICK_DETAIL_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS
                   + _split.SPLIT_JS + _extras.box_js(job))

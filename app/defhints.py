@@ -24,7 +24,7 @@ import time
 from typing import Any
 
 from .db import Store, code_label
-from .defects import CHARGES, DEFECTS, defect_label
+from .defects import CHARGES, DEFECTS, defect_label, fail_parts, partial
 from .i18n import t
 from .ui import e, fmt_date, fmt_input
 
@@ -32,12 +32,13 @@ WINDOW_DAYS = 7
 PCT_DEFAULT = 50.0
 
 _SCRAP = Store.SCRAP_SQL
+_PARTIAL = Store.PARTIAL_SQL
 
 # Offene Frage „Nachdruck?“: Druck ohne Nachdruck-Zuordnung, dessen Fehldruck noch keinen Nachdruck hat.
 REPRINT_OPEN_SQL = (
     "jobs.kind IS NULL AND jobs.reprint_of IS NULL AND COALESCE(jobs.reprint_hint, '') <> '' "
     f"AND EXISTS (SELECT 1 FROM jobs f WHERE f.id = CAST(jobs.reprint_hint AS INTEGER) AND f.kind IS NULL "
-    f"AND {_SCRAP.replace('jobs.', 'f.')} = 1) "
+    f"AND ({_SCRAP.replace('jobs.', 'f.')} = 1 OR {_PARTIAL.replace('jobs.', 'f.')})) "
     "AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reprint_of = CAST(jobs.reprint_hint AS INTEGER))")
 
 
@@ -68,7 +69,7 @@ def match(store: Store, job: dict[str, Any], only: int | None = None) -> tuple[d
     if not ts:
         return None
     rows = [dict(r) for r in store._conn.execute(
-        f"SELECT jobs.*, {_SCRAP} AS is_scrap FROM jobs WHERE jobs.kind IS NULL AND jobs.id <> ? AND {_SCRAP} = 1 "
+        f"SELECT jobs.*, {_SCRAP} AS is_scrap FROM jobs WHERE jobs.kind IS NULL AND jobs.id <> ? AND ({_SCRAP} = 1 OR {_PARTIAL}) "
         "AND jobs.state <> 'running' AND jobs.start_ts < ? AND jobs.start_ts >= ? "
         "AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reprint_of = jobs.id) ORDER BY jobs.start_ts DESC",
         (job["id"], ts, ts - WINDOW_DAYS * 86400))]
@@ -76,9 +77,18 @@ def match(store: Store, job: dict[str, Any], only: int | None = None) -> tuple[d
         rows = [r for r in rows if r["id"] == only]
     n = normalize(job.get("task_name"))
     best: tuple[tuple[int, float], dict[str, Any], list[str]] | None = None
+    mine: list[int] | None = None  # Teile dieses Drucks (nur für Teil-Fehldrucke gebraucht)
     for f in rows:
         if job.get("customer_id") and f.get("customer_id") and job["customer_id"] != f["customer_id"]:
             continue
+        if partial(f):
+            # Teil-Fehldruck: nur ein Druck, der eins der misslungenen Teile enthält, ist sein Nachdruck
+            if mine is None:
+                from . import partfail
+                inf = partfail.info(store, job)
+                mine = inf["cols"] if inf else []
+            if mine and not set(mine) & set(fail_parts(f)):
+                continue
         if job.get("model_id") and f.get("model_id"):
             if job["model_id"] != f["model_id"]:
                 continue
@@ -141,7 +151,7 @@ def answer_reprint(store: Store, job_id: int, yes: bool, charge: str = "", value
     if not yes or not fid or job.get("reprint_of"):
         return None
     f = store.get(fid)
-    if not f or not f.get("is_scrap"):
+    if not f or not (f.get("is_scrap") or partial(f)):
         return None
     store.set_reprint(fid, job_id)  # legt den Nachdruck auch ins Projekt des Fehldrucks
     if not job.get("customer_id") and f.get("customer_id") and not job.get("project_id"):
@@ -162,8 +172,13 @@ def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
 
     fid = int(job["reprint_hint"]) if str(job.get("reprint_hint") or "").isdigit() else None
     f = store.get(fid) if fid else None
-    if not f or not f.get("is_scrap") or job.get("reprint_of") or store.reprints(fid):
+    if not f or not (f.get("is_scrap") or partial(f)) or job.get("reprint_of") or store.reprints(fid):
         return ""
+    part = partial(f)
+    bad_names, good_names = [], []
+    if part:
+        from . import partfail
+        bad_names, good_names = partfail.names_of(store, f), partfail.names_of(store, f, "good")
     m = match(store, store.get(job["id"]) or job, only=fid)
     why = m[1] if m else []
     ref = code_label(f.get("code")) or "#" + str(fid)
@@ -176,19 +191,25 @@ def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
     else:
         fstate = t("Fehldruck")
     cause = defect_label(f) or t("Ursache fehlt")
+    pills = f'<span class="fdpill">⚠ {e(fstate)} · {e(cause)}</span>'
+    if part:
+        pills = (f'<span class="fdpill">✕ {e(t("{p} misslungen", p=", ".join(bad_names)))}</span>'
+                 + (f' <span class="fdpill ok">✓ {e(", ".join(good_names))}</span>' if good_names else ""))
     fmeta = " · ".join(x for x in (ref, f.get("customer_name") or "", fmt_date(f.get("start_ts"))) if x)
     gap = (job.get("start_ts") or 0) - (f.get("start_ts") or 0)
     gap_txt = (t("{n} Std. nach dem Fehldruck", n=max(1, round(gap / 3600))) if gap < 36 * 3600
                else t("{n} Tage nach dem Fehldruck", n=round(gap / 86400)))
     chips = [t("gleiches Modell") if "model" in why else t("gleicher Name"), gap_txt]
+    if part:
+        chips.insert(0, t("enthält {p}", p=", ".join(bad_names)))
     if "customer" in why:
         chips.append(t("gleicher Kunde"))
     jname = f'<b>{e(title)}</b>' + (f'<small class="mhf">📄 {e(sub)}</small>' if sub else "")
     cmp = (f'<div class="mcmp"><a class="mside" href="job?id={job["id"]}">{_img(job)}<span><small class="lb">{e(t("Dieser Druck"))}</small>'
            f'{jname}<small>{e(jmeta)}</small></span></a>'
            f'<span class="mvs" aria-hidden="true">⇄</span>'
-           f'<a class="mside" href="job?id={fid}">{_img(f)}<span><small class="lb">{e(t("Fehldruck"))}</small>'
-           f'<b>{e(f.get("task_name") or "–")}</b><span class="fdpill">⚠ {e(fstate)} · {e(cause)}</span>'
+           f'<a class="mside" href="job?id={fid}">{_img(f)}<span><small class="lb">{e(t("Teil-Fehldruck") if part else t("Fehldruck"))}</small>'
+           f'<b>{e(f.get("task_name") or "–")}</b>{pills}'
            f'<small>{e(fmeta)}</small></span></a></div>')
     chips_html = '<div class="achs">' + "".join(f'<span class="ach y">{e(c)}</span>' for c in chips) + "</div>"
 
@@ -203,7 +224,9 @@ def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
         name = f.get("customer_name") or t("Kunde")
         pct_in = (f'<span class="rpct"><input name="value" inputmode="decimal" value="{fmt_input(pct)}" '
                   f'aria-label="{e(t("Anteil in %"))}">%</span>')
-        q = (f'<p class="rpq">✓ {e(t("Ja, ist der Nachdruck – und was zahlt {name} für den Fehldruck?", name=name))}</p>'
+        ask = (t("Ja, Nachdruck von {p} – und was zahlt {name} für die misslungenen Teile?", p=", ".join(bad_names), name=name) if part
+               else t("Ja, ist der Nachdruck – und was zahlt {name} für den Fehldruck?", name=name))
+        q = (f'<p class="rpq">✓ {e(ask)}</p>'
              '<div class="mhopts rpopts">'
              + btn("none", "✓ " + e(t("Nicht berechnen")), cur == "none")
              + f'<form method="post" action="{act}" class="rpp">{hid}<input type="hidden" name="do" value="yes">'
@@ -211,10 +234,13 @@ def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
                f'<button class="btn{" primary" if cur in ("pct", "amount") else ""}">✓ {e(t("Anteilig"))}</button></form>'
              + btn("full", "✓ " + e(t("Voll berechnen")), cur == "full")
              + "</div>"
-             + f'<small class="rphint">{e(t("Der Nachdruck selbst wird ganz normal berechnet."))}</small>')
+             + f'<small class="rphint">{e(t("Der Nachdruck selbst wird ganz normal berechnet."))}'
+               f'{" " + e(t("Die guten Teile bleiben unverändert.")) if part else ""}</small>')
     else:
         q = '<div class="mhopts">' + btn("", "✓ " + e(t("Ja, ist der Nachdruck")), True) + "</div>"
-    return (f'<div class="mhint r" id="rp{job["id"]}"><div class="mhq"><div class="mhh"><b>🔁 {e(t("Ist das der Nachdruck von {ref}?", ref=ref))}</b>'
+    head = (t("Sind das die fehlenden {p} aus {ref}?", p=", ".join(bad_names), ref=ref) if part
+            else t("Ist das der Nachdruck von {ref}?", ref=ref))
+    return (f'<div class="mhint r" id="rp{job["id"]}"><div class="mhq"><div class="mhh"><b>🔁 {e(head)}</b>'
             f'<form method="post" action="{act}" class="mhx">{hid}<input type="hidden" name="do" value="no">'
             f'<button class="btn sm" title="{e(t("Nicht mehr fragen"))}">✕ {e(t("Kein Nachdruck"))}</button></form></div>'
             f'{cmp}{chips_html}{q}</div></div>')
@@ -296,6 +322,7 @@ def count(store: Store) -> int:
 CSS = """
 .fdpill{display:inline-block;margin:2px 0;font-size:11.5px;font-weight:700;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));
  border-radius:999px;padding:1px 8px}
+.fdpill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
 .rpq{margin:2px 0 8px;font-weight:600;font-size:14px}
 .rpopts{align-items:stretch}.rpp{flex-direction:row!important;align-items:center;gap:6px!important}
 .rpct{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:10px;padding:0 8px;min-height:38px;background:var(--card)}

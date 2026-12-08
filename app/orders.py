@@ -27,6 +27,7 @@ from . import extras as _extras
 from . import parts as _parts
 from . import plates as _plates
 from .db import Store, code_label
+from .defects import fail_parts, partial
 from .i18n import N_, t, tn
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout
 
@@ -1368,13 +1369,20 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             pchip = ""
             if pctx is not None and (j.get("gcode_plate") or j.get("parts")):
                 cols, src = _parts.job_cols(j, pctx)
-                lab = _parts.describe(cols, pnames) if cols else t("Platte {n}", n=j.get("gcode_plate"))
-                pchip = (f' <details class="pjm"><summary title="{e(t("Was ist auf dieser Platte?"))}">▦ {e(lab)}'
+                bad = set(fail_parts(j)) if partial(j) else set()
+                if cols and bad:  # misslungene Teile durchgestrichen
+                    lab_h = ", ".join(f'<s class="tfx">{e(pnames.get(c) or t("Platte {n}", n=c))}</s>' if c in bad
+                                      else e(pnames.get(c) or t("Platte {n}", n=c)) for c in cols)
+                else:
+                    lab_h = e(_parts.describe(cols, pnames) if cols else t("Platte {n}", n=j.get("gcode_plate")))
+                pchip = (f' <details class="pjm"><summary title="{e(t("Was ist auf dieser Platte?"))}">▦ {lab_h}'
                          f'{" ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
             elif j.get("gcode_plate"):
                 pchip = " · " + e(t("Platte {n}", n=j["gcode_plate"]))
             stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
-                   f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else f'<span class="ost done">{e(t("fertig"))}</span>')
+                   f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else
+                   f'<a class="ost bad" href="job?id={j["id"]}#fd" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen"))}">⚠ {e(t("teilweise"))}</a>' if partial(j) else
+                   f'<span class="ost done">{e(t("fertig"))}</span>')
             jl += (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
                    f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}{" · " + e(i["label"]) if i["label"] != j.get("task_name") else ""}</small>{pchip}</span>'
                    f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
@@ -1522,6 +1530,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             else:
                 lab = {"open": f'○ {e(t("offen"))}', "stock": f'📦 {e(t("aus Vorrat"))}',
                        "skip": f'— {e(t("nicht gewählt") if p["grp"] else t("nicht nötig"))}'}[st]
+                miss = c.get("miss") if st == "open" else None
+                if miss:  # Teil-Fehldruck: dieses Teil ist misslungen und muss nachgedruckt werden
+                    lab = f'✕ {e(t("misslungen"))} · {e(t("offen"))}'
                 if p["grp"]:
                     taken = any(g[(s, o["plate"])]["state"] in ("done", "running") for o in plates
                                 if o["grp"] == p["grp"] and o["plate"] != p["plate"])
@@ -1535,6 +1546,8 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 cur = {"open": "print"}.get(st, st)
                 menu = "".join(f'<button name="cell" value="{s}:{p["plate"]}:{k}"{" class=on disabled" if k == cur else ""}>{lab2}</button>'
                                for k, lab2 in opts)
+                if miss:
+                    menu += (f'<a class="pmlink" href="job?id={miss["id"]}#fd">⚠ {e(t("Teil-Fehldruck {ref} ansehen", ref=code_label(miss.get("code")) or ""))}</a>')
                 if st == "open":
                     for j in picks.get(p["plate"], []):
                         when = fmt_date(j.get("start_ts"), "dm_hm")
@@ -1543,7 +1556,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                                  f' <small>{e(when)}{" · " + e(t("passt zur Platte")) if j.get("guess") == p["plate"] else ""}</small></button>')
                     menu += (f'<a class="pmlink" href="order?id={o["id"]}&link=1&plate={i["id"]}:{p["plate"]}#od">'
                              f'🔗 {e(t("Vorhandenen Druck zuordnen …"))}</a>')
-                tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}" title="{e(t("Ändern"))}">{lab} <i>▾</i></summary>'
+                tip = (t("Misslungen in {ref} ({d}), noch einmal drucken", ref=code_label(miss.get("code")) or "", d=fmt_date(miss.get("start_ts"), "dm"))
+                       if miss else t("Ändern"))
+                tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}{" miss" if miss else ""}" title="{e(tip)}">{lab} <i>▾</i></summary>'
                         f'<div class="pmenu">{menu}</div></details></td>')
             need += st in ("done", "running", "open")
             done += st == "done"
@@ -1953,7 +1968,7 @@ CSS = """
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}
 .pc small{font-weight:500;opacity:.8}.pc.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
-.pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}
+.pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}s.tfx{color:var(--bad);text-decoration-color:var(--bad)}a.ost{text-decoration:none}
 .pc.stock{background:color-mix(in srgb,#b07cf0 20%,transparent);color:#b07cf0}
 .pcm{display:inline-block;position:relative}.pcm>summary{list-style:none}.pcm>summary::-webkit-details-marker{display:none}.pc i{font-style:normal;font-size:10px;opacity:.6}
 .pmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left}

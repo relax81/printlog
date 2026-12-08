@@ -326,6 +326,9 @@ class Store:
         "gcode_plate": "INTEGER",     # Plattennummer aus gcode_filename (plate_N)
         "gcode_file": "TEXT",         # Datei aus gcode_file_downloaded
         "parts": "TEXT",              # JSON-Liste der Teile auf dieser Platte (von Hand), sonst automatisch (app/parts.py)
+        "fail_parts": "TEXT",         # Teil-Fehldruck: JSON-Liste der misslungenen Teile (Rest gut), NULL = keiner
+        "fail_share": "REAL",         # Teil-Fehldruck: Anteil der misslungenen Teile an Kosten und Preis (0–1)
+        "fail_src": "TEXT",           # woher der Anteil stammt: weight | count | manual
         "parts_ask": "INTEGER",       # 1 = Glocke fragt „Was ist auf dieser Platte?“, 0 = geprüft
         "img_hash": "TEXT",
         "location_id": "INTEGER",     # Lagerort (Tabelle locations)
@@ -376,9 +379,21 @@ class Store:
     CUSTOMER_WORK_SQL = f"COALESCE(customers.work_margin, {WORK_DEFAULT_SQL})"
     BASE_DUE_SQL = (f"COALESCE(jobs.final_price, (COALESCE(jobs.bill_base, jobs.cost_total) + {WORK_SQL} * {WORK_ON_SQL}) * (1 + COALESCE("
                     f"(SELECT c.margin_pct FROM customers c WHERE c.id = jobs.customer_id), 0) / 100.0) + {WORK_SQL} * (1 - {WORK_ON_SQL}))")
-    # Zu zahlen: normaler Preis, bei einem berechneten Fehldruck anteilig bzw. fester Betrag. Gezahlt: Summe der Zahlungen.
+    # Teil-Fehldruck (app/defects.py): kein Fehldruck, aber einzelne Teile misslungen. Ihr Anteil (fail_share) zählt
+    # als Fehldruck-Kosten; was der Kunde dafür zahlt, regelt defect_charge wie beim ganzen Fehldruck.
+    PARTIAL_SQL = f"(jobs.fail_parts IS NOT NULL AND {SCRAP_SQL} = 0)"
+    SHARE_SQL = "MIN(MAX(COALESCE(jobs.fail_share, 0), 0), 1)"
+    # Fehldruck-Kosten: ganzer Fehldruck voll, Teil-Fehldruck mit seinem Anteil
+    FAILCOST_SQL = (f"(CASE WHEN {SCRAP_SQL} = 1 THEN COALESCE(jobs.cost_total, 0) "
+                    f"WHEN {PARTIAL_SQL} THEN COALESCE(jobs.cost_total, 0) * {SHARE_SQL} ELSE 0 END)")
+    # Was der Kunde für die misslungenen Teile eines Teil-Fehldrucks zahlt (ohne den Preis der guten Teile)
+    FAILDUE_SQL = (f"(CASE jobs.defect_charge WHEN 'pct' THEN {BASE_DUE_SQL} * {SHARE_SQL} * COALESCE(jobs.defect_value, 0) / 100.0 "
+                   f"WHEN 'amount' THEN COALESCE(jobs.defect_value, 0) WHEN 'full' THEN {BASE_DUE_SQL} * {SHARE_SQL} ELSE 0 END)")
+    # Zu zahlen: normaler Preis, bei einem berechneten Fehldruck anteilig bzw. fester Betrag, beim Teil-Fehldruck die
+    # guten Teile plus die Regel für die misslungenen. Gezahlt: Summe der Zahlungen.
     DUE_SQL = (f"MAX((CASE WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'pct' THEN {BASE_DUE_SQL} * COALESCE(jobs.defect_value, 0) / 100.0 "
-               f"WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'amount' THEN COALESCE(jobs.defect_value, 0) ELSE {BASE_DUE_SQL} END)"
+               f"WHEN {SCRAP_SQL} = 1 AND jobs.defect_charge = 'amount' THEN COALESCE(jobs.defect_value, 0) "
+               f"WHEN {PARTIAL_SQL} THEN {BASE_DUE_SQL} * (1 - {SHARE_SQL}) + {FAILDUE_SQL} ELSE {BASE_DUE_SQL} END)"
                f" - COALESCE(jobs.discount, 0), 0)")
     PAID_SQL = "(SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.job_id = jobs.id)"
     GIFT_SQL = "COALESCE(jobs.gift, 0) = 1"
@@ -871,7 +886,14 @@ class Store:
         for k in kids:
             c = k["cost_total"] or 0.0
             w = k.get("cost_work") or 0.0
-            if not k["is_scrap"] or k.get("defect_charge") == "full":
+            if k.get("fail_parts") and not k["is_scrap"]:  # Teil-Fehldruck: gute Teile voll, misslungene nach Regel
+                from .defects import fail_factor
+                f = fail_factor(k)
+                base += c * f
+                work += w * f
+                if k.get("defect_charge") == "amount":
+                    base += (k.get("defect_value") or 0) / margin
+            elif not k["is_scrap"] or k.get("defect_charge") == "full":
                 base += c
                 work += w
             elif k.get("defect_charge") == "pct":
@@ -1427,10 +1449,11 @@ class Store:
             f"COALESCE(SUM(COALESCE(filament_g, weight_g)),0) weight, "
             f"COALESCE(SUM(cost_printer),0) cost_printer, COALESCE(SUM(cost_filament),0) cost_filament, "
             f"COALESCE(SUM(cost_total),0) cost_total, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 1 ELSE 0 END),0) scrap_n, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN cost_total ELSE 0 END),0) scrap_cost, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} AND NOT {Store.NOCHARGE_SQL} AND jobs.customer_id IS NOT NULL "
-            f"AND NOT {Store.NOBILL_SQL} AND COALESCE(jobs.gift, 0) = 0 AND jobs.project_id IS NULL THEN {Store.DUE_SQL} ELSE 0 END),0) scrap_charged FROM jobs {where}",
+            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} OR {Store.PARTIAL_SQL} THEN 1 ELSE 0 END),0) scrap_n, "
+            f"COALESCE(SUM({Store.FAILCOST_SQL}),0) scrap_cost, "
+            f"COALESCE(SUM(CASE WHEN jobs.customer_id IS NULL OR {Store.NOBILL_SQL} OR COALESCE(jobs.gift, 0) = 1 "
+            f"OR jobs.project_id IS NOT NULL THEN 0 WHEN {Store.SCRAP_SQL} AND NOT {Store.NOCHARGE_SQL} THEN {Store.DUE_SQL} "
+            f"WHEN {Store.PARTIAL_SQL} THEN {Store.FAILDUE_SQL} ELSE 0 END),0) scrap_charged FROM jobs {where}",
             args,
         ).fetchone()
         per_printer = self._conn.execute(
@@ -1795,10 +1818,10 @@ class Store:
             # „Kundenwunsch geändert“ liegt nicht am Druck: zählt nicht als Fehlschlag
             f"SUM(NOT {Store.SCRAP_SQL} OR COALESCE(jobs.defect, '') = 'customer') ok, "
             f"SUM({Store.SCRAP_SQL} AND COALESCE(jobs.defect, '') <> 'customer') failed, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN cost_total ELSE 0 END),0) scrap_cost, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 ELSE cost END),0) good_energy, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 ELSE cost_filament END),0) good_filament, "
-            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 ELSE cost_printer END),0) good_printer "
+            f"COALESCE(SUM({Store.FAILCOST_SQL}),0) scrap_cost, "
+            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 WHEN {Store.PARTIAL_SQL} THEN cost * (1 - {Store.SHARE_SQL}) ELSE cost END),0) good_energy, "
+            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 WHEN {Store.PARTIAL_SQL} THEN cost_filament * (1 - {Store.SHARE_SQL}) ELSE cost_filament END),0) good_filament, "
+            f"COALESCE(SUM(CASE WHEN {Store.SCRAP_SQL} THEN 0 WHEN {Store.PARTIAL_SQL} THEN cost_printer * (1 - {Store.SHARE_SQL}) ELSE cost_printer END),0) good_printer "
             "FROM jobs WHERE kind IS NULL AND start_ts >= ? AND start_ts < ? GROUP BY bucket, printer ORDER BY bucket",
             (since, until),
         ).fetchall()
@@ -1806,13 +1829,15 @@ class Store:
 
     def defect_stats(self, since: float, until: float) -> dict[str, Any]:
         """Fehldrucke im Zeitraum: pro Ursache (None = nicht angegeben) Anzahl und Kosten, dazu berechnet und Nachdrucke."""
-        charged = (f"CASE WHEN NOT {Store.NOCHARGE_SQL} AND jobs.customer_id IS NOT NULL AND NOT {Store.NOBILL_SQL} "
-                   f"AND COALESCE(jobs.gift, 0) = 0 THEN {Store.DUE_SQL} ELSE 0 END")
+        # Teil-Fehldrucke zählen mit dem Anteil ihrer misslungenen Teile (Kosten und was dafür berechnet wird).
+        charged = (f"CASE WHEN jobs.customer_id IS NULL OR {Store.NOBILL_SQL} OR COALESCE(jobs.gift, 0) = 1 THEN 0 "
+                   f"WHEN {Store.PARTIAL_SQL} THEN {Store.FAILDUE_SQL} WHEN NOT {Store.NOCHARGE_SQL} THEN {Store.DUE_SQL} ELSE 0 END")
         rows = self._conn.execute(
-            f"SELECT jobs.defect, COUNT(*) n, COALESCE(SUM(cost_total),0) cost, COALESCE(SUM({charged}),0) charged, "
+            f"SELECT jobs.defect, COUNT(*) n, COALESCE(SUM({Store.FAILCOST_SQL}),0) cost, COALESCE(SUM({charged}),0) charged, "
             f"SUM(CASE WHEN {charged} > 0 THEN 1 ELSE 0 END) n_charged, "
-            "SUM(CASE WHEN jobs.defect_charge = 'full' THEN 1 ELSE 0 END) n_full "
-            f"FROM jobs WHERE {Store.SCRAP_SQL} = 1 AND start_ts >= ? AND start_ts < ? GROUP BY jobs.defect",
+            "SUM(CASE WHEN jobs.defect_charge = 'full' THEN 1 ELSE 0 END) n_full, "
+            f"SUM(CASE WHEN {Store.PARTIAL_SQL} THEN 1 ELSE 0 END) n_partial "
+            f"FROM jobs WHERE ({Store.SCRAP_SQL} = 1 OR {Store.PARTIAL_SQL}) AND start_ts >= ? AND start_ts < ? GROUP BY jobs.defect",
             (since, until)).fetchall()
         rp = self._conn.execute(
             "SELECT COUNT(*) n, COALESCE(SUM(cost_total),0) cost FROM jobs WHERE reprint_of IS NOT NULL "
