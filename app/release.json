@@ -1,6 +1,6 @@
 {
- "number": 90,
- "commit": "561a989",
- "date": 1796690729,
- "subject": "Orders: estimate from an uploaded slicer file (.gcode.3mf / .gcode) (#90)"
+ "number": 91,
+ "commit": "f85189f",
+ "date": 1796691655,
+ "subject": "Calculator: choose a printer per plate (#91)"
 }
