@@ -1,6 +1,6 @@
 {
- "number": 96,
- "commit": "7b76b95",
- "date": 1796702660,
- "subject": "Failed prints: mark single parts of a plate as failed (#96)"
+ "number": 97,
+ "commit": "9faab1a",
+ "date": 1796704425,
+ "subject": "Partial failures: enter parts on the print, failed prints in the order grid, failed-print button (#97)"
 }
