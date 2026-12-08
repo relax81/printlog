@@ -1956,4 +1956,12 @@ EN: dict[str, str] = {
     'Drucker für diese Platte': 'Printer for this plate',
     'Deine Aufteilung': 'Your split',
     'Alles auf einem Drucker (Tippen setzt alle Platten auf ihn):': 'Everything on one printer (tap to set all plates to it):',
+    'Schätzung, noch nie gedruckt': 'estimate, never printed',
+    'Preis mit Marge ({m}) pro Satz': 'Price with margin ({m}) per set',
+    'Preis ohne Marge pro Satz': 'Price without margin per set',
+    'Summe pro Satz': 'Total per set',
+    'Platte und Teile': 'Plate and parts',
+    'Schätzung aus der Kalkulation. Sobald Drucke da sind, zählen deren echte Werte.': 'Estimate from the calculation. Once prints exist, their real values count.',
+    '{n} Platten = 1 Satz': '{n} plates = 1 set',
+    '1 Platte': '1 plate',
 }

@@ -1093,7 +1093,24 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if f["est_cost"] is None and f.get("est_min") and f.get("est_g"):
                 # Kosten je Platte leer: aus Zeit, Gramm und Drucker rechnen
                 f["est_cost"] = calc.plate_cost(store, f["est_min"], f["est_g"], form.get("est_printer"))
+        d = _calc_data(form.get("calc"))
+        if d:  # übernommene Kalkulation: Werte daraus statt der Felder „je Platte“
+            cf = calc.item_fields(d, calc.quote(store, d))
+            for k in ("n_plates", "per_plate", "est_min", "est_g", "est_cost"):
+                f[k] = cf[k]
+            if not f.get("url") and cf.get("url"):
+                f["url"] = cf["url"]
         return f
+
+    def _form_calc(item_id: int, form: Any) -> None:
+        """Kalkulation aus dem Positionsformular übernehmen bzw. entfernen (Feld calc leer)."""
+        if "calc" not in form:
+            return
+        d = _calc_data(form.get("calc"))
+        if d:
+            _apply_calc(item_id, d)
+        else:
+            _clear_calc(item_id)
 
     async def _title_for(url: str | None) -> str | None:
         if not url:
@@ -1187,10 +1204,70 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             (image_dir / fn).write_bytes(png)
             f["thumb"] = fn
         od.set_item(store, item_id, **f)
-        names = [str(n or "").strip()[:80] for n in (raw.get("names") or [])][:_slicer.MAX_PLATES]
+
+    def _plate_image(v: Any) -> str | None:
+        """Vorschaubild einer Platte: data:-URL speichern, vorhandenes Bild (images/…) weiterverwenden."""
+        v = str(v or "")
+        if v.startswith("images/") and archive.IMAGE_RE.fullmatch(v[7:]) and (image_dir / v[7:]).is_file():
+            return v[7:]
+        png = _slicer.thumb_bytes(v)
+        if not png:
+            return None
+        fn = f"plate-{_slicer.new_token()}.png"
+        (image_dir / fn).write_bytes(png)
+        return fn
+
+    def _calc_data(raw: Any) -> dict[str, Any] | None:
+        if isinstance(raw, dict):
+            d = raw
+        else:
+            try:
+                d = json.loads(str(raw or "") or "null")
+            except ValueError:
+                return None
+        return d if isinstance(d, dict) and calc.on_plates(d) else None
+
+    def _apply_calc(item_id: int, d: dict[str, Any]) -> None:
+        """Übernommene Kalkulation an die Position: Platten einzeln (Zeit, Gramm, Kosten, Drucker, Teile, Bild),
+        die ganze Kalkulation für „Ändern“, Slicer-Datei."""
         it = store._conn.execute("SELECT model_id FROM order_items WHERE id = ?", (item_id,)).fetchone()
-        if len(names) >= 2 and it and not it["model_id"] and any(names):
-            pl.save_plates(store, {"id": item_id, "model_id": None}, [{"plate": n, "name": x} for n, x in enumerate(names, 1) if x])
+        if not it:
+            return
+        q = calc.quote(store, d)
+        rows = calc.plate_rows(store, d, q)
+        on = calc.on_plates(d)
+        for r, p in zip(rows, on):
+            img = _plate_image(r.get("thumb"))
+            r["thumb"] = img
+            p["thumb"] = f"images/{img}" if img else None
+        keep = {k: d.get(k) for k in ("title", "url", "printer", "compatible", "sets", "pieces", "work_min", "extras", "margin", "hint", "slicer")}
+        keep["plates"] = on
+        f: dict[str, Any] = {"calc": json.dumps(keep, ensure_ascii=False)[:400_000]}
+        if rows and rows[0].get("thumb"):
+            f["thumb"] = rows[0]["thumb"]
+        with store._lock, store._conn:
+            store._conn.execute(f"UPDATE order_items SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", [*f.values(), item_id])
+        if not it["model_id"]:
+            pl.save_estimates(store, item_id, rows)
+        sl = d.get("slicer")
+        if isinstance(sl, dict) and sl.get("file"):
+            _attach_slicer(item_id, {"file": sl.get("file"), "keep": sl.get("keep")})
+
+    def _clear_calc(item_id: int) -> None:
+        with store._lock, store._conn:
+            store._conn.execute("UPDATE order_items SET calc = NULL WHERE id = ?", (item_id,))
+        pl.clear_estimates(store, item_id)
+
+    @routes.post("/api/calc/table")
+    async def calc_table(request: web.Request) -> web.Response:
+        """Übernommene Kalkulation als Tabelle für das Positionsformular (gleiche Darstellung wie gespeichert)."""
+        try:
+            d = _calc_data(await request.json())
+        except ValueError:
+            d = None
+        if not d:
+            raise web.HTTPBadRequest()
+        return web.json_response({"html": calc.table_html(store, d)})
 
     @routes.post("/api/calc/quote")
     async def calc_quote(request: web.Request) -> web.Response:
@@ -1216,20 +1293,15 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         f = calc.item_fields(d, q)
         name, qty = f.pop("name"), f.pop("qty")
         oid = str(form.get("order") or "")
-        rows = calc.plate_names(d)
         if str(form.get("do")) == "into" and oid.isdigit() and od.order(store, int(oid)):
             iid = od.add_item(store, int(oid), None, name, qty, **f)
-            if rows:
-                pl.save_plates(store, {"id": iid, "model_id": None}, rows)
-            _attach_slicer(iid, d.get("slicer"))
+            _apply_calc(iid, d)
             raise web.HTTPSeeOther(f"../order?id={oid}&saved=1")
         cust = next((m.get("customer") for m in calc.params(store)["margins"] if m["key"] == d.get("margin") and m.get("customer")), None)
         new = od.create_order(store, store.customer_by_name(cust) if cust else None, name,
                               None, round(q["price"], 2) if q.get("price") is not None else None, None)
         iid = od.add_item(store, new, None, name, qty, **f)
-        if rows:
-            pl.save_plates(store, {"id": iid, "model_id": None}, rows)
-        _attach_slicer(iid, d.get("slicer"))
+        _apply_calc(iid, d)
         raise web.HTTPSeeOther(f"../order?id={new}")
 
     @routes.get("/orders")
@@ -1260,7 +1332,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                               parse_num(form.get("agreed")), str(form.get("note") or ""))
         if mid or name or extra.get("url"):
             iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **extra)
-            _attach_slicer(iid, form.get("slicer"))
+            _form_calc(iid, form)
         raise web.HTTPSeeOther(f"order?id={oid}")
 
     @routes.post("/orders/answer")
@@ -1354,7 +1426,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 name = await _title_for(ex["url"]) or ""
             if mid or name or ex.get("url"):
                 iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **ex)
-                _attach_slicer(iid, form.get("slicer"))
+                _form_calc(iid, form)
         elif do == "item" and item:
             it = next(i for i in o["items"] if i["id"] == item)
             f = _item_extra(form)
@@ -1363,7 +1435,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if not it["model_id"] and "n_plates" in f:
                 f["by_plate"] = 1 if (f["n_plates"] or 0) > 1 else (None if not f["n_plates"] else it.get("by_plate"))
             od.set_item(store, item, **f)
-            _attach_slicer(item, form.get("slicer"))
+            _form_calc(item, form)
             extra = f"#pb{item}" if f.get("by_plate") else ''
         elif do == "qty" and item:
             it = next(i for i in o["items"] if i["id"] == item)

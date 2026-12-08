@@ -455,6 +455,14 @@ class Store:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN url TEXT")  # Projektlink (MakerWorld, Printables …)
         if "est_cost" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN est_cost REAL")  # Kosten pro Platte aus der Kalkulation (Freitext)
+        if "calc" not in have:
+            # übernommene Kalkulation (JSON wie api/calc/quote, Platten mit Filament, Drucker pro Platte), siehe app/calc.py
+            self._conn.execute("ALTER TABLE order_items ADD COLUMN calc TEXT")
+        have_pi = {r["name"] for r in self._conn.execute("PRAGMA table_info(plate_info)")}
+        if "est_min" not in have_pi:
+            # Schätzung pro Platte aus der Kalkulation (gilt, bis es echte Drucke der Platte gibt)
+            for col in ("est_min REAL", "est_g REAL", "est_cost REAL", "est_printer TEXT", "parts TEXT", "thumb TEXT"):
+                self._conn.execute(f"ALTER TABLE plate_info ADD COLUMN {col}")
         if "slicer_file" not in have:
             # hochgeladene Slicer-Datei (app/slicer.py): Dateiname für die Zuordnung, Kennzeichen der behaltenen
             # Datei (leer = gelöscht), Vorschaubild der ersten Platte (Bilder-Ordner)

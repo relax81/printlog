@@ -26,7 +26,7 @@ from . import printers as _pcfg
 from .costing import KNOWN_TYPES, guess_type, hourly_rate
 from .db import Store
 from .i18n import t
-from .ui import e, layout, printer_names
+from .ui import e, fmt_hours, fmt_num, layout, printer_names
 
 log = logging.getLogger("printlog.calc")
 
@@ -367,6 +367,82 @@ def plate_names(d: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"plate": n, "name": str(p.get("name") or "").strip()[:80]} for n, p in enumerate(on, 1) if str(p.get("name") or "").strip()]
 
 
+# ---- Übernommene Kalkulation an der Position ------------------------------------------
+
+def on_plates(d: dict[str, Any]) -> list[dict[str, Any]]:
+    return [p for p in (d.get("plates") or [])[:MAX_PLATES] if isinstance(p, dict) and p.get("on", True)]
+
+
+def plate_rows(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Platten der Kalkulation als Zeilen für plates.save_estimates (Nummer = Reihenfolge, Kosten mit ihrem Drucker)."""
+    q = q or quote(store, d)
+    rows = []
+    for n, (p, c) in enumerate(zip(on_plates(d), q.get("plate_costs") or []), 1):
+        fil = [f for f in (p.get("fil") or []) if isinstance(f, dict)]
+        g = sum(_num(f.get("grams")) or 0 for f in fil)
+        parts = p.get("objects") if isinstance(p.get("objects"), list) else []
+        rows.append({"plate": n, "name": str(p.get("name") or "").strip()[:80] or ", ".join(map(str, parts))[:80],
+                     "est_min": _num(p.get("minutes")), "est_g": round(g, 2) if g else None, "est_cost": round(c["total"], 4),
+                     "est_printer": c.get("printer"), "parts": ", ".join(str(x) for x in parts)[:300] or None,
+                     "colors": ", ".join(str(f.get("color") or "") for f in fil if (_num(f.get("grams")) or 0) > 0),
+                     "thumb": p.get("thumb")})
+    return rows
+
+
+def stored(item: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        d = json.loads(item.get("calc") or "null")
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and d.get("plates") else None
+
+
+def table_html(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None) -> str:
+    """Übernommene Kalkulation als Tabelle: jede Platte mit Teilen, Drucker, Zeit, Gramm, Kosten, darunter die Summe pro Satz."""
+    q = q or quote(store, d)
+    names = {r["key"]: r["name"] for r in q["rows"]}
+    plates = on_plates(d)
+    rows = ""
+    for n, (p, c) in enumerate(zip(plates, q.get("plate_costs") or []), 1):
+        fil = [f for f in (p.get("fil") or []) if isinstance(f, dict)]
+        g = sum(_num(f.get("grams")) or 0 for f in fil)
+        sw = "".join(f'<i class="ktsw" style="background:{e(f.get("color") or "#888")}"></i>' for f in fil[:4] if f.get("color"))
+        parts = p.get("objects") if isinstance(p.get("objects"), list) else []
+        img = (f'<img src="{e(p["thumb"])}" alt="" loading="lazy">' if str(p.get("thumb") or "").startswith(("data:image/png;base64,", "images/")) else "")
+        nm = str(p.get("name") or "").strip() or ", ".join(map(str, parts)) or t("Platte {n}", n=n)
+        rows += (f'<tr><td class="ktn">{n}</td><td class="ktp">{img}<div><b>{sw}{e(nm)}</b>'
+                 f'{"<small>" + e(", ".join(map(str, parts))) + "</small>" if parts and ", ".join(map(str, parts)) != nm else ""}'
+                 f'<small class="ktm">{e(names.get(c.get("printer"), c.get("printer") or ""))}</small></div></td>'
+                 f'<td class="ktd">{e(names.get(c.get("printer"), c.get("printer") or "–"))}</td>'
+                 f'<td class="r">{e(fmt_hours((_num(p.get("minutes")) or 0) / 60)) if p.get("minutes") else "–"}</td>'
+                 f'<td class="r">{fmt_num(g, 1, "g") if g else "–"}</td><td class="r"><b>{fmt_num(c["total"], 2, "€")}</b></td></tr>')
+    mix = q.get("mix")
+    who = mix["name"] if mix else names.get(q.get("sel"), "")
+    sets = q["sets"]
+    head = " · ".join(x for x in [("📄 " + str((d.get("slicer") or {}).get("file") or "")) if (d.get("slicer") or {}).get("file") else "",
+                                    t("{n} Platten = 1 Satz", n=len(plates)) if len(plates) > 1 else t("1 Platte")] if x)
+    foot = (f'<tr class="kts"><td></td><td>{e(t("Summe pro Satz"))}{" <span class=ktag>" + e(who) + "</span>" if who else ""}</td><td class="ktd"></td>'
+            f'<td class="r">{e(fmt_hours(q["minutes"] / 60)) if q["minutes"] else "–"}</td><td class="r">{fmt_num(q["grams"], 1, "g")}</td>'
+            f'<td class="r">{fmt_num(q["per_set"], 2, "€")}</td></tr>')
+    extra = []
+    if q.get("extras"):
+        extra.append((t("Zubehör"), q["extras"] / sets))
+    if q.get("work"):
+        extra.append((t("Arbeit"), q["work"] / sets))
+    for lab, v in extra:
+        foot += f'<tr class="ktx"><td></td><td colspan="4">{e(lab)} {e(t("pro Satz"))}</td><td class="r">{fmt_num(v, 2, "€")}</td></tr>'
+    if q.get("price") is not None:
+        lab = t("Preis mit Marge ({m}) pro Satz", m=q["margin"]) if q.get("margin") else t("Preis ohne Marge pro Satz")
+        foot += f'<tr class="ktx"><td></td><td colspan="4">{e(lab)}</td><td class="r acc"><b>{fmt_num(q["price"] / sets, 2, "€")}</b></td></tr>'
+    return (f'<div class="ktab"><div class="kth"><span>{e(head)}</span>'
+            f'<button type="button" class="btn sm kedit">🧮 {e(t("Ändern"))}</button>'
+            f'<button type="button" class="btn sm lnk kunset">✕ {e(t("Entfernen"))}</button></div>'
+            f'<div class="ktw"><table><thead><tr><th></th><th>{e(t("Platte und Teile"))}</th><th class="ktd">{e(t("Drucker"))}</th>'
+            f'<th class="r">{e(t("Zeit"))}</th><th class="r">{e(t("Gramm"))}</th><th class="r">{e(t("Kosten"))}</th></tr></thead>'
+            f'<tbody>{rows}</tbody><tfoot>{foot}</tfoot></table></div>'
+            f'<small class="muted">{e(t("Schätzung aus der Kalkulation. Sobald Drucke da sind, zählen deren echte Werte."))}</small></div>')
+
+
 # ---- Seite -------------------------------------------------------------------------
 
 def page_calc(store: Store, order_id: int | None = None) -> str:
@@ -462,6 +538,17 @@ dialog.kdlg::backdrop{background:#0008}.kdlg .kdh{display:flex;align-items:cente
 .kdlg .kdh b{flex:1;font-size:17px}.kdlg .kdb{padding:14px 16px}
 .kdlg .kdf{display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
 .kcalc{margin:8px 0 2px}.kslc{cursor:pointer}
+.ktab{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.ktab>small{display:block;margin-top:6px;font-size:12px}
+.kth{display:flex;gap:8px;align-items:center;margin-bottom:4px;font-size:14px;font-weight:600}.kth span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ktw{overflow-x:auto}.ktab table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ktab th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:600}
+.ktab td{padding:7px 6px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);vertical-align:top}
+.ktab .r{text-align:right;white-space:nowrap}.ktab .ktn{color:var(--muted);width:16px}.ktab td small{display:block;color:var(--muted);font-size:12px}
+.ktab .ktp{display:flex;gap:8px;align-items:flex-start}.ktab .ktp img{width:34px;height:34px;border-radius:7px;border:1px solid var(--line);object-fit:cover;background:#22252a;flex:none}
+.ktsw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:3px;vertical-align:1px;border:1px solid #0003}.ktsw:last-of-type{margin-right:7px}
+.ktab tfoot td{border:0;font-weight:600;padding-top:8px}.ktab tfoot .ktx td{font-weight:500;padding-top:2px}.ktab .acc{color:var(--accent)}
+.ktag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);font-weight:500;margin-left:4px;white-space:nowrap}
+@media (min-width:621px){.ktab .ktm{display:none!important}}@media (max-width:620px){.ktab .ktd{display:none}}
 .kprow{display:flex;gap:8px;align-items:center;margin:2px 0 4px;font-size:13px;color:var(--muted)}.kprow select{flex:0 1 auto;min-width:0;font-size:14px;padding-top:4px;padding-bottom:4px;min-height:0}
 .kprow select.own{border-color:var(--accent);color:var(--fg)}.kprow .kpc{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.kcmp tr.kmix td{cursor:default}table.kcmp .kmixn{display:block;font-size:12px;color:var(--muted);font-weight:400}
@@ -549,8 +636,8 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   const nb=(sel,k,int)=>{q(sel).onchange=ev=>{let v=int?Math.max(1,parseInt(ev.target.value)||1):ev.target.value;if(int)ev.target.value=v;S[k]=v;calc()}};
   nb('.ksets','sets',1);nb('.kpcs','pieces',1);nb('.kwork','work_min');nb('.kext','extras');
   q('.kmar').onchange=ev=>{S.margin=ev.target.value;calc()}}
- function payload(){return {title:S.title,url:S.url,printer:S.printer,compatible:S.compatible,sets:S.sets,pieces:S.pieces,
-  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,printer:p.printer||null,
+ function payload(full){return {title:S.title,url:S.url,printer:S.printer,compatible:S.compatible,sets:S.sets,pieces:S.pieces,
+  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,printer:p.printer||null,objects:p.objects||null,thumb:full?p.thumb||null:null,
   fil:p.fil.map(f=>({key:f.key,type:f.type,color:f.color,grams:f.grams}))})),slicer:slicerInfo()}}
  function slicerInfo(){if(!S.slicer)return null;const on=S.plates.filter(p=>p.on),t=on.find(p=>p.thumb&&p.thumb.startsWith('data:'));
   return {...S.slicer,image:t?t.thumb:null,names:on.map(p=>p.name||(p.objects||[]).join(', ').slice(0,80))}}
@@ -610,14 +697,18 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
  root.querySelector('.kfetch').onclick=()=>fetchLink(urlIn.value);
  urlIn.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();fetchLink(urlIn.value)}};
  root.querySelector('.khand').onclick=()=>{say('');start({url:urlIn.value.trim(),source:'hand'})};
- return {fetchLink,start,slicerFile,pickSlicer:()=>slcIn.click(),state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
+ function restore(d){start({title:d.title,url:d.url,source:d.slicer?'slicer':'hand',file:d.slicer&&d.slicer.file,keep:d.slicer&&d.slicer.keep,
+   plates:d.plates,printer:d.hint,compatible:d.compatible});
+  Object.assign(S,{printer:d.printer||null,sets:d.sets||1,pieces:d.pieces||1,work_min:d.work_min??'',extras:d.extras??'',margin:d.margin??S.margin,
+   slicer:d.slicer&&d.slicer.file?{file:d.slicer.file,keep:d.slicer.keep||null}:null});render();calc()}
+ return {fetchLink,start,restore,slicerFile,pickSlicer:()=>slcIn.click(),state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
 const dec=(v,d)=>{let x=(+v).toFixed(d).replace(/\.?0+$/,'');return lang==='en'?x:x.replace('.',',')};
 return {init,hm,pmin,pnum,dec,eur}})();
 (()=>{const root=document.querySelector('.kc:not(.kdlgw)');if(!root)return;const base=document.baseURI.replace(/[^/]*$/,'');
  const f=document.querySelector('form[data-kc-form]');f.hidden=true;
  const C=PLCalc.init(root,{base,onQuote:()=>{f.hidden=false}});
  f.onsubmit=ev=>{const b=ev.submitter;if(b&&b.dataset.need==='order'&&!f.order.value){ev.preventDefault();f.order.focus();return}
-  f.data.value=JSON.stringify({...C.payload(),hint:C.state().hint})};
+  f.data.value=JSON.stringify({...C.payload(1),hint:C.state().hint})};
  const u=new URLSearchParams(location.search).get('url');if(u){root.querySelector('.kurlin').value=u;C.fetchLink(u)}})();
 """
 
@@ -675,6 +766,11 @@ DIALOG_JS = r"""
   if(u&&ui.value!==u){ui.value=u;if(/makerworld\.com/i.test(u))C.fetchLink(u)}
   dlg.showModal()}
  document.querySelectorAll('.kcalc').forEach(b=>b.onclick=()=>open(b));
+ // Übernommene Kalkulation in der Position: Ändern öffnet sie wieder, Entfernen zeigt die Felder „je Platte“
+ document.addEventListener('click',ev=>{const b=ev.target.closest('.kqcalc .kedit,.kqcalc .kunset');if(!b)return;
+  const kq=b.closest('details.kq'),f=kq.closest('form'),h=f.querySelector('input[name=calc]');
+  if(b.classList.contains("kunset")){kq.querySelector('.kqcalc').remove();kq.querySelectorAll('.omg,.kqnote').forEach(el=>el.style.display='');if(h)h.value='';return}
+  const ui=dlg.querySelector('.kurlin');if(f.url)ui.value=f.url.value.trim();open(kq.querySelector('.kcalc'));if(h&&h.value){try{C.restore(JSON.parse(h.value))}catch(_){}}});
  // Slicer-Datei aus der Schnellkalkulation: Dialog öffnen und dort die Datei wählen (mit „Datei behalten“) bzw. die gezogene Datei lesen
  document.querySelectorAll('.kqslc').forEach(b=>{const k=b.closest('details').querySelector('.kcalc');b.onclick=()=>{open(k);C.pickSlicer()};
   b.closest('details').addEventListener('drop',ev=>{const f=[...ev.dataTransfer.files].find(x=>/\.(3mf|gcode|gco|g)$/i.test(x.name));
@@ -682,7 +778,7 @@ DIALOG_JS = r"""
  take.onclick=()=>{const Q=C.quote(),S=C.state();if(!Q||!btn)return;
   if(btn.dataset.order){const f=document.createElement('form');f.method='post';f.action='calc/order';f.hidden=true;
    f.innerHTML='<input name="do" value="into"><input name="order"><input name="data">';f.order.value=btn.dataset.order;
-   f.data.value=JSON.stringify({...C.payload(),hint:S.hint});document.body.appendChild(f);f.submit();return}
+   f.data.value=JSON.stringify({...C.payload(1),hint:S.hint});document.body.appendChild(f);f.submit();return}
   const f=btn.closest('form'),n=Q.n_plates||1,one=n===1;
   const set=(k,v,empty)=>{const i=f.querySelector(`[name="${k}"]`);if(i&&v!=null&&(!empty||!i.value.trim()))i.value=v};
   set('item',S.title,1);set('name',S.title,1);set('url',S.url,1);
@@ -690,7 +786,11 @@ DIALOG_JS = r"""
   set('est',PLCalc.hm(Q.minutes/n));set('est_g',Q.grams?PLCalc.dec(Q.grams/n,1):'');set('est_printer',Q.sel);
   set('est_cost',PLCalc.dec((Q.per_set+Q.extras/Q.sets)/n,2));{const c=f.querySelector('[name=est_cost]');if(c)c.dataset.manual=''}
   if(Q.price!=null){let v=Q.price.toFixed(2);if(lang!=='en')v=v.replace('.',',');set('agreed',v,1)}
-  {let h=f.querySelector('input[name=slicer]');const sl=C.payload().slicer;
-   if(sl){if(!h){h=document.createElement('input');h.type='hidden';h.name='slicer';f.appendChild(h)}h.value=JSON.stringify(sl)}else if(h)h.remove()}
+  const kq=f.querySelector('details.kq');
+  if(kq){const pay={...C.payload(1),hint:S.hint};let h=f.querySelector('input[name=calc]');
+   if(!h){h=document.createElement('input');h.type='hidden';h.name='calc';f.appendChild(h)}h.value=JSON.stringify(pay);
+   fetch(base+'api/calc/table',{method:'POST',headers:{'Content-Type':'application/json'},body:h.value}).then(r=>r.json()).then(x=>{
+    let box=kq.querySelector('.kqcalc');if(!box){box=document.createElement('div');box.className='kqcalc';kq.querySelector('.omg').before(box)}
+    box.innerHTML=x.html;kq.querySelectorAll('.omg,.kqnote').forEach(el=>el.style.display='none')}).catch(()=>{})}
   const d=f.querySelector('details.omore');if(d)d.open=true;close()}})();
 """

@@ -874,7 +874,7 @@ document.querySelectorAll('.oseg button').forEach(b=>b.onclick=()=>{
 
 # ---- Seite „Auftrag“ ----------------------------------------------------------------
 
-def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] | None = None) -> str:
+def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] | None = None, store: Store | None = None) -> str:
     """Zusatzfelder einer Position: Projektlink und, für Freitext, eine Schnellkalkulation (Platten, Stück pro Platte,
     Druckzeit, Gramm, Drucker, Kosten je Platte) mit Screenshot-Einfügen direkt im Formular."""
     i = i or {}
@@ -893,14 +893,18 @@ def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] 
             + (f'<label>{e(t("Drucker"))}<select name="est_printer">{opts}</select></label>' if opts else "")
             + f'<label>{e(t("Kosten je Platte"))}<input name="est_cost" inputmode="decimal" class="num" value="{fmt_input(round(cost, 2)) if cost is not None else ""}" placeholder="€"></label>')
     open_ = " open" if i or est else ""
+    sc = _calc.stored(i) if store is not None and i else None
+    calc_box = (f'<div class="kqcalc">{_calc.table_html(store, sc)}</div>'
+                f'<input type="hidden" name="calc" value="{e(json.dumps(sc, ensure_ascii=False))}">') if sc and store is not None else ""
+    hide = ' style="display:none"' if calc_box else ""
     return (f'{link}<details class="w omore kq"{open_}><summary>{e(t("Schätzung und Kosten (für Neues)"))}</summary>'
             f'<div class="kqsrc"><label class="btn sm kqfile">📋 {e(t("Screenshot einfügen"))}<input type="file" accept="image/*" hidden></label>'
             f'<button type="button" class="btn sm kqslc" title="{e(t("Geslicte Datei aus Bambu Studio oder OrcaSlicer (.gcode.3mf) oder G-Code: Platten, Zeit, Filament und Teile werden ausgelesen"))}">📄 {e(t("Slicer-Datei"))}</button>'
             f'<small class="muted">{e(t("Bambu Studio oder MakerWorld: Strg+V, hierher ziehen oder auswählen. Oder die Werte unten eintragen."))}</small>'
             f'<button type="button" class="btn sm lnk kcalc">🧮 {e(t("Ausführlich kalkulieren"))}</button></div>'
             f'<div class="kqmsg muted"></div>'
-            f'<div class="omg">{more}</div>'
-            f'<small class="muted">{e(t("Kosten je Platte rechnet sich aus Zeit, Gramm und Drucker, du kannst sie auch selbst eintragen. Sobald ein Druck da ist, zählen dessen Werte."))}</small></details>')
+            f'{calc_box}<div class="omg"{hide}>{more}</div>'
+            f'<small class="muted kqnote"{hide}>{e(t("Kosten je Platte rechnet sich aus Zeit, Gramm und Drucker, du kannst sie auch selbst eintragen. Sobald ein Druck da ist, zählen dessen Werte."))}</small></details>')
 
 
 def _calc_printers(store: Store) -> list[tuple[str, str]]:
@@ -1023,7 +1027,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         rows += (f'<form method="post" action="{act}" class="oform oitem card" id="oi{i["id"]}" hidden><input type="hidden" name="do" value="item">'
                  f'<input type="hidden" name="item" value="{i["id"]}">'
                  + (f'<label class="w">{e(t("Name"))}<input name="name" maxlength="120" value="{e(i.get("name") or "")}"></label>' if not i["model_id"] else "")
-                 + f'{_item_more(i, prs)}<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
+                 + f'{_item_more(i, prs, store)}<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
         rows += _plate_box(store, o, i, act)
     if not rows:
         rows = f'<p class="muted">{e(t("Noch keine Positionen. Füge ein Modell oder Freitext hinzu."))}</p>'
@@ -1151,10 +1155,15 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             meta.append("~" + fmt_hours(p["min"] / 60))
         if p["g"]:
             meta.append(fmt_num(p["g"], 0, "g"))
+        if p.get("est"):  # Schätzung aus der Kalkulation: Kosten und Drucker dazu
+            if p["cost"] is not None:
+                meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
+            if p.get("est_printer"):
+                meta.append(names.get(p["est_printer"], p["est_printer"]))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         if not p["n"]:
-            meta.append(t("noch nie gedruckt"))
+            meta.append(t("Schätzung, noch nie gedruckt") if p.get("est") else t("noch nie gedruckt"))
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -1196,7 +1205,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             pm = store._conn.execute("SELECT name FROM models WHERE id = ?", (p["part_model_id"],)).fetchone()
             if pm:
                 part = f' <span class="ptag">🔗 {e(pm["name"])}</span>'
-        return (f'<tr><td><div class="pl"><span class="pnr">{p["plate"]}</span><div><b>{e(p["name"])}</b>{part}'
+        img = f'<img class="pimg" src="images/{e(p["thumb"])}" alt="" loading="lazy">' if p.get("thumb") else ""
+        parts = f'<small class="pparts">{e(t("Teile:"))} {e(p["parts"])}</small>' if p.get("parts") and p["parts"] != p["name"] else ""
+        return (f'<tr><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{part}{parts}'
                 f'<small>{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
 
     for p in order:
@@ -1570,6 +1581,7 @@ CSS = """
 .pm td:first-child{border-radius:9px 0 0 9px;min-width:180px}.pm td:last-child{border-radius:0 9px 9px 0}
 .pm td.pr{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}.pm td.pr .bad{color:var(--bad)}
 .pl{display:flex;gap:9px;align-items:center}.pl small{display:block;color:var(--muted);font-size:12px}
+.pimg{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);object-fit:cover;background:#22252a;flex:none}.pparts{display:block}
 .pnr{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:7px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:700;font-size:12.5px}
 .ptag{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:4px;white-space:nowrap}
 .osw{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin-left:2px}

@@ -183,7 +183,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   MakerWorld does not list as compatible are greyed out. Each plate also has its own **printer** dropdown (e.g. legs on
   the A1 mini, multicolour parts on the H2C): as soon as a plate uses a different printer, the table shows **Your split**
   on top (each plate with its printer, ≈ cost per plate shown at the plate) and the price uses it; tapping a printer below
-  puts all plates back on that one. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
+  puts all plates back on that one. After *Apply* the item keeps the calculation **per plate** instead of averages: a table
+  with every plate (preview, parts, printer, time, grams, cost), the total per set and the price; *🧮 Change* reopens the
+  calculation, *✕ Remove* brings back the plain fields. On the order page each part shows its estimate (≈ cost, printer)
+  until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
   or a customer's) you get the price and the price per piece. **Create as new order** or **Add** to an open order makes a
   free-text item with plates, print time and cost per plate (plate names included), so the order shows an estimated price
   right away. In the new-order form and on an order page the same calculator opens as a dialog and fills in the item
@@ -811,7 +814,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Jede Platte hat außerdem eine eigene
   **Drucker**-Auswahl (z. B. Beine auf dem A1 mini, Mehrfarbiges auf dem H2C): Sobald eine Platte auf einem anderen Drucker
   liegt, zeigt die Tabelle oben **Deine Aufteilung** (jede Platte mit ihrem Drucker, ≈ Kosten pro Platte an der Platte) und
-  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Das ist nur die erste
+  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Nach *Übernehmen*
+  behält die Position die Kalkulation **pro Platte** statt Durchschnittswerten: eine Tabelle mit jeder Platte (Vorschau,
+  Teile, Drucker, Zeit, Gramm, Kosten), der Summe pro Satz und dem Preis; *🧮 Ändern* öffnet die Kalkulation wieder,
+  *✕ Entfernen* holt die einfachen Felder zurück. Auf der Auftragsseite zeigt jedes Teil seine Schätzung (≈ Kosten,
+  Drucker), bis es gedruckt ist, und *Noch zu drucken* rechnet mit den Zeiten der einzelnen Platten. Das ist nur die erste
   Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
   Marge (allgemein oder die eines Kunden) gibt es den Preis und den Preis pro Stück. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an

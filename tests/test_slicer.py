@@ -230,16 +230,20 @@ def test_behalten_uebernehmen_herunterladen_loeschen() -> None:
         assert slicer.kept_path(tmp, tok).name == f"{tok}-Ritter.gcode.3mf"
         # Vor der Übernahme nicht herunterladbar
         assert (await c.get(f"/slicer/{tok}")).status == 404
-        plates = [{"name": p["name"], "minutes": p["minutes"], "fil": p["fil"]} for p in d["plates"]]
-        data = {"title": d["title"], "plates": plates, "sets": 2,
-                "slicer": {"file": d["file"], "keep": tok, "image": d["plates"][0]["thumb"], "names": ["Ritter", "Pferd"]}}
+        plates = [{"name": p["name"], "minutes": p["minutes"], "fil": p["fil"], "thumb": p["thumb"], "objects": p["objects"]}
+                  for p in d["plates"]]
+        data = {"title": d["title"], "plates": plates, "sets": 2, "slicer": {"file": d["file"], "keep": tok}}
         r = await c.post("/calc/order", data={"do": "new", "data": json.dumps(data)}, allow_redirects=False)
         oid = int(r.headers["Location"].split("=")[-1])
         o = od.order(store, oid)
         (it,) = o["items"]
         assert it["slicer_file"] == "Ritter.gcode.3mf" and it["slicer_keep"] == tok and it["n_plates"] == 2
         assert it["image"] and (tmp / "img" / it["image"]).is_file()
-        assert [p["name"] for p in pl.plates_of(store, it)] == ["Ritter", "Pferd"]
+        ps = pl.plates_of(store, it)
+        assert [p["name"] for p in ps] == ["Ritter", "Pferd"]  # Platte ohne Namen: Teile als Name
+        assert [p["min"] for p in ps] == [90, 30] and [p["g"] for p in ps] == [30.5, 9] and all(p["est"] for p in ps)
+        assert ps[0]["parts"] == "Ritter ×2, Schild" and ps[0]["thumb"] and ps[1]["thumb"] is None
+        assert ps[0]["cost"] > ps[1]["cost"] > 0
         page = await (await c.get(f"/order?id={oid}")).text()
         assert f'href="slicer/{tok}"' in page and "📄 Ritter.gcode.3mf" in page
         dl = await c.get(f"/slicer/{tok}")
@@ -254,21 +258,47 @@ def test_behalten_uebernehmen_herunterladen_loeschen() -> None:
 
 def test_formular_uebernahme_und_zuordnung() -> None:
     store, tmp = _store()
+    pcfg.save(store, [{"key": "h2s", "name": "H2S"}, {"key": "a1m", "name": "A1 mini"}])
+    store.set_printer_rate("h2s", purchase_eur=1000, life_hours=5000, maint_per_1000h=None)  # 0,20 €/h
+    store.set_printer_rate("a1m", purchase_eur=300, life_hours=3000, maint_per_1000h=None)  # 0,10 €/h
+    calc_d = {"title": "Ritter", "printer": "h2s", "sets": 1, "pieces": 1,
+              "slicer": {"file": "Ritter.gcode.3mf", "keep": None},
+              "plates": [{"name": "Körper", "minutes": 120, "objects": ["Körper"], "fil": [{"type": "PLA", "color": "#FF0000", "grams": 50}]},
+                         {"name": "Beine", "minutes": 60, "printer": "a1m", "objects": ["Bein ×2"],
+                          "fil": [{"type": "PLA", "color": "#000000", "grams": 20}]}]}
 
     async def go(c):
-        sl = {"file": "Ritter.gcode.3mf", "keep": None, "image": None, "names": ["Kopf", "Körper"]}
-        r = await c.post("/orders", data={"item": "Ritter", "qty": "3", "n_plates": "2", "est": "1:00",
-                                          "slicer": json.dumps(sl)}, allow_redirects=False)
-        return int(r.headers["Location"].split("=")[-1])
+        r = await c.post("/orders", data={"item": "Ritter", "qty": "3", "n_plates": "1", "est": "9:00",
+                                          "calc": json.dumps(calc_d)}, allow_redirects=False)
+        oid = int(r.headers["Location"].split("=")[-1])
+        page = await (await c.get(f"/order?id={oid}")).text()
+        assert "Beine" in page and "Bein ×2" in page and "A1 mini" in page
+        return oid
 
     oid = asyncio.run(_call(store, tmp, go))
     (it,) = od.order(store, oid)["items"]
     assert it["slicer_file"] == "Ritter.gcode.3mf" and not it["slicer_keep"]
+    # Werte aus der Kalkulation statt der Felder; Platten einzeln, kein Durchschnitt
+    assert it["n_plates"] == 2 and it["by_plate"] == 1 and json.loads(it["calc"])["plates"][1]["printer"] == "a1m"
+    ps = pl.plates_of(store, it)
+    assert [p["min"] for p in ps] == [120, 60] and [p["est_printer"] for p in ps] == ["h2s", "a1m"]
+    assert abs(ps[0]["cost"] - (1.0 + 0.4)) < 1e-6 and abs(ps[1]["cost"] - (0.4 + 0.1)) < 1e-6
+    assert it["pl"]["rest_min"] == 3 * 180 and abs(it["pl"]["cost"] - 3 * 1.9) < 1e-6
+    assert [r["colors"] for r in store._conn.execute("SELECT colors FROM plate_colors WHERE item_id = ? ORDER BY plate", (it["id"],))] \
+        == ['["#FF0000"]', '["#000000"]']
     # Druck dieser Datei mit anderem Namen passt zur Position
     now = time.time()
     jid = store.insert(printer="h2s", task_name="Mein Druck", gcode_file="Ritter.gcode.3mf", gcode_plate=1,
                        state="running", status="druckt", start_ts=now, created_at=now)
     assert [i["id"] for i in od.matches(store, store.get(jid))] == [it["id"]]
+
+    async def drop(c):  # Kalkulation entfernen: Schätzwerte pro Platte weg, Namen bleiben
+        await c.post(f"/orders/{oid}", data={"do": "item", "item": str(it["id"]), "calc": "", "n_plates": "2"}, allow_redirects=False)
+
+    asyncio.run(_call(store, tmp, drop))
+    (it,) = od.order(store, oid)["items"]
+    assert it["calc"] is None and [p["name"] for p in pl.plates_of(store, it)] == ["Körper", "Beine"]
+    assert not any(p["est"] for p in pl.plates_of(store, it))
 
 
 def test_aufraeumen() -> None:
