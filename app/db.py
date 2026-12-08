@@ -466,6 +466,10 @@ class Store:
         if "extra" not in have_pi:
             # Kalkulation: diese Platte so oft mehr (+) bzw. weniger (−) drucken als Sätze bestellt sind
             self._conn.execute("ALTER TABLE plate_info ADD COLUMN extra INTEGER")
+        if "stock" not in have_pi:
+            # Kalkulation: Sätze dieser Teile pro Druck und wie viele davon in den Vorrat gehen (nicht berechnet)
+            self._conn.execute("ALTER TABLE plate_info ADD COLUMN spp INTEGER")
+            self._conn.execute("ALTER TABLE plate_info ADD COLUMN stock INTEGER")
         if "slicer_file" not in have:
             # hochgeladene Slicer-Datei (app/slicer.py): Dateiname für die Zuordnung, Kennzeichen der behaltenen
             # Datei (leer = gelöscht), Vorschaubild der ersten Platte (Bilder-Ordner)

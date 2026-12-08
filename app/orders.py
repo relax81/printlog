@@ -462,6 +462,54 @@ def surplus(o: dict[str, Any]) -> int:
     return max(0, printed - i["qty"])
 
 
+def stock_plan(store: Store, o: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Kalkulation „davon Vorrat“: welche Drucke (ganz oder teilweise) beim Abrechnen in den Vorrat gehen.
+
+    Pro Platte mit Vorrat-Sätzen werden die neuesten fertigen Drucke dieser Platte genommen (erst die zusätzlichen, dann
+    die der Sätze). Ein Druck ergibt ``spp`` Sätze dieser Teile; Teile pro Satz = Stückzahl ÷ spp. Gibt
+    [{job, stock_pieces, order_pieces}] und Hinweise zurück."""
+    from . import parts as _parts
+
+    out: list[dict[str, Any]] = []
+    notes: list[str] = []
+    seen: set[int] = set()
+    for i in o["items"]:
+        sm = i.get("pl")
+        if not sm:
+            continue
+        ctx = _parts.context(store, i.get("model_id"))
+        for p in sm["plates"]:
+            need = p.get("stock") or 0
+            if need <= 0:
+                continue
+            nr = p["plate"]
+            jobs = list(reversed(sm["grid"].get("extra_jobs", {}).get(nr) or []))
+            jobs += sorted((c["job"] for (sn, pn), c in sm["grid"]["cells"].items() if pn == nr and c["state"] == "done" and c.get("job")),
+                           key=lambda j: -(j.get("start_ts") or 0))
+            spp = max(1, p.get("spp") or 1)
+            for j in jobs:
+                if need <= 0:
+                    break
+                if j["id"] in seen or j.get("is_scrap"):
+                    continue
+                cols = [c for c in _parts.job_cols(j, ctx)[0]]
+                if cols and cols != [nr]:
+                    continue  # Druck mit Teilen mehrerer Platten: nicht automatisch aufteilen
+                qty = int(j.get("quantity") or 1)
+                per = qty / spp
+                v = min(need, spp)
+                pieces = int(round(v * per))
+                if pieces <= 0:
+                    continue
+                seen.add(j["id"])
+                need -= v
+                out.append({"job": j, "stock_pieces": min(pieces, qty), "order_pieces": max(qty - pieces, 0)})
+            if need > 0:
+                notes.append(t("„{p}“: {n} Satz für den Vorrat noch nicht gedruckt", p=p["name"], n=need) if need == 1 else
+                             t("„{p}“: {n} Sätze für den Vorrat noch nicht gedruckt", p=p["name"], n=need))
+    return out, notes
+
+
 def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str | None]:
     """„Zur Abrechnung“: Drucke zum Projekt zusammenfassen (ein einzelner Druck bleibt einzeln), vereinbarter
     Preis wird Endpreis. Mit ``stock`` geht der Überschuss in den Vorrat: Der Kunde bekommt einen Anteil mit der
@@ -474,10 +522,16 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         return None, t("Noch kein Druck zugeordnet.")
     if any(j["state"] != "done" for j in jobs):
         return None, t("Ein Druck läuft noch.")
+    plan, stock_notes = stock_plan(store, o)
+    planned = {x["job"]["id"] for x in plan if not x["job"].get("project_id") and not x["job"].get("split")}
+    plan = [x for x in plan if x["job"]["id"] in planned]
+    jobs = [j for j in jobs if j["id"] not in planned]  # Vorrat-Drucke kommen nicht (ganz) ins Projekt
     ids = sorted({j["id"] for j in jobs})
     projects = {j.get("project_id") for j in jobs}
-    if len(ids) == 1 and not jobs[0].get("project_id"):
-        target: int | None = ids[0]
+    if not ids:
+        target: int | None = store.new_project(o.get("title") or t("Auftrag"))
+    elif len(ids) == 1 and not jobs[0].get("project_id") and not any(x["order_pieces"] for x in plan):
+        target = ids[0]
     elif len(projects) == 1 and None not in projects:
         target = projects.pop()
     else:
@@ -496,7 +550,18 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         store.update(target, quantity=sum(i["qty"] for i in o["items"]))
     with store._lock, store._conn:
         store._conn.execute("UPDATE payments SET job_id = ? WHERE order_id = ? AND job_id = 0", (target, oid))
-    notes: list[str] = []
+    notes: list[str] = list(stock_notes)
+    tgt = store.get(target) or {}
+    for x in plan:  # „davon Vorrat“: Druck aufteilen, Rest gehört zum Projekt des Auftrags
+        jid = x["job"]["id"]
+        rows = []
+        if x["order_pieces"]:
+            rows = [{"project_id": target, "qty": x["order_pieces"]}] if tgt.get("kind") == "project" else \
+                   [{"customer_id": o.get("customer_id"), "qty": x["order_pieces"]}] if o.get("customer_id") else []
+        err = store.set_split(jid, rows)
+        if err:
+            log.warning("Vorrat aus Auftrag %s: %s", oid, err)
+            notes.append(t("Druck {c} nicht in den Vorrat gelegt: {e}", c=code_label(x["job"].get("code")), e=t(err)))
     for i in o["items"]:
         if i.get("pl") and i["pl"]["n_stock"]:
             notes += _plates.book_stock(store, i, o.get("customer_id"), free=bool(o.get("gift")) or o.get("agreed_price") is not None)
@@ -1309,6 +1374,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             need += ex
             done += ex - k
             meta.append(t("+{n} extra", n=ex) + (" " + t("({n} offen)", n=k) if k else " ✓"))
+        if p.get("stock"):
+            meta.append("📦 " + tn(p["stock"], "{n} Satz für den Vorrat", "{n} Sätze für den Vorrat")
+                        + (" · " + tn(p["spp"], "{n} Satz je Druck", "{n} Sätze je Druck") if (p.get("spp") or 1) > 1 else ""))
         right = f'{done} / {need}' if need else ""
         if stock:
             st_info = _plates.stock_for(store, i.get("model_id"), p)

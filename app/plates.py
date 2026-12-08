@@ -182,7 +182,7 @@ def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
                     "cost": s.get("cost") if s.get("cost") is not None else (i.get("est_cost") if i.get("est_cost") is not None else item.get("est_cost")),
                     "est": est, "est_printer": i.get("est_printer"), "parts": i.get("parts"), "thumb": i.get("thumb"),
                     "work": s.get("work") or 0.0, "colors": s.get("colors") or [], "want": wanted.get(p) or [], "n": s.get("n") or 0,
-                    "extra": int(i.get("extra") or 0)})
+                    "extra": int(i.get("extra") or 0), "spp": int(i.get("spp") or 1), "stock": int(i.get("stock") or 0)})
     return out
 
 
@@ -231,6 +231,7 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
         for s in range(1, qty + 1):
             g[(s, p)] = {"state": "open"} if want[(s, p)] == "print" else {"state": want[(s, p)]}
     extra: dict[int, int] = {p: 0 for p in nums}
+    extra_jobs: dict[int, list[dict[str, Any]]] = {p: [] for p in nums}
     loose = []
     for j in jobs:
         cols = [c for c in _parts.job_cols(j, ctx)[0] if c in nums]
@@ -249,6 +250,7 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
                 g[(s, c)] = {"state": st, "job": j}
             elif st == "done":
                 extra[c] += 1
+                extra_jobs[c].append(j)
     for j in loose:  # ohne Plattennummer: erstes offenes Feld
         cell = next(((s, p) for p in nums for s in range(1, qty + 1) if g[(s, p)]["state"] == "open"), None)
         if not cell:
@@ -264,7 +266,7 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
     # zusätzlich gewünschte Drucke einer Platte (Kalkulation „× pro Platte“ über den Sätzen): noch offen
     extra_open = {p["plate"]: max(0, p.get("extra", 0) - extra[p["plate"]]) for p in plates if p.get("extra", 0) > 0}
     return {"cells": g, "want": want, "sets_done": sets_done, "open": open_cells, "extra": extra, "running": running,
-            "extra_open": {p: k for p, k in extra_open.items() if k}}
+            "extra_open": {p: k for p, k in extra_open.items() if k}, "extra_jobs": extra_jobs}
 
 
 def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -395,10 +397,11 @@ def save_estimates(store: Store, item_id: int, rows: list[dict[str, Any]]) -> No
         store._conn.execute("DELETE FROM plate_colors WHERE item_id = ?", (item_id,))
         for r in rows[:MAX_PLATES]:
             store._conn.execute(
-                "INSERT INTO plate_info (item_id, plate, name, est_min, est_g, est_cost, est_printer, parts, thumb, extra, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO plate_info (item_id, plate, name, est_min, est_g, est_cost, est_printer, parts, thumb, extra, spp, stock, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (item_id, int(r["plate"]), (r.get("name") or "").strip()[:80] or None, r.get("est_min"), r.get("est_g"),
-                 r.get("est_cost"), r.get("est_printer"), (r.get("parts") or "")[:300] or None, r.get("thumb"), int(r.get("extra") or 0) or None, time.time()))
+                 r.get("est_cost"), r.get("est_printer"), (r.get("parts") or "")[:300] or None, r.get("thumb"), int(r.get("extra") or 0) or None,
+                 int(r.get("spp") or 1) if int(r.get("spp") or 1) > 1 else None, int(r.get("stock") or 0) or None, time.time()))
             cols = parse_colors(r.get("colors") or [])
             if cols:
                 store._conn.execute("INSERT OR REPLACE INTO plate_colors (item_id, plate, colors) VALUES (?, ?, ?)",
@@ -409,7 +412,7 @@ def clear_estimates(store: Store, item_id: int) -> None:
     """Kalkulation von der Position nehmen: Schätzwerte pro Platte weg, Namen bleiben."""
     with store._lock, store._conn:
         store._conn.execute("UPDATE plate_info SET est_min = NULL, est_g = NULL, est_cost = NULL, est_printer = NULL, "
-                            "parts = NULL, thumb = NULL, extra = NULL WHERE item_id = ?", (item_id,))
+                            "parts = NULL, thumb = NULL, extra = NULL, spp = NULL, stock = NULL WHERE item_id = ?", (item_id,))
 
 
 def adopt(store: Store, item_id: int, model_id: int) -> None:

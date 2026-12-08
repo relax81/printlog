@@ -194,7 +194,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. **How many complete sets?** (one set = every plate printed once,
   e.g. one finished figure) sets all plates at once; *How often* at a plate prints just that plate more or less often (e.g.
   a spare flag). The order then shows *+1 extra* at that part and counts it in *Still to print*; plates printed less often
-  are *not needed* in the last sets. With one plate you enter the *pieces on the plate* instead. Work and accessories per
+  are *not needed* in the last sets. **＋ Stock** at a plate covers printing more than the order
+  needs: *sets per print* (e.g. 3 heads on one plate) and *of which stock* – those sets are not charged (shown separately
+  as stock cost). On *To billing* printlog splits the newest prints of that plate: the stock part goes into stock, the
+  rest into the order's project. With one plate you enter the *pieces on the plate* instead. Work and accessories per
   set and a margin (general or a customer's) give the total price and the price per set; every field has a short
   explanation. **Create as new order** or **Add** to an open order makes a
   free-text item with plates, print time and cost per plate (plate names included), so the order shows an estimated price
@@ -836,7 +839,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. **Wie viele komplette Sätze?** (ein Satz = jede
   Platte einmal gedruckt, z. B. eine fertige Figur) setzt alle Platten auf einmal; *Wie oft* an einer Platte druckt nur
   diese Platte öfter oder seltener (z. B. eine Ersatzfahne). Der Auftrag zeigt dann *+1 extra* an diesem Teil und rechnet es
-  bei *Noch zu drucken* mit; seltener gedruckte Platten sind in den letzten Sätzen *nicht nötig*. Bei einer Platte trägst du
+  bei *Noch zu drucken* mit; seltener gedruckte Platten sind in den letzten Sätzen *nicht nötig*. **＋ Vorrat** an einer Platte deckt ab, dass du mehr druckst, als
+  der Auftrag braucht: *Sätze je Druck* (z. B. 3 Köpfe auf einer Platte) und *davon Vorrat* – diese Sätze werden nicht
+  berechnet (Vorrat-Kosten stehen getrennt). Bei *Zur Abrechnung* teilt printlog die neuesten Drucke dieser Platte auf:
+  der Vorrat-Anteil kommt in den Vorrat, der Rest ins Projekt des Auftrags. Bei einer Platte trägst du
   stattdessen die *Stück auf der Platte* ein. Arbeit und Zubehör pro Satz und die Marge (allgemein oder die eines Kunden)
   ergeben den Gesamtpreis und den Preis pro Satz; jedes Feld hat eine kurze Erklärung. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an

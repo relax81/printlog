@@ -86,3 +86,39 @@ def test_extra_platten_im_auftrag() -> None:
     assert sm["grid"]["cells"][(2, 3)]["state"] == "skip"
     html = od.page_order(store, od.order(store, oid))
     assert "+1 extra" in html
+
+
+def _plate_job(store: Store, name: str, qty: int, plate: int, ago: float) -> int:
+    now = time.time()
+    return store.insert(printer="h2s", task_name=name, state="done", status="fertig", start_ts=now - ago, end_ts=now - ago + 600,
+                        cost_total=1.0, cost_work=0.0, filament_g=10.0, quantity=qty, gcode_file=f"{name}.gcode.3mf",
+                        gcode_plate=plate, created_at=now)
+
+
+def test_vorrat_anteil_beim_abrechnen() -> None:
+    """„davon Vorrat“: 3 Köpfe auf einer Platte, 1 für den Auftrag → beim Abrechnen 2 in den Vorrat, Rest ins Projekt."""
+    from app import plates as pl
+
+    store = _store()
+    cid = store.save_customer(None, "Verein", None, None, None)
+    oid = od.create_order(store, cid, "Figur", None, 20.0, None)
+    it = od.add_item(store, oid, None, "Figur", 1, n_plates=2)
+    pl.save_estimates(store, it, [{"plate": 1, "name": "Körper", "est_min": 60, "est_cost": 2.0},
+                                  {"plate": 2, "name": "Kopf und Hände", "est_min": 30, "est_cost": 1.5, "spp": 3, "stock": 2}])
+    i = od.order(store, oid)["items"][0]
+    assert i["pl"]["plates"][1]["stock"] == 2 and "Vorrat" in od.page_order(store, od.order(store, oid))
+    a = _plate_job(store, "Figur", 2, 1, 7200)
+    b = _plate_job(store, "Figur", 9, 2, 3600)  # 3 Köpfe + 6 Hände = 3 Sätze
+    for j in (a, b):
+        od.link(store, j, it)
+    plan, notes = od.stock_plan(store, od.order(store, oid))
+    assert [(x["job"]["id"], x["stock_pieces"], x["order_pieces"]) for x in plan] == [(b, 6, 3)] and not notes
+    target, err = od.bill(store, oid)
+    assert target and err is None
+    proj = store.get(target)
+    assert proj["kind"] == "project" and proj["final_price"] == 20.0
+    hb = store.get(b)
+    assert hb["split"] == 1
+    assert store.stock(hb)["units"] == 6  # 2 Sätze Kopf und Hände im Vorrat
+    shares = store.shares([b])[b]
+    assert [(s["share_kind"], s["quantity"], s["project_id"]) for s in shares] == [("project", 3, target)]

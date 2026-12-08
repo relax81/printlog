@@ -411,7 +411,8 @@ def plate_rows(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None)
                      "est_min": _num(p.get("minutes")), "est_g": round(g, 2) if g else None, "est_cost": round(c["total"], 4),
                      "est_printer": c.get("printer"), "parts": ", ".join(str(x) for x in parts)[:300] or None,
                      "colors": ", ".join(str(f.get("color") or "") for f in fil if (_num(f.get("grams")) or 0) > 0),
-                     "thumb": p.get("thumb"), "extra": plate_count(p, q["sets"]) - q["sets"]})
+                     "thumb": p.get("thumb"), "extra": plate_count(p, q["sets"]) - q["sets"], "spp": plate_yield(p),
+                     "stock": min(max(0, int(_num(p.get("stock")) or 0)), plate_count(p, q["sets"]) * plate_yield(p))})
     return rows
 
 
@@ -558,7 +559,7 @@ CSS = """
 .khead select{max-width:100%}
 .kplate{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .kx3{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
-.kx3 button{background:none;border:0;color:var(--fg);width:28px;height:28px;font-size:15px;cursor:pointer}.kx3 b{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.kx3 button,.kbig button{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-family:inherit}.kx3 button{background:none;border:0;color:var(--fg);width:30px;height:30px;font-size:16px;cursor:pointer}.kx3 b{color:var(--fg)}.kx3 b,.kbig input{line-height:1;display:inline-flex;align-items:center;justify-content:center;height:30px}.kx3 button,.kbig button{padding-bottom:3px}.kx3 b{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
 .kx3.hi{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.kxnote{color:var(--accent);font-size:12px}.kcrow .kvo{margin-left:auto;font-size:12.5px}
 .kvrow{border-left:2px solid color-mix(in srgb,var(--accent) 40%,transparent);padding-left:10px;margin:2px 0 8px;display:grid;gap:4px}
 .kqty{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;display:grid;gap:12px}
@@ -660,13 +661,13 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    ${p.objects&&p.objects.length?`<small class="kobj">${esc(_t("Teile:"))} ${esc(p.objects.join(', '))}</small>`:''}
    ${P.printers.length>1?`<div class="kprow"><span>${esc(_t("Drucker"))}</span><select class="kpr" aria-label="${esc(_t("Drucker für diese Platte"))}">${P.printers.map(x=>`<option value="${esc(x.key)}"${x.key===(p.printer||S.printer)?' selected':''}>${esc(x.name)}</option>`).join('')}</select><span class="kpc"></span></div>`:''}
    ${(()=>{const c=cnt(p),d=c-S.sets;return `<div class="kprow kcrow" title="${esc(_t("Wie oft diese Platte gedruckt wird. Normal so oft wie Sätze; mehr, wenn du von diesen Teilen extra brauchst, weniger, wenn sie nicht in jeden Satz gehören."))}">
-    <span>${esc(_t("Wie oft"))}</span><span class="kx3${d?' hi':''}"><button type="button" class="kxm" aria-label="${esc(_t("Einmal weniger"))}">−</button><b>×${c}</b><button type="button" class="kxp" aria-label="${esc(_t("Einmal mehr"))}">＋</button></span>
+    <span>${esc(_t("Wie oft"))}</span><span class="kx3${d?' hi':''}"><button type="button" class="kxm" aria-label="${esc(_t("Einmal weniger"))}">−</button><b>×${c}</b><button type="button" class="kxp" aria-label="${esc(_t("Einmal mehr"))}">+</button></span>
     <small class="kxnote">${d>0?esc(_t("{n}× mehr als Sätze").replace('{n}',d)):d<0?esc(_t("{n}× weniger als Sätze").replace('{n}',-d)):''}</small>
     ${p.vopen||p.stock||(p.spp||1)>1?'':`<button type="button" class="kadd kvo" title="${esc(_t("Mehr drucken als der Auftrag braucht und den Rest in den Vorrat legen"))}">＋ ${esc(_t("Vorrat"))}</button>`}</div>
    ${p.vopen||p.stock||(p.spp||1)>1?(()=>{const y=c*(p.spp||1),v=Math.min(p.stock||0,y);return `<div class="kvrow">
-    <div class="kprow" title="${esc(_t("Liegen mehrere Sätze dieser Teile auf einer Platte (z. B. 3 Köpfe), trag hier ein, wie viele."))}"><span>${esc(_t("Sätze je Druck"))}</span><span class="kx3"><button type="button" class="kym">−</button><b>${p.spp||1}</b><button type="button" class="kyp">＋</button></span>
+    <div class="kprow" title="${esc(_t("Liegen mehrere Sätze dieser Teile auf einer Platte (z. B. 3 Köpfe), trag hier ein, wie viele."))}"><span>${esc(_t("Sätze je Druck"))}</span><span class="kx3"><button type="button" class="kym">−</button><b>${p.spp||1}</b><button type="button" class="kyp">+</button></span>
      <small class="muted">${esc(_t("{n} Sätze dieser Teile").replace('{n}',y))}</small></div>
-    <div class="kprow" title="${esc(_t("Diese Sätze gehen in den Vorrat und werden dem Kunden nicht berechnet."))}"><span>${esc(_t("davon Vorrat"))}</span><span class="kx3${v?' hi':''}"><button type="button" class="kvm">−</button><b>${v}</b><button type="button" class="kvp">＋</button></span>
+    <div class="kprow" title="${esc(_t("Diese Sätze gehen in den Vorrat und werden dem Kunden nicht berechnet."))}"><span>${esc(_t("davon Vorrat"))}</span><span class="kx3${v?' hi':''}"><button type="button" class="kvm">−</button><b>${v}</b><button type="button" class="kvp">+</button></span>
      <small class="kxnote">${v?esc(_t("nicht berechnet, {n} für den Auftrag").replace('{n}',y-v)):esc(_t("alles für den Auftrag"))}</small></div></div>`})():''}`})()}
    ${p.fil.map((f,j)=>`<div class="kfil" data-j="${j}"><input type="color" class="kcol" value="${esc(f.color||'#888888')}" aria-label="${esc(_t("Farbe"))}">
     <select class="kfk">${filOpts(f.key)}</select><input class="kg" inputmode="decimal" value="${f.grams==null?'':esc(num(f.grams,f.grams%1?1:0).replace(/\s/g,''))}" placeholder="g" aria-label="${esc(_t("Gramm"))}">
@@ -681,7 +682,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
     <div class="khint kexpl"></div>
     ${(()=>{const one=S.plates.filter(p=>p.on).length<2;return `<div class="kqty"><h5>${esc(_t("Menge"))}</h5>
      <div class="kqrow"><b>${esc(one?_t("Wie oft drucken?"):_t("Wie viele komplette Sätze?"))}</b>
-      <span class="kbig"><button type="button" class="ksm" aria-label="${esc(_t("Weniger"))}">−</button><input class="ksets" inputmode="numeric" value="${S.sets}" aria-label="${esc(_t("Sätze"))}"><button type="button" class="ksp" aria-label="${esc(_t("Mehr"))}">＋</button></span>
+      <span class="kbig"><button type="button" class="ksm" aria-label="${esc(_t("Weniger"))}">−</button><input class="ksets" inputmode="numeric" value="${S.sets}" aria-label="${esc(_t("Sätze"))}"><button type="button" class="ksp" aria-label="${esc(_t("Mehr"))}">+</button></span>
       <small>${esc(one?_t("So oft wird die Platte gedruckt."):_t("Ein Satz = jede Platte links einmal gedruckt, also z. B. eine fertige Figur. Ändern setzt alle Platten auf diese Anzahl. Brauchst du von einzelnen Teilen mehr oder weniger, stell das links an der Platte bei „Wie oft“ ein."))}</small></div>
      ${one?`<label class="kpcsl">${esc(_t("Stück auf der Platte"))}<input class="kpcs" inputmode="numeric" value="${S.pieces}"><small>${esc(_t("Wie viele gleiche Teile eine Platte ergibt (z. B. 8 Untersetzer). Nur für die Stückzahl und den Preis pro Stück."))}</small></label>`:''}
      <div class="kopts"><label title="${esc(_t("Deine Zeit für einen Satz: Slicen, Platte vorbereiten, Nacharbeit, Zusammenbau. Wird mit dem Stundensatz aus den Einstellungen berechnet."))}">${esc(_t("Arbeit pro Satz (min)"))}<input class="kwork" inputmode="decimal" value="${esc(S.work_min)}" placeholder="0"><small>${esc(_t("Vorbereiten, Nacharbeit, Zusammenbau"))}</small></label>
@@ -742,7 +743,8 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   const per=Q.sets*Q.pieces,many=Q.sets>1||Q.extra_prints;
   const hw=(Q.sets===1?_t("1 Satz"):_t("{n} Sätze").replace('{n}',Q.sets))+(Q.extra_prints>0?' + '+(Q.extra_prints===1?_t("1 Platte extra"):_t("{n} Platten extra").replace('{n}',Q.extra_prints)):Q.extra_prints<0?' − '+(Q.extra_prints===-1?_t("1 Platte weniger"):_t("{n} Platten weniger").replace('{n}',-Q.extra_prints)):'')
    +' · '+(Q.prints===1?_t("1 Platte drucken"):_t("{n} Platten drucken").replace('{n}',Q.prints));
-  body.querySelector('.ktot').innerHTML=`<div><span>${esc(many?_t("Kosten gesamt"):_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${S.plates.filter(p=>p.on).length>1||many?esc(hw):(Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
+  const vr=Q.stock_cost>0.004?' · 📦 '+_t("Vorrat {v}, nicht berechnet").replace('{v}',eur(Q.stock_cost)):'';
+  body.querySelector('.ktot').innerHTML=`<div><span>${esc(many?_t("Kosten gesamt"):_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${S.plates.filter(p=>p.on).length>1||many?esc(hw+vr):(vr?esc(vr.slice(3)):Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
    <div><span>${esc(_t("Arbeit"))}</span><b>${eur(Q.work)}</b><small>${Q.work_rate?esc(eur(Q.work_rate)+' / h'):esc(_t("kein Stundensatz"))}</small></div>
    <div class="acc"><span>${esc(Q.margin?_t("Preis mit Marge"):_t("Preis ohne Marge"))}</span><b>${eur(Q.price)}</b><small>${Q.sets>1&&Q.price!=null?esc(eur(Q.price/Q.sets)+' / '+_t("Satz")):per>1?esc(eur(Q.per_piece)+' / '+_t("Stk.")):'&nbsp;'}</small></div>`;
   const w=[];if(Q.no_price.length)w.push(_t("Kein Preis für:")+' '+Q.no_price.join(', '));if(!Q.kwh_price)w.push(_t("Noch kein Strompreis aus bisherigen Drucken, Strom fehlt."));
