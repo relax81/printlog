@@ -1803,6 +1803,9 @@ DETAIL_CSS = """
 .jd{font-size:16px;line-height:1.45}
 .jtop{display:flex;justify-content:space-between;align-items:center;gap:10px}.jtop .jdel{margin:0}
 .jact{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.jord{position:relative}.jord>summary{list-style:none;cursor:pointer}.jord>summary::-webkit-details-marker{display:none}
+.jordf{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(420px,90vw);display:grid;gap:8px;padding:12px;border:1px solid var(--line);
+ border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}
 .actmenu.share button{display:grid;gap:1px}.actmenu.share small{font-weight:500;color:var(--muted);font-size:12px}
 .actmenu.share .chk{display:flex;align-items:center;gap:8px;padding:8px 6px 2px;font-size:13px;font-weight:600;cursor:pointer}
 .actmenu.share .chk input{width:18px;height:18px;margin:0}
@@ -2596,7 +2599,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     if fbanner:
         banner += f'<style>{_fresh.CSS}</style>{fbanner}'
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>
-<div class="jact">{_share_button(job)}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
+<div class="jact">{_orders.job_link_box(store, job)}{_share_button(job)}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
 {pj_banner}<section class="hero"><div>{big}</div>
 <div><h2 class="jtitle">{e(job["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if xk else ""}">{kpis}</div></div>
 {_sec("prices", t("Anteil am Projekt") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>

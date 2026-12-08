@@ -440,17 +440,117 @@ def adopt_models(store: Store) -> None:
         _plates.adopt(store, r["id"], r["mid"])
 
 
-def candidates(store: Store, o: dict[str, Any], limit: int = 12) -> list[dict[str, Any]]:
-    """Drucke ohne Auftrag zum Zuordnen: passendes Modell zuerst, dann gleicher Kunde, dann die neuesten."""
+def candidates(store: Store, o: dict[str, Any], limit: int = 12, q: str | None = None) -> list[dict[str, Any]]:
+    """Drucke ohne Auftrag zum Zuordnen: passendes Modell zuerst, dann gleicher Kunde, dann die neuesten.
+    Mit Suche ``q`` (Name, Datei oder PL-Nummer) auch ältere Drucke."""
     mids = [i["model_id"] for i in o["items"] if i["model_id"]] or [-1]
     marks = ", ".join("?" for _ in mids)
+    where, args = "jobs.start_ts >= ?", [o["created_at"] - 60 * 86400]
+    q = (q or "").strip()
+    if q:
+        like = "%" + q.replace("%", "").replace("_", "\\_") + "%"
+        where, args = ("(jobs.task_name LIKE ? ESCAPE '\\' OR jobs.gcode_file LIKE ? ESCAPE '\\' OR jobs.code LIKE ? ESCAPE '\\')",
+                       [like, like, like.replace("PL-", "").replace("pl-", "")])
+        limit = max(limit, 40)
     rows = store._conn.execute(
-        f"SELECT jobs.id, jobs.code, jobs.task_name, jobs.start_ts, jobs.state, jobs.quantity, jobs.printer, jobs.printer_name, "
-        f"jobs.model_id, jobs.image, jobs.customer_id, {Store.SCRAP_SQL} AS is_scrap FROM jobs "
-        "WHERE jobs.kind IS NULL AND jobs.order_item_id IS NULL AND jobs.start_ts >= ? "
+        f"SELECT jobs.id, jobs.code, jobs.task_name, jobs.gcode_file, jobs.gcode_plate, jobs.parts, jobs.start_ts, jobs.state, jobs.quantity, "
+        f"jobs.printer, jobs.printer_name, jobs.model_id, jobs.image, jobs.customer_id, {Store.SCRAP_SQL} AS is_scrap FROM jobs "
+        f"WHERE jobs.kind IS NULL AND jobs.order_item_id IS NULL AND {where} "
         f"ORDER BY (jobs.model_id IN ({marks})) DESC, (jobs.customer_id IS NOT NULL AND jobs.customer_id = ?) DESC, jobs.start_ts DESC LIMIT ?",
-        [o["created_at"] - 60 * 86400, *mids, o.get("customer_id") or -1, limit]).fetchall()
+        [*args, *mids, o.get("customer_id") or -1, limit]).fetchall()
     return [dict(r) for r in rows]
+
+
+def guess_plate(store: Store, item: dict[str, Any], job: dict[str, Any]) -> int | None:
+    """Welche Platte der Position ist dieser Druck? Plattenname im Druck- oder Dateinamen („…_Beine“ → „Beine“),
+    sonst die Teile des Drucks, wenn sie zu den Platten passen."""
+    from . import models as mdl
+    from . import parts as _parts
+
+    sm = item.get("pl")
+    if not sm:
+        return None
+    nums = [p["plate"] for p in sm["plates"]]
+    text = " ".join(mdl.normalize(job.get(k)) for k in ("task_name", "gcode_file") if job.get(k))
+    best, size = None, 0
+    for p in sm["plates"]:
+        if not p.get("named"):
+            continue
+        words = [w for w in re.split(r"[^\wäöüß]+", mdl.normalize(p["name"])) if len(w) >= 3]
+        hit = sum(1 for w in words if w in text)
+        if hit and hit > size:
+            best, size = p["plate"], hit
+    if best:
+        return best
+    if same_file(item.get("slicer_file"), job.get("gcode_file")) or (item.get("model_id") and item["model_id"] == job.get("model_id")):
+        cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
+        if len(cols) == 1:
+            return cols[0]
+    return None
+
+
+def target_select(store: Store, items: list[dict[str, Any]], job: dict[str, Any], pre: str | None = None,
+                  with_order: bool = False) -> str:
+    """Auswahl Position (und bei „pro Platte“ die Platte) für einen Druck: Wert „item“ oder „item:platte“."""
+    if not pre:
+        for i in items:
+            if i["model_id"] and i["model_id"] == job.get("model_id"):
+                pre = str(i["id"])
+                break
+        for i in items:
+            g = guess_plate(store, i, job)
+            if g:
+                pre = f'{i["id"]}:{g}'
+                break
+        pre = pre or (str(items[0]["id"]) if items else "")
+    out = ""
+    for i in items:
+        lab = i["label"]
+        if with_order and i.get("order"):
+            lab = f'{i["order"].get("title") or t("Auftrag")} · {i["order"].get("customer_name") or t("ohne Kunde")} – {lab}'
+        opt = lambda v, txt: f'<option value="{v}"{" selected" if v == pre else ""}>{e(txt)}</option>'  # noqa: E731
+        if i.get("pl"):
+            out += f'<optgroup label="{e(lab)}">' + opt(str(i["id"]), t("Platte automatisch"))
+            out += "".join(opt(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"])) for p in i["pl"]["plates"])
+            out += "</optgroup>"
+        else:
+            out += opt(str(i["id"]), lab)
+    return f'<select name="target" aria-label="{e(t("Position und Platte"))}">{out}</select>'
+
+
+def job_link_box(store: Store, job: dict[str, Any]) -> str:
+    """Druck-Details: „📋 Zu Auftrag …“ – offene Positionen (mit Platte) zum Zuordnen eines Drucks ohne Auftrag."""
+    if job.get("kind") or job.get("order_item_id"):
+        return ""
+    items = [{**i, "order": o} for o in all_orders(store) if o["state"] in ("open", "running", "done") for i in o["items"]]
+    if not items:
+        return ""
+    good = matches(store, job, [i for i in items if i["order"]["state"] != "done"])
+    if good:  # passende Positionen nach oben
+        ids = {i["id"] for i in good}
+        items = good + [i for i in items if i["id"] not in ids]
+    sel = target_select(store, items, job, with_order=True)
+    return (f'<details class="jord"><summary class="btn sm">📋 {e(t("Zu Auftrag …"))}</summary>'
+            f'<form method="post" action="orders/answer" class="jordf"><input type="hidden" name="job" value="{job["id"]}">'
+            f'<input type="hidden" name="back" value="job?id={job["id"]}"><b>{e(t("Diesen Druck einem Auftrag zuordnen"))}</b>{sel}'
+            f'<small class="muted">{e(t("Bei Positionen pro Platte gleich die Platte wählen. Der Druck bekommt den Kunden des Auftrags."))}</small>'
+            f'<button class="btn primary sm">{e(t("Zuordnen"))}</button></form></details>')
+
+
+def parse_target(v: Any) -> tuple[int | None, int | None]:
+    m = re.fullmatch(r"(\d+)(?::(\d+))?", str(v or ""))
+    return (int(m[1]), int(m[2]) if m[2] else None) if m else (None, None)
+
+
+def link_to(store: Store, job_id: int, item_id: int, plate: int | None) -> bool:
+    """Zuordnen und, wenn gewählt, die Platte als Teile des Drucks festlegen."""
+    from . import parts as _parts
+
+    if not link(store, job_id, item_id):
+        return False
+    if plate:
+        _parts.set_job(store, job_id, [plate])
+    return True
 
 
 def surplus(o: dict[str, Any]) -> int:
@@ -1098,7 +1198,8 @@ NEW_JS = r"""
 """
 
 
-def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False) -> str:
+def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False,
+               q: str | None = None, pre: str | None = None) -> str:
     from .ui import printer_names
 
     names = printer_names(store)
@@ -1236,17 +1337,21 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         jl = f'<p class="muted">{e(t("Noch keine Drucke zugeordnet."))}</p>'
     cand = ""
     if show_link and o["items"]:
-        opts_items = [(i["id"], i["label"], i["model_id"]) for i in o["items"]]
-        for c in candidates(store, o):
-            pre = next((iid for iid, _l, mid in opts_items if mid and mid == c["model_id"]), opts_items[0][0])
-            sel = "".join(f'<option value="{iid}"{" selected" if iid == pre else ""}>{e(lbl)}</option>' for iid, lbl, _m in opts_items)
+        for c in candidates(store, o, q=q):
+            sel = target_select(store, o["items"], c, pre)
             img = f'<img src="images/{e(c["image"])}" alt="" loading="lazy">' if c.get("image") else '<span class="oph"></span>'
             cand += (f'<form method="post" action="{act}" class="ocand"><input type="hidden" name="do" value="link"><input type="hidden" name="job" value="{c["id"]}">'
                      f'{img}<span><b>{e(c.get("task_name") or t("Druck"))}</b><small>{fmt_date(c.get("start_ts"), "dm_hm")} · '
                      f'{e(names.get(c["printer"], c.get("printer_name") or c["printer"]))} · {e(t("{n} Stk.", n=c.get("quantity") or 1))}'
                      f'{" · " + e(t("Fehldruck")) if c["is_scrap"] else ""}</small></span>'
-                     f'<select name="item" aria-label="{e(t("Position"))}">{sel}</select><button class="btn">{e(t("Zuordnen"))}</button></form>')
-        cand = (f'<div class="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
+                     f'{sel}<button class="btn">{e(t("Zuordnen"))}</button></form>')
+        search = (f'<form method="get" action="order" class="osearch"><input type="hidden" name="id" value="{oid}"><input type="hidden" name="link" value="1">'
+                  + (f'<input type="hidden" name="plate" value="{e(pre)}">' if pre else "")
+                  + f'<input type="search" name="q" value="{e(q or "")}" placeholder="{e(t("Ältere Drucke suchen: Name, Datei oder PL-Nummer"))}">'
+                  f'<button class="btn">{e(t("Suchen"))}</button></form>')
+        hint = (f'<p class="muted ohint">{e(t("Bei Positionen pro Platte wählst du rechts die Platte. Steht ihr Name im Druck, ist sie schon gewählt."))}</p>'
+                if any(i.get("pl") for i in o["items"]) else "")
+        cand = (f'<div class="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{search}{hint}{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
                 f'<a href="order?id={oid}">{e(t("Fertig"))}</a></div>')
     link_btn = (f'<a class="btn" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
     jobs_box = f'<div class="obox" id="od"><h3>{e(t("Zugeordnete Drucke"))}<span class="sp"></span>{link_btn}</h3>{jl}{cand}</div>'
@@ -1363,6 +1468,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 cur = {"open": "print"}.get(st, st)
                 menu = "".join(f'<button name="cell" value="{s}:{p["plate"]}:{k}"{" class=on disabled" if k == cur else ""}>{lab2}</button>'
                                for k, lab2 in opts)
+                if st == "open":
+                    menu += (f'<a class="pmlink" href="order?id={o["id"]}&link=1&plate={i["id"]}:{p["plate"]}#od">'
+                             f'🔗 {e(t("Vorhandenen Druck zuordnen …"))}</a>')
                 tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}" title="{e(t("Ändern"))}">{lab} <i>▾</i></summary>'
                         f'<div class="pmenu">{menu}</div></details></td>')
             need += st in ("done", "running", "open")
@@ -1778,7 +1886,9 @@ white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:in
 .pcm{display:inline-block;position:relative}.pcm>summary{list-style:none}.pcm>summary::-webkit-details-marker{display:none}.pc i{font-style:normal;font-size:10px;opacity:.6}
 .pmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
 .pmenu button{border:0;background:none;color:var(--fg);font:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;cursor:pointer;text-align:left;white-space:nowrap}
-.pmenu button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}.pmenu button.on{opacity:.45;cursor:default}.pc.skip{color:var(--muted);opacity:.6}
+.pmenu button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}.pmenu .pmlink{font-size:12.5px;padding:6px 9px;border-radius:7px;white-space:nowrap;border-top:1px solid var(--line);margin-top:2px;color:var(--accent);text-decoration:none}
+.pmenu .pmlink:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.osearch{display:flex;gap:8px;margin:6px 0 8px}.osearch input{flex:1;min-width:0}.ohint{font-size:12.5px;margin:0 0 8px}.pmenu button.on{opacity:.45;cursor:default}.pc.skip{color:var(--muted);opacity:.6}
 button.pc:hover{border-color:var(--accent)}
 .opon{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px 62px;font-size:13px}.opon .num{width:70px}
 .pedit{margin-top:8px;display:grid;gap:6px}.pedit[hidden],.poff[hidden]{display:none}.perow{display:flex;gap:8px;align-items:center}.perow input{flex:1}

@@ -1318,7 +1318,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         o = od.order(store, int(q["id"])) if str(q.get("id") or "").isdigit() else None
         if not o:
             raise web.HTTPNotFound(text=t("Auftrag nicht gefunden"))
-        return _html(od.page_order(store, o, q.get("saved"), bool(q.get("link"))))
+        return _html(od.page_order(store, o, q.get("saved"), bool(q.get("link")), q.get("q"),
+                                   q.get("plate") if re.fullmatch(r"\d+(:\d+)?", q.get("plate") or "") else None))
 
     @routes.post("/orders")
     async def order_create(request: web.Request) -> web.Response:
@@ -1345,7 +1346,13 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         item = str(form.get("item") or "")
         if item and not (item.isdigit() and od.item_exists(store, int(item))):
             raise web.HTTPBadRequest()
-        od.answer(store, int(job), int(item) if item else None)
+        ti, tp = od.parse_target(form.get("target")) if form.get("target") else (int(item) if item else None, None)
+        if form.get("target") and not (ti and od.item_exists(store, ti)):
+            raise web.HTTPBadRequest()
+        if ti and tp:
+            od.link_to(store, int(job), ti, tp)
+        else:
+            od.answer(store, int(job), ti)
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|job\?id=\d+)", back):
             back = "hints"
@@ -1445,8 +1452,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             for tok in od.slicer_tokens(store, [item]):
                 _slicer.delete_kept(data_dir, tok)
             od.delete_item(store, item)
-        elif do == "link" and job and item:
-            od.link(store, job, item)
+        elif do == "link" and job and (item or form.get("target")):
+            ti, tp = od.parse_target(form.get("target")) if form.get("target") else (item, None)
+            if ti is not None and any(i["id"] == ti for i in o["items"]):
+                od.link_to(store, job, ti, tp)
             extra = "&link=1#od"
         elif do == "unlink" and job:
             if any(j["id"] == job for i in o["items"] for j in i["jobs"]):
