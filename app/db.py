@@ -469,6 +469,10 @@ class Store:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN slicer_file TEXT")
             self._conn.execute("ALTER TABLE order_items ADD COLUMN slicer_keep TEXT")
             self._conn.execute("ALTER TABLE order_items ADD COLUMN thumb TEXT")
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(orders)")}
+        if "gift" not in have:
+            # 1 = Geschenk: kein Preis, nie offen; „Zur Abrechnung“ markiert das Projekt als verschenkt
+            self._conn.execute("ALTER TABLE orders ADD COLUMN gift INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)

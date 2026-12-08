@@ -548,7 +548,7 @@ dialog.kdlg::backdrop{background:#0008}.kdlg .kdh{display:flex;align-items:cente
 .ktsw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:3px;vertical-align:1px;border:1px solid #0003}.ktsw:last-of-type{margin-right:7px}
 .ktab tfoot td{border:0;font-weight:600;padding-top:8px}.ktab tfoot .ktx td{font-weight:500;padding-top:2px}.ktab .acc{color:var(--accent)}
 .ktag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);font-weight:500;margin-left:4px;white-space:nowrap}
-@media (min-width:621px){.ktab .ktm{display:none!important}}@media (max-width:620px){.ktab .ktd{display:none}}
+@media (min-width:621px){.ktab .ktm{display:none!important}}@media (max-width:620px){.ktab .ktd{display:none}.ktab .ktp img{display:none}.ktab{padding:8px}.ktab table{font-size:13px}.ktab td,.ktab th{padding:6px 3px}.ktab .kts .ktag{display:none}}
 .kprow{display:flex;gap:8px;align-items:center;margin:2px 0 4px;font-size:13px;color:var(--muted)}.kprow select{flex:0 1 auto;min-width:0;font-size:14px;padding-top:4px;padding-bottom:4px;min-height:0}
 .kprow select.own{border-color:var(--accent);color:var(--fg)}.kprow .kpc{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.kcmp tr.kmix td{cursor:default}table.kcmp .kmixn{display:block;font-size:12px;color:var(--muted);font-weight:400}
@@ -701,7 +701,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    plates:d.plates,printer:d.hint,compatible:d.compatible});
   Object.assign(S,{printer:d.printer||null,sets:d.sets||1,pieces:d.pieces||1,work_min:d.work_min??'',extras:d.extras??'',margin:d.margin??S.margin,
    slicer:d.slicer&&d.slicer.file?{file:d.slicer.file,keep:d.slicer.keep||null}:null});render();calc()}
- return {fetchLink,start,restore,slicerFile,pickSlicer:()=>slcIn.click(),state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
+ return {fetchLink,start,restore,slicerFile,ocrFile,pickSlicer:()=>slcIn.click(),state:()=>S,quote:()=>Q,payload,setCustomer:c=>{opt.customer=c},el:root}}
 const dec=(v,d)=>{let x=(+v).toFixed(d).replace(/\.?0+$/,'');return lang==='en'?x:x.replace('.',',')};
 return {init,hm,pmin,pnum,dec,eur}})();
 (()=>{const root=document.querySelector('.kc:not(.kdlgw)');if(!root)return;const base=document.baseURI.replace(/[^/]*$/,'');
@@ -768,9 +768,10 @@ DIALOG_JS = r"""
  document.querySelectorAll('.kcalc').forEach(b=>b.onclick=()=>open(b));
  // Übernommene Kalkulation in der Position: Ändern öffnet sie wieder, Entfernen zeigt die Felder „je Platte“
  document.addEventListener('click',ev=>{const b=ev.target.closest('.kqcalc .kedit,.kqcalc .kunset');if(!b)return;
-  const kq=b.closest('details.kq'),f=kq.closest('form'),h=f.querySelector('input[name=calc]');
-  if(b.classList.contains("kunset")){kq.querySelector('.kqcalc').remove();kq.querySelectorAll('.omg,.kqnote').forEach(el=>el.style.display='');if(h)h.value='';return}
-  const ui=dlg.querySelector('.kurlin');if(f.url)ui.value=f.url.value.trim();open(kq.querySelector('.kcalc'));if(h&&h.value){try{C.restore(JSON.parse(h.value))}catch(_){}}});
+  const f=b.closest('form'),kq=f.querySelector('details.kq'),h=f.querySelector('input[name=calc]');
+  if(b.classList.contains("kunset")){b.closest('.kqcalc').remove();kq.querySelectorAll('.omg,.kqnote').forEach(el=>el.style.display='');if(h)h.value='';
+   f.dispatchEvent(new CustomEvent('kcalc',{detail:null}));return}
+  const ui=dlg.querySelector('.kurlin');if(f.url)ui.value=f.url.value.trim();open(f.querySelector('.kcalc'));if(h&&h.value){try{C.restore(JSON.parse(h.value))}catch(_){}}});
  // Slicer-Datei aus der Schnellkalkulation: Dialog öffnen und dort die Datei wählen (mit „Datei behalten“) bzw. die gezogene Datei lesen
  document.querySelectorAll('.kqslc').forEach(b=>{const k=b.closest('details').querySelector('.kcalc');b.onclick=()=>{open(k);C.pickSlicer()};
   b.closest('details').addEventListener('drop',ev=>{const f=[...ev.dataTransfer.files].find(x=>/\.(3mf|gcode|gco|g)$/i.test(x.name));
@@ -790,7 +791,9 @@ DIALOG_JS = r"""
   if(kq){const pay={...C.payload(1),hint:S.hint};let h=f.querySelector('input[name=calc]');
    if(!h){h=document.createElement('input');h.type='hidden';h.name='calc';f.appendChild(h)}h.value=JSON.stringify(pay);
    fetch(base+'api/calc/table',{method:'POST',headers:{'Content-Type':'application/json'},body:h.value}).then(r=>r.json()).then(x=>{
-    let box=kq.querySelector('.kqcalc');if(!box){box=document.createElement('div');box.className='kqcalc';kq.querySelector('.omg').before(box)}
+    let box=f.querySelector('.kqcalc');if(!box){box=document.createElement('div');box.className='kqcalc';const sl=f.querySelector('.kqslot');if(sl)sl.append(box);else kq.querySelector('.omg').before(box)}
     box.innerHTML=x.html;kq.querySelectorAll('.omg,.kqnote').forEach(el=>el.style.display='none')}).catch(()=>{})}
-  const d=f.querySelector('details.omore');if(d)d.open=true;close()}})();
+  f.dispatchEvent(new CustomEvent('kcalc',{detail:Q}));
+  const d=f.querySelector('details.omore');if(d&&!f.querySelector('.kqslot'))d.open=true;close()};
+ dlg.openFor=open;dlg.calc=()=>C})();
 """

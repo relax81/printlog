@@ -1329,7 +1329,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not name and extra.get("url"):
             name = await _title_for(extra["url"]) or ""
         oid = od.create_order(store, _customer(form), title or name, form.get("due"),
-                              parse_num(form.get("agreed")), str(form.get("note") or ""))
+                              parse_num(form.get("agreed")), str(form.get("note") or ""), gift=bool(form.get("gift")))
         if mid or name or extra.get("url"):
             iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **extra)
             _form_calc(iid, form)
@@ -1418,7 +1418,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         saved, extra = "1", ""
         if do == "save":
             od.save_order(store, oid, customer_id=_customer(form), title=str(form.get("title") or ""), due=form.get("due"),
-                          agreed_price=parse_num(form.get("agreed")), note=str(form.get("note") or "").strip() or None)
+                          agreed_price=parse_num(form.get("agreed")), note=str(form.get("note") or "").strip() or None,
+                          gift=bool(form.get("gift")))
         elif do == "add":
             mid, name = _item(form)
             ex = _item_extra(form)

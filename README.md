@@ -125,6 +125,11 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
   For free text you can enter an optional estimate (plates per set, pieces per plate, print time per plate) right away;
   ✏️ next to an item edits these later. The link is copied to the prints assigned to the item.
+  **New order** is laid out in three cards: *1 What gets printed?* with the sources as large tiles right on the page
+  (slicer file, screenshot, MakerWorld link, by hand – drop a file or paste a screenshot onto it, *Keep file* next to it),
+  after which the per-plate table appears there; *2 For whom and by when?*; *3 Price* with the calculated price to take
+  over in one click and a **🎁 Gift** tick: the order has no price, never counts as open, and *To billing* marks the project
+  as given away (costs stay in the statistics). The tick is also under ✏️ *Edit* of an order.
   The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). Assign prints to an item and
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
@@ -751,7 +756,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
   haben; lässt du die Position leer, wird der Seitentitel ihr Name. Für Freitext trägst du gleich beim Anlegen optional eine
   Schätzung ein (Platten pro Satz, Stück pro Platte, Druckzeit je Platte); ✏️ neben der Position ändert das später. Der Link
-  wandert an die Drucke, die der Position zugeordnet werden. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
+  wandert an die Drucke, die der Position zugeordnet werden. **Neuer Auftrag** besteht aus drei Karten: *1 Was wird
+  gedruckt?* mit den Quellen als große Kacheln direkt auf der Seite (Slicer-Datei, Screenshot, MakerWorld-Link, von Hand –
+  Datei hineinziehen oder Screenshot einfügen, daneben *Datei behalten*), danach steht dort die Tabelle pro Platte; *2 Für
+  wen und bis wann?*; *3 Preis* mit dem kalkulierten Preis zum Übernehmen per Klick und dem Häkchen **🎁 Geschenk**: Der
+  Auftrag hat keinen Preis, zählt nirgends als offen, und *Zur Abrechnung* markiert das Projekt als verschenkt (Kosten
+  bleiben in der Statistik). Das Häkchen gibt es auch unter ✏️ *Bearbeiten* eines Auftrags. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
   als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
   fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
