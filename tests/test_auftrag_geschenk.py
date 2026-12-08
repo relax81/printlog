@@ -64,3 +64,25 @@ def test_neue_seite_kacheln_sichtbar() -> None:
     # Kacheln liegen nicht in einem eingeklappten Bereich
     form = html[html.index("<form method=\"post\" action=\"orders\""):]
     assert form.index("class=\"ndrop\"") < form.index("<details")
+
+
+def test_extra_platten_im_auftrag() -> None:
+    """Kalkulation mit „Wie oft“: Platte öfter als Sätze → zusätzliche offene Drucke, seltener → „nicht nötig“."""
+    from app import plates as pl
+
+    store = _store()
+    oid = od.create_order(store, None, "Ritter", None, None, None)
+    it = od.add_item(store, oid, None, "Ritter", 2, n_plates=3)
+    pl.save_estimates(store, it, [{"plate": 1, "name": "Körper", "est_min": 60, "est_cost": 2.0},
+                                  {"plate": 2, "name": "Fahne", "est_min": 30, "est_cost": 0.5, "extra": 1},
+                                  {"plate": 3, "name": "Sockel", "est_min": 20, "est_cost": 0.4, "extra": -1}])
+    i = od.order(store, oid)["items"][0]
+    sm = i["pl"]
+    assert sm, "Position pro Platte erwartet"
+    # 2×Körper + 3×Fahne + 1×Sockel
+    assert sm["n_print"] == 6 and sm["n_open"] == 6
+    assert abs(sm["rest_min"] - (120 + 90 + 20)) < 1e-9
+    assert abs(sm["cost"] - (4.0 + 1.5 + 0.4)) < 1e-9
+    assert sm["grid"]["cells"][(2, 3)]["state"] == "skip"
+    html = od.page_order(store, od.order(store, oid))
+    assert "+1 extra" in html

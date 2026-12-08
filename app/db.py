@@ -463,6 +463,9 @@ class Store:
             # Schätzung pro Platte aus der Kalkulation (gilt, bis es echte Drucke der Platte gibt)
             for col in ("est_min REAL", "est_g REAL", "est_cost REAL", "est_printer TEXT", "parts TEXT", "thumb TEXT"):
                 self._conn.execute(f"ALTER TABLE plate_info ADD COLUMN {col}")
+        if "extra" not in have_pi:
+            # Kalkulation: diese Platte so oft mehr (+) bzw. weniger (−) drucken als Sätze bestellt sind
+            self._conn.execute("ALTER TABLE plate_info ADD COLUMN extra INTEGER")
         if "slicer_file" not in have:
             # hochgeladene Slicer-Datei (app/slicer.py): Dateiname für die Zuordnung, Kennzeichen der behaltenen
             # Datei (leer = gelöscht), Vorschaubild der ersten Platte (Bilder-Ordner)

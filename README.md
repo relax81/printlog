@@ -191,8 +191,12 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   puts all plates back on that one. After *Apply* the item keeps the calculation **per plate** instead of averages: a table
   with every plate (preview, parts, printer, time, grams, cost), the total per set and the price; *🧮 Change* reopens the
   calculation, *✕ Remove* brings back the plain fields. On the order page each part shows its estimate (≈ cost, printer)
-  until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. With sets, pieces per set, work, accessories and a margin (general
-  or a customer's) you get the price and the price per piece. **Create as new order** or **Add** to an open order makes a
+  until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. **How many complete sets?** (one set = every plate printed once,
+  e.g. one finished figure) sets all plates at once; *How often* at a plate prints just that plate more or less often (e.g.
+  a spare flag). The order then shows *+1 extra* at that part and counts it in *Still to print*; plates printed less often
+  are *not needed* in the last sets. With one plate you enter the *pieces on the plate* instead. Work and accessories per
+  set and a margin (general or a customer's) give the total price and the price per set; every field has a short
+  explanation. **Create as new order** or **Add** to an open order makes a
   free-text item with plates, print time and cost per plate (plate names included), so the order shows an estimated price
   right away. In the new-order form and on an order page the same calculator opens as a dialog and fills in the item
   (and the agreed price, if empty). Quicker still, when creating or **editing a free-text item**: under *Estimate and
@@ -829,8 +833,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Teile, Drucker, Zeit, Gramm, Kosten), der Summe pro Satz und dem Preis; *🧮 Ändern* öffnet die Kalkulation wieder,
   *✕ Entfernen* holt die einfachen Felder zurück. Auf der Auftragsseite zeigt jedes Teil seine Schätzung (≈ Kosten,
   Drucker), bis es gedruckt ist, und *Noch zu drucken* rechnet mit den Zeiten der einzelnen Platten. Das ist nur die erste
-  Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. Mit Sätzen, Stück pro Satz, Arbeit, Zubehör und
-  Marge (allgemein oder die eines Kunden) gibt es den Preis und den Preis pro Stück. **Als neuen Auftrag anlegen** oder
+  Schätzung – die echten Kosten kommen weiter aus den tatsächlichen Drucken. **Wie viele komplette Sätze?** (ein Satz = jede
+  Platte einmal gedruckt, z. B. eine fertige Figur) setzt alle Platten auf einmal; *Wie oft* an einer Platte druckt nur
+  diese Platte öfter oder seltener (z. B. eine Ersatzfahne). Der Auftrag zeigt dann *+1 extra* an diesem Teil und rechnet es
+  bei *Noch zu drucken* mit; seltener gedruckte Platten sind in den letzten Sätzen *nicht nötig*. Bei einer Platte trägst du
+  stattdessen die *Stück auf der Platte* ein. Arbeit und Zubehör pro Satz und die Marge (allgemein oder die eines Kunden)
+  ergeben den Gesamtpreis und den Preis pro Satz; jedes Feld hat eine kurze Erklärung. **Als neuen Auftrag anlegen** oder
   **Hinzufügen** zu einem offenen Auftrag legt eine Freitext-Position mit Platten, Druckzeit und Kosten pro Platte an
   (samt Plattennamen), der Auftrag zeigt also gleich einen geschätzten Preis. Im Formular „Neuer Auftrag“ und auf der
   Auftragsseite öffnet sich derselbe Rechner als Dialog und füllt die Position aus (und den vereinbarten Preis, wenn leer).

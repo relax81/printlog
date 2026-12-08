@@ -1303,6 +1303,12 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             need += st in ("done", "running", "open")
             done += st == "done"
             stock += st == "stock"
+        ex = p.get("extra", 0)
+        if ex > 0:  # aus der Kalkulation: diese Platte öfter als Sätze
+            k = sm["grid"].get("extra_open", {}).get(p["plate"], 0)
+            need += ex
+            done += ex - k
+            meta.append(t("+{n} extra", n=ex) + (" " + t("({n} offen)", n=k) if k else " ✓"))
         right = f'{done} / {need}' if need else ""
         if stock:
             st_info = _plates.stock_for(store, i.get("model_id"), p)
