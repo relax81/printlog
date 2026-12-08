@@ -92,11 +92,14 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the reprint can be linked. Statistics show failed prints by cause, what was charged and what you carry yourself.
 - **Partial failures** – if only one part on a plate failed (e.g. the badge came out fine but the flag goes in the bin),
   mark the print as failed and tap **✓ fine** on the good parts under *What failed?*. The good parts count as done in the
-  order and are charged as usual; the failed ones stay open there (marked ✕) until they are reprinted, and the bell then asks
+  order and are charged as usual; the failed ones stay open there (marked ✕) until they are reprinted (a whole failed print
+  also shows as ✕ on its open field), and the bell then asks
   *Is this the missing … from PL-XXXX?*. The failed share of the cost is suggested by weight (if printlog knows the grams of
   every part) or by count, and can be changed with a slider; *nothing / share / full* then only applies to that share.
-  Works for prints of an order whose parts printlog knows (from the slicer file or *What is on this plate?*). If a plate
-  has only one known part, the box offers to split it first.
+  In an order, printlog uses the parts it knows (from the slicer file or *What is on this plate?*); if a plate has only one
+  known part (e.g. *Badge & Flag*), you enter what was on it (suggested from the name or the slicer objects); the field in
+  the order then stays open until the failed piece is reprinted. For a print without an order you enter the parts yourself (suggested from
+  the slicer file's objects or from the name, e.g. *…_Badge & Flag*); then the share goes by count.
 - **Projects** – things made of many parts are often printed on several printers at once. Select the prints
   (*Select → 📦 Make project*), give the project a name, a customer and the number of finished items, and the list shows it as
   one row with the summed costs and a ▾ to fold out the single prints. The project gets its own ID, its own page with all prints,
@@ -740,10 +743,14 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Teil-Fehldrucke** – ist auf einer Platte nur ein Teil misslungen (z. B. Brustschild gut, Fahne für die Tonne), markiere
   den Druck als Fehldruck und tippe unter *Was ist misslungen?* bei den guten Teilen auf **✓ gut**. Die guten Teile zählen im
   Auftrag als fertig und werden normal berechnet; die misslungenen bleiben dort offen (mit ✕ markiert), bis sie nachgedruckt
-  sind, und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
+  sind (auch ein ganzer Fehldruck steht mit ✕ an seinem offenen Feld), und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
   Gewicht (wenn es die Gramm aller Teile kennt) oder nach Anzahl vor, per Schieber änderbar; *nichts / anteilig / voll* gilt
-  dann nur für diesen Anteil. Geht bei Drucken eines Auftrags, deren Teile printlog kennt (aus der Slicer-Datei oder
-  *Was ist auf dieser Platte?*). Kennt es auf der Platte nur ein Teil, bietet der Kasten an, es zuerst aufzuteilen.
+  dann nur für diesen Anteil. Im Auftrag nimmt printlog die Teile, die es kennt (aus der Slicer-Datei oder *Was ist auf
+  dieser Platte?*); kennt es auf der Platte nur ein Teil (z. B. *Brustschild & Fahne*), trägst du
+  ein, was darauf lag (Vorschlag aus dem Namen oder den Objekten der Slicer-Datei); das Feld im Auftrag bleibt dann offen,
+  bis das misslungene Stück nachgedruckt ist. Bei einem Druck ohne
+  Auftrag trägst du die Teile selbst ein (Vorschlag aus den Objekten der Slicer-Datei oder aus dem Namen, z. B.
+  *…_Brustschild & Fahne*); der Anteil geht dann nach Anzahl.
 - **Projekte** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke auswählen
   (*Auswählen → 📦 Projekt bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und die Liste zeigt das Projekt als eine
   Zeile mit den summierten Kosten und einem ▾, das die einzelnen Drucke aufklappt. Das Projekt bekommt eine eigene ID, eine

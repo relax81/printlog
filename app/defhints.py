@@ -81,7 +81,7 @@ def match(store: Store, job: dict[str, Any], only: int | None = None) -> tuple[d
     for f in rows:
         if job.get("customer_id") and f.get("customer_id") and job["customer_id"] != f["customer_id"]:
             continue
-        if partial(f):
+        if partial(f) and not f.get("fail_names"):
             # Teil-Fehldruck: nur ein Druck, der eins der misslungenen Teile enthält, ist sein Nachdruck
             if mine is None:
                 from . import partfail
@@ -89,7 +89,18 @@ def match(store: Store, job: dict[str, Any], only: int | None = None) -> tuple[d
                 mine = inf["cols"] if inf else []
             if mine and not set(mine) & set(fail_parts(f)):
                 continue
-        if job.get("model_id") and f.get("model_id"):
+        if job.get("order_item_id") and job["order_item_id"] == f.get("order_item_id") and not (
+                job.get("model_id") and f.get("model_id") and job["model_id"] == f["model_id"]):
+            # gleiche Position im Auftrag (z. B. Fahne einzeln nachgedruckt, eigener Dateiname) – aber nur mit gleichem Teil
+            from . import orders as od
+            from . import parts as _parts
+            it = od.item_of_job(store, job)
+            ctx = _parts.context(store, it.get("model_id") if it else None)
+            a, b = set(_parts.job_cols(job, ctx)[0]), set(_parts.job_cols(f, ctx)[0])
+            if not a or not b or not a & b:
+                continue
+            why = ["order"]
+        elif job.get("model_id") and f.get("model_id"):
             if job["model_id"] != f["model_id"]:
                 continue
             why = ["model"]
@@ -199,7 +210,7 @@ def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
     gap = (job.get("start_ts") or 0) - (f.get("start_ts") or 0)
     gap_txt = (t("{n} Std. nach dem Fehldruck", n=max(1, round(gap / 3600))) if gap < 36 * 3600
                else t("{n} Tage nach dem Fehldruck", n=round(gap / 86400)))
-    chips = [t("gleiches Modell") if "model" in why else t("gleicher Name"), gap_txt]
+    chips = [t("gleiches Modell") if "model" in why else t("gleicher Auftrag") if "order" in why else t("gleicher Name"), gap_txt]
     if part:
         chips.insert(0, t("enthält {p}", p=", ".join(bad_names)))
     if "customer" in why:

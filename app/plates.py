@@ -235,14 +235,20 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
     extra_jobs: dict[int, list[dict[str, Any]]] = {p: [] for p in nums}
     loose = []
     misses: list[tuple[int | None, int, dict[str, Any]]] = []
+    pending_miss: list[tuple[dict[str, Any], list[int]]] = []  # ganz misslungen (Fehldruck bzw. Teil offen): Feld markieren
     for j in jobs:
         cols = [c for c in _parts.job_cols(j, ctx)[0] if c in nums]
-        bad = set(fail_parts(j)) & set(cols) if partial(j) else set()
+        if partial(j) and j.get("fail_names"):
+            bad = set(cols)  # Teile am Druck eingetragen: das Teil im Auftrag ist nicht vollständig, bleibt offen
+        else:
+            bad = set(fail_parts(j)) & set(cols) if partial(j) else set()
         if bad:  # Teil-Fehldruck: nur die guten Teile haken ab, die misslungenen bleiben offen
             cols = [c for c in cols if c not in bad]
         if not cols:
             if not bad:
                 loose.append(j)
+            else:
+                pending_miss.append((j, sorted(bad)))
             continue
         st = "done" if j["state"] == "done" else "running"
         s = next((s for s in range(1, qty + 1) if all(g[(s, c)]["state"] == "open" for c in cols)), None)
@@ -267,6 +273,18 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
     for s, c, j in misses:  # offenes Feld des misslungenen Teils im selben Satz markieren (bis der Nachdruck es füllt)
         if s is not None and g[(s, c)]["state"] == "open" and "miss" not in g[(s, c)]:
             g[(s, c)] = {**g[(s, c)], "miss": j}
+    # Fehldrucke (und Drucke, deren Teil nur teilweise gelang): erstes offenes Feld ihrer Teile markieren, solange kein
+    # späterer Druck dieses Teil enthält (dann ist er der Nachdruck)
+    scraps = [(j, [c for c in _parts.job_cols(j, ctx)[0] if c in nums])
+              for j in item.get("jobs") or [] if j.get("is_scrap") and j["state"] == "done"]
+    later = [(j.get("start_ts") or 0, set(_parts.job_cols(j, ctx)[0])) for j in jobs]
+    for j, cs in sorted(pending_miss + scraps, key=lambda x: x[0].get("start_ts") or 0):
+        if not cs or any(ts > (j.get("start_ts") or 0) and cols_ & set(cs) for ts, cols_ in later if ts):
+            continue
+        s = next((x for x in range(1, qty + 1) if all(g[(x, c)]["state"] == "open" and "miss" not in g[(x, c)] for c in cs)), None)
+        if s is not None:
+            for c in cs:
+                g[(s, c)] = {**g[(s, c)], "miss": j}
     sets_done = sum(1 for s in range(1, qty + 1) if all(g[(s, p)]["state"] in ("done", "stock", "skip") for p in nums))
     open_cells = [(s, p) for (s, p), c in g.items() if c["state"] == "open"]
     running, seen = [], set()

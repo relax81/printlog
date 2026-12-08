@@ -329,6 +329,7 @@ class Store:
         "fail_parts": "TEXT",         # Teil-Fehldruck: JSON-Liste der misslungenen Teile (Rest gut), NULL = keiner
         "fail_share": "REAL",         # Teil-Fehldruck: Anteil der misslungenen Teile an Kosten und Preis (0–1)
         "fail_src": "TEXT",           # woher der Anteil stammt: weight | count | manual
+        "fail_names": "TEXT",         # Teil-Fehldruck ohne Auftrag: JSON-Liste der Teilnamen auf der Platte (Nummer = Position + 1)
         "parts_ask": "INTEGER",       # 1 = Glocke fragt „Was ist auf dieser Platte?“, 0 = geprüft
         "img_hash": "TEXT",
         "location_id": "INTEGER",     # Lagerort (Tabelle locations)
