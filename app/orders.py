@@ -1541,13 +1541,15 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 lab = {"open": f'○ {e(t("offen"))}', "stock": f'📦 {e(t("aus Vorrat"))}',
                        "skip": f'— {e(t("nicht gewählt") if p["grp"] else t("nicht nötig"))}'}[st]
                 miss = c.get("miss") if st == "open" else None
+                split = False
                 if miss:  # Fehldruck bzw. Teil-Fehldruck: dieses Teil muss (noch einmal) gedruckt werden
                     lab = f'✕ {e(t("Fehldruck") if miss.get("is_scrap") else t("misslungen"))} · {e(t("offen"))}'
                     own = _partfail.own_names(miss) if partial(miss) else []
                     if len(own) > 1:  # Teile am Druck eingetragen: gute mit ✓, misslungene mit ✕ offen
                         bad = set(fail_parts(miss))
-                        lab = " · ".join(f'{e(n)} ✕ {e(t("offen"))}' if k + 1 in bad else f'{e(n)} ✓'
-                                         for k, n in enumerate(own))
+                        lab = "".join(f'<span class="sb">{e(n)} ✕ {e(t("offen"))}</span>' if k + 1 in bad
+                                      else f'<span class="sg">{e(n)} ✓</span>' for k, n in enumerate(own))
+                        split = True
                 if p["grp"]:
                     taken = any(g[(s, o["plate"])]["state"] in ("done", "running") for o in plates
                                 if o["grp"] == p["grp"] and o["plate"] != p["plate"])
@@ -1573,7 +1575,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                              f'🔗 {e(t("Vorhandenen Druck zuordnen …"))}</a>')
                 tip = (t("Misslungen in {ref} ({d}), noch einmal drucken", ref=code_label(miss.get("code")) or "", d=fmt_date(miss.get("start_ts"), "dm"))
                        if miss else t("Ändern"))
-                tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}{" miss" if miss else ""}" title="{e(tip)}">{lab} <i>▾</i></summary>'
+                tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}{" miss" if miss else ""}{" split" if split else ""}" title="{e(tip)}">{lab} <i>▾</i></summary>'
                         f'<div class="pmenu">{menu}</div></details></td>')
             need += st in ("done", "running", "open")
             done += st == "done"
@@ -1983,7 +1985,9 @@ CSS = """
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}
 .pc small{font-weight:500;opacity:.8}.pc.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
-.pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}s.tfx{color:var(--bad);text-decoration-color:var(--bad)}a.ost{text-decoration:none}
+.pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}.pc.open.miss.split{padding:0;gap:0;overflow:hidden;background:none;color:var(--fg);border-color:var(--line)}.pc.split>span{padding:4px 9px}.pc.split>span+span{border-left:1px solid var(--line)}.pc.split .sg{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pc.split .sb{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}.pc.split>i{padding:4px 8px 4px 4px;color:var(--bad)}
+@media(max-width:640px){.pc.open.miss.split{flex-direction:column;align-items:stretch;border-radius:12px;white-space:normal}.pc.split>span+span{border-left:0;border-top:1px solid var(--line)}.pc.split>i{display:none}}
+s.tfx{color:var(--bad);text-decoration-color:var(--bad)}a.ost{text-decoration:none}
 .pc.stock{background:color-mix(in srgb,#b07cf0 20%,transparent);color:#b07cf0}
 .pcm{display:inline-block;position:relative}.pcm>summary{list-style:none}.pcm>summary::-webkit-details-marker{display:none}.pc i{font-style:normal;font-size:10px;opacity:.6}
 .pmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
