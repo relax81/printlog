@@ -207,6 +207,10 @@ def test_position_ohne_modell_mit_slicer_platten() -> None:
     assert store.get(a)["is_scrap"] == 0 and pf.names_of(store, store.get(a)) == ["Fahne"]
     i = od.order(store, o2)["items"][0]
     assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "open" and i["pl"]["grid"]["cells"][(1, 2)]["miss"]["id"] == a
+    # Auftrag: im Plattenfeld sieht man pro Teil, was gut ist und was noch offen ist; „noch nie gedruckt“ steht dort nicht
+    page = od.page_order(store, od.order(store, o2))
+    row2 = page.split("Brustschild &amp; Fahne", 1)[1].split("</tr>", 1)[0]
+    assert "Brustschild ✓ · Fahne ✕ offen" in row2 and "noch nie gedruckt" not in row2
 
 
 def test_fehldruck_knopf_oben_statt_bearbeiten() -> None:

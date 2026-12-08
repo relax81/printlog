@@ -24,6 +24,7 @@ from typing import Any
 
 from . import calc as _calc
 from . import extras as _extras
+from . import partfail as _partfail
 from . import parts as _parts
 from . import plates as _plates
 from .db import Store, code_label
@@ -1519,7 +1520,8 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 meta.append(names.get(p["est_printer"], p["est_printer"]))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
-        printed = any(g[(s, p["plate"])]["state"] in ("done", "running") for s in range(1, qty + 1))
+        printed = any(g[(s, p["plate"])]["state"] in ("done", "running") or "miss" in g[(s, p["plate"])]
+                      for s in range(1, qty + 1))
         if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
             txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
                    else "" if printed else t("noch nie gedruckt"))
@@ -1541,6 +1543,11 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 miss = c.get("miss") if st == "open" else None
                 if miss:  # Fehldruck bzw. Teil-Fehldruck: dieses Teil muss (noch einmal) gedruckt werden
                     lab = f'✕ {e(t("Fehldruck") if miss.get("is_scrap") else t("misslungen"))} · {e(t("offen"))}'
+                    own = _partfail.own_names(miss) if partial(miss) else []
+                    if len(own) > 1:  # Teile am Druck eingetragen: gute mit ✓, misslungene mit ✕ offen
+                        bad = set(fail_parts(miss))
+                        lab = " · ".join(f'{e(n)} ✕ {e(t("offen"))}' if k + 1 in bad else f'{e(n)} ✓'
+                                         for k, n in enumerate(own))
                 if p["grp"]:
                     taken = any(g[(s, o["plate"])]["state"] in ("done", "running") for o in plates
                                 if o["grp"] == p["grp"] and o["plate"] != p["plate"])
