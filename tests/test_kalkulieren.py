@@ -279,3 +279,22 @@ def test_drucker_pro_platte() -> None:
     # eigener Drucker = gewählter Drucker: keine Aufteilung
     plates[1]["printer"] = "h2s"
     assert calc.quote(store, {"plates": plates, "printer": "h2s"})["mix"] is None
+
+
+def test_anzahl_pro_platte() -> None:
+    """„Wie oft“ pro Platte: Kosten zählen jede Platte so oft, wie sie gedruckt wird; Sätze bleiben der Standard."""
+    store = _store()
+    plates = [{"name": "Körper", "minutes": 120, "fil": [{"type": "PLA", "grams": 50}]},
+              {"name": "Fahne", "minutes": 30, "fil": [{"type": "PLA", "grams": 10}], "n": 3},
+              {"name": "Sockel", "minutes": 30, "fil": [{"type": "PLA", "grams": 10}], "n": 1}]
+    q = calc.quote(store, {"plates": plates, "printer": "h2s", "sets": 2})
+    pc = [c["total"] for c in q["plate_costs"]]
+    assert q["counts"] == [2, 3, 1] and q["prints"] == 6 and q["extra_prints"] == 0
+    assert abs(q["cost"] - (pc[0] * 2 + pc[1] * 3 + pc[2])) < 1e-9
+    assert abs(q["minutes_total"] - (240 + 90 + 30)) < 1e-9
+    rows = calc.plate_rows(store, {"plates": plates, "printer": "h2s", "sets": 2}, q)
+    assert [r["extra"] for r in rows] == [0, 1, -1]
+    assert "2 Sätze" in calc.how_many(q) and "6 Platten drucken" in calc.how_many(q)
+    # ohne eigene Anzahl wie bisher: Satzkosten × Sätze
+    q2 = calc.quote(store, {"plates": plates[:1], "printer": "h2s", "sets": 3})
+    assert abs(q2["cost"] - q2["per_set"] * 3) < 1e-9 and q2["extra_prints"] == 0

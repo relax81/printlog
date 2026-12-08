@@ -181,7 +181,8 @@ def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
                     "min": s.get("min") or i.get("est_min"), "g": s.get("g") or i.get("est_g"), "pieces": s.get("pieces") or 1,
                     "cost": s.get("cost") if s.get("cost") is not None else (i.get("est_cost") if i.get("est_cost") is not None else item.get("est_cost")),
                     "est": est, "est_printer": i.get("est_printer"), "parts": i.get("parts"), "thumb": i.get("thumb"),
-                    "work": s.get("work") or 0.0, "colors": s.get("colors") or [], "want": wanted.get(p) or [], "n": s.get("n") or 0})
+                    "work": s.get("work") or 0.0, "colors": s.get("colors") or [], "want": wanted.get(p) or [], "n": s.get("n") or 0,
+                    "extra": int(i.get("extra") or 0), "spp": int(i.get("spp") or 1), "stock": int(i.get("stock") or 0)})
     return out
 
 
@@ -198,9 +199,11 @@ def cells(store: Store, item: dict[str, Any], plates: list[dict[str, Any]]) -> d
         if p["grp"]:
             first.setdefault(p["grp"], p["plate"])
     out: dict[tuple[int, int], str] = {}
-    for s in range(1, int(item["qty"]) + 1):
+    qty = int(item["qty"])
+    for s in range(1, qty + 1):
         for p in plates:
-            out[(s, p["plate"])] = "print" if not p["grp"] or first[p["grp"]] == p["plate"] else "skip"
+            fewer = p.get("extra", 0) < 0 and s > qty + p["extra"]  # aus der Kalkulation: diese Platte seltener
+            out[(s, p["plate"])] = "print" if (not p["grp"] or first[p["grp"]] == p["plate"]) and not fewer else "skip"
     for r in store._conn.execute("SELECT set_no, plate, state FROM plate_cells WHERE item_id = ?", (item["id"],)):
         if (r["set_no"], r["plate"]) in out and r["state"] in STATES:
             out[(r["set_no"], r["plate"])] = r["state"]
@@ -228,6 +231,7 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
         for s in range(1, qty + 1):
             g[(s, p)] = {"state": "open"} if want[(s, p)] == "print" else {"state": want[(s, p)]}
     extra: dict[int, int] = {p: 0 for p in nums}
+    extra_jobs: dict[int, list[dict[str, Any]]] = {p: [] for p in nums}
     loose = []
     for j in jobs:
         cols = [c for c in _parts.job_cols(j, ctx)[0] if c in nums]
@@ -246,6 +250,7 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
                 g[(s, c)] = {"state": st, "job": j}
             elif st == "done":
                 extra[c] += 1
+                extra_jobs[c].append(j)
     for j in loose:  # ohne Plattennummer: erstes offenes Feld
         cell = next(((s, p) for p in nums for s in range(1, qty + 1) if g[(s, p)]["state"] == "open"), None)
         if not cell:
@@ -258,7 +263,10 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
         if c["state"] == "running" and c["job"]["id"] not in seen:
             seen.add(c["job"]["id"])
             running.append(c["job"])
-    return {"cells": g, "want": want, "sets_done": sets_done, "open": open_cells, "extra": extra, "running": running}
+    # zusätzlich gewünschte Drucke einer Platte (Kalkulation „× pro Platte“ über den Sätzen): noch offen
+    extra_open = {p["plate"]: max(0, p.get("extra", 0) - extra[p["plate"]]) for p in plates if p.get("extra", 0) > 0}
+    return {"cells": g, "want": want, "sets_done": sets_done, "open": open_cells, "extra": extra, "running": running,
+            "extra_open": {p: k for p, k in extra_open.items() if k}, "extra_jobs": extra_jobs}
 
 
 def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -288,8 +296,26 @@ def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
                 work += pl["work"]
             else:
                 cost_missing += 1
-    return {"plates": plates, "grid": gr, "sets_done": gr["sets_done"], "n_print": len(printed),
-            "n_done": sum(1 for c in printed if c["state"] == "done"), "n_open": len(gr["open"]),
+    n_extra = n_extra_done = 0
+    for p in plates:
+        if p.get("extra", 0) > 0:
+            k = gr["extra_open"].get(p["plate"], 0)
+            n_extra += p["extra"]
+            n_extra_done += p["extra"] - k
+            if k:
+                if p["min"] or item.get("est_min"):
+                    rest_min += k * (p["min"] or item.get("est_min"))
+                else:
+                    missing += k
+                if p["cost"] is not None:
+                    cost += k * p["cost"]
+                    work += k * p["work"]
+            if p["cost"] is not None:  # schon gedruckte Extras zählen wie gedruckte Felder
+                cost += (p["extra"] - k) * p["cost"]
+                work += (p["extra"] - k) * p["work"]
+    return {"plates": plates, "grid": gr, "sets_done": gr["sets_done"], "n_print": len(printed) + n_extra,
+            "n_done": sum(1 for c in printed if c["state"] == "done") + n_extra_done,
+            "n_open": len(gr["open"]) + sum(gr["extra_open"].values()), "n_extra": n_extra,
             "n_stock": sum(1 for c in gr["cells"].values() if c["state"] == "stock"),
             "rest_min": rest_min, "missing": missing, "cost": cost, "work": work, "cost_missing": cost_missing}
 
@@ -304,8 +330,8 @@ def needs_job(store: Store, item: dict[str, Any], job: dict[str, Any]) -> bool:
     nums = {p["plate"] for p in sm["plates"]}
     cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
     if not cols:
-        return bool(sm["grid"]["open"])
-    return any(p in cols for _s, p in sm["grid"]["open"])
+        return bool(sm["grid"]["open"] or sm["grid"].get("extra_open"))
+    return any(p in cols for _s, p in sm["grid"]["open"]) or any(p in cols for p in sm["grid"].get("extra_open") or {})
 
 
 # ---- Ändern ---------------------------------------------------------------------------
@@ -371,10 +397,11 @@ def save_estimates(store: Store, item_id: int, rows: list[dict[str, Any]]) -> No
         store._conn.execute("DELETE FROM plate_colors WHERE item_id = ?", (item_id,))
         for r in rows[:MAX_PLATES]:
             store._conn.execute(
-                "INSERT INTO plate_info (item_id, plate, name, est_min, est_g, est_cost, est_printer, parts, thumb, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO plate_info (item_id, plate, name, est_min, est_g, est_cost, est_printer, parts, thumb, extra, spp, stock, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (item_id, int(r["plate"]), (r.get("name") or "").strip()[:80] or None, r.get("est_min"), r.get("est_g"),
-                 r.get("est_cost"), r.get("est_printer"), (r.get("parts") or "")[:300] or None, r.get("thumb"), time.time()))
+                 r.get("est_cost"), r.get("est_printer"), (r.get("parts") or "")[:300] or None, r.get("thumb"), int(r.get("extra") or 0) or None,
+                 int(r.get("spp") or 1) if int(r.get("spp") or 1) > 1 else None, int(r.get("stock") or 0) or None, time.time()))
             cols = parse_colors(r.get("colors") or [])
             if cols:
                 store._conn.execute("INSERT OR REPLACE INTO plate_colors (item_id, plate, colors) VALUES (?, ?, ?)",
@@ -385,7 +412,7 @@ def clear_estimates(store: Store, item_id: int) -> None:
     """Kalkulation von der Position nehmen: Schätzwerte pro Platte weg, Namen bleiben."""
     with store._lock, store._conn:
         store._conn.execute("UPDATE plate_info SET est_min = NULL, est_g = NULL, est_cost = NULL, est_printer = NULL, "
-                            "parts = NULL, thumb = NULL WHERE item_id = ?", (item_id,))
+                            "parts = NULL, thumb = NULL, extra = NULL, spp = NULL, stock = NULL WHERE item_id = ?", (item_id,))
 
 
 def adopt(store: Store, item_id: int, model_id: int) -> None:

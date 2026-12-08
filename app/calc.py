@@ -25,7 +25,7 @@ from . import extras as _extras
 from . import printers as _pcfg
 from .costing import KNOWN_TYPES, guess_type, hourly_rate
 from .db import Store
-from .i18n import t
+from .i18n import t, tn
 from .ui import e, fmt_hours, fmt_num, layout, printer_names
 
 log = logging.getLogger("printlog.calc")
@@ -326,7 +326,12 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     pieces = max(1, min(int(_num(d.get("pieces")) or 1), 9999))
     per_set = sel["total"] if sel else fil_cost
     extras = (_num(d.get("extras")) or 0) * sets
-    cost = per_set * sets + extras
+    # „× pro Platte“: wie oft jede Platte gedruckt wird (Standard = Sätze); mehr/weniger für einzelne Teile
+    counts = [plate_count(p, sets) for p in plates]
+    # „davon für den Vorrat“: Anteil der gedruckten Sätze dieser Teile, der nicht dem Kunden berechnet wird
+    keep = [plate_stock(p, n) for p, n in zip(plates, counts)]
+    stock_cost = sum(c["total"] * n * k for c, n, k in zip(plate_costs, counts, keep))
+    cost = (sum(c["total"] * n for c, n in zip(plate_costs, counts)) - stock_cost + extras) if plate_costs else per_set * sets + extras
     work = (_num(d.get("work_min")) or 0) / 60 * (prm.get("work_rate") or 0) * sets
     m = next((x for x in prm["margins"] if x["key"] == d.get("margin")), None)
     price = _extras.sell_price(cost, work, m["pct"] if m else 0, bool(m and m["work"]))
@@ -334,10 +339,31 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     return {"rows": rows, "sel": base, "detected": detected, "cheapest": cheap["key"] if cheap and len(rows) > 1 else None,
             "minutes": minutes, "grams": round(grams, 2), "filament": fil_cost, "no_price": sorted(set(no_price)),
             "plate_costs": plate_costs, "mix": mix,
-            "n_plates": len(plates), "sets": sets, "pieces": pieces, "per_set": per_set, "extras": extras, "cost": cost,
+            "n_plates": len(plates), "sets": sets, "pieces": pieces, "counts": counts, "prints": sum(counts), "stock_cost": stock_cost,
+            "stock_sets": sum(min(max(0, int(_num(p.get("stock")) or 0)), n * plate_yield(p)) for p, n in zip(plates, counts)),
+            "extra_prints": sum(counts) - sets * len(plates),
+            "minutes_total": sum((_num(p.get("minutes")) or 0) * n for p, n in zip(plates, counts)), "per_set": per_set, "extras": extras, "cost": cost,
             "work": work, "price": price, "margin": m["label"] if m else None,
             "per_piece": (price if price is not None else cost) / (sets * pieces),
             "kwh_price": kp, "work_rate": prm.get("work_rate")}
+
+
+def plate_count(p: dict[str, Any], sets: int) -> int:
+    """Wie oft eine Platte gedruckt wird: eigene Anzahl der Platte, sonst so oft wie Sätze."""
+    n = _num(p.get("n"))
+    return max(0, min(int(n), 9999)) if n is not None else sets
+
+
+def plate_yield(p: dict[str, Any]) -> int:
+    """Sätze dieser Teile pro Druck der Platte (z. B. 3 Köpfe auf einer Platte = 3)."""
+    return max(1, min(int(_num(p.get("spp")) or 1), 999))
+
+
+def plate_stock(p: dict[str, Any], n: int) -> float:
+    """Anteil der Platte, der in den Vorrat geht (0–1): Vorrat-Sätze ÷ gedruckte Sätze dieser Teile."""
+    total = n * plate_yield(p)
+    st = max(0, int(_num(p.get("stock")) or 0))
+    return min(st, total) / total if total else 0.0
 
 
 def plate_cost(store: Store, minutes: float, grams: float, printer: str | None = None) -> float:
@@ -385,7 +411,8 @@ def plate_rows(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None)
                      "est_min": _num(p.get("minutes")), "est_g": round(g, 2) if g else None, "est_cost": round(c["total"], 4),
                      "est_printer": c.get("printer"), "parts": ", ".join(str(x) for x in parts)[:300] or None,
                      "colors": ", ".join(str(f.get("color") or "") for f in fil if (_num(f.get("grams")) or 0) > 0),
-                     "thumb": p.get("thumb")})
+                     "thumb": p.get("thumb"), "extra": plate_count(p, q["sets"]) - q["sets"], "spp": plate_yield(p),
+                     "stock": min(max(0, int(_num(p.get("stock")) or 0)), plate_count(p, q["sets"]) * plate_yield(p))})
     return rows
 
 
@@ -395,6 +422,18 @@ def stored(item: dict[str, Any]) -> dict[str, Any] | None:
     except ValueError:
         return None
     return d if isinstance(d, dict) and d.get("plates") else None
+
+
+def how_many(q: dict[str, Any]) -> str:
+    """„2 Sätze + 1 Platte extra · 9 Platten drucken“ für die Summen."""
+    bits = [tn(q["sets"], "{n} Satz", "{n} Sätze")]
+    x = q.get("extra_prints") or 0
+    if x > 0:
+        bits[0] += " + " + tn(x, "{n} Platte extra", "{n} Platten extra")
+    elif x < 0:
+        bits[0] += " − " + tn(-x, "{n} Platte weniger", "{n} Platten weniger")
+    bits.append(tn(q.get("prints") or 0, "{n} Platte drucken", "{n} Platten drucken"))
+    return " · ".join(bits)
 
 
 def table_html(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None) -> str:
@@ -410,7 +449,10 @@ def table_html(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None)
         parts = p.get("objects") if isinstance(p.get("objects"), list) else []
         img = (f'<img src="{e(p["thumb"])}" alt="" loading="lazy">' if str(p.get("thumb") or "").startswith(("data:image/png;base64,", "images/")) else "")
         nm = str(p.get("name") or "").strip() or ", ".join(map(str, parts)) or t("Platte {n}", n=n)
-        rows += (f'<tr><td class="ktn">{n}</td><td class="ktp">{img}<div><b>{sw}{e(nm)}</b>'
+        cnt = plate_count(p, q["sets"])
+        xn = (f' <span class="ktag{" kthi" if cnt != q["sets"] else ""}" title="{e(t("So oft wird diese Platte gedruckt"))}">×{cnt}</span>'
+              if cnt != q["sets"] or q["sets"] > 1 else "")
+        rows += (f'<tr><td class="ktn">{n}</td><td class="ktp">{img}<div><b>{sw}{e(nm)}{xn}</b>'
                  f'{"<small>" + e(", ".join(map(str, parts))) + "</small>" if parts and ", ".join(map(str, parts)) != nm else ""}'
                  f'<small class="ktm">{e(names.get(c.get("printer"), c.get("printer") or ""))}</small></div></td>'
                  f'<td class="ktd">{e(names.get(c.get("printer"), c.get("printer") or "–"))}</td>'
@@ -431,9 +473,17 @@ def table_html(store: Store, d: dict[str, Any], q: dict[str, Any] | None = None)
         extra.append((t("Arbeit"), q["work"] / sets))
     for lab, v in extra:
         foot += f'<tr class="ktx"><td></td><td colspan="4">{e(lab)} {e(t("pro Satz"))}</td><td class="r">{fmt_num(v, 2, "€")}</td></tr>'
+    if sets > 1 or q.get("extra_prints"):
+        foot += (f'<tr class="ktx"><td></td><td colspan="4">{e(t("Kosten gesamt"))} <span class="muted">({e(how_many(q))})</span></td>'
+                 f'<td class="r">{fmt_num(q["cost"], 2, "€")}</td></tr>')
     if q.get("price") is not None:
-        lab = t("Preis mit Marge ({m}) pro Satz", m=q["margin"]) if q.get("margin") else t("Preis ohne Marge pro Satz")
-        foot += f'<tr class="ktx"><td></td><td colspan="4">{e(lab)}</td><td class="r acc"><b>{fmt_num(q["price"] / sets, 2, "€")}</b></td></tr>'
+        if sets > 1 or q.get("extra_prints"):
+            lab = t("Preis mit Marge ({m}) gesamt", m=q["margin"]) if q.get("margin") else t("Preis ohne Marge gesamt")
+            foot += (f'<tr class="ktx"><td></td><td colspan="4">{e(lab)}</td><td class="r acc"><b>{fmt_num(q["price"], 2, "€")}</b></td></tr>'
+                     f'<tr class="ktx"><td></td><td colspan="4">{e(t("das sind pro Satz"))}</td><td class="r">{fmt_num(q["price"] / sets, 2, "€")}</td></tr>')
+        else:
+            lab = t("Preis mit Marge ({m}) pro Satz", m=q["margin"]) if q.get("margin") else t("Preis ohne Marge pro Satz")
+            foot += f'<tr class="ktx"><td></td><td colspan="4">{e(lab)}</td><td class="r acc"><b>{fmt_num(q["price"] / sets, 2, "€")}</b></td></tr>'
     return (f'<div class="ktab"><div class="kth"><span>{e(head)}</span>'
             f'<button type="button" class="btn sm kedit">🧮 {e(t("Ändern"))}</button>'
             f'<button type="button" class="btn sm lnk kunset">✕ {e(t("Entfernen"))}</button></div>'
@@ -508,6 +558,17 @@ CSS = """
 .khead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.khead .ktitle{flex:1 1 240px;font-weight:600}
 .khead select{max-width:100%}
 .kplate{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.kx3{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
+.kx3 button,.kbig button{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-family:inherit}.kx3 button{background:none;border:0;color:var(--fg);width:30px;height:30px;font-size:16px;cursor:pointer}.kx3 b{color:var(--fg)}.kx3 b,.kbig input{line-height:1;display:inline-flex;align-items:center;justify-content:center;height:30px}.kx3 button,.kbig button{padding-bottom:3px}.kx3 b{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.kx3.hi{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.kxnote{color:var(--accent);font-size:12px}.kcrow .kvo{margin-left:auto;font-size:12.5px}
+.kvrow{border-left:2px solid color-mix(in srgb,var(--accent) 40%,transparent);padding-left:10px;margin:2px 0 8px;display:grid;gap:4px}
+.kqty{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;display:grid;gap:12px}
+.kqty h5{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.kqrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.kqrow b{font-size:14px}.kqrow small,.kqty label small{flex-basis:100%;color:var(--muted);font-size:12.5px;line-height:1.4;font-weight:400}
+.kbig{display:inline-flex;align-items:center;border:1px solid var(--accent);border-radius:12px;overflow:hidden}
+.kbig button{background:none;border:0;color:var(--fg);width:38px;height:38px;font-size:19px;cursor:pointer}
+.kbig input{width:56px;text-align:center;font-size:19px;font-weight:700;border:0;background:none;padding:4px 0}
+.kqty .kopts{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}.kqty .kopts input{padding:9px 10px;font-size:15px}.kqty label{display:flex;flex-direction:column;gap:4px}.kpcsl input{max-width:120px}
 .kplate.off{opacity:.55}.kph{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .kph img{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);object-fit:cover;background:#22252a}
 .kph .kpn{flex:1;min-width:0;font-weight:600}.kph .kpn input{width:100%}.kph .kmin{width:96px;text-align:right}
@@ -546,6 +607,7 @@ dialog.kdlg::backdrop{background:#0008}.kdlg .kdh{display:flex;align-items:cente
 .ktab .r{text-align:right;white-space:nowrap}.ktab .ktn{color:var(--muted);width:16px}.ktab td small{display:block;color:var(--muted);font-size:12px}
 .ktab .ktp{display:flex;gap:8px;align-items:flex-start}.ktab .ktp img{width:34px;height:34px;border-radius:7px;border:1px solid var(--line);object-fit:cover;background:#22252a;flex:none}
 .ktsw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:3px;vertical-align:1px;border:1px solid #0003}.ktsw:last-of-type{margin-right:7px}
+.ktab .kthi{color:var(--accent);border-color:var(--accent)}
 .ktab tfoot td{border:0;font-weight:600;padding-top:8px}.ktab tfoot .ktx td{font-weight:500;padding-top:2px}.ktab .acc{color:var(--accent)}
 .ktag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);font-weight:500;margin-left:4px;white-space:nowrap}
 @media (min-width:621px){.ktab .ktm{display:none!important}}@media (max-width:620px){.ktab .ktd{display:none}.ktab .ktp img{display:none}.ktab{padding:8px}.ktab table{font-size:13px}.ktab td,.ktab th{padding:6px 3px}.ktab .kts .ktag{display:none}}
@@ -588,6 +650,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
  function useProfile(i){const p=S.profiles[i];S.profile=i;S.hint=p.printer;S.compatible=p.compatible;S.printer=null;
   S.plates=p.plates.map(x=>({...x,on:true,fil:x.fil.map(f=>({...f,key:filKey(f)}))}))}
  function filOpts(sel){return P.filaments.map(f=>`<option value="${esc(f.key)}"${f.key===sel?' selected':''}>${esc(f.label)}${f.price==null?' · '+esc(_t("kein Preis")):''}</option>`).join('')}
+ const cnt=p=>p.n==null?S.sets:p.n;
  function render(){const prof=S.profiles;
   const pls=S.plates.map((p,i)=>`<div class="kplate${p.on?'':' off'}" data-i="${i}"><div class="kph">
    ${S.plates.length>1?`<input type="checkbox" class="kon"${p.on?' checked':''} aria-label="${esc(_t("Platte mitrechnen"))}">`:''}
@@ -597,6 +660,15 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    ${S.plates.length>1?`<button type="button" class="kx kdelp" title="${esc(_t("Platte entfernen"))}">✕</button>`:''}</div>
    ${p.objects&&p.objects.length?`<small class="kobj">${esc(_t("Teile:"))} ${esc(p.objects.join(', '))}</small>`:''}
    ${P.printers.length>1?`<div class="kprow"><span>${esc(_t("Drucker"))}</span><select class="kpr" aria-label="${esc(_t("Drucker für diese Platte"))}">${P.printers.map(x=>`<option value="${esc(x.key)}"${x.key===(p.printer||S.printer)?' selected':''}>${esc(x.name)}</option>`).join('')}</select><span class="kpc"></span></div>`:''}
+   ${(()=>{const c=cnt(p),d=c-S.sets;return `<div class="kprow kcrow" title="${esc(_t("Wie oft diese Platte gedruckt wird. Normal so oft wie Sätze; mehr, wenn du von diesen Teilen extra brauchst, weniger, wenn sie nicht in jeden Satz gehören."))}">
+    <span>${esc(_t("Wie oft"))}</span><span class="kx3${d?' hi':''}"><button type="button" class="kxm" aria-label="${esc(_t("Einmal weniger"))}">−</button><b>×${c}</b><button type="button" class="kxp" aria-label="${esc(_t("Einmal mehr"))}">+</button></span>
+    <small class="kxnote">${d>0?esc(_t("{n}× mehr als Sätze").replace('{n}',d)):d<0?esc(_t("{n}× weniger als Sätze").replace('{n}',-d)):''}</small>
+    ${p.vopen||p.stock||(p.spp||1)>1?'':`<button type="button" class="kadd kvo" title="${esc(_t("Mehr drucken als der Auftrag braucht und den Rest in den Vorrat legen"))}">＋ ${esc(_t("Vorrat"))}</button>`}</div>
+   ${p.vopen||p.stock||(p.spp||1)>1?(()=>{const y=c*(p.spp||1),v=Math.min(p.stock||0,y);return `<div class="kvrow">
+    <div class="kprow" title="${esc(_t("Liegen mehrere Sätze dieser Teile auf einer Platte (z. B. 3 Köpfe), trag hier ein, wie viele."))}"><span>${esc(_t("Sätze je Druck"))}</span><span class="kx3"><button type="button" class="kym">−</button><b>${p.spp||1}</b><button type="button" class="kyp">+</button></span>
+     <small class="muted">${esc(_t("{n} Sätze dieser Teile").replace('{n}',y))}</small></div>
+    <div class="kprow" title="${esc(_t("Diese Sätze gehen in den Vorrat und werden dem Kunden nicht berechnet."))}"><span>${esc(_t("davon Vorrat"))}</span><span class="kx3${v?' hi':''}"><button type="button" class="kvm">−</button><b>${v}</b><button type="button" class="kvp">+</button></span>
+     <small class="kxnote">${v?esc(_t("nicht berechnet, {n} für den Auftrag").replace('{n}',y-v)):esc(_t("alles für den Auftrag"))}</small></div></div>`})():''}`})()}
    ${p.fil.map((f,j)=>`<div class="kfil" data-j="${j}"><input type="color" class="kcol" value="${esc(f.color||'#888888')}" aria-label="${esc(_t("Farbe"))}">
     <select class="kfk">${filOpts(f.key)}</select><input class="kg" inputmode="decimal" value="${f.grams==null?'':esc(num(f.grams,f.grams%1?1:0).replace(/\s/g,''))}" placeholder="g" aria-label="${esc(_t("Gramm"))}">
     <button type="button" class="kx kdelf" title="${esc(_t("Filament entfernen"))}">✕</button></div>`).join('')}
@@ -608,10 +680,13 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    <div class="card"><h4>${esc(_t("Drucker vergleichen"))}</h4><table class="kcmp"><thead><tr><th>${esc(_t("Drucker"))}</th><th>${esc(_t("Zeit"))}</th>
     <th class="hm">${esc(_t("Strom"))}</th><th class="hm">${esc(_t("Drucker"))}</th><th class="hm">${esc(_t("Filament"))}</th><th>${esc(_t("Summe"))}</th></tr></thead><tbody></tbody></table>
     <div class="khint kexpl"></div>
-    <div class="kopts"><label>${esc(_t("Sätze"))}<input class="ksets" inputmode="numeric" value="${S.sets}"></label>
-     <label>${esc(_t("Stück pro Satz"))}<input class="kpcs" inputmode="numeric" value="${S.pieces}"></label>
-     <label>${esc(_t("Arbeit pro Satz (min)"))}<input class="kwork" inputmode="decimal" value="${esc(S.work_min)}" placeholder="0"></label>
-     <label>${esc(_t("Zubehör pro Satz (€)"))}<input class="kext" inputmode="decimal" value="${esc(S.extras)}" placeholder="0"></label></div>
+    ${(()=>{const one=S.plates.filter(p=>p.on).length<2;return `<div class="kqty"><h5>${esc(_t("Menge"))}</h5>
+     <div class="kqrow"><b>${esc(one?_t("Wie oft drucken?"):_t("Wie viele komplette Sätze?"))}</b>
+      <span class="kbig"><button type="button" class="ksm" aria-label="${esc(_t("Weniger"))}">−</button><input class="ksets" inputmode="numeric" value="${S.sets}" aria-label="${esc(_t("Sätze"))}"><button type="button" class="ksp" aria-label="${esc(_t("Mehr"))}">+</button></span>
+      <small>${esc(one?_t("So oft wird die Platte gedruckt."):_t("Ein Satz = jede Platte links einmal gedruckt, also z. B. eine fertige Figur. Ändern setzt alle Platten auf diese Anzahl. Brauchst du von einzelnen Teilen mehr oder weniger, stell das links an der Platte bei „Wie oft“ ein."))}</small></div>
+     ${one?`<label class="kpcsl">${esc(_t("Stück auf der Platte"))}<input class="kpcs" inputmode="numeric" value="${S.pieces}"><small>${esc(_t("Wie viele gleiche Teile eine Platte ergibt (z. B. 8 Untersetzer). Nur für die Stückzahl und den Preis pro Stück."))}</small></label>`:''}
+     <div class="kopts"><label title="${esc(_t("Deine Zeit für einen Satz: Slicen, Platte vorbereiten, Nacharbeit, Zusammenbau. Wird mit dem Stundensatz aus den Einstellungen berechnet."))}">${esc(_t("Arbeit pro Satz (min)"))}<input class="kwork" inputmode="decimal" value="${esc(S.work_min)}" placeholder="0"><small>${esc(_t("Vorbereiten, Nacharbeit, Zusammenbau"))}</small></label>
+     <label title="${esc(_t("Was zusätzlich in einen Satz kommt und Geld kostet."))}">${esc(_t("Zubehör pro Satz (€)"))}<input class="kext" inputmode="decimal" value="${esc(S.extras)}" placeholder="0"><small>${esc(_t("Magnete, Schrauben, Verpackung …"))}</small></label></div></div>`})()}
     <div class="kopts" style="grid-template-columns:1fr"><label>${esc(_t("Marge"))}<select class="kmar"><option value="">${esc(_t("ohne Marge"))}</option>
      ${P.margins.map(m=>`<option value="${esc(m.key)}"${m.key===S.margin?' selected':''}>${esc(m.label)}</option>`).join('')}</select></label></div>
     <div class="ktot"></div><div class="khint kwarn warn"></div></div></div>`;
@@ -634,10 +709,17 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
     r.querySelector('.kdelf').onclick=()=>{p.fil.splice(+r.dataset.j,1);render();calc()}})});
   q('.kaddp').onclick=()=>{S.plates.push(blank());render();calc()};
   const nb=(sel,k,int)=>{q(sel).onchange=ev=>{let v=int?Math.max(1,parseInt(ev.target.value)||1):ev.target.value;if(int)ev.target.value=v;S[k]=v;calc()}};
-  nb('.ksets','sets',1);nb('.kpcs','pieces',1);nb('.kwork','work_min');nb('.kext','extras');
+  const setSets=v=>{S.sets=Math.max(1,Math.min(9999,v||1));S.plates.forEach(p=>{p.n=null});render();calc()};
+  q('.ksets').onchange=ev=>setSets(parseInt(ev.target.value));q('.ksm').onclick=()=>setSets(S.sets-1);q('.ksp').onclick=()=>setSets(S.sets+1);
+  body.querySelectorAll('.kplate').forEach(el=>{const p=S.plates[+el.dataset.i],st=d=>{const v=Math.max(0,cnt(p)+d);p.n=v===S.sets?null:v;render();calc()};
+   el.querySelector('.kxm').onclick=()=>st(-1);el.querySelector('.kxp').onclick=()=>st(1);
+   const w=(s,f)=>{const b=el.querySelector(s);if(b)b.onclick=()=>{f();render();calc()}};
+   w('.kvo',()=>{p.vopen=true});w('.kym',()=>{p.spp=Math.max(1,(p.spp||1)-1)});w('.kyp',()=>{p.spp=(p.spp||1)+1});
+   w('.kvm',()=>{p.stock=Math.max(0,(p.stock||0)-1)});w('.kvp',()=>{p.stock=Math.min(cnt(p)*(p.spp||1),(p.stock||0)+1)})});
+  if(q('.kpcs'))nb('.kpcs','pieces',1);nb('.kwork','work_min');nb('.kext','extras');
   q('.kmar').onchange=ev=>{S.margin=ev.target.value;calc()}}
  function payload(full){return {title:S.title,url:S.url,printer:S.printer,compatible:S.compatible,sets:S.sets,pieces:S.pieces,
-  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,printer:p.printer||null,objects:p.objects||null,thumb:full?p.thumb||null:null,
+  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,n:p.n==null?null:p.n,spp:p.spp||null,stock:p.stock||null,printer:p.printer||null,objects:p.objects||null,thumb:full?p.thumb||null:null,
   fil:p.fil.map(f=>({key:f.key,type:f.type,color:f.color,grams:f.grams}))})),slicer:slicerInfo()}}
  function slicerInfo(){if(!S.slicer)return null;const on=S.plates.filter(p=>p.on),t=on.find(p=>p.thumb&&p.thumb.startsWith('data:'));
   return {...S.slicer,image:t?t.thumb:null,names:on.map(p=>p.name||(p.objects||[]).join(', ').slice(0,80))}}
@@ -658,10 +740,13 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    body.querySelectorAll('.kpr').forEach(k=>{k.value=S.printer;k.classList.remove('own')});calc()});
   body.querySelector('.kst').textContent=`${Q.n_plates} ${Q.n_plates===1?_t("Platte"):_t("Platten")} · ${hm(Q.minutes)||'–'} h · ${num(Q.grams,1)} g · ${eur(Q.filament)} ${_t("Filament")}`;
   body.querySelector('.kexpl').textContent=_t("Strom = Ø-Verbrauch des Druckers aus deinen bisherigen Drucken × Zeit × Strompreis (Einstellungen → Strom, sonst Ø bisheriger Drucke). Drucker = Abschreibung + Wartung aus den Einstellungen. Andere Drucker: gleiche Zeit angenommen (~). Tippe auf einen Drucker, um mit ihm zu rechnen.");
-  const per=Q.sets*Q.pieces;
-  body.querySelector('.ktot').innerHTML=`<div><span>${esc(_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${Q.sets>1?esc(eur(Q.per_set)+' / '+_t("Satz")):(Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
+  const per=Q.sets*Q.pieces,many=Q.sets>1||Q.extra_prints;
+  const hw=(Q.sets===1?_t("1 Satz"):_t("{n} Sätze").replace('{n}',Q.sets))+(Q.extra_prints>0?' + '+(Q.extra_prints===1?_t("1 Platte extra"):_t("{n} Platten extra").replace('{n}',Q.extra_prints)):Q.extra_prints<0?' − '+(Q.extra_prints===-1?_t("1 Platte weniger"):_t("{n} Platten weniger").replace('{n}',-Q.extra_prints)):'')
+   +' · '+(Q.prints===1?_t("1 Platte drucken"):_t("{n} Platten drucken").replace('{n}',Q.prints));
+  const vr=Q.stock_cost>0.004?' · 📦 '+_t("Vorrat {v}, nicht berechnet").replace('{v}',eur(Q.stock_cost)):'';
+  body.querySelector('.ktot').innerHTML=`<div><span>${esc(many?_t("Kosten gesamt"):_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${S.plates.filter(p=>p.on).length>1||many?esc(hw+vr):(vr?esc(vr.slice(3)):Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
    <div><span>${esc(_t("Arbeit"))}</span><b>${eur(Q.work)}</b><small>${Q.work_rate?esc(eur(Q.work_rate)+' / h'):esc(_t("kein Stundensatz"))}</small></div>
-   <div class="acc"><span>${esc(Q.margin?_t("Preis mit Marge"):_t("Preis ohne Marge"))}</span><b>${eur(Q.price)}</b><small>${per>1?esc(eur(Q.per_piece)+' / '+_t("Stk.")):'&nbsp;'}</small></div>`;
+   <div class="acc"><span>${esc(Q.margin?_t("Preis mit Marge"):_t("Preis ohne Marge"))}</span><b>${eur(Q.price)}</b><small>${Q.sets>1&&Q.price!=null?esc(eur(Q.price/Q.sets)+' / '+_t("Satz")):per>1?esc(eur(Q.per_piece)+' / '+_t("Stk.")):'&nbsp;'}</small></div>`;
   const w=[];if(Q.no_price.length)w.push(_t("Kein Preis für:")+' '+Q.no_price.join(', '));if(!Q.kwh_price)w.push(_t("Noch kein Strompreis aus bisherigen Drucken, Strom fehlt."));
   body.querySelector('.kwarn').textContent=w.join(' ');
   if(opt.onQuote)opt.onQuote(Q,S)}
