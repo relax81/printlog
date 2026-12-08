@@ -1,6 +1,6 @@
 {
- "number": 89,
- "commit": "c9277f5",
- "date": 1796672315,
- "subject": "Models page: bundle project parts under a project card (#89)"
+ "number": 90,
+ "commit": "561a989",
+ "date": 1796690729,
+ "subject": "Orders: estimate from an uploaded slicer file (.gcode.3mf / .gcode) (#90)"
 }
