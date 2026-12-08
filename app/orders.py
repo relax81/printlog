@@ -69,7 +69,7 @@ def _full(store: Store, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
     marks = ", ".join("?" for _ in ids)
     its = [dict(r) for r in store._conn.execute(
         "SELECT i.*, m.name AS model_name, m.fav AS model_fav, "
-        "(SELECT image FROM jobs j WHERE j.model_id = i.model_id AND j.image IS NOT NULL AND j.kind IS NULL ORDER BY j.start_ts DESC LIMIT 1) AS image "
+        "COALESCE((SELECT image FROM jobs j WHERE j.model_id = i.model_id AND j.image IS NOT NULL AND j.kind IS NULL ORDER BY j.start_ts DESC LIMIT 1), i.thumb) AS image "
         f"FROM order_items i LEFT JOIN models m ON m.id = i.model_id WHERE i.order_id IN ({marks}) ORDER BY i.id", ids)]
     jobs = linked_jobs(store, [i["id"] for i in its])
     stats = model_stats(store, [i["model_id"] for i in its if i["model_id"]])
@@ -342,7 +342,8 @@ def _add_item(store: Store, oid: int, model_id: int | None, name: str | None, qt
 
 
 def set_item(store: Store, item_id: int, **f: Any) -> None:
-    allowed = {k: v for k, v in f.items() if k in ("qty", "adjust", "name", "model_id", "est_min", "est_g", "est_cost", "per_plate", "by_plate", "n_plates", "url")}
+    allowed = {k: v for k, v in f.items() if k in ("qty", "adjust", "name", "model_id", "est_min", "est_g", "est_cost", "per_plate", "by_plate", "n_plates", "url",
+                                                          "slicer_file", "slicer_keep", "thumb")}
     if "qty" in allowed:
         allowed["qty"] = max(1, min(int(allowed["qty"] or 1), 9999))
     if not allowed:
@@ -574,6 +575,8 @@ def matches(store: Store, job: dict[str, Any], items: list[dict[str, Any]] | Non
             i = {**i, "weak": True}
         elif not i["model_id"] and name and (mdl.normalize(i["name"]) == name or mdl.similar(mdl.normalize(i["name"]), name)):
             pass
+        elif not i["model_id"] and same_file(i.get("slicer_file"), job.get("gcode_file")):
+            pass  # Druck aus der hochgeladenen Slicer-Datei
         else:
             continue
         if i.get("pl") and not _plates.needs_job(store, i, job):  # pro Platte: nur, wenn diese Teile noch gebraucht werden
@@ -581,6 +584,34 @@ def matches(store: Store, job: dict[str, Any], items: list[dict[str, Any]] | Non
         out.append(i)
     out.sort(key=lambda i: (i["order"].get("due") is None, i["order"].get("due") or "", i["order"]["created_at"]))
     return out
+
+
+def same_file(a: Any, b: Any) -> bool:
+    """Gleiche Druckdatei? „Ritter.gcode.3mf“ = „Ritter_plate_2.gcode.3mf“ = „ritter.3mf“."""
+    def key(v: Any) -> str:
+        n = str(v or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+        n = re.sub(r"\.(gcode\.3mf|3mf|gcode)$", "", n)
+        n = re.sub(r"[_ -]*plate[_ -]*\d+$", "", n)
+        return re.sub(r"[^a-z0-9äöüß]+", "", n)
+    ka, kb = key(a), key(b)
+    return bool(ka) and ka == kb
+
+
+def slicer_tokens(store: Store, item_ids: list[int] | None = None, order_id: int | None = None) -> list[str]:
+    """Kennzeichen behaltener Slicer-Dateien von Positionen bzw. eines Auftrags (zum Löschen der Dateien)."""
+    if order_id is not None:
+        rows = store._conn.execute("SELECT slicer_keep FROM order_items WHERE order_id = ? AND slicer_keep IS NOT NULL", (order_id,))
+    else:
+        ids = list(item_ids or [])
+        if not ids:
+            return []
+        rows = store._conn.execute(f"SELECT slicer_keep FROM order_items WHERE id IN ({', '.join('?' for _ in ids)}) "
+                                   "AND slicer_keep IS NOT NULL", ids)
+    return [r["slicer_keep"] for r in rows]
+
+
+def used_slicer_tokens(store: Store) -> set[str]:
+    return {r["slicer_keep"] for r in store._conn.execute("SELECT slicer_keep FROM order_items WHERE slicer_keep IS NOT NULL")}
 
 
 def match_pending(store: Store) -> list[str]:
@@ -864,6 +895,7 @@ def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] 
     open_ = " open" if i or est else ""
     return (f'{link}<details class="w omore kq"{open_}><summary>{e(t("Schätzung und Kosten (für Neues)"))}</summary>'
             f'<div class="kqsrc"><label class="btn sm kqfile">📋 {e(t("Screenshot einfügen"))}<input type="file" accept="image/*" hidden></label>'
+            f'<button type="button" class="btn sm kqslc" title="{e(t("Geslicte Datei aus Bambu Studio oder OrcaSlicer (.gcode.3mf) oder G-Code: Platten, Zeit, Filament und Teile werden ausgelesen"))}">📄 {e(t("Slicer-Datei"))}</button>'
             f'<small class="muted">{e(t("Bambu Studio oder MakerWorld: Strg+V, hierher ziehen oder auswählen. Oder die Werte unten eintragen."))}</small>'
             f'<button type="button" class="btn sm lnk kcalc">🧮 {e(t("Ausführlich kalkulieren"))}</button></div>'
             f'<div class="kqmsg muted"></div>'
@@ -974,6 +1006,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         if i.get("url"):
             host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", i["url"]).split("/")[0])
             sub.append(f'\x00<a href="{e(i["url"])}" target="_blank" rel="noopener noreferrer">🔗 {e(host)}</a>')
+        if i.get("slicer_file"):
+            sf = e(i["slicer_file"])
+            sub.append(f'\x00<a href="slicer/{e(i["slicer_keep"])}" download title="{e(t("Behaltene Slicer-Datei herunterladen"))}">📄 {sf}</a>'
+                       if i.get("slicer_keep") else f'\x00<span title="{e(t("Aus dieser Slicer-Datei geschätzt; Drucke dieser Datei werden der Position zugeordnet"))}">📄 {sf}</span>')
         rows += (f'<div class="oprow">{_img(i, "big")}<div class="nm"><b>{model_link}</b><small>{" · ".join(x[1:] if x.startswith(chr(0)) else e(x) for x in sub)}'
                  f' <button type="button" class="btn lnk oied" data-tgl="oi{i["id"]}" title="{e(t("Position bearbeiten"))}">✏️</button></small></div>'
                  f'<div class="pg">{_bar(i["pl"]["n_done"] if i.get("pl") else i["done"], (i["pl"]["n_print"] or 1) if i.get("pl") else i["qty"], run)}<small>{state_txt}</small></div>'

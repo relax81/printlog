@@ -21,6 +21,7 @@ from . import archive
 from . import bulkpay as bp
 from . import calc
 from . import ocr
+from . import slicer as _slicer
 from . import version
 from . import extras as zk
 from . import models as mdl
@@ -1123,6 +1124,74 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         data = await request.read()
         return web.json_response(await in_thread(ocr.analyse, data))
 
+    @routes.post("/api/calc/slicer")
+    async def calc_slicer(request: web.Request) -> web.Response:
+        """Slicer-Datei (.gcode.3mf/.gcode) als Body: einlesen, Werte zurück, Datei sofort löschen (außer keep=1)."""
+        name = _slicer.safe_name(request.query.get("name"))
+        if not _slicer.kind_of(name):
+            return web.json_response({"error": t("Bitte eine Slicer-Datei wählen (.gcode.3mf oder .gcode).")})
+        sdir = _slicer.slicer_dir(data_dir)
+        _slicer.cleanup(data_dir, od.used_slicer_tokens(store))
+        token = _slicer.new_token()
+        tmp = sdir / f"tmp-{token}"
+        keep = request.query.get("keep") == "1"
+        try:
+            size = 0
+            with open(tmp, "wb") as fh:
+                async for chunk in request.content.iter_chunked(1024 * 1024):
+                    size += len(chunk)
+                    if size > _slicer.MAX_UPLOAD:
+                        return web.json_response({"error": t("Die Datei ist zu groß.")})
+                    fh.write(chunk)
+            if not size:
+                return web.json_response({"error": t("Die Datei ist leer.")})
+            d = await in_thread(_slicer.analyse, tmp, name)
+            if keep and "error" not in d:
+                tmp.rename(sdir / f"{token}-{name}")
+                d["keep"] = token
+            return web.json_response(d)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    @routes.get("/slicer/{token}")
+    async def slicer_download(request: web.Request) -> web.StreamResponse:
+        tok = request.match_info["token"]
+        if tok not in od.used_slicer_tokens(store):
+            raise web.HTTPNotFound()
+        p = _slicer.kept_path(data_dir, tok)
+        if not p:
+            raise web.HTTPNotFound()
+        name = p.name.split("-", 1)[1]
+        return web.FileResponse(p, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    def _attach_slicer(item_id: int, raw: Any) -> None:
+        """Daten einer hochgeladenen Slicer-Datei an eine Position hängen: Dateiname, behaltene Datei, Bild, Plattennamen."""
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw or "null")
+            except ValueError:
+                return
+        if not isinstance(raw, dict) or not raw.get("file"):
+            return
+        f: dict[str, Any] = {"slicer_file": _slicer.safe_name(raw.get("file"))}
+        tok = str(raw.get("keep") or "")
+        old = od.slicer_tokens(store, [item_id])
+        if tok and _slicer.kept_path(data_dir, tok):
+            f["slicer_keep"] = tok
+            for o in old:
+                if o != tok:
+                    _slicer.delete_kept(data_dir, o)
+        png = _slicer.thumb_bytes(raw.get("image"))
+        if png:
+            fn = f"slicer-{_slicer.new_token()}.png"
+            (image_dir / fn).write_bytes(png)
+            f["thumb"] = fn
+        od.set_item(store, item_id, **f)
+        names = [str(n or "").strip()[:80] for n in (raw.get("names") or [])][:_slicer.MAX_PLATES]
+        it = store._conn.execute("SELECT model_id FROM order_items WHERE id = ?", (item_id,)).fetchone()
+        if len(names) >= 2 and it and not it["model_id"] and any(names):
+            pl.save_plates(store, {"id": item_id, "model_id": None}, [{"plate": n, "name": x} for n, x in enumerate(names, 1) if x])
+
     @routes.post("/api/calc/quote")
     async def calc_quote(request: web.Request) -> web.Response:
         try:
@@ -1152,6 +1221,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             iid = od.add_item(store, int(oid), None, name, qty, **f)
             if rows:
                 pl.save_plates(store, {"id": iid, "model_id": None}, rows)
+            _attach_slicer(iid, d.get("slicer"))
             raise web.HTTPSeeOther(f"../order?id={oid}&saved=1")
         cust = next((m.get("customer") for m in calc.params(store)["margins"] if m["key"] == d.get("margin") and m.get("customer")), None)
         new = od.create_order(store, store.customer_by_name(cust) if cust else None, name,
@@ -1159,6 +1229,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         iid = od.add_item(store, new, None, name, qty, **f)
         if rows:
             pl.save_plates(store, {"id": iid, "model_id": None}, rows)
+        _attach_slicer(iid, d.get("slicer"))
         raise web.HTTPSeeOther(f"../order?id={new}")
 
     @routes.get("/orders")
@@ -1188,7 +1259,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         oid = od.create_order(store, _customer(form), title or name, form.get("due"),
                               parse_num(form.get("agreed")), str(form.get("note") or ""))
         if mid or name or extra.get("url"):
-            od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **extra)
+            iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **extra)
+            _attach_slicer(iid, form.get("slicer"))
         raise web.HTTPSeeOther(f"order?id={oid}")
 
     @routes.post("/orders/answer")
@@ -1281,7 +1353,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if not name and ex.get("url"):
                 name = await _title_for(ex["url"]) or ""
             if mid or name or ex.get("url"):
-                od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **ex)
+                iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **ex)
+                _attach_slicer(iid, form.get("slicer"))
         elif do == "item" and item:
             it = next(i for i in o["items"] if i["id"] == item)
             f = _item_extra(form)
@@ -1290,11 +1363,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if not it["model_id"] and "n_plates" in f:
                 f["by_plate"] = 1 if (f["n_plates"] or 0) > 1 else (None if not f["n_plates"] else it.get("by_plate"))
             od.set_item(store, item, **f)
+            _attach_slicer(item, form.get("slicer"))
             extra = f"#pb{item}" if f.get("by_plate") else ''
         elif do == "qty" and item:
             it = next(i for i in o["items"] if i["id"] == item)
             od.set_item(store, item, qty=it["qty"] + (1 if str(form.get("d")) == "1" else -1))
         elif do == "del_item" and item:
+            for tok in od.slicer_tokens(store, [item]):
+                _slicer.delete_kept(data_dir, tok)
             od.delete_item(store, item)
         elif do == "link" and job and item:
             od.link(store, job, item)
@@ -1370,6 +1446,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         elif do == "reopen":
             od.reopen(store, oid)
         elif do == "delete":
+            for tok in od.slicer_tokens(store, order_id=oid):
+                _slicer.delete_kept(data_dir, tok)
             od.delete_order(store, oid)
             raise web.HTTPSeeOther("../orders")
         raise web.HTTPSeeOther(f"../order?id={oid}&saved={quote(saved)}{extra}")

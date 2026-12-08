@@ -455,6 +455,12 @@ class Store:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN url TEXT")  # Projektlink (MakerWorld, Printables …)
         if "est_cost" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN est_cost REAL")  # Kosten pro Platte aus der Kalkulation (Freitext)
+        if "slicer_file" not in have:
+            # hochgeladene Slicer-Datei (app/slicer.py): Dateiname für die Zuordnung, Kennzeichen der behaltenen
+            # Datei (leer = gelöscht), Vorschaubild der ersten Platte (Bilder-Ordner)
+            self._conn.execute("ALTER TABLE order_items ADD COLUMN slicer_file TEXT")
+            self._conn.execute("ALTER TABLE order_items ADD COLUMN slicer_keep TEXT")
+            self._conn.execute("ALTER TABLE order_items ADD COLUMN thumb TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
