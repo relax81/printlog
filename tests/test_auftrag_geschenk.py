@@ -122,3 +122,30 @@ def test_vorrat_anteil_beim_abrechnen() -> None:
     assert store.stock(hb)["units"] == 6  # 2 Sätze Kopf und Hände im Vorrat
     shares = store.shares([b])[b]
     assert [(s["share_kind"], s["quantity"], s["project_id"]) for s in shares] == [("project", 3, target)]
+
+
+def test_aelteren_druck_der_platte_zuordnen() -> None:
+    """Druck vor dem Auftrag gedruckt: Suche findet ihn, Platte wird am Namen erkannt, Zuordnen setzt die Platte."""
+    from app import plates as pl
+
+    store = _store()
+    cid = store.save_customer(None, "Siggi", None, None, None)
+    oid = od.create_order(store, cid, "Brickmen", None, None, None)
+    it = od.add_item(store, oid, None, "Brickmen Set", 1, n_plates=2)
+    pl.save_estimates(store, it, [{"plate": 1, "name": "Korpus & Arme", "est_min": 60, "est_cost": 2.0},
+                                  {"plate": 2, "name": "Beine", "est_min": 30, "est_cost": 1.0}])
+    old = _plate_job(store, "Brick+VFL+Bochum_Beine", 1, 1, 90 * 86400)  # älter als 60 Tage, Plattennummer 1 der eigenen Datei
+    o = od.order(store, oid)
+    assert old not in [c["id"] for c in od.candidates(store, o)]
+    found = od.candidates(store, o, q="Beine")
+    assert [c["id"] for c in found] == [old]
+    assert od.guess_plate(store, o["items"][0], found[0]) == 2
+    assert 'value="%d:2" selected' % it in od.target_select(store, o["items"], found[0])
+    assert od.parse_target(f"{it}:2") == (it, 2) and od.parse_target("x") == (None, None)
+    assert od.link_to(store, old, it, 2)
+    i = od.order(store, oid)["items"][0]
+    assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "done" and i["pl"]["grid"]["cells"][(1, 1)]["state"] == "open"
+    assert store.get(old)["customer_id"] == cid
+    # Druck-Details: Kasten „Zu Auftrag …“ nur für Drucke ohne Auftrag
+    other = _plate_job(store, "Brick+VFL+Bochum_Korpus", 1, 1, 3600)
+    assert "Zu Auftrag" in od.job_link_box(store, store.get(other)) and od.job_link_box(store, store.get(old)) == ""

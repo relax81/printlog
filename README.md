@@ -133,6 +133,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). Assign prints to an item and
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
+  Prints made before the order: *＋ Assign print* has a search for older prints (name, file or PL number) and, for items
+  per plate, a plate choice – if the plate's name is in the print (e.g. *…_Beine* → *Beine*) it is preselected. An open
+  field's menu offers *Assign an existing print …* for that plate, and a print's page has *📋 To order …* with the open
+  orders, items and plates.
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
@@ -771,7 +775,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   bleiben in der Statistik). Das Häkchen gibt es auch unter ✏️ *Bearbeiten* eines Auftrags. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
   als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
-  fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
+  fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. Drucke von vor dem Auftrag: *＋ Druck zuordnen* hat eine
+  Suche für ältere Drucke (Name, Datei oder PL-Nummer) und bei Positionen pro Platte eine Auswahl der Platte – steht ihr Name
+  im Druck (z. B. *…_Beine* → *Beine*), ist sie schon gewählt. Im Menü eines offenen Felds gibt es *Vorhandenen Druck
+  zuordnen …* für diese Platte, und auf der Seite eines Drucks *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und
+  Platten. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
