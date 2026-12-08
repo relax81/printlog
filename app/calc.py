@@ -261,7 +261,9 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     plates = [p for p in (d.get("plates") or [])[:MAX_PLATES] if isinstance(p, dict) and p.get("on", True)]
     minutes = sum(_num(p.get("minutes")) or 0 for p in plates)
     grams, fil_cost, no_price = 0.0, 0.0, []
+    plate_fil: list[float] = []
     for p in plates:
+        before = fil_cost
         for f in (p.get("fil") or [])[:MAX_FIL]:
             if not isinstance(f, dict):
                 continue
@@ -273,13 +275,25 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
                     no_price.append(str(f.get("key") or f.get("type") or "?"))
             else:
                 fil_cost += g / 1000 * price
-    hours = minutes / 60
+        plate_fil.append(fil_cost - before)
     kp = prm.get("kwh_price")
     compat = {_norm(x) for x in d.get("compatible") or [] if x}
+    by_key = {pr["key"]: pr for pr in prm["printers"]}
+    # Drucker pro Platte („Deine Aufteilung“): Platten mit eigenem Drucker rechnen mit ihm, die übrigen mit dem gewählten
+    own = [by_key.get(str(p.get("printer") or "")) for p in plates]
+
+    def run(pr: dict[str, Any], hours: float) -> tuple[float | None, float | None]:
+        return (pr["kw"] * hours * kp if pr.get("kw") and kp else None, pr["rate"] * hours if pr.get("rate") else None)
+
     rows = []
     for pr in prm["printers"]:
-        energy = pr["kw"] * hours * kp if pr.get("kw") and kp else None
-        pcost = pr["rate"] * hours if pr.get("rate") else None
+        energy = pcost = None
+        for p in plates:
+            en, pc = run(pr, (_num(p.get("minutes")) or 0) / 60)
+            if en is not None:
+                energy = (energy or 0) + en
+            if pc is not None:
+                pcost = (pcost or 0) + pc
         total = fil_cost + (energy or 0) + (pcost or 0)
         rows.append({"key": pr["key"], "name": pr["name"], "minutes": minutes, "energy": energy, "printer": pcost,
                      "filament": fil_cost, "total": total, "kw_src": pr.get("kw_src"),
@@ -287,6 +301,27 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     detected = match_printer({r["key"]: r["name"] for r in rows}, d.get("hint"))
     want = d.get("printer") or detected
     sel = next((r for r in rows if r["key"] == want), rows[0] if rows else None)
+    plate_costs = []  # Kosten je Platte mit ihrem Drucker (eigener oder der gewählte)
+    base = sel["key"] if sel else None
+    mix = None
+    m_en = m_pc = None
+    for p, o, fc in zip(plates, own, plate_fil):
+        pr = o or (by_key.get(sel["key"]) if sel else None)
+        en, pc = run(pr, (_num(p.get("minutes")) or 0) / 60) if pr else (None, None)
+        if en is not None:
+            m_en = (m_en or 0) + en
+        if pc is not None:
+            m_pc = (m_pc or 0) + pc
+        plate_costs.append({"printer": pr["key"] if pr else None, "total": fc + (en or 0) + (pc or 0)})
+    if sel and any(o is not None and o["key"] != sel["key"] for o in own):
+        names = []
+        for x in plate_costs:
+            n = by_key[x["printer"]]["name"] if x["printer"] in by_key else "?"
+            if n not in names:
+                names.append(n)
+        mix = {"key": "_mix", "name": " + ".join(names), "minutes": minutes, "energy": m_en, "printer": m_pc,
+               "filament": fil_cost, "total": fil_cost + (m_en or 0) + (m_pc or 0), "compat": None}
+        sel = mix
     sets = max(1, min(int(_num(d.get("sets")) or 1), 9999))
     pieces = max(1, min(int(_num(d.get("pieces")) or 1), 9999))
     per_set = sel["total"] if sel else fil_cost
@@ -296,8 +331,9 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     m = next((x for x in prm["margins"] if x["key"] == d.get("margin")), None)
     price = _extras.sell_price(cost, work, m["pct"] if m else 0, bool(m and m["work"]))
     cheap = min((r for r in rows if r["compat"] is not False), key=lambda r: r["total"], default=None)
-    return {"rows": rows, "sel": sel["key"] if sel else None, "detected": detected, "cheapest": cheap["key"] if cheap and len(rows) > 1 else None,
+    return {"rows": rows, "sel": base, "detected": detected, "cheapest": cheap["key"] if cheap and len(rows) > 1 else None,
             "minutes": minutes, "grams": round(grams, 2), "filament": fil_cost, "no_price": sorted(set(no_price)),
+            "plate_costs": plate_costs, "mix": mix,
             "n_plates": len(plates), "sets": sets, "pieces": pieces, "per_set": per_set, "extras": extras, "cost": cost,
             "work": work, "price": price, "margin": m["label"] if m else None,
             "per_piece": (price if price is not None else cost) / (sets * pieces),
@@ -426,6 +462,10 @@ dialog.kdlg::backdrop{background:#0008}.kdlg .kdh{display:flex;align-items:cente
 .kdlg .kdh b{flex:1;font-size:17px}.kdlg .kdb{padding:14px 16px}
 .kdlg .kdf{display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
 .kcalc{margin:8px 0 2px}.kslc{cursor:pointer}
+.kprow{display:flex;gap:8px;align-items:center;margin:2px 0 4px;font-size:13px;color:var(--muted)}.kprow select{flex:0 1 auto;min-width:0;font-size:14px;padding-top:4px;padding-bottom:4px;min-height:0}
+.kprow select.own{border-color:var(--accent);color:var(--fg)}.kprow .kpc{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.kcmp tr.kmix td{cursor:default}table.kcmp .kmixn{display:block;font-size:12px;color:var(--muted);font-weight:400}
+table.kcmp tr.ksep td{cursor:default;text-align:left;font-size:12px;color:var(--muted);padding-top:10px;border-bottom:0}
 .kkeep{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:13px;cursor:pointer}.kkeep input{width:auto;min-height:0;margin:0}
 .kobj{display:block;font-size:12px;color:var(--muted);margin:-4px 0 4px;line-height:1.35}
 .kph img{cursor:zoom-in}.kph img.big{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:auto;z-index:50;box-shadow:0 10px 40px #000a;cursor:zoom-out;background:#22252a}
@@ -469,6 +509,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
    <input class="kmin" value="${esc(hm(p.minutes))}" placeholder="${esc(_t("h:mm"))}" aria-label="${esc(_t("Druckzeit"))}">
    ${S.plates.length>1?`<button type="button" class="kx kdelp" title="${esc(_t("Platte entfernen"))}">✕</button>`:''}</div>
    ${p.objects&&p.objects.length?`<small class="kobj">${esc(_t("Teile:"))} ${esc(p.objects.join(', '))}</small>`:''}
+   ${P.printers.length>1?`<div class="kprow"><span>${esc(_t("Drucker"))}</span><select class="kpr" aria-label="${esc(_t("Drucker für diese Platte"))}">${P.printers.map(x=>`<option value="${esc(x.key)}"${x.key===(p.printer||S.printer)?' selected':''}>${esc(x.name)}</option>`).join('')}</select><span class="kpc"></span></div>`:''}
    ${p.fil.map((f,j)=>`<div class="kfil" data-j="${j}"><input type="color" class="kcol" value="${esc(f.color||'#888888')}" aria-label="${esc(_t("Farbe"))}">
     <select class="kfk">${filOpts(f.key)}</select><input class="kg" inputmode="decimal" value="${f.grams==null?'':esc(num(f.grams,f.grams%1?1:0).replace(/\s/g,''))}" placeholder="g" aria-label="${esc(_t("Gramm"))}">
     <button type="button" class="kx kdelf" title="${esc(_t("Filament entfernen"))}">✕</button></div>`).join('')}
@@ -495,6 +536,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   body.querySelectorAll('.kplate').forEach(el=>{const p=S.plates[+el.dataset.i];
    const on=el.querySelector('.kon');if(on)on.onchange=()=>{p.on=on.checked;el.classList.toggle('off',!p.on);calc()};
    el.querySelector('.kpname').oninput=ev=>{p.name=ev.target.value};
+   const kp=el.querySelector('.kpr');if(kp)kp.onchange=ev=>{p.printer=ev.target.value===S.printer?null:ev.target.value;calc()};
    el.querySelector('.kmin').onchange=ev=>{p.minutes=pmin(ev.target.value);ev.target.value=hm(p.minutes);calc()};
    const dp=el.querySelector('.kdelp');if(dp)dp.onclick=()=>{S.plates.splice(+el.dataset.i,1);render();calc()};
    el.querySelector('.kaddf').onclick=()=>{p.fil.push({type:'PLA',key:'PLA',color:'#888888',grams:null});render()};
@@ -508,7 +550,7 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   nb('.ksets','sets',1);nb('.kpcs','pieces',1);nb('.kwork','work_min');nb('.kext','extras');
   q('.kmar').onchange=ev=>{S.margin=ev.target.value;calc()}}
  function payload(){return {title:S.title,url:S.url,printer:S.printer,compatible:S.compatible,sets:S.sets,pieces:S.pieces,
-  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,
+  work_min:pnum(S.work_min),extras:pnum(S.extras),margin:S.margin,plates:S.plates.map(p=>({name:p.name,minutes:p.minutes,on:p.on,printer:p.printer||null,
   fil:p.fil.map(f=>({key:f.key,type:f.type,color:f.color,grams:f.grams}))})),slicer:slicerInfo()}}
  function slicerInfo(){if(!S.slicer)return null;const on=S.plates.filter(p=>p.on),t=on.find(p=>p.thumb&&p.thumb.startsWith('data:'));
   return {...S.slicer,image:t?t.thumb:null,names:on.map(p=>p.name||(p.objects||[]).join(', ').slice(0,80))}}
@@ -516,11 +558,17 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   try{const r=await fetch(opt.base+'api/calc/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload(),hint:S.hint})});
    const d=await r.json();if(my!==seq)return;Q=d;if(!S.printer&&d.sel)S.printer=d.sel;show()}catch(_){}} ,180)}
  function show(){const tb=body.querySelector('.kcmp tbody');if(!tb||!Q)return;
-  tb.innerHTML=Q.rows.length?Q.rows.map(r=>`<tr data-k="${esc(r.key)}" class="${r.key===S.printer?'on':''}${r.compat===false?' nc':''}">
+  const mx=Q.mix?`<tr class="on kmix"><td><b>${esc(_t("Deine Aufteilung"))}</b><small class="kmixn">${esc(Q.mix.name)}</small></td>
+   <td>~${esc(hm(Q.mix.minutes)+' h')}</td><td class="hm">${eur(Q.mix.energy)}</td><td class="hm">${eur(Q.mix.printer)}</td><td class="hm">${eur(Q.mix.filament)}</td><td><b>${eur(Q.mix.total)}</b></td></tr>
+   <tr class="ksep"><td colspan="6">${esc(_t("Alles auf einem Drucker (Tippen setzt alle Platten auf ihn):"))}</td></tr>`:'';
+  let pi=0;body.querySelectorAll('.kplate').forEach(el=>{const p=S.plates[+el.dataset.i],c=el.querySelector('.kpc'),k=el.querySelector('.kpr');if(!p.on){if(c)c.textContent='';return}
+   const pc=(Q.plate_costs||[])[pi++];if(!pc)return;if(c)c.textContent='≈ '+eur(pc.total);if(k&&!p.printer&&pc.printer)k.value=pc.printer;if(k)k.classList.toggle('own',!!p.printer)});
+  tb.innerHTML=mx+(Q.rows.length?Q.rows.map(r=>`<tr data-k="${esc(r.key)}" class="${r.key===S.printer&&!Q.mix?'on':''}${r.compat===false?' nc':''}">
    <td><b>${esc(r.name)}</b>${r.key===Q.detected?` <span class="kpill ok">${esc(_t("erkannt"))}</span>`:''}${r.key===Q.cheapest?` <span class="kpill">${esc(_t("günstigster"))}</span>`:''}${r.compat===false?` <span class="kpill">${esc(_t("laut MakerWorld nicht kompatibel"))}</span>`:''}</td>
    <td>${r.minutes?(r.key===Q.detected||!Q.detected?'':'~')+esc(hm(r.minutes)+' h'):'–'}</td><td class="hm">${eur(r.energy)}</td><td class="hm">${eur(r.printer)}</td><td class="hm">${eur(r.filament)}</td><td><b>${eur(r.total)}</b></td></tr>`).join('')
-   :`<tr><td colspan="6" class="muted">${esc(_t("Keine Drucker eingerichtet. Es zählt nur das Filament."))}</td></tr>`;
-  tb.querySelectorAll('tr[data-k]').forEach(tr=>tr.onclick=()=>{S.printer=tr.dataset.k;calc()});
+   :`<tr><td colspan="6" class="muted">${esc(_t("Keine Drucker eingerichtet. Es zählt nur das Filament."))}</td></tr>`);
+  tb.querySelectorAll('tr[data-k]').forEach(tr=>tr.onclick=()=>{S.printer=tr.dataset.k;S.plates.forEach(p=>{p.printer=null});
+   body.querySelectorAll('.kpr').forEach(k=>{k.value=S.printer;k.classList.remove('own')});calc()});
   body.querySelector('.kst').textContent=`${Q.n_plates} ${Q.n_plates===1?_t("Platte"):_t("Platten")} · ${hm(Q.minutes)||'–'} h · ${num(Q.grams,1)} g · ${eur(Q.filament)} ${_t("Filament")}`;
   body.querySelector('.kexpl').textContent=_t("Strom = Ø-Verbrauch des Druckers aus deinen bisherigen Drucken × Zeit × Strompreis (Einstellungen → Strom, sonst Ø bisheriger Drucke). Drucker = Abschreibung + Wartung aus den Einstellungen. Andere Drucker: gleiche Zeit angenommen (~). Tippe auf einen Drucker, um mit ihm zu rechnen.");
   const per=Q.sets*Q.pieces;

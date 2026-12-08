@@ -260,3 +260,22 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
     print("ok")
+
+
+def test_drucker_pro_platte() -> None:
+    store = _store()
+    plates = [{"name": "Körper", "minutes": 120, "fil": [{"type": "PLA", "grams": 50}]},
+              {"name": "Beine", "minutes": 60, "fil": [{"type": "PLA", "grams": 20}], "printer": "a1m"}]
+    q = calc.quote(store, {"plates": plates, "printer": "h2s"})
+    one = {r["key"]: r for r in q["rows"]}
+    # Zeilen = alles auf einem Drucker, die Platte mit eigenem Drucker zählt dort nicht anders
+    assert abs(one["h2s"]["printer"] - 0.30 * 3) < 1e-9 and abs(one["a1m"]["printer"] - 0.10 * 3) < 1e-9
+    mix = q["mix"]
+    assert mix and mix["name"] == "H2S + A1 mini" and q["sel"] == "h2s"
+    assert abs(mix["printer"] - (0.30 * 2 + 0.10 * 1)) < 1e-9
+    assert abs(q["per_set"] - mix["total"]) < 1e-9
+    assert [c["printer"] for c in q["plate_costs"]] == ["h2s", "a1m"]
+    assert abs(sum(c["total"] for c in q["plate_costs"]) - mix["total"]) < 1e-9
+    # eigener Drucker = gewählter Drucker: keine Aufteilung
+    plates[1]["printer"] = "h2s"
+    assert calc.quote(store, {"plates": plates, "printer": "h2s"})["mix"] is None
