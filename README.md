@@ -84,8 +84,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   reported the wrong material (also your own filaments with brand) or 0 g (happens with the Bambu integration right after a cancelled print; the print then
   shows a hint). **＋ Add filament** adds more filaments from your settings with a colour note (e.g. a multi-colour print that only reported one),
   ✕ removes them again. Costs are recalculated, changed entries are marked with ✎.
-- **Failed prints** – cancelled prints count as failed automatically, and you can mark any print yourself, e.g. when it
-  finished but the settings were off. Pick a cause (filament broke, settings, material, adhesion, printer fault, customer changed their mind,
+- **Failed prints** – cancelled prints count as failed automatically, and you can mark any print yourself with
+  **⚠ Failed print** at the top of the print page (next to Share), e.g. when it finished but the settings were off; the red
+  box opens right away, and *Not a failed print* in it takes the mark back. Pick a cause (filament broke, settings, material, adhesion, printer fault, customer changed their mind,
   other) and decide what the customer pays: nothing, a share (in % or as an amount) or the full price. A charged failed
   print then shows under **Open**, on the receipt and in the PDF like any other print. Notes and photos document what
   happened (the note can be typed right in the failed-print box; with **Other** the text field opens straight away), and
@@ -733,8 +734,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   abgebrochenen Druck; der Druck zeigt dann einen Hinweis). **＋ Filament hinzufügen** ergänzt weitere Filamente aus den
   Einstellungen samt Farbnotiz (z. B. mehrfarbiger Druck, der nur eins gemeldet hat), ✕ entfernt sie wieder. Die Kosten werden neu
   berechnet, geänderte Einträge sind mit ✎ markiert.
-- **Fehldrucke** – abgebrochene Drucke zählen automatisch als Fehldruck, jeder Druck lässt sich auch selbst markieren,
-  z. B. wenn er fertig ist, aber die Einstellungen nicht gepasst haben. Dazu eine Ursache (Filament gebrochen, Einstellungen, Material, Haftung,
+- **Fehldrucke** – abgebrochene Drucke zählen automatisch als Fehldruck, jeder Druck lässt sich auch selbst markieren:
+  oben auf der Druckseite mit **⚠ Fehldruck** (neben Teilen), z. B. wenn er fertig ist, aber die Einstellungen nicht gepasst
+  haben. Der rote Kasten öffnet sich gleich, *Kein Fehldruck* darin nimmt es wieder zurück. Dazu eine Ursache (Filament gebrochen, Einstellungen, Material, Haftung,
   Drucker-Defekt, Kundenwunsch geändert, Sonstiges) und die Wahl, was der Kunde zahlt: nichts, anteilig (in % oder als Betrag)
   oder voll. Ein berechneter Fehldruck steht dann wie jeder andere Druck unter **Offen**, auf dem Bon und im PDF. Notiz und
   Fotos dokumentieren, was passiert ist (die Notiz lässt sich direkt im Fehldruck-Kasten eintippen, bei **Sonstiges** steht

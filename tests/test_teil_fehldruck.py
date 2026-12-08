@@ -207,3 +207,17 @@ def test_position_ohne_modell_mit_slicer_platten() -> None:
     assert store.get(a)["is_scrap"] == 0 and pf.names_of(store, store.get(a)) == ["Fahne"]
     i = od.order(store, o2)["items"][0]
     assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "open" and i["pl"]["grid"]["cells"][(1, 2)]["miss"]["id"] == a
+
+
+def test_fehldruck_knopf_oben_statt_bearbeiten() -> None:
+    """Fehldruck wird oben auf der Druckseite markiert, nicht mehr im Tab „Bearbeiten“."""
+    store, mid, oid, iid = _setup()
+    a = _plate_all(store, mid, iid)
+    html = page_job(store, store.get(a), None)
+    assert 'class="btn sm fdmark"' in html and f'api/jobs/{a}?redirect=fd' in html
+    assert 'name="scrap"><' not in html and "<select name=\"scrap\"" not in html
+    store.update(a, scrap=1)
+    html = page_job(store, store.get(a), None)
+    assert 'class="btn sm fdmark"' not in html and 'id="fd"' in html
+    pf.set_failed(store, a, [2])  # Teil-Fehldruck: Knopf auch weg
+    assert 'class="btn sm fdmark"' not in page_job(store, store.get(a), None)

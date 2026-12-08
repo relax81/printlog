@@ -333,6 +333,7 @@ EN: dict[str, str] = {
     'Noch keine eigenen Fotos.': 'No photos of your own yet.',
     'Alle {n} Fotos ansehen →': 'View all {n} photos →',
     'automatisch ({x})': 'automatic ({x})',
+    'Diesen Druck als Fehldruck markieren, danach Ursache wählen': 'Mark this print as failed, then pick the cause',
     'Gespeichert.': 'Saved.',
     'Diesen Druck löschen': 'Delete this print',
     'Eigene Fotos': 'Your photos',
