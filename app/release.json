@@ -1,6 +1,6 @@
 {
- "number": 95,
- "commit": "461e520",
- "date": 1796699729,
- "subject": "Pick matching prints in the plate menu; keep item name when assigning a single part (#95)"
+ "number": 96,
+ "commit": "7b76b95",
+ "date": 1796702660,
+ "subject": "Failed prints: mark single parts of a plate as failed (#96)"
 }
