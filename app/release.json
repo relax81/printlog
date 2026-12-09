@@ -1,6 +1,6 @@
 {
- "number": 104,
- "commit": "103cc6b",
- "date": 1796855741,
- "subject": "Fix customer picker in storage give dialog and add gift option (#104)"
+ "number": 105,
+ "commit": "bd815c2",
+ "date": 1796856885,
+ "subject": "Show payment and hand-over pills on billed order page (#105)"
 }
