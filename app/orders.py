@@ -222,7 +222,7 @@ def often(store: Store, cid: int) -> list[dict[str, Any]]:
         "SELECT m.id, m.name, m.fav, COUNT(j.id) n, MAX(j.start_ts) last, SUM(COALESCE(j.cost_total, 0)) cost, "
         "(SELECT j2.quantity FROM jobs j2 WHERE j2.model_id = m.id AND j2.customer_id = ? AND j2.kind IS NULL ORDER BY j2.start_ts DESC LIMIT 1) last_qty, "
         "(SELECT image FROM jobs j3 WHERE j3.model_id = m.id AND j3.image IS NOT NULL AND j3.kind IS NULL ORDER BY j3.start_ts DESC LIMIT 1) image "
-        "FROM models m JOIN jobs j ON j.model_id = m.id AND j.kind IS NULL AND j.customer_id = ? "
+        "FROM models m JOIN jobs j ON j.model_id = m.id AND j.kind IS NULL AND j.customer_id = ? WHERE m.hidden IS NULL "
         "GROUP BY m.id HAVING n >= ? OR m.fav = 1 ORDER BY m.fav DESC, n DESC, last DESC", (cid, cid, OFTEN))]
     return rows
 
@@ -360,6 +360,42 @@ def set_item(store: Store, item_id: int, **f: Any) -> None:
     sets = ", ".join(f"{k} = ?" for k in allowed)
     with store._lock, store._conn:
         store._conn.execute(f"UPDATE order_items SET {sets} WHERE id = ?", [*allowed.values(), item_id])
+
+
+ITEM_COPY = ("model_id", "name", "qty", "est_min", "est_g", "per_plate", "by_plate", "n_plates", "url", "est_cost", "calc",
+             "slicer_file", "thumb")
+
+
+def copy_order(store: Store, oid: int, customer_id: int | None, title: str | None = None) -> int | None:
+    """„↻ Nochmal“: neuer Auftrag mit denselben Positionen (Stückzahl, Platten, Schätzung, Link, Teile, Farben,
+    Auswahl pro Satz). Nicht mit: Drucke, Zahlungen, Termin, vereinbarter Preis und eine behaltene Slicer-Datei
+    (die gehört weiter zum alten Auftrag; der Dateiname bleibt für die Zuordnung)."""
+    o = store._conn.execute("SELECT * FROM orders WHERE id = ?", (oid,)).fetchone()
+    if not o:
+        return None
+    new = create_order(store, customer_id, title if title is not None else o["title"], None, None, o["note"], gift=bool(o["gift"]))
+    have = {r["name"] for r in store._conn.execute("PRAGMA table_info(order_items)")}
+    cols = [c for c in ITEM_COPY if c in have]
+    pi_cols = [r["name"] for r in store._conn.execute("PRAGMA table_info(plate_info)") if r["name"] not in ("id", "item_id", "model_id")]
+    with store._lock, store._conn:
+        for it in store._conn.execute("SELECT * FROM order_items WHERE order_id = ? ORDER BY id", (oid,)).fetchall():
+            row = {c: it[c] for c in cols}
+            if row["model_id"] and not store._conn.execute("SELECT 1 FROM models WHERE id = ?", (row["model_id"],)).fetchone():
+                row["model_id"] = None
+            if not row["model_id"] and not row["name"]:
+                row["name"] = t("Position")
+            vals = list(row.values())
+            cur = store._conn.execute(f"INSERT INTO order_items (order_id, {', '.join(cols)}, created_at) VALUES (?, {', '.join('?' for _ in cols)}, ?)",
+                                      (new, *vals, time.time()))
+            iid = int(cur.lastrowid)
+            store._conn.execute(f"INSERT INTO plate_info (item_id, {', '.join(pi_cols)}) SELECT ?, {', '.join(pi_cols)} "
+                                "FROM plate_info WHERE item_id = ?", (iid, it["id"]))
+            store._conn.execute("INSERT INTO plate_colors (item_id, plate, colors) SELECT ?, plate, colors FROM plate_colors WHERE item_id = ?",
+                                (iid, it["id"]))
+            # Auswahl pro Satz übernehmen, „aus Vorrat“ nicht (der Vorrat von damals ist verbraucht)
+            store._conn.execute("INSERT INTO plate_cells (item_id, set_no, plate, state) SELECT ?, set_no, plate, state FROM plate_cells "
+                                "WHERE item_id = ? AND state != 'stock'", (iid, it["id"]))
+    return new
 
 
 def delete_item(store: Store, item_id: int) -> None:
@@ -1030,7 +1066,7 @@ def _custlist(store: Store) -> str:
 def _modellist(store: Store) -> str:
     rows = store._conn.execute(
         "SELECT m.id, m.name, m.fav FROM models m LEFT JOIN jobs j ON j.model_id = m.id AND j.kind IS NULL "
-        "GROUP BY m.id ORDER BY m.fav DESC, MAX(j.start_ts) DESC NULLS LAST").fetchall()
+        "WHERE m.hidden IS NULL GROUP BY m.id ORDER BY m.fav DESC, MAX(j.start_ts) DESC NULLS LAST").fetchall()
     opts = "".join(f'<option value="{e(r["name"])}">{"★" if r["fav"] else ""}</option>' for r in rows)
     return f'<datalist id="modellist">{opts}</datalist>'
 
@@ -1057,9 +1093,12 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
         lst = "".join(_arch_row(o) for o in rows) or f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
+        srch = (f'<input type="search" class="oasrch" placeholder="{e(t("Suchen: Titel, Kunde, Modell …"))}" aria-label="{e(t("Suchen"))}"'
+                f' autocomplete="off"{" autofocus" if rows else ""}>' if rows else "")
         body = (f'{head}<p><a href="orders{f"?c={customer_id}" if customer_id else ""}">← {e(t("Zur Übersicht"))}</a></p>'
-                f'<h3>{e(t("Archiv"))}</h3><div class="oarch">{lst}</div>')
-        return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}')
+                f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
+                f'{srch}<div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
+        return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', ARCH_JS)
     cols = {"open": [], "running": [], "done": []}
     for o in orders:
         if o["state"] in ("open", "running"):
@@ -1093,9 +1132,21 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
 def _arch_row(o: dict[str, Any]) -> str:
     its = ", ".join(f'{i["label"]} {i["done"]}/{i["qty"]}' for i in o["items"])
     when = fmt_date(o.get("done_at") or o["created_at"], "date_s")
-    return (f'<a class="oarow" href="order?id={o["id"]}"><span class="d">{when}</span><span><b>{e(o.get("title") or "–")}</b>'
-            f'<small>{e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>')
+    imgs = [i["image"] for i in o["items"] if i.get("image")][:4]
+    pics = "".join(f'<img src="images/{e(x)}" alt="" loading="lazy">' for x in imgs) or '<span class="ph">📋</span>'
+    find = " ".join([o.get("title") or "", o.get("customer_name") or "", *(i["label"] for i in o["items"])]).casefold()
+    return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}</span>'
+            f'<span><b>{e(o.get("title") or "–")}</b>'
+            f'<small>{when} · {e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
+            f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal"))}</a></div>')
 
+
+ARCH_JS = r"""
+(()=>{const q=document.querySelector('.oasrch');if(!q)return;const rows=[...document.querySelectorAll('.oarow')],none=document.querySelector('.oanone');
+ const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');rows.forEach(r=>r._s=norm(r.dataset.s||''));
+ q.addEventListener('input',()=>{const w=norm(q.value.trim()).split(/\s+/).filter(Boolean);let n=0;
+  rows.forEach(r=>{const ok=w.every(x=>r._s.includes(x));r.hidden=!ok;n+=ok});none.hidden=n>0})})();
+"""
 
 BOARD_JS = r"""
 document.querySelectorAll('.oseg button').forEach(b=>b.onclick=()=>{
@@ -1169,6 +1220,7 @@ def page_new(store: Store, customer_id: int | None = None) -> str:
             f'data-off="{e(t("Datei wird nach dem Einlesen gelöscht."))}">{e(t("Datei wird nach dem Einlesen gelöscht."))}</small>'
             f'<label class="nkeep"><input type="checkbox" class="nkeepin"> {e(t("Datei behalten"))}</label></div></div>'
             f'<div class="kqslot"></div>'
+            f'<a class="nold" href="orders?archiv=1{f"&c={customer_id}" if customer_id else ""}">↻ {e(t("Alten Auftrag wiederholen"))} →</a>'
             f'<small class="muted nhint">{e(t("Ein bekanntes Modell aus der Liste braucht keine Schätzung. Für Neues: Kachel wählen, danach steht hier die Tabelle mit allen Platten (Teile, Drucker, Zeit, Gramm, Kosten)."))}</small>'
             f'<div class="oform nmore">{_item_more(None, _calc_printers(store))}</div></section>')
     who = (f'<section class="card ncard n2"><h3><i>2</i>{e(t("Für wen und bis wann?"))}</h3>'
@@ -1208,7 +1260,7 @@ NEW_CSS = """
 .ntile b{font-size:14.5px}.ntile small{color:var(--muted);font-size:12px;line-height:1.35}
 .nfoot{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.nfoot small{flex:1 1 200px}
 .ncard label.nkeep{flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-weight:500}
-.nhint{font-size:12.5px}.nmore .kqfile,.nmore .kqslc{display:none}.ntakep{color:var(--accent);font-weight:600}.nprice.off{opacity:.45}.kqslot:empty{display:none}.kqslot+.nhint{display:none}.kqslot:empty+.nhint{display:block}
+.nhint{font-size:12.5px}.nold{font-size:13.5px;justify-self:start}.nmore .kqfile,.nmore .kqslc{display:none}.ntakep{color:var(--accent);font-weight:600}.nprice.off{opacity:.45}.kqslot:empty{display:none}.kqslot+.nhint{display:none}.kqslot:empty+.nhint{display:block}
 .nmore.oform{padding:0;margin:0;grid-template-columns:1fr;background:none;border:0}
 .nprice{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13.5px}.nprice[hidden]{display:none}.nprice span{flex:1 1 auto}
 .ncard .nagreed{font-size:20px;font-weight:700;padding:10px 12px}.ncard .nagreed:disabled{opacity:.45;text-decoration:line-through}
@@ -1253,7 +1305,7 @@ NEW_JS = r"""
 
 
 def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False,
-               q: str | None = None, pre: str | None = None) -> str:
+               q: str | None = None, pre: str | None = None, again: bool = False) -> str:
     from .ui import printer_names
 
     names = printer_names(store)
@@ -1271,13 +1323,22 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
     head = (f'<a class="back" href="orders">← {e(t("alle Aufträge"))}</a>'
             f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div>'
-            f'<span class="sp"></span><button type="button" class="btn" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button></div>')
+            f'<span class="sp"></span><button type="button" class="btn" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal"))}</button>'
+            f'<button type="button" class="btn" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button></div>')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
 
     # Bearbeiten (eingeklappt)
     c_name = o.get("customer_name") or ""
-    edit = (f'<form method="post" action="{act}" id="oedit" class="oform card" hidden><input type="hidden" name="do" value="save">'
+    n_items = len(o["items"])
+    edit = (f'<form method="post" action="{act}" id="oagain" class="oform card oagainf"{"" if again else " hidden"}><input type="hidden" name="do" value="again">'
+            f'<p class="w"><b>↻ {e(t("Nochmal als neuer Auftrag"))}</b><br><small class="muted">'
+            f'{e(tn(n_items, "{n} Position wird übernommen, mit Stückzahl, Platten, Schätzung und Link. Drucke, Zahlungen, Termin und Preis fangen neu an.", "{n} Positionen werden übernommen, mit Stückzahl, Platten, Schätzung und Link. Drucke, Zahlungen, Termin und Preis fangen neu an."))}</small></p>'
+            f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c_name)}" autocomplete="off"></label>'
+            f'<label>{e(t("Titel"))}<input name="title" maxlength="120" value="{e(o.get("title") or "")}"></label>'
+            f'<div class="w obtns"><button type="button" class="btn" data-tgl="oagain">{e(t("Abbrechen"))}</button>'
+            f'<button class="btn primary">{e(t("Auftrag anlegen"))}</button></div></form>')
+    edit += (f'<form method="post" action="{act}" id="oedit" class="oform card" hidden><input type="hidden" name="do" value="save">'
             f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c_name)}" autocomplete="off"></label>'
             f'<label>{e(t("Titel"))}<input name="title" maxlength="120" value="{e(o.get("title") or "")}"></label>'
             f'<label>{e(t("Bis"))}<input type="date" name="due" value="{e(o.get("due") or "")}"></label>'
@@ -1906,8 +1967,15 @@ CSS = """
 .oadd{display:block;border:1px dashed var(--line);border-radius:12px;padding:9px;text-align:center;color:var(--muted);font-weight:600;font-size:14px;text-decoration:none}
 .oarchl{display:block;margin:6px 4px 2px;font-size:13px}.oempty{margin:4px 4px 8px;font-size:13.5px}
 .oseg{display:none}
-.oarch{display:flex;flex-direction:column;gap:6px}.oarow{display:grid;grid-template-columns:80px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);
- border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--fg);text-decoration:none}.oarow small{display:block;color:var(--muted)}.oarow .d{color:var(--muted);font-size:13px}
+.oarch{display:flex;flex-direction:column;gap:6px}.oarow{display:flex;gap:10px;align-items:center;background:var(--card);
+ border:1px solid var(--line);border-radius:12px;padding:8px 10px 8px 8px}.oarow[hidden]{display:none}
+.oalnk{flex:1;min-width:0;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;color:var(--fg);text-decoration:none}
+.oarow small{display:block;color:var(--muted)}.oaagain{flex:0 0 auto;white-space:nowrap}
+.oapic{width:48px;height:48px;border-radius:8px;overflow:hidden;display:grid;gap:1px;background:var(--line)}
+.oapic img{width:100%;height:100%;object-fit:cover;display:block;min-height:0}.oapic.n2,.oapic.n3,.oapic.n4{grid-template-columns:1fr 1fr}
+.oapic.n3 img:first-child{grid-row:span 2}.oapic .ph{display:grid;place-items:center;background:var(--card);font-size:20px}
+.oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
+@media (max-width:560px){.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .osaved{color:var(--ok);margin:0 0 10px}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}

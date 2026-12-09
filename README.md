@@ -130,7 +130,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **Once / Spread** (over N prints). On the first start the existing history is sorted into models silently, without questions.
   Mark models you print a lot with a **★ favourite**; filter chips show favourites, models printed often (5+), models not
   printed for a while, or the models of one customer. Each model shows who it is mostly printed for and how many pieces fit
-  on a plate, and **Print again** puts it straight into an order (see below).
+  on a plate, and **Print again** puts it straight into an order (see below). One-off models you will not need again can be
+  **🙈 hidden**: they leave the list (filter chip *Hidden* brings them back), prints and costs stay, and recognition still
+  knows them, so printing one again puts it back in the list by itself. Models without any prints (e.g. after deleting a
+  test print) are not listed.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -156,6 +159,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
   **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
+  **↻ Again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
+  with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
+  due date and agreed price start fresh. *New order* links to the archive via *Repeat an old order*.
   **🔁 Print again as order** on a project page creates a new order for the project's customer with one item per part
   (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
@@ -786,7 +792,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Historie still in Modelle ein, ohne Rückfragen.
   Modelle, die du oft druckst, markierst du mit einem **★ Favoriten**; Filter-Chips zeigen Favoriten, oft gedruckte (5+),
   lange nicht gedruckte oder die Modelle eines Kunden. Jedes Modell zeigt, für wen es meist gedruckt wird und wie viele Stück
-  auf eine Platte passen, und **Wieder drucken** legt es direkt in einen Auftrag (siehe unten).
+  auf eine Platte passen, und **Wieder drucken** legt es direkt in einen Auftrag (siehe unten). Einmal-Modelle, die du nicht
+  mehr brauchst, kannst du **🙈 ausblenden**: Sie verschwinden aus der Liste (Filter-Chip *Ausgeblendet* holt sie zurück),
+  Drucke und Kosten bleiben, und die Erkennung kennt sie weiter – druckst du eins wieder, steht es von selbst wieder in der
+  Liste. Modelle ganz ohne Drucke (z. B. nach dem Löschen eines Testdrucks) stehen nicht in der Liste.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
@@ -813,6 +822,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
   Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
+  **↻ Nochmal** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
+  Auftrag mit denselben Positionen, Stückzahlen, Platten, Schätzungen und Links; du wählst nur Kunde und Titel. Drucke,
+  Zahlungen, Termin und vereinbarter Preis fangen neu an. *Neuer Auftrag* führt über *Alten Auftrag wiederholen* ins Archiv.
   **🔁 Als Auftrag wieder drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
   Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
   passt du danach an.

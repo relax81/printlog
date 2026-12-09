@@ -507,6 +507,9 @@ class Store:
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(models)")}
         if "fav" not in have:
             self._conn.execute("ALTER TABLE models ADD COLUMN fav INTEGER")  # 1 = Favorit (★)
+        if "hidden" not in have:
+            # 1 = ausgeblendet: nicht in der Modelle-Liste, bleibt aber in der Erkennung (neuer Druck blendet wieder ein)
+            self._conn.execute("ALTER TABLE models ADD COLUMN hidden INTEGER")
         self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_code ON jobs(code)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_share ON jobs(share_of)")
