@@ -94,7 +94,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Partial failures** – if only one part on a plate failed (e.g. the badge came out fine but the flag goes in the bin),
   mark the print as failed and tap **✓ fine** on the good parts under *What failed?*. The good parts count as done in the
   order and are charged as usual; the failed ones stay open there (marked ✕) until they are reprinted (a whole failed print
-  also shows as ✕ on its open field; if you entered the parts on the print, the field reads e.g. *Badge ✓ · Flag ✕ open*), and the bell then asks
+  also shows as ✕ on its open field; if you entered the parts on the print, the field reads e.g. *Badge ✓ | Flag ✕ open*, good parts green, missing ones red), and the bell then asks
   *Is this the missing … from PL-XXXX?*. The failed share of the cost is suggested by weight (if printlog knows the grams of
   every part) or by count, and can be changed with a slider; *nothing / share / full* then only applies to that share.
   In an order, printlog uses the parts it knows (from the slicer file or *What is on this plate?*); if a plate has only one
@@ -745,7 +745,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Teil-Fehldrucke** – ist auf einer Platte nur ein Teil misslungen (z. B. Brustschild gut, Fahne für die Tonne), markiere
   den Druck als Fehldruck und tippe unter *Was ist misslungen?* bei den guten Teilen auf **✓ gut**. Die guten Teile zählen im
   Auftrag als fertig und werden normal berechnet; die misslungenen bleiben dort offen (mit ✕ markiert), bis sie nachgedruckt
-  sind (auch ein ganzer Fehldruck steht mit ✕ an seinem offenen Feld; hast du die Teile am Druck eingetragen, steht dort z. B. *Brustschild ✓ · Fahne ✕ offen*), und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
+  sind (auch ein ganzer Fehldruck steht mit ✕ an seinem offenen Feld; hast du die Teile am Druck eingetragen, steht dort z. B. *Brustschild ✓ | Fahne ✕ offen*, gute Teile grün, fehlende rot), und die Glocke fragt dann *Sind das die fehlenden … aus PL-XXXX?*. Den Anteil an den Kosten schlägt printlog nach
   Gewicht (wenn es die Gramm aller Teile kennt) oder nach Anzahl vor, per Schieber änderbar; *nichts / anteilig / voll* gilt
   dann nur für diesen Anteil. Im Auftrag nimmt printlog die Teile, die es kennt (aus der Slicer-Datei oder *Was ist auf
   dieser Platte?*); kennt es auf der Platte nur ein Teil (z. B. *Brustschild & Fahne*), trägst du
