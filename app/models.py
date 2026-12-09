@@ -234,6 +234,7 @@ def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False) 
                   model_hint=1 if state in ("tentative", "suggest", "critical") else None)
     store.update(job_id, **fields)
     if model_id:
+        unhide(store, model_id)
         _adopt_design(store, model_id, job)
         apply_design(store, model_id)
         if state == "auto" and not silent and job.get("quantity") is None:
@@ -310,6 +311,12 @@ def model(store: Store, model_id: int | None) -> dict[str, Any] | None:
     return dict(r) if r else None
 
 
+def unhide(store: Store, model_id: int) -> None:
+    """Ein neuer Druck holt ein ausgeblendetes Modell in die Liste zurück."""
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE models SET hidden = NULL WHERE id = ? AND hidden = 1", (model_id,))
+
+
 def create_model(store: Store, name: str, design_min: float | None = None) -> int:
     with store._lock, store._conn:
         cur = store._conn.execute("INSERT INTO models (name, design_min, created_at) VALUES (?, ?, ?)",
@@ -349,6 +356,7 @@ def assign(store: Store, job_id: int, model_id: int) -> None:
         return
     old = job.get("model_id")
     store.update(job_id, model_id=model_id, model_state="confirmed", model_hint=None)
+    unhide(store, model_id)
     _learn(store, model_id, job)
     _adopt_design(store, model_id, job)
     _drop_if_empty(store, old, keep=model_id)
@@ -451,7 +459,7 @@ def merge(store: Store, src: int, dst: int) -> None:
 
 
 def save_model(store: Store, model_id: int, **f: Any) -> None:
-    allowed = {k: v for k, v in f.items() if k in ("name", "design_min", "design_mode", "spread_n", "note", "fav")}
+    allowed = {k: v for k, v in f.items() if k in ("name", "design_min", "design_mode", "spread_n", "note", "fav", "hidden")}
     if not allowed:
         return
     sets = ", ".join(f"{k} = ?" for k in allowed)
@@ -770,7 +778,8 @@ def page_hints(store: Store) -> str:
     return layout(t("Hinweise"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}</style>{body}')
 
 
-FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt")}
+FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt"),
+           "hidden": N_("🙈 Ausgeblendet")}
 OFTEN_N = 5
 OLD_DAYS = 90
 
@@ -788,11 +797,21 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     aliases: dict[int, list[str]] = {}
     for r in store._conn.execute("SELECT * FROM model_aliases ORDER BY alias"):
         aliases.setdefault(r["model_id"], []).append(r["alias"])
+    used = {r[0] for r in store._conn.execute("SELECT model_id FROM order_items WHERE model_id IS NOT NULL UNION "
+                                              "SELECT part_model_id FROM plate_info WHERE part_model_id IS NOT NULL")}
+    # Modelle ohne Drucke (z. B. Testdruck gelöscht) stehen nicht in der Liste, solange nichts anderes an ihnen hängt;
+    # sie bleiben gespeichert, damit ein Druck aus dem Papierkorb sein Modell wiederfindet
+    rows = [r for r in rows if r["n"] or r.get("fav") or r.get("design_min") or r["id"] in used]
     all_rows = sorted(rows, key=lambda r: r["name"].casefold())
     by_id = {r["id"]: r for r in rows}
-    total = len(rows)
-    n_fav = sum(1 for r in rows if r.get("fav"))
+    n_hidden = sum(1 for r in rows if r.get("hidden"))
+    total = len(rows) - n_hidden
+    n_fav = sum(1 for r in rows if r.get("fav") and not r.get("hidden"))
     flt = flt if flt in FILTERS else ""
+    if flt == "hidden":
+        rows = [r for r in rows if r.get("hidden")]
+    elif not q:
+        rows = [r for r in rows if not r.get("hidden")]  # bei der Suche auch ausgeblendete finden
     if q:
         qn = normalize(q)
         rows = [r for r in rows if qn in normalize(r["name"]) or any(qn in a for a in aliases.get(r["id"], []))]
@@ -822,6 +841,9 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         mid = r["id"]
         act = f"api/models/{mid}"
         fav = bool(r.get("fav"))
+        hid = bool(r.get("hidden"))
+        favs += (f'<form id="hd{mid}" method="post" action="{act}" hidden><input type="hidden" name="hidden" value="{"0" if hid else "1"}">'
+                 f'<input type="hidden" name="back" value="{e(here)}"></form>')
         favs += (f'<form id="fav{mid}" method="post" action="{act}" hidden><input type="hidden" name="fav" value="{"0" if fav else "1"}">'
                  f'<input type="hidden" name="back" value="{e(here)}"></form>')
         top = tops.get(mid)
@@ -831,6 +853,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         if plates.get(mid):
             meta.append(tn(plates[mid], "zuletzt {n} Stk. pro Platte", "zuletzt {n} Stk. pro Platte"))
         meta_html = f'<span class="mfor">{e(" · ".join(meta))}</span>' if meta else ""
+        if hid:
+            meta_html = f'<span class="mhid">🙈 {e(t("ausgeblendet"))}</span>' + meta_html
         # Teile eines Projekts stehen in der Projektkarte, dort ist „gehört zu“ überflüssig
         star = (f'<button form="fav{mid}" class="mstar{" on" if fav else ""}" title="{e(t("Favorit entfernen") if fav else t("Als Favorit markieren"))}" '
                 f'aria-pressed="{"true" if fav else "false"}">{"★" if fav else "☆"}</button>')
@@ -858,7 +882,10 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
             f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
             f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Wieder drucken"))}</button>'
-            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button></div></form></div>'))
+            f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button>'
+            + (f'<button form="hd{mid}" class="btn mhide" title="{e(t("Wieder in der Liste zeigen"))}">👁\u00a0{e(t("Einblenden"))}</button>' if hid else
+               f'<button form="hd{mid}" class="btn mhide" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈\u00a0{e(t("Ausblenden"))}</button>')
+            + '</div></form></div>'))
     items, pforms = _bundle(store, rendered, groups, by_id, opened=bool(q or cid or flt))
     favs += pforms
     data = json.dumps([{"id": r["id"], "name": r["name"], "n": r["n"], "img": r.get("image") or ""} for r in all_rows],
@@ -870,7 +897,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     copt = "".join(f'<option value="{c["id"]}"{" selected" if c["id"] == cid else ""}>{e(c["name"])}</option>' for c in custs)
     qs = lambda f_: "models" + ("?" + "&".join(x for x in (f"f={f_}" if f_ else "", f"c={cid}" if cid else "") if x) if f_ or cid else "")  # noqa: E731
     chips = "".join(f'<a href="{qs(k)}" class="{"on" if k == flt else ""}">{e(t(v))}'
-                    f'{"<i>" + str(total) + "</i>" if k == "" else "<i>" + str(n_fav) + "</i>" if k == "fav" else ""}</a>' for k, v in FILTERS.items())
+                    f'{"<i>" + str(total) + "</i>" if k == "" else "<i>" + str(n_fav) + "</i>" if k == "fav" else "<i>" + str(n_hidden) + "</i>" if k == "hidden" else ""}</a>'
+                    for k, v in FILTERS.items() if k != "hidden" or n_hidden or flt == "hidden")
     chips += (f'<form method="get" class="mcf">{f"<input type=hidden name=f value={flt}>" if flt else ""}'
               f'<select name="c" onchange="this.form.submit()" aria-label="{e(t("Kunde"))}"><option value="">{e(t("Kunde: alle"))}</option>{copt}</select></form>')
     intro = e(t("Ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. printlog erkennt es am Namen, am Vorschaubild und an der Druckdatei. Die Designzeit wird einmal beim ersten berechneten Druck berechnet oder auf mehrere verteilt."))
@@ -1049,6 +1077,7 @@ CSS = """
 .mdname input{font-weight:700;width:100%;box-sizing:border-box}.mnl{display:flex;align-items:center;gap:6px}
 .mstar{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 4px;min-height:0}.mstar.on{color:#e3b505}
 .mfor{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.mhid{display:inline-block;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-top:4px}
 .mchips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 .mchips a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;background:var(--card)}
 .mchips a.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:var(--fg);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}

@@ -1071,6 +1071,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 f["spread_n"] = max(2, min(int(n), 999)) if n else None
             if "fav" in form:
                 f["fav"] = 1 if str(form["fav"]) == "1" else None
+            if "hidden" in form:
+                f["hidden"] = 1 if str(form["hidden"]) == "1" else None
             mdl.save_model(store, mid, **f)
         back = str(form.get("back") or "")
         if re.fullmatch(r"models(\?[\w=&%-]*)?", back):
@@ -1341,7 +1343,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not o:
             raise web.HTTPNotFound(text=t("Auftrag nicht gefunden"))
         return _html(od.page_order(store, o, q.get("saved"), bool(q.get("link")), q.get("q"),
-                                   q.get("plate") if re.fullmatch(r"\d+(:\d+)?", q.get("plate") or "") else None))
+                                   q.get("plate") if re.fullmatch(r"\d+(:\d+)?", q.get("plate") or "") else None,
+                                   bool(q.get("again"))))
 
     @routes.post("/orders")
     async def order_create(request: web.Request) -> web.Response:
@@ -1445,6 +1448,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPBadRequest()
         job = int(str(form["job"])) if str(form.get("job") or "").isdigit() else None
         saved, extra = "1", ""
+        if do == "again":
+            new = od.copy_order(store, oid, _customer(form), str(form.get("title") or "").strip())
+            raise web.HTTPSeeOther(f"../order?id={new}&saved={quote(t('Neuer Auftrag aus „{a}“ angelegt.', a=o.get('title') or t('Auftrag')))}")
         if do == "save":
             od.save_order(store, oid, customer_id=_customer(form), title=str(form.get("title") or ""), due=form.get("due"),
                           agreed_price=parse_num(form.get("agreed")), note=str(form.get("note") or "").strip() or None,
