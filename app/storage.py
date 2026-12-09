@@ -451,7 +451,7 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
 
 def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
-    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS
+    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
     from .ui import layout
 
@@ -502,7 +502,8 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'<div class="locs">{cards}</div>')
     body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{SPLIT_CSS if tab == "drucke" else ""}</style>{banner}'
-            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}')
+            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}'
+            + (customer_picker(store.customers()) if tab == "drucke" else ""))
     js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS if tab == "drucke" else "") + TABS_JS
     return layout(t("Lager"), "storage", body, js)
 
@@ -517,7 +518,7 @@ def _id_box(prefix: str, code: str, kind: str) -> str:
 def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
     """Seite eines Lagerorts: alles, was dort liegt (Zubehör mit Foto und Drucke mit verfügbarer Stückzahl)."""
     from .extras import SETTINGS_CSS, accessories
-    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS
+    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data
     from .ui import layout
 
@@ -558,7 +559,7 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 <label>{t("Notiz")}<input name="note" value="{e(loc.get("note") or "")}" maxlength="200" placeholder="{e(t("z. B. Keller, linkes Regal"))}"></label>
 <div class="row"><button class="btn primary">{t("Speichern")}</button><span class="sp" style="flex:1"></span>
 <button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm({e(json.dumps(t("Lagerort löschen? Zubehör und Drucke darin sind danach ohne Lagerort.")))})">🗑 {t("Löschen")}</button></div></form></details>
-{picker_data(store)}{projects_data(store)}"""
+{picker_data(store)}{projects_data(store)}{customer_picker(store.customers())}"""
     return layout(loc["name"], "storage", body, KPICK_JS + LPICK_JS + LPICK_RELOAD_JS + MOVE_JS + SPLIT_JS + TABS_JS)
 
 

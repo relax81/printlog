@@ -1945,7 +1945,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         res = store.give(job_id, customer_id, int(q) if q.isdigit() else 0, part=int(part) if part.isdigit() else None,
                          project_id=int(pj) if pj.isdigit() else None,
                          final_price=parse_num(form.get("price")) if customer_id else None,
-                         handed=bool(form.get("handed")), note=None if customer_id else str(form.get("note") or "").strip() or None)
+                         handed=bool(form.get("handed")), gift=bool(form.get("gift")), note=None if customer_id else str(form.get("note") or "").strip() or None)
         if isinstance(res, str):
             return web.json_response({"ok": False, "error": t(res)})
         return web.json_response({"ok": True, "id": res})
