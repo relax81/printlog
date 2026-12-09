@@ -1,6 +1,6 @@
 {
- "number": null,
- "commit": "afca86f",
- "date": 1796782532,
- "subject": "Version v100 [skip ci]"
+ "number": 101,
+ "commit": "6df4db9",
+ "date": 1796827400,
+ "subject": "Show Give and value for unsplit stock prints without a customer (#101)"
 }
