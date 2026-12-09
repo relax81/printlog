@@ -155,7 +155,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   over a model from a print of its own slicer file or a model of the same name.
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
-  work as usual, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
+  work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
   **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
@@ -821,7 +821,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   einzeln gedrucktes Teil ändert Name und Platten der Position nicht: Eine Freitext-Position mit mehreren Platten übernimmt
   ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
-  Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, danach wandert der
+  Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
   Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
   Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und

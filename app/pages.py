@@ -311,7 +311,15 @@ MOS_CSS = """
 .pjb{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 12%,transparent)}
 """
 
-JOBS_CSS = """
+# Zahlung/Übergabe-Pillen (Druckliste, Detailseite, Auftragsseite)
+BDG_CSS = """
+.bdg{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;
+ border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
+.bdg:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
+"""
+
+JOBS_CSS = BDG_CSS + """
 .jr.proj{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 9%,transparent),transparent 55%);box-shadow:inset 3px 0 0 var(--accent)}
 .jr .mos{width:64px;height:64px;border-radius:12px;cursor:pointer}
 .xp{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font:inherit;font-size:13px;font-weight:700;color:var(--accent);background:none;cursor:pointer;
@@ -437,10 +445,6 @@ a.tag{color:var(--accent)}
 .jp .cb.mb:hover,.jp .cb.mb.open{color:var(--fg)}
 .pop.mpop>div{grid-template-columns:1fr auto;gap:12px}.pop.mpop small{grid-column:auto;margin:0}
 .js{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.bdg{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;
- border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
-.bdg:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
 .jday{display:flex;align-items:baseline;gap:10px;padding:16px 18px 8px;border-bottom:1px solid var(--line);min-width:1100px;
  background:color-mix(in srgb,var(--bg) 55%,var(--card))}
 .jday b{font-size:17px}.jday span{color:var(--muted);font-size:14px}

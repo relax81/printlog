@@ -1480,10 +1480,13 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
 
     # Abschluss
     if st in ("billed", "archived") and o.get("billed"):
+        from .pages import customer_badges
         b = o["billed"]
+        # dieselben Zahlungs-/Übergabe-Pillen wie in der Druckliste, damit beide Wege gleich weit führen
+        pills = customer_badges(b)
+        pills = f'<span class="obdg">{pills}</span>' if pills else ""
         fin = (f'<div class="ofin ok"><span class="ic">🧾</span><div>{e(t("Abgerechnet über"))} '
-               f'<a href="job?id={b["id"]}">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>. '
-               f'{e(t("Zahlung und Übergabe trägst du dort ein."))}</div><span class="sp"></span>'
+               f'<a href="job?id={b["id"]}">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>.</div>{pills}'
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="reopen"><button class="btn">{e(t("Wieder öffnen"))}</button></form></div>')
     elif st == "archived":
         fin = (f'<div class="ofin"><span class="ic">✓</span><div>{e(t("Als erledigt markiert."))}</div><span class="sp"></span>'
@@ -1509,8 +1512,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
               f'<input type="hidden" name="do" value="delete"><button class="btn lnk">🗑 {e(t("Auftrag löschen"))}</button></form>')
     fin = f'<div id="fin">{fin}</div>'
     body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{danger}{_custlist(store)}{_modellist(store)}')
-    return layout(o.get("title") or t("Auftrag"), "orders", f'<style>{CSS}{_calc.CSS}{_parts.CSS}</style>{body}{_calc.dialog(store)}',
-                  ORDER_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS)
+    from .pages import ACT_CSS, ACT_JS, BDG_CSS
+    return layout(o.get("title") or t("Auftrag"), "orders",
+                  f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}</style>{body}{_calc.dialog(store)}',
+                  ORDER_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
 
 
 
@@ -2000,7 +2005,7 @@ CSS = """
 .ocand{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,200px) auto;gap:10px;align-items:center;padding:5px 0;margin:0}
 .ocand img,.ocand .oph{width:38px;height:38px;border-radius:8px;object-fit:cover}.ocand small{display:block;color:var(--muted);font-size:12.5px}
 .ofin{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px dashed var(--line);border-radius:14px;padding:12px 16px;font-size:14px;margin-bottom:14px}
-.ofin.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.ofin .ic{font-size:22px}.ofin>div{flex:1 1 320px}.ofin form{margin:0}
+.ofin.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.ofin .obdg{display:flex;flex-wrap:wrap;gap:8px}.ofin .ic{font-size:22px}.ofin>div{flex:1 1 320px}.ofin form{margin:0}
 .odanger{justify-content:flex-end}
 .oform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:8px 0 14px;padding:14px 16px}
 .oform[hidden]{display:none}.oform label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:600}.oform .w{grid-column:1/-1}
