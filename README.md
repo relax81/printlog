@@ -343,7 +343,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     location, filter by **Available / For customers / Handed over** and by location. Each row shows how many are
     **available** (free, not reserved: after splitting, the rest in stock; without a customer or with “No billing”, the
     whole quantity) and how many are still waiting for customers; **Give …** hands stock to a customer, into a project or
-    writes it off – also for prints without a customer that were never split (they are split quietly on the first give).
+    writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged).
     The **Stock ↗** button in the print list opens this tab, already filtered to *Available*.
   - *Locations* (box, shelf, drawer …) work like customers: type a new one in the picker, pick it again later. A location
     can hold accessories and finished prints, e.g. leftover pieces in stock. Assign it with the **📦 Location** chip in the
@@ -1022,7 +1022,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     zeigt, wie viel **verfügbar** ist (frei, nicht reserviert: nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit
     „Keine Abrechnung“ die ganze Stückzahl) und wie viel noch für Kunden wartet; **Abgeben …** gibt Vorrat an einen Kunden,
     in ein Projekt oder bucht ihn aus – auch bei Drucken ohne Kunde, die nie aufgeteilt wurden (dann wird beim Abgeben
-    still aufgeteilt). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
+    still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
   - *Lagerorte* (Kiste, Regal, Schublade …) funktionieren wie Kunden: im Auswahlfenster neu eintippen, später wieder auswählen.
     In einem Lagerort liegen Zubehör und fertige Drucke, z. B. übrige Stücke aus dem Vorrat. Zuweisen über den Chip
     **📦 Lagerort** im Inventar, auf der Detailseite eines Drucks, unter *Drucke & Vorrat* oder für mehrere Drucke über

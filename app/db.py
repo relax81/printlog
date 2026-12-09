@@ -1166,7 +1166,7 @@ class Store:
 
     def give(self, parent_id: int, customer_id: int | None, qty: int, part: int | None = None,
              final_price: float | None = None, handed: bool = False, note: str | None = None,
-             project_id: int | None = None) -> int | str:
+             project_id: int | None = None, gift: bool = False) -> int | str:
         """Aus dem Vorrat abgeben (mit Kunde), in ein Projekt geben (``project_id``) oder ausbuchen (ohne Kunde).
         Gibt die Anteil-ID oder einen Fehlertext zurück."""
         parent = self.get(parent_id)
@@ -1193,8 +1193,9 @@ class Store:
             avail = st["units"]
         if qty > avail + 1e-6:
             return "Nicht genug im Vorrat"
+        gift = bool(gift and customer_id)  # 🎁 verschenkt: zählt in Kosten/Statistik, wird nicht berechnet
         sid = self._new_share(parent, customer_id, qty, "stock" if customer_id else "out", part=part,
-                              final_price=final_price, job_note=note)
+                              final_price=None if gift else final_price, job_note=note, gift=1 if gift else None)
         if handed and customer_id:
             self.add_handover(sid, qty)
         self.refresh_shares(parent_id)

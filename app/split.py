@@ -729,17 +729,20 @@ SPLIT_JS = r"""
    const lp=el('label','f',_t("Preis €"));const pin=el('input');pin.inputMode='decimal';lp.append(pin);const ph=el('span','hint');lp.append(ph);
    ln.append(lq,lp);gD.append(ln);
    const ck=el('label','ck');const cb=el('input');cb.type='checkbox';cb.checked=true;ck.append(cb,document.createTextNode(' '+_t("gleich als übergeben eintragen")));gD.append(ck);
+   const gk=el('label','ck');const gb=el('input');gb.type='checkbox';gk.append(gb,document.createTextNode(' 🎁 '+_t("als Geschenk (verschenkt, wird nicht berechnet)")));gD.append(gk);
+   gb.onchange=()=>calc();
    const err=el('p','err');gD.append(err);
    const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("Abgeben"));cancel.type=go.type='button';
    ft.append(el('span','sp'),cancel,go);gD.append(ft);
    function suggest(){if(item.unit==null)return null;const m=who&&who.id!=null?(G.margins[String(who.id)]||0):0;
      if(G.mode==='first'&&item.first!=null)return item.first*qty;return withMargin(item.unit,item.uwork,m,!(who&&who.id!=null&&G.wm[String(who.id)]===false))*qty}
    function calc(){sub.textContent=_t("{n} da").replace('{n}',item.max)+(item.unit!=null?' · '+eur(item.unit)+' '+(item.part?_t("Kosten pro Teil"):G.sets?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'');
-     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!pjId;
+     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;gk.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!pjId;
        sub.textContent+=' · '+_t("Kosten ins Projekt")+': '+eur(item.unit!=null?item.unit*qty:null);return}
      if(out){lp.hidden=true}else{lp.hidden=false;
        if(G.mode==='cost'){pin.placeholder=s!=null?s.toFixed(2).replace('.',','):'';if(!touched)pin.value='';ph.textContent=_t("leer = Kosten + Kundenmarge")}
        else{if(!touched)pin.value=s!=null?s.toFixed(2).replace('.',','):'';ph.textContent=G.mode==='first'&&item.first!=null?_t("wie beim ersten Kunden"):_t("Vorschlag, änderbar")}}
+     gk.hidden=out;if(!out&&gb.checked)lp.hidden=true;
      go.textContent=out?_t("Ausbuchen"):_t("Abgeben");go.disabled=!out&&!who;ck.hidden=out}
    pin.oninput=()=>touched=pin.value!=='';
    if(sel)sel.onchange=()=>{item=G.items[+sel.value];st.set(item.max);touched=false;calc()};
@@ -754,7 +757,7 @@ SPLIT_JS = r"""
    go.onclick=()=>{const fd=new FormData();fd.append('qty',qty);if(item.part)fd.append('part',item.part);
      if(pj){if(!pjId)return;fd.append('project_id',pjId)}
      else if(out)fd.append('note',reason.value);else{if(who.id!=null)fd.append('customer_id',who.id);else fd.append('new_name',who.newName);
-       if(pin.value.trim())fd.append('price',pin.value.trim());if(cb.checked)fd.append('handed','1')}
+       if(gb.checked)fd.append('gift','1');else if(pin.value.trim())fd.append('price',pin.value.trim());if(cb.checked)fd.append('handed','1')}
      go.disabled=true;post('api/jobs/'+G.id+'/give',fd,err).finally(()=>go.disabled=false)};
    calc();gBg.hidden=false}
  document.addEventListener('click',ev=>{const b=ev.target.closest('.spgive');if(!b)return;ev.preventDefault();ev.stopPropagation();

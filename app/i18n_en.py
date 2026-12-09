@@ -916,6 +916,7 @@ EN: dict[str, str] = {
     'Anzahl': 'Quantity',
     'Preis €': 'Price €',
     'gleich als übergeben eintragen': 'mark as handed over right away',
+    'als Geschenk (verschenkt, wird nicht berechnet)': 'as a gift (given away, not charged)',
     'Abgeben': 'Give',
     'Kosten pro Teil': 'Cost per part',
     'leer = Kosten + Kundenmarge': 'empty = cost + customer margin',

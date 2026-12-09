@@ -140,3 +140,20 @@ def test_abgeben_ohne_aufteilung() -> None:
     assert p["split"] == 1 and p["customer_id"] is None and store.stock(p)["units"] == 5
     assert isinstance(store.give(frei, None, 9), str)  # nicht genug
     assert isinstance(store.give(kunde, None, 1), str)  # mit Kunde: weiterhin nur über Aufteilen
+
+
+def test_abgeben_kundenauswahl_und_geschenk() -> None:
+    """Lager-Seite bringt die Kundenliste fürs Abgeben mit; Abgeben als Geschenk wird nicht berechnet."""
+    store = _store()
+    dose = lg.location_by_name(store, "Dose")
+    j = _job(store, "Katze")
+    store.update(j, quantity=8, cost_total=4.0)
+    cid = store.customer_by_name("Tom")
+    lg.assign_jobs(store, [j], dose)
+    assert 'id="kdata"' in lg.page_storage(store, "drucke", None)
+    assert 'id="kdata"' in lg.page_location(store, lg.locations(store)[0], None)
+    sid = store.give(j, cid, 2, handed=True, gift=True, final_price=5.0)
+    s = store.get(sid)
+    assert s["gift"] == 1 and s["final_price"] is None and s["customer_id"] == cid
+    out = store.give(j, None, 1, gift=True, note="kaputt")
+    assert not store.get(out).get("gift")
