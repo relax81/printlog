@@ -1,6 +1,6 @@
 {
- "number": 98,
- "commit": "a7a737a",
- "date": 1796705516,
- "subject": "Order grid: show good and open parts of a partial failure, drop 'never printed' once printed (#98)"
+ "number": 100,
+ "commit": "d6e8d36",
+ "date": 1796782526,
+ "subject": "Hide one-off models and repeat old orders (#100)"
 }
