@@ -1170,6 +1170,14 @@ class Store:
         """Aus dem Vorrat abgeben (mit Kunde), in ein Projekt geben (``project_id``) oder ausbuchen (ohne Kunde).
         Gibt die Anteil-ID oder einen Fehlertext zurück."""
         parent = self.get(parent_id)
+        if parent and not parent.get("split") and self.can_give_unsplit(parent):
+            # Druck ohne Kunde, noch nicht aufgeteilt: alles liegt im Vorrat, beim ersten Abgeben still aufteilen
+            if qty < 1:
+                return "Stückzahl fehlt"
+            err = self.set_split(parent_id, [])
+            if err:
+                return err
+            parent = self.get(parent_id)
         if not parent or not parent.get("split"):
             return "nicht aufgeteilt"
         if qty < 1:
@@ -1191,6 +1199,15 @@ class Store:
             self.add_handover(sid, qty)
         self.refresh_shares(parent_id)
         return sid
+
+    def can_give_unsplit(self, j: dict[str, Any]) -> bool:
+        """Nicht aufgeteilter Druck, der trotzdem „Abgeben“ kann: ohne Kunde, nicht in einem Projekt, kein Fehldruck."""
+        if j.get("split") or j.get("kind") == "share" or j.get("customer_id") or j.get("project_id"):
+            return False
+        if j.get("kind") != "project" and self._conn.execute(
+                f"SELECT {Store.SCRAP_SQL} FROM jobs WHERE id = ?", (j["id"],)).fetchone()[0]:
+            return False
+        return True
 
     def _give_project(self, parent: dict[str, Any], project_id: int, qty: int) -> int | str:
         """Stück aus dem Vorrat in ein Projekt geben: gleicher Anteil wie über „Aufteilung ändern“ (share_kind

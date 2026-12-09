@@ -121,3 +121,22 @@ def test_tab_drucke_verfuegbar() -> None:
     html = lg.page_storage(store, "drucke", None)
     assert "Schlüsselanhänger" in html and f'data-l="{kiste}"' in html and "storage?tab=drucke" in html
     assert lg.page_storage(_store(), "drucke", None)  # leer: Hinweis statt Liste
+
+
+def test_abgeben_ohne_aufteilung() -> None:
+    """Druck ohne Kunde mit Lagerort, nie aufgeteilt: „Abgeben …“ und Wert erscheinen, Abgeben teilt still auf."""
+    store = _store()
+    dose = lg.location_by_name(store, "Dose")
+    frei, kunde = _job(store, "Katze"), _job(store, "Halter")
+    store.update(frei, quantity=8, cost_total=4.0)
+    cid = store.customer_by_name("Tom")
+    store.update(kunde, customer_id=cid, quantity=2)
+    lg.assign_jobs(store, [frei, kunde], dose)
+    rows = {j["id"]: lg._print_row(store, j) for j in lg.stored_prints(store)}
+    assert "spgive" in rows[frei] and "Wert" in rows[frei]
+    assert "spgive" not in rows[kunde]
+    assert isinstance(store.give(frei, cid, 3), int)
+    p = store.get(frei)
+    assert p["split"] == 1 and p["customer_id"] is None and store.stock(p)["units"] == 5
+    assert isinstance(store.give(frei, None, 9), str)  # nicht genug
+    assert isinstance(store.give(kunde, None, 1), str)  # mit Kunde: weiterhin nur über Aufteilen
