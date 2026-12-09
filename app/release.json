@@ -1,6 +1,6 @@
 {
- "number": 102,
- "commit": "714d1b9",
- "date": 1796829096,
- "subject": "Show accessories and per-piece price next to raw cost (#102)"
+ "number": 103,
+ "commit": "b2b0fed",
+ "date": 1796832051,
+ "subject": "Show raw cost in the up-front cost calculator (#103)"
 }
