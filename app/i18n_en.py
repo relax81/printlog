@@ -1371,7 +1371,6 @@ EN: dict[str, str] = {
     'Fertig': 'Done',
     'Druck zuordnen': 'Assign print',
     'Abgerechnet über': 'Billed via',
-    'Zahlung und Übergabe trägst du dort ein.': 'Enter payment and hand-over there.',
     'Wieder öffnen': 'Reopen',
     'Der vereinbarte Preis {p} wird Endpreis.': 'The agreed price {p} becomes the final price.',
     'Noch keine Aufträge.': 'No orders yet.',
