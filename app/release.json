@@ -1,6 +1,6 @@
 {
- "number": 103,
- "commit": "b2b0fed",
- "date": 1796832051,
- "subject": "Show raw cost in the up-front cost calculator (#103)"
+ "number": 104,
+ "commit": "103cc6b",
+ "date": 1796855741,
+ "subject": "Fix customer picker in storage give dialog and add gift option (#104)"
 }
