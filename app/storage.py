@@ -401,7 +401,11 @@ def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
     extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
              if j["_status"] == "free" and j["_open"] else "")
     give = ""
-    if j.get("split") and j["_status"] == "free":
+    if j["_status"] == "free" and not j.get("split") and store.can_give_unsplit(j):
+        # Noch nicht aufgeteilt, ohne Kunde: alles ist Vorrat (beim Abgeben wird still aufgeteilt)
+        kids = (j.get("_kids") or store.children([j["id"]]).get(j["id"], [])) if j.get("kind") == "project" else []
+        j = {**j, "_kids": kids, "_stock": store.stock(j, [], kids if j.get("kind") == "project" else None)}
+    if j.get("_stock") and j["_status"] == "free":
         val = stock_value(j, j.get("_kids") or [])
         if val:
             extra += f'<small class="calc">{t("Wert {v}", v=fmt_num(val, 2, "€"))}</small>'
