@@ -426,7 +426,7 @@ a.tag{color:var(--accent)}
 .pop>div i{width:10px;height:10px;border-radius:3px}
 .pop>div b{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .pop small{grid-column:2/-1;margin-top:-4px;font-size:12px;color:var(--muted)}
-.pop .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}.pop .rkr{color:var(--muted)}.pop .rkr b{font-weight:500}.pop .sum b{font-weight:700}
+.pop .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}.pop .rkr{color:var(--muted)}.pop .rkr b{font-weight:500}.pop .rkr.rks span,.pop .rkr.rks b{font-weight:600}.pop .sum b{font-weight:700}
 .jp{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:3px 10px;align-items:baseline;font-size:14px}
 .jp>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jp b{text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
@@ -1276,9 +1276,17 @@ def raw_cost(j: dict[str, Any]) -> float:
 
 
 def raw_line(j: dict[str, Any]) -> str:
-    """Kleine Zeile „Rohkosten …“ unter einer Kosten-Kachel (Einstellung „Rohkosten anzeigen“, sonst per CSS aus)."""
-    return (f'<small class="rk calc" title="{e(t("Rohkosten: nur Filament + Strom"))}">'
-            f'{t("Rohkosten {v}", v=fmt_num(raw_cost(j), 2, "€"))}</small>')
+    """Kleine Zeile(n) „Rohkosten …“ unter einer Kosten-Kachel (Einstellung „Rohkosten anzeigen“, sonst per CSS aus).
+    Mit Zubehör: „Rohkosten x + Zubehör y“ und darunter „= Summe · €/Stk.“; Rohkosten selbst bleiben Filament + Strom."""
+    raw, ext, q = raw_cost(j), j.get("cost_extras") or 0, j.get("quantity") or 1
+    tip = e(t("Rohkosten: nur Filament + Strom"))
+    if ext > 0.004:
+        tot = raw + ext
+        per = " · " + t("{v}/Stk.", v=fmt_num(tot / q, 2, "€")) if q > 1 else ""
+        return (f'<small class="rk calc" title="{tip}">{t("Rohkosten {v} + Zubehör {x}", v=fmt_num(raw, 2, "€"), x=fmt_num(ext, 2, "€"))}</small>'
+                f'<small class="rk rks calc" title="{e(t("Rohkosten mit Zubehör"))}">= {fmt_num(tot, 2, "€")}{per}</small>')
+    per = " · " + t("{v}/Stk.", v=fmt_num(raw / q, 2, "€")) if q > 1 else ""
+    return f'<small class="rk calc" title="{tip}">{t("Rohkosten {v}", v=fmt_num(raw, 2, "€"))}{per}</small>'
 
 
 def _cost_box(j: dict[str, Any], note: str = "") -> str:
@@ -1291,15 +1299,26 @@ def _cost_box(j: dict[str, Any], note: str = "") -> str:
     bar = "".join(f'<i class="{c}" style="flex:{v:.4f}"></i>' for _, c, v, _ in parts if v)
     q = j.get("quantity")
     per = f'<span class="pp">{e(note) if note else _per_piece(j)}</span>' if note or (q and q > 1) else ""
-    raw = raw_cost(j)
-    per += f'<span class="rk calc" title="{e(t("Rohkosten: nur Filament + Strom"))}">{t("roh {v}", v=fmt_num(raw, 2, "€"))}</span>'
+    raw, ext = raw_cost(j), j.get("cost_extras") or 0
+    rtxt = (t("roh {v} + Zub. {x}", v=fmt_num(raw, 2), x=fmt_num(ext, 2, "€")) if ext > 0.004
+            else t("roh {v}", v=fmt_num(raw, 2, "€")))
+    per += f'<span class="rk calc" title="{e(t("Rohkosten: nur Filament + Strom"))}">{rtxt}</span>'
     rows = "".join(
         f'<div><i class="{c}"></i><span>{n}</span><b>{fmt_num(v, 2, "€")}</b><small>{e(sub)}</small></div>'
         for n, c, v, sub in parts
     )
     rows += f'<div class="sum"><i></i><span>{t("Gesamt")}</span><b>{fmt_num(total, 2, "€")}</b>'
     rows += (f'<small>{t("{pp} bei {q} Stück", pp=_per_piece(j), q=q)}</small>' if q and q > 1 else "") + "</div>"
-    rows += f'<div class="rkr calc"><i></i><span>{t("Rohkosten")}</span><b>{fmt_num(raw, 2, "€")}</b><small>{t("nur Filament + Strom")}</small></div>'
+    qq = q if q and q > 1 else 1
+    if ext > 0.004:
+        rows += (f'<div class="rkr calc"><i></i><span>{t("Rohkosten")}</span><b>{fmt_num(raw, 2, "€")}</b><small>{t("nur Filament + Strom")}</small></div>'
+                 f'<div class="rkr calc"><i></i><span>{t("+ Zubehör")}</span><b>{fmt_num(ext, 2, "€")}</b></div>'
+                 f'<div class="rkr rks calc"><i></i><span>{t("= Roh mit Zubehör")}</span><b>{fmt_num(raw + ext, 2, "€")}</b>'
+                 + (f'<small>{t("{pp} bei {q} Stück", pp=t("{v}/Stk.", v=fmt_num((raw + ext) / qq, 2, "€")), q=qq)}</small>' if qq > 1 else "")
+                 + '</div>')
+    else:
+        sub = t("nur Filament + Strom") + (" · " + t("{v}/Stk.", v=fmt_num(raw / qq, 2, "€")) if qq > 1 else "")
+        rows += f'<div class="rkr calc"><i></i><span>{t("Rohkosten")}</span><b>{fmt_num(raw, 2, "€")}</b><small>{sub}</small></div>'
     return (f'<button type="button" class="cb" aria-label="{e(t("Kosten aufschlüsseln"))}"><b>{fmt_num(total, 2, "€")}</b>{per}'
             f'<span class="bar">{bar}</span><span class="pop">{rows}</span></button>')
 
@@ -1837,7 +1856,7 @@ DETAIL_CSS = """
 .kp{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .kp span{display:block;font-size:13px;color:var(--muted);font-weight:600}
 .kp b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
-.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85}
+.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
 .kp.main{border-color:var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent)}
 .kp.main b{color:var(--accent);font-size:32px}
 .prices{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
