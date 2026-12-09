@@ -211,7 +211,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   MakerWorld does not list as compatible are greyed out. Each plate also has its own **printer** dropdown (e.g. legs on
   the A1 mini, multicolour parts on the H2C): as soon as a plate uses a different printer, the table shows **Your split**
   on top (each plate with its printer, ≈ cost per plate shown at the plate) and the price uses it; tapping a printer below
-  puts all plates back on that one. After *Apply* the item keeps the calculation **per plate** instead of averages: a table
+  puts all plates back on that one. Below the costs the *raw cost* (filament + power) shows as well, with accessories
+  *raw cost + accessories = sum* and the raw cost per set or piece. After *Apply* the item keeps the calculation **per plate** instead of averages: a table
   with every plate (preview, parts, printer, time, grams, cost), the total per set and the price; *🧮 Change* reopens the
   calculation, *✕ Remove* brings back the plain fields. On the order page each part shows its estimate (≈ cost, printer)
   until it has been printed, and *Still to print* adds up the plates' own times. This is only the first estimate – the real cost still comes from the actual prints. **How many complete sets?** (one set = every plate printed once,
@@ -881,7 +882,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   (~); Drucker, die MakerWorld nicht als kompatibel nennt, sind ausgegraut. Jede Platte hat außerdem eine eigene
   **Drucker**-Auswahl (z. B. Beine auf dem A1 mini, Mehrfarbiges auf dem H2C): Sobald eine Platte auf einem anderen Drucker
   liegt, zeigt die Tabelle oben **Deine Aufteilung** (jede Platte mit ihrem Drucker, ≈ Kosten pro Platte an der Platte) und
-  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Nach *Übernehmen*
+  der Preis rechnet damit; ein Tipp auf einen Drucker darunter setzt alle Platten wieder auf ihn. Unter den Kosten stehen auch die *Rohkosten* (Filament + Strom), mit Zubehör als
+  *Rohkosten + Zubehör = Summe*, und der Rohpreis pro Satz bzw. Stück. Nach *Übernehmen*
   behält die Position die Kalkulation **pro Platte** statt Durchschnittswerten: eine Tabelle mit jeder Platte (Vorschau,
   Teile, Drucker, Zeit, Gramm, Kosten), der Summe pro Satz und dem Preis; *🧮 Ändern* öffnet die Kalkulation wieder,
   *✕ Entfernen* holt die einfachen Felder zurück. Auf der Auftragsseite zeigt jedes Teil seine Schätzung (≈ Kosten,
