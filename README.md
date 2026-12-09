@@ -307,6 +307,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - *Printer* depreciation and maintenance per 1000 print hours.
   - *Raw cost* – filament + electricity only, without printer, accessories, labour and margins – appears as a small grey line
     below the costs in the print list, print page, statistics and customer page (handy for prints just for yourself).
+    If the print has accessories, they are added right after it (*raw cost 0.84 € + accessories 3.30 € = 4.14 €*), and with more
+    than one piece the raw cost per piece follows (*0.41 €/pc.*); the cost popup in the list shows the same steps.
     Never on receipts or PDFs; switch it off under *Settings → View → Raw cost*.
 - **Labour and accessories** – a **Labour & accessories** box on the print page adds what a print costs beyond the printer:
   - *Labour* with − / + steppers: preparation per plate (slicing, plate, starting the print), post-processing per piece
@@ -981,6 +983,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   - *Drucker*: Abschreibung und Wartung pro 1000 Druckstunden.
   - *Rohkosten* – nur Filament + Strom, ohne Drucker, Zubehör, Arbeit und Margen – stehen als kleine graue Zeile unter den
     Kosten in Druckliste, Detailseite, Statistik und auf der Kundenseite (praktisch für Drucke nur für dich selbst).
+    Hat der Druck Zubehör, steht es gleich dahinter (*Rohkosten 0,84 € + Zubehör 3,30 € = 4,14 €*), bei mehr als einem Stück
+    folgt der Rohpreis pro Stück (*0,41 €/Stk.*); das Kosten-Popup in der Liste zeigt dieselben Schritte.
     Nie auf Bon oder PDF; abschalten unter *Einstellungen → Ansicht → Rohkosten*.
 - **Arbeit & Zubehör** – ein Kasten **Arbeit & Zubehör** in der Übersicht eines Drucks rechnet ein, was über den Drucker hinaus anfällt:
   - *Arbeitszeit* mit − / + Steppern: Vorbereitung pro Platte (Slicen, Platte, Druck starten), Nachbearbeitung pro Stück
