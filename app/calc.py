@@ -312,7 +312,7 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
             m_en = (m_en or 0) + en
         if pc is not None:
             m_pc = (m_pc or 0) + pc
-        plate_costs.append({"printer": pr["key"] if pr else None, "total": fc + (en or 0) + (pc or 0)})
+        plate_costs.append({"printer": pr["key"] if pr else None, "total": fc + (en or 0) + (pc or 0), "raw": fc + (en or 0)})
     if sel and any(o is not None and o["key"] != sel["key"] for o in own):
         names = []
         for x in plate_costs:
@@ -332,6 +332,9 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
     keep = [plate_stock(p, n) for p, n in zip(plates, counts)]
     stock_cost = sum(c["total"] * n * k for c, n, k in zip(plate_costs, counts, keep))
     cost = (sum(c["total"] * n for c, n in zip(plate_costs, counts)) - stock_cost + extras) if plate_costs else per_set * sets + extras
+    # Rohkosten (nur Filament + Strom) im gleichen Umfang wie „Kosten“: ohne Drucker, Zubehör und Vorrat
+    raw = (sum(c["raw"] * n * (1 - k) for c, n, k in zip(plate_costs, counts, keep)) if plate_costs
+           else ((sel["filament"] or 0) + (sel["energy"] or 0) if sel else fil_cost) * sets)
     work = (_num(d.get("work_min")) or 0) / 60 * (prm.get("work_rate") or 0) * sets
     m = next((x for x in prm["margins"] if x["key"] == d.get("margin")), None)
     price = _extras.sell_price(cost, work, m["pct"] if m else 0, bool(m and m["work"]))
@@ -342,7 +345,7 @@ def quote(store: Store, d: dict[str, Any], prm: dict[str, Any] | None = None) ->
             "n_plates": len(plates), "sets": sets, "pieces": pieces, "counts": counts, "prints": sum(counts), "stock_cost": stock_cost,
             "stock_sets": sum(min(max(0, int(_num(p.get("stock")) or 0)), n * plate_yield(p)) for p, n in zip(plates, counts)),
             "extra_prints": sum(counts) - sets * len(plates),
-            "minutes_total": sum((_num(p.get("minutes")) or 0) * n for p, n in zip(plates, counts)), "per_set": per_set, "extras": extras, "cost": cost,
+            "minutes_total": sum((_num(p.get("minutes")) or 0) * n for p, n in zip(plates, counts)), "per_set": per_set, "extras": extras, "cost": cost, "raw": raw,
             "work": work, "price": price, "margin": m["label"] if m else None,
             "per_piece": (price if price is not None else cost) / (sets * pieces),
             "kwh_price": kp, "work_rate": prm.get("work_rate")}
@@ -590,7 +593,7 @@ table.kcmp tr.nc td{color:var(--muted)}
 .kopts label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}.kopts input,.kopts select{min-width:0}
 .ktot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
 .ktot>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.ktot span{display:block;font-size:13px;color:var(--muted)}
-.ktot b{font-size:21px;font-variant-numeric:tabular-nums}.ktot small{display:block;font-size:12px;color:var(--muted)}.ktot .acc b{color:var(--accent)}
+.ktot b{font-size:21px;font-variant-numeric:tabular-nums}.ktot small{display:block;font-size:12px;color:var(--muted)}.ktot small.rk{opacity:.85;margin-top:2px}.ktot small.rks{margin-top:0;font-weight:600}.ktot .acc b{color:var(--accent)}
 .khint{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.4}.khint.warn{color:var(--warn)}
 .kacts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}.kinto{display:flex;gap:8px;flex-wrap:wrap}
 .kacts[hidden]{display:none}
@@ -744,7 +747,10 @@ function init(root,opt){opt=opt||{};const P=JSON.parse(root.dataset.kc),body=roo
   const hw=(Q.sets===1?_t("1 Satz"):_t("{n} Sätze").replace('{n}',Q.sets))+(Q.extra_prints>0?' + '+(Q.extra_prints===1?_t("1 Platte extra"):_t("{n} Platten extra").replace('{n}',Q.extra_prints)):Q.extra_prints<0?' − '+(Q.extra_prints===-1?_t("1 Platte weniger"):_t("{n} Platten weniger").replace('{n}',-Q.extra_prints)):'')
    +' · '+(Q.prints===1?_t("1 Platte drucken"):_t("{n} Platten drucken").replace('{n}',Q.prints));
   const vr=Q.stock_cost>0.004?' · 📦 '+_t("Vorrat {v}, nicht berechnet").replace('{v}',eur(Q.stock_cost)):'';
-  body.querySelector('.ktot').innerHTML=`<div><span>${esc(many?_t("Kosten gesamt"):_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${S.plates.filter(p=>p.on).length>1||many?esc(hw+vr):(vr?esc(vr.slice(3)):Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small></div>
+  const rsum=(Q.raw||0)+(Q.extras||0),rper=Q.pieces>1&&per>1?' · '+_t("{v}/Stk.").replace('{v}',eur(rsum/per)):Q.sets>1?' · '+eur(rsum/Q.sets)+' / '+_t("Satz"):'';
+  const rk=Q.raw==null?'':Q.extras>0.004?`<small class="rk" title="${esc(_t("Rohkosten: nur Filament + Strom"))}">${esc(_t("Rohkosten {v} + Zubehör {x}").replace('{v}',eur(Q.raw)).replace('{x}',eur(Q.extras)))}</small><small class="rk rks">= ${esc(eur(rsum)+rper)}</small>`
+   :`<small class="rk" title="${esc(_t("Rohkosten: nur Filament + Strom"))}">${esc(_t("Rohkosten {v}").replace('{v}',eur(Q.raw))+rper)}</small>`;
+  body.querySelector('.ktot').innerHTML=`<div><span>${esc(many?_t("Kosten gesamt"):_t("Kosten"))}</span><b>${eur(Q.cost)}</b><small>${S.plates.filter(p=>p.on).length>1||many?esc(hw+vr):(vr?esc(vr.slice(3)):Q.extras?esc(_t("inkl. Zubehör")):'&nbsp;')}</small>${rk}</div>
    <div><span>${esc(_t("Arbeit"))}</span><b>${eur(Q.work)}</b><small>${Q.work_rate?esc(eur(Q.work_rate)+' / h'):esc(_t("kein Stundensatz"))}</small></div>
    <div class="acc"><span>${esc(Q.margin?_t("Preis mit Marge"):_t("Preis ohne Marge"))}</span><b>${eur(Q.price)}</b><small>${Q.sets>1&&Q.price!=null?esc(eur(Q.price/Q.sets)+' / '+_t("Satz")):per>1?esc(eur(Q.per_piece)+' / '+_t("Stk.")):'&nbsp;'}</small></div>`;
   const w=[];if(Q.no_price.length)w.push(_t("Kein Preis für:")+' '+Q.no_price.join(', '));if(!Q.kwh_price)w.push(_t("Noch kein Strompreis aus bisherigen Drucken, Strom fehlt."));

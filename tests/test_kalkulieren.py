@@ -102,6 +102,7 @@ def test_kosten_je_drucker() -> None:
     assert abs(a["energy"] - 0.06) < 1e-9 and abs(a["printer"] - 0.2) < 1e-9 and a["compat"] is False
     assert q["detected"] == "h2s" and q["sel"] == "h2s" and q["cheapest"] == "h2s"  # A1 mini laut Liste nicht kompatibel
     assert abs(q["cost"] - 7.5) < 1e-9 and abs(q["per_piece"] - 7.5 / 6) < 1e-9 and q["price"] is not None
+    assert abs(q["raw"] - 6.3) < 1e-9  # Rohkosten: (3,00 Filament + 0,15 Strom) × 2 Sätze, ohne Drucker
     # anderer Drucker gewählt, Platte abgewählt zählt nicht
     d["printer"] = "a1m"
     d["plates"].append({"on": False, "minutes": 999, "fil": [{"key": "PLA", "grams": 999}]})
