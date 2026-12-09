@@ -1,6 +1,6 @@
 {
- "number": 101,
- "commit": "6df4db9",
- "date": 1796827400,
- "subject": "Show Give and value for unsplit stock prints without a customer (#101)"
+ "number": 102,
+ "commit": "714d1b9",
+ "date": 1796829096,
+ "subject": "Show accessories and per-piece price next to raw cost (#102)"
 }
