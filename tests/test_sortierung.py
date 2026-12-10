@@ -6,6 +6,7 @@ Aufruf: python -m pytest tests
 import sys
 import tempfile
 import time
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -40,7 +41,9 @@ def _setup() -> tuple[Store, int]:
     store = Store(Path(tempfile.mkdtemp()) / "t.db")
     alt = _job(store, "Alt", 8 * DAY, 9.0)
     _job(store, "Mitte", 3 * DAY, 1.0)
-    neu = _job(store, "Neu im Projekt", 2 * 3600, 4.0)
+    # Neuester Druck muss heute liegen, auch kurz nach Mitternacht (sonst wäre „vor 2 h“ gestern)
+    since_midnight = time.time() - datetime.combine(date.today(), datetime.min.time()).timestamp()
+    neu = _job(store, "Neu im Projekt", min(2 * 3600, max(1.0, since_midnight / 2)), 4.0)
     pid = store.create_project([alt, neu], name="Projekt", quantity=1)
     _job(store, "Gestern", DAY, 2.0)
     return store, pid
