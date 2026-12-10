@@ -203,7 +203,114 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
                 if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"])
     n_jobs = sum(len(i["jobs"]) for i in o["items"])
     return {"qty": qty, "done": done, "rest_min": rest_min, "plates": plates, "price": price, "missing": missing,
-            "spent": spent, "hours": hours, "n_jobs": n_jobs}
+            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs}
+
+
+# ---- Kosten im Detail (aufklappbar unter den Kennzahlen) ---------------------------------
+
+def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
+    """Tatsächliche Kosten aller zugeordneten Drucke, nach Art aufgeteilt (wie das Kosten-Popup der Druckliste)."""
+    js = [j for i in o["items"] for j in i["jobs"]]
+    s = {"kwh": 0.0, "grams": 0.0, "power": 0.0, "filament": 0.0, "printer": 0.0, "extras": 0.0, "work": 0.0,
+         "fail": 0.0, "n_fail": 0, "n": len(js), "has_kwh": False}
+    for j in js:
+        s["power"] += j.get("cost") or 0
+        s["filament"] += j.get("cost_filament") or 0
+        s["printer"] += j.get("cost_printer") or 0
+        s["extras"] += j.get("cost_extras") or 0
+        s["work"] += j.get("cost_work") or 0
+        if j.get("kwh") is not None:
+            s["kwh"] += j["kwh"]
+            s["has_kwh"] = True
+        g = j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")
+        s["grams"] += g or 0
+        full = (j.get("cost_total") or 0) + (j.get("cost_work") or 0)
+        if j.get("is_scrap"):
+            s["fail"] += full
+            s["n_fail"] += 1
+        elif partial(j):
+            s["fail"] += full * min(max(j.get("fail_share") or 0, 0), 1)
+            s["n_fail"] += 1
+    s["base"] = sum((j.get("cost_total") or 0) for j in js)
+    s["total"] = s["base"] + s["work"]
+    s["raw"] = s["power"] + s["filament"]
+    return s
+
+
+def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: float | None, price_sub: str, all_sets: bool) -> str:
+    """Aufklappbarer Kasten „Kosten im Detail“: Strom, Filament, Drucker, Zubehör, Arbeit, Rohkosten, Margen und Gewinn
+    der bisher gedruckten Drucke, daneben die Schätzung für den ganzen Auftrag. Im Diskret-Modus ausgeblendet (.calc)."""
+    from .pages import margins
+    a = actual_costs(o)
+    if not a["n"] and not est["price"]:
+        return ""
+    eur = lambda v: fmt_num(v, 2, "€")  # noqa: E731
+
+    def row(cls: str, name: str, sub: str, v: float) -> str:
+        return f'<div class="cdr"><i class="{cls}"></i><span>{e(name)}<small>{e(sub)}</small></span><b>{eur(v)}</b></div>'
+
+    left = ""
+    if a["n"]:
+        left += row("c-str", t("Strom"), fmt_num(a["kwh"], 3, "kWh") if a["has_kwh"] else t("kein Zählerstand"), a["power"])
+        left += row("c-fil", t("Filament"), fmt_num(a["grams"], 1, "g"), a["filament"])
+        left += row("c-dru", t("Drucker"), t("Abschreibung + Wartung"), a["printer"])
+        if a["extras"] > 0.004:
+            left += row("c-zub", t("Zubehör"), t("Ringe, Magnete, Posten …"), a["extras"])
+        if a["work"] > 0.004:
+            left += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), a["work"])
+        left += f'<div class="cdr sum"><i></i><span>{e(t("Selbstkosten"))}</span><b>{eur(a["total"])}</b></div>'
+        if a["n_fail"]:
+            left += (f'<div class="cdr sub"><i></i><span>{e(tn(a["n_fail"], "davon {n} Fehldruck", "davon {n} Fehldrucke"))}</span>'
+                     f'<b class="bad">{eur(a["fail"])}</b></div>')
+        n = est["done"] or 0
+        unit = t("Satz") if all_sets else t("Stk.")
+        per = (lambda v: " · " + t("{v}/{u}", v=eur(v / n), u=unit)) if n > 1 else (lambda v: "")
+        if a["extras"] > 0.004:
+            tot = a["raw"] + a["extras"]
+            left += (f'<div class="cdr rkr"><i></i><span>{e(t("Rohkosten"))}<small>{e(t("nur Filament + Strom"))}</small></span><b>{eur(a["raw"])}</b></div>'
+                     f'<div class="cdr rkr"><i></i><span>{e(t("+ Zubehör"))}</span><b>{eur(a["extras"])}</b></div>'
+                     f'<div class="cdr rkr rks"><i></i><span>{e(t("= Roh mit Zubehör"))}<small>{e(per(tot).lstrip(" ·"))}</small></span><b>{eur(tot)}</b></div>')
+        else:
+            left += (f'<div class="cdr rkr"><i></i><span>{e(t("Rohkosten"))}<small>{e(t("nur Filament + Strom") + per(a["raw"]))}</small></span>'
+                     f'<b>{eur(a["raw"])}</b></div>')
+    else:
+        left = f'<p class="muted">{e(t("Noch nichts gedruckt."))}</p>'
+
+    # Preise: Kundenmarge, sonst die allgemeinen Margen – auf die tatsächlichen Kosten
+    right, hint_gain = "", ""
+    if a["n"]:
+        if o.get("customer_margin"):
+            mg = [(t("Kundenmarge"), o["customer_margin"], bool(o.get("customer_work")))]
+        else:
+            mg = [(m[0], m[1], m.work) for m in margins(store)]
+        for name, pct, wo in mg:
+            p = _extras.sell_price(a["base"], a["work"], pct, wo)
+            right += (f'<div class="cdr"><i></i><span>{e(name)} <small class="pct">+{fmt_input(pct)} %</small>'
+                      f'<small>{e(t("auf die Kosten bisher"))}</small></span><b>{eur(p)}</b></div>')
+    if est["price"] is not None or est.get("cost_est"):
+        right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}'
+                  f'<small>{e(t("Selbstkosten {v}", v=eur(est["cost_est"])))}</small></span>'
+                  f'<b>{eur(est["price"]) if est["price"] is not None else "–"}</b></div>')
+    if o.get("gift"):
+        right += (f'<div class="cdr sum"><i></i><span>🎁 {e(t("Geschenk"))}<small>{e(t("Kosten, nicht im Gewinn"))}</small></span>'
+                  f'<b class="bad">−{eur(a["total"])}</b></div>')
+    elif price is not None:
+        right += f'<div class="cdr sum"><i></i><span>{e(t("Preis"))}<small>{e(price_sub)}</small></span><b class="acc">{eur(price)}</b></div>'
+        # Noch nicht alles gedruckt: Gewinn gegen die geschätzten Selbstkosten des ganzen Auftrags (sonst wirkt er zu hoch)
+        early = est["done"] < est["qty"] and o.get("state") not in ("billed", "archived") and est.get("cost_est")
+        base = max(est["cost_est"], a["total"]) if early else a["total"]
+        if a["n"] or early:
+            gain = price - base
+            pct = f' · {fmt_num(gain / base * 100, 0, "%")} {t("auf die Selbstkosten")}' if base > 0 else ""
+            sub = t("Preis − geschätzte Selbstkosten") if early else t("Preis − Selbstkosten bisher")
+            right += (f'<div class="cdr gain"><i></i><span>{e(t("Gewinn") + (" ≈" if early else ""))}<small>{e(sub + pct)}</small></span>'
+                      f'<b class="{"ok" if gain >= 0 else "bad"}">{eur(gain)}</b></div>')
+            hint_gain = (t("Gewinn ≈ {v}", v=eur(gain)) if early else t("Gewinn {v}", v=eur(gain)))
+    summ = t("Kosten im Detail")
+    hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] else "", hint_gain) if x) or t("Schätzung")
+    return (f'<details class="ocd calc"><summary><b>{e(summ)}</b><small>{e(hint)}</small><span class="sp"></span>▾</summary>'
+            f'<div class="cdg"><div><h4>{e(t("Bisher gedruckt"))}<small>{e(tn(a["n"], "{n} Druck", "{n} Drucke"))}</small></h4>{left}</div>'
+            f'<div><h4>{e(t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
 
 
 def top_customers(store: Store) -> dict[int, tuple[int, str, int]]:
@@ -1359,6 +1466,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
           f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em></div>'
           f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b><em>{e(price_sub)}</em></div></div>')
+    kp += cost_detail(store, o, est, price, price_sub, all_sets)
 
     # Positionen
     prs = _calc_printers(store)
@@ -2060,6 +2168,21 @@ CSS = """
  .oboard{grid-template-columns:1fr}.ocol{display:none;padding:6px}.ocol.on{display:block}.ocol>h3{display:none}
  .okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oform{grid-template-columns:1fr}.oaddf{grid-template-columns:minmax(0,1fr) 70px}.oaddf .ourl,.oaddf button.primary{grid-column:1/-1}.oaddf .kcalc{grid-column:1/-1}.oitem{margin-left:0}.omg{grid-template-columns:repeat(2,minmax(0,1fr))}.ocand{grid-template-columns:38px minmax(0,1fr) auto}.ocand select{grid-column:2}
  .corow{grid-template-columns:minmax(0,1fr) auto}.corow .obar,.corow>span:nth-child(3){display:none}}
+
+.ocd{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:-4px 0 14px}
+.ocd>summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;padding:8px 13px;cursor:pointer;list-style:none;font-size:13.5px;color:var(--muted)}
+.ocd>summary::-webkit-details-marker{display:none}.ocd>summary b{color:var(--fg);font-weight:600;white-space:nowrap}.ocd>summary small{font-size:12.5px}
+.ocd[open]>summary{border-bottom:1px solid var(--line)}.ocd .sp{flex:1}
+.cdg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px;padding:10px 13px 12px}
+.cdg h4{margin:0 0 4px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;display:flex;gap:8px;align-items:baseline}
+.cdg h4 small{text-transform:none;letter-spacing:0;font-weight:400}
+.cdr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:4px 0;font-size:13.5px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.cdr:first-of-type{border-top:0}.cdr>i{width:10px;height:10px;border-radius:3px;align-self:center}.cdr b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cdr small{display:block;color:var(--muted);font-size:12px}.cdr small.pct{display:inline}.cdr.sum{font-weight:600;border-top:1px solid var(--line)}.cdr.sum small{font-weight:400}
+.cdr.sub,.cdr.rkr{font-size:12.5px;color:var(--muted)}.cdr.rkr b{font-weight:500}.cdr.rks{color:var(--fg)}
+.cdr b.acc{color:var(--accent)}.cdr b.ok{color:var(--ok)}.cdr b.bad{color:var(--bad)}.cdr.gain b{font-size:15px}
+.cdr .c-str,.cdr i.c-str{background:var(--s4)}.cdr i.c-fil{background:var(--s3)}.cdr i.c-dru{background:var(--s7)}.cdr i.c-zub{background:var(--s5)}.cdr i.c-arb{background:var(--s2)}
+@media (max-width:700px){.cdg{grid-template-columns:1fr;gap:12px}}
 
 .pbox{margin:-4px 0 12px 62px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--fg) 2%,var(--card))}
 .ptot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;margin-bottom:6px}
