@@ -1,6 +1,6 @@
 {
- "number": 105,
- "commit": "bd815c2",
- "date": 1796856885,
- "subject": "Show payment and hand-over pills on billed order page (#105)"
+ "number": 106,
+ "commit": "f924652",
+ "date": 1796866301,
+ "subject": "Recognise the plate by name for order prints without a plate number (#106)"
 }
