@@ -1,6 +1,6 @@
 {
- "number": 106,
- "commit": "f924652",
- "date": 1796866301,
- "subject": "Recognise the plate by name for order prints without a plate number (#106)"
+ "number": 107,
+ "commit": "b6a1c0c",
+ "date": 1796866456,
+ "subject": "Make sort test independent of time of day (#107)"
 }
