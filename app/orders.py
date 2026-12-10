@@ -554,22 +554,13 @@ def candidates(store: Store, o: dict[str, Any], limit: int = 12, q: str | None =
 def guess_plate(store: Store, item: dict[str, Any], job: dict[str, Any]) -> int | None:
     """Welche Platte der Position ist dieser Druck? Plattenname im Druck- oder Dateinamen („…_Beine“ → „Beine“),
     sonst die Teile des Drucks, wenn sie zu den Platten passen."""
-    from . import models as mdl
     from . import parts as _parts
 
     sm = item.get("pl")
     if not sm:
         return None
     nums = [p["plate"] for p in sm["plates"]]
-    text = " ".join(mdl.normalize(job.get(k)) for k in ("task_name", "gcode_file") if job.get(k))
-    best, size = None, 0
-    for p in sm["plates"]:
-        if not p.get("named"):
-            continue
-        words = [w for w in re.split(r"[^\wäöüß]+", mdl.normalize(p["name"])) if len(w) >= 3]
-        hit = sum(1 for w in words if w in text)
-        if hit and hit > size:
-            best, size = p["plate"], hit
+    best = _plates.name_plate(sm["plates"], job)
     if best:
         return best
     if same_file(item.get("slicer_file"), job.get("gcode_file")) or (item.get("model_id") and item["model_id"] == job.get("model_id")):

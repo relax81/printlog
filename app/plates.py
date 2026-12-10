@@ -187,6 +187,27 @@ def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def name_plate(plates: list[dict[str, Any]], job: dict[str, Any]) -> int | None:
+    """Platte am Namen erkennen: Plattenname im Druck- oder Dateinamen („…_Antler tips“ → „Antler tips“).
+
+    Meiste Treffer gewinnt, bei Gleichstand der Name, der am vollständigsten vorkommt („Legs“ vor „Hind legs“)."""
+    from . import models as mdl
+
+    text = " ".join(mdl.normalize(job.get(k)) for k in ("task_name", "gcode_file") if job.get(k))
+    if not text:
+        return None
+    best, score = None, (0, 0.0)
+    for p in plates:
+        if not p.get("named"):
+            continue
+        words = [w for w in re.split(r"[^\wäöüß]+", mdl.normalize(p["name"])) if len(w) >= 3]
+        hit = sum(1 for w in words if w in text)
+        sc = (hit, hit / len(words) if words else 0.0)
+        if hit and sc > score:
+            best, score = p["plate"], sc
+    return best
+
+
 def has_plates(store: Store, model_id: int | None) -> bool:
     return bool(model_id) and len(model_plate_numbers(store, model_id)) >= 2
 
@@ -265,8 +286,15 @@ def grid(store: Store, item: dict[str, Any], plates: list[dict[str, Any]] | None
             elif st == "done":
                 extra[c] += 1
                 extra_jobs[c].append(j)
-    for j in loose:  # ohne Plattennummer: erstes offenes Feld
-        cell = next(((s, p) for p in nums for s in range(1, qty + 1) if g[(s, p)]["state"] == "open"), None)
+    for j in loose:  # ohne Plattennummer: Platte am Namen erkennen, sonst erstes offenes Feld
+        hit = name_plate(plates, j)
+        cell = next(((s, hit) for s in range(1, qty + 1) if g[(s, hit)]["state"] == "open"), None) if hit else None
+        if hit and not cell:  # diese Platte ist schon voll: zählt als zusätzlicher Druck, nicht als andere Platte
+            if j["state"] == "done":
+                extra[hit] += 1
+                extra_jobs[hit].append(j)
+            continue
+        cell = cell or next(((s, p) for p in nums for s in range(1, qty + 1) if g[(s, p)]["state"] == "open"), None)
         if not cell:
             break
         g[cell] = {"state": "done" if j["state"] == "done" else "running", "job": j, "loose": True}
@@ -358,6 +386,9 @@ def needs_job(store: Store, item: dict[str, Any], job: dict[str, Any]) -> bool:
         return True
     nums = {p["plate"] for p in sm["plates"]}
     cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
+    if not cols:
+        hit = name_plate(sm["plates"], job)
+        cols = [hit] if hit else []
     if not cols:
         return bool(sm["grid"]["open"] or sm["grid"].get("extra_open"))
     return any(p in cols for _s, p in sm["grid"]["open"]) or any(p in cols for p in sm["grid"].get("extra_open") or {})
