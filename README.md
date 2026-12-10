@@ -176,7 +176,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   plates. The item then counts sets, and a table *plate × set* shows each field as done, running, open, *from stock* or
   *not needed* – a tap on a field opens a small menu: print, take from stock or not needed. Plates in a **choice group**
   (e.g. “Design” A or B) are alternatives: one per set, pick the other one with *Choose for set n*. New prints are assigned to the plate they belong to, and only
-  while that plate is still needed. *From stock* fields are booked out of stock for the customer at **To billing**
+  while that plate is still needed. Without a plate number (e.g. a plain .gcode sent from the slicer) the plate is
+  recognised by its name in the print name (“…_Antler tips” → plate “Antler tips”). *From stock* fields are booked out of stock for the customer at **To billing**
   (at 0 € when an agreed price is set). Plate names and groups are set under *Edit parts* and apply to every order
   with that model.
   **Parts instead of plate numbers:** the rows of the table are really *parts* of a set (e.g. “Arms + hands”, “Legs”).
@@ -845,7 +846,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Vorrat* oder *nicht nötig* – ein Tipp auf ein Feld öffnet ein kleines Menü: drucken, aus Vorrat nehmen oder nicht nötig.
   Platten einer **Auswahlgruppe** (z. B. „Design“ A oder B) stehen zur Wahl: eine pro Satz, die andere wählst du mit
   *Für Satz n wählen*. Neue Drucke werden der Platte
-  zugeordnet, zu der sie gehören, und nur solange diese Platte noch gebraucht wird. Felder *aus Vorrat* bucht **Zur
+  zugeordnet, zu der sie gehören, und nur solange diese Platte noch gebraucht wird. Ohne Plattennummer (z. B. reines
+  .gcode aus dem Slicer) erkennt printlog die Platte an ihrem Namen im Drucknamen („…_Antler tips“ → Platte „Antler tips“). Felder *aus Vorrat* bucht **Zur
   Abrechnung** für den Kunden aus dem Vorrat aus (zu 0 €, wenn ein Preis vereinbart ist). Plattennamen und Gruppen stellst
   du unter *Teile bearbeiten* ein, sie gelten für alle Aufträge mit diesem Modell.
   **Teile statt Plattennummern:** Die Zeilen der Tabelle sind eigentlich *Teile* eines Satzes (z. B. „Arme + Hände“,
