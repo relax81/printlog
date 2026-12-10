@@ -1,6 +1,6 @@
 {
- "number": 107,
- "commit": "b6a1c0c",
- "date": 1796866456,
- "subject": "Make sort test independent of time of day (#107)"
+ "number": 108,
+ "commit": "2824e20",
+ "date": 1796882033,
+ "subject": "Show the printer of each plate in the order view (#108)"
 }
