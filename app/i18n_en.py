@@ -2118,4 +2118,7 @@ EN: dict[str, str] = {
     "Mit ↻ Nochmal wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel.": "With ↻ Again an old order becomes a template: same items, new customer or title.",
     "Suchen: Titel, Kunde, Modell …": "Search: title, customer, model …",
     "Neuer Auftrag aus „{a}“ angelegt.": "New order created from “{a}”.",
+    "geplant: {p}": "planned: {p}",
+    "Drucker:": "Printer:",
+    "{n} offen": "{n} open",
 }

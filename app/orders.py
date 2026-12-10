@@ -1552,9 +1552,10 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 f'<input name="n_plates" inputmode="numeric" class="num" placeholder="{e(t("Anzahl"))}" aria-label="{e(t("Anzahl Platten"))}" '
                 f'value="{i.get("n_plates") or ""}"><button class="btn sm">▦ {e(t("Pro Platte verfolgen"))}</button></form>')
     plates, g, qty = sm["plates"], sm["grid"]["cells"], int(i["qty"])
-    names = {}
-    from .ui import printer_names
+    from .ui import printer_colors, printer_names
     names = printer_names(store)
+    pcols = printer_colors(store)
+    by_pr: dict[str, list[int]] = {}  # Drucker → [offene Platten, Restminuten] für die Leiste über der Tabelle
     head = "".join(f'<th class="c">{e(t("Satz {n}", n=s))}</th>' for s in range(1, qty + 1))
     order = [p for p in plates if not p["grp"]]
     groups: dict[str, list[dict[str, Any]]] = {}
@@ -1570,11 +1571,8 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             meta.append("~" + fmt_hours(p["min"] / 60))
         if p["g"]:
             meta.append(fmt_num(p["g"], 0, "g"))
-        if p.get("est"):  # Schätzung aus der Kalkulation: Kosten und Drucker dazu
-            if p["cost"] is not None:
-                meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
-            if p.get("est_printer"):
-                meta.append(names.get(p["est_printer"], p["est_printer"]))
+        if p.get("est") and p["cost"] is not None:  # Schätzung aus der Kalkulation: Kosten dazu
+            meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         printed = any(g[(s, p["plate"])]["state"] in ("done", "running") or "miss" in g[(s, p["plate"])]
@@ -1637,6 +1635,12 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             need += st in ("done", "running", "open")
             done += st == "done"
             stock += st == "stock"
+        pr, plan = _plate_printer(p, [g[(s, p["plate"])] for s in range(1, qty + 1)])
+        if pr:
+            n_open = sum(g[(s, p["plate"])]["state"] == "open" for s in range(1, qty + 1))
+            acc = by_pr.setdefault(pr, [0, 0])
+            acc[0] += n_open
+            acc[1] += n_open * (p["min"] or 0)
         ex = p.get("extra", 0)
         if ex > 0:  # aus der Kalkulation: diese Platte öfter als Sätze
             k = sm["grid"].get("extra_open", {}).get(p["plate"], 0)
@@ -1658,7 +1662,13 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 part = f' <span class="ptag">🔗 {e(pm["name"])}</span>'
         img = f'<img class="pimg" src="images/{e(p["thumb"])}" alt="" loading="lazy">' if p.get("thumb") else ""
         parts = f'<small class="pparts">{e(t("Teile:"))} {e(p["parts"])}</small>' if p.get("parts") and p["parts"] != p["name"] else ""
-        return (f'<tr><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{part}{parts}'
+        pill, attr = "", ""
+        if pr:
+            tip = t("geplant: {p}", p=names.get(plan, plan)) if plan and plan != pr else t("Drucker")
+            pill = (f' <span class="ppr" style="--pc:{pcols.get(pr, "var(--muted)")}" title="{e(tip)}"><i></i>'
+                    f'{e(names.get(pr, pr))}</span>')
+            attr = f' data-pr="{e(pr)}" class="hpr" style="--pc:{pcols.get(pr, "var(--muted)")}"'
+        return (f'<tr{attr}><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{pill}{part}{parts}'
                 f'<small>{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
 
     for p in order:
@@ -1673,6 +1683,14 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                    (f' · ~{fmt_hours(sm["rest_min"] / 60)}' if sm["rest_min"] else ""))
     if sm["n_stock"]:
         tot.append(t("aus Vorrat: {n}", n=sm["n_stock"]))
+    pfil = ""
+    if len(by_pr) >= 2:  # mehrere Drucker: Leiste zum Herausheben, rein in der Ansicht
+        chips = "".join(
+            f'<button type="button" class="pfc" data-pf="{e(k)}" style="--pc:{pcols.get(k, "var(--muted)")}"><i></i>{e(names.get(k, k))}'
+            f'<small>{e(tn(n, "{n} offen", "{n} offen") if n else t("fertig"))}{" · ~" + e(fmt_hours(m / 60)) if m else ""}</small></button>'
+            for k, (n, m) in sorted(by_pr.items(), key=lambda kv: list(names).index(kv[0]) if kv[0] in names else 99))
+        pfil = (f'<div class="pfil" data-pfil="pb{i["id"]}"><span class="muted">{e(t("Drucker:"))}</span>'
+                f'<button type="button" class="pfc on" data-pf="">{e(t("Alle"))}</button>{chips}</div>')
     table = (f'<form method="post" action="{act}" class="ptab"><input type="hidden" name="do" value="cell">{hid}'
              f'<table class="pm"><tr><th>{e(t("Teil"))}</th>{head}<th>{e(t("je Teil"))}</th></tr>{body}</table></form>')
     # Platten bearbeiten
@@ -1697,7 +1715,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             f'<input type="hidden" name="on" value="0"><button class="btn lnk">{e(t("Nicht mehr pro Platte verfolgen"))}</button></form></div>')
     return (f'<div class="pbox" id="pb{i["id"]}"><div class="ptot">{" · ".join(e(x) for x in tot)}<span class="sp"></span>'
             f'<button type="button" class="btn sm" data-tgl="pe{i["id"]}" data-tgl2="po{i["id"]}">✏️ {e(t("Teile bearbeiten"))}</button></div>'
-            f'{_stock_hint(store, i)}<div class="pscroll">{table}</div>{edit}</div>')
+            f'{_stock_hint(store, i)}{pfil}<div class="pscroll">{table}</div>{edit}</div>')
 
 
 def _split_merge(i: dict[str, Any], plates: list[dict[str, Any]], act: str, hid: str) -> str:
@@ -1768,7 +1786,19 @@ def _stock_hint(store: Store, item: dict[str, Any]) -> str:
             out += f'<form method="post" action="{act}" class="psug">{hid}🎨 {what} {e(txt)} {_swatches(sg["other_colors"])}{btn}</form>'
     return out
 
+def _plate_printer(p: dict[str, Any], cells: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    """Drucker einer Platte: läuft gerade > zuletzt fertig gedruckt > aus der Kalkulation. Dazu der geplante."""
+    plan = p.get("est_printer") or None
+    jobs = [c["job"] for c in cells if c.get("job") and c["state"] == "running"]
+    jobs = jobs or sorted((c["job"] for c in cells if c.get("job") and c["state"] == "done"),
+                          key=lambda j: j.get("start_ts") or 0, reverse=True)
+    return (jobs[0].get("printer") if jobs else None) or plan, plan
+
+
 ORDER_JS = r"""
+document.querySelectorAll('[data-pfil]').forEach(bar=>{const box=document.getElementById(bar.dataset.pfil);
+ bar.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{const k=b.dataset.pf;bar.querySelectorAll('[data-pf]').forEach(x=>x.classList.toggle('on',x===b));
+  box.querySelectorAll('tr[data-pr],tr:not([data-pr]):not(:first-child)').forEach(r=>r.classList.toggle('pdim',!!k&&r.dataset.pr!==k))})});
 document.querySelectorAll('[data-tgl]').forEach(b=>b.onclick=()=>{const el=document.getElementById(b.dataset.tgl);el.hidden=!el.hidden;
  const o=b.dataset.tgl2&&document.getElementById(b.dataset.tgl2);if(o)o.hidden=el.hidden});
 document.querySelectorAll('input[data-pcol]').forEach(c=>{c.addEventListener('input',()=>{const f=c.form.elements[c.dataset.pcol];if(f)f.value=c.value.toUpperCase()});
@@ -2045,6 +2075,13 @@ CSS = """
 .osw{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin-left:2px}
 .osw.want{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--accent)}
 .pcol{display:flex;gap:4px;align-items:center;flex:.8;min-width:0}.pcol input[type=color]{flex:0 0 34px;width:34px;height:34px;padding:2px;border-radius:8px;border:1px solid var(--line);background:none;cursor:pointer}
+.ppr{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:1px 8px 1px 6px;margin-left:6px;border-radius:999px;white-space:nowrap;vertical-align:1px;
+background:color-mix(in srgb,var(--pc) 18%,transparent);color:color-mix(in srgb,var(--pc) 70%,var(--fg));border:1px solid color-mix(in srgb,var(--pc) 45%,transparent)}
+.ppr i,.pfc i{width:8px;height:8px;border-radius:50%;background:var(--pc);flex:none}
+.pm tr.hpr td:first-child{box-shadow:inset 3px 0 0 var(--pc)}.pm tr.pdim{opacity:.28}.pm tr{transition:opacity .15s}
+.pfil{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin:2px 0 2px}
+.pfc{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;min-height:0;border-radius:999px;border:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pfc small{color:var(--muted);font-weight:500}.pfc.on{border-color:var(--pc,var(--accent));background:color-mix(in srgb,var(--pc,var(--accent)) 16%,transparent)}
 .pgrp td{background:none!important;padding:8px 6px 0;font-size:12px;color:var(--muted);font-weight:600}
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}

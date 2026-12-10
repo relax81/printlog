@@ -179,7 +179,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   while that plate is still needed. Without a plate number (e.g. a plain .gcode sent from the slicer) the plate is
   recognised by its name in the print name (“…_Antler tips” → plate “Antler tips”). *From stock* fields are booked out of stock for the customer at **To billing**
   (at 0 € when an agreed price is set). Plate names and groups are set under *Edit parts* and apply to every order
-  with that model.
+  with that model. Each row shows its **printer** as a coloured pill (same colour as in the statistics): the printer it
+  is running or was printed on, otherwise the one from the estimate. With several printers a bar above the table lists
+  each printer with its open plates and remaining time; tap one to highlight only its plates.
   **Parts instead of plate numbers:** the rows of the table are really *parts* of a set (e.g. “Arms + hands”, “Legs”).
   By default part n is plate n of the file the model was first printed with. Print the same figure split differently
   – everything on one plate, or finer on a smaller printer – and each print simply ticks off the parts it contains, on
@@ -849,7 +851,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   zugeordnet, zu der sie gehören, und nur solange diese Platte noch gebraucht wird. Ohne Plattennummer (z. B. reines
   .gcode aus dem Slicer) erkennt printlog die Platte an ihrem Namen im Drucknamen („…_Antler tips“ → Platte „Antler tips“). Felder *aus Vorrat* bucht **Zur
   Abrechnung** für den Kunden aus dem Vorrat aus (zu 0 €, wenn ein Preis vereinbart ist). Plattennamen und Gruppen stellst
-  du unter *Teile bearbeiten* ein, sie gelten für alle Aufträge mit diesem Modell.
+  du unter *Teile bearbeiten* ein, sie gelten für alle Aufträge mit diesem Modell. Jede Zeile zeigt ihren **Drucker** als
+  farbige Pille (gleiche Farbe wie in der Statistik): den, auf dem sie läuft oder gedruckt wurde, sonst den aus der
+  Schätzung. Bei mehreren Druckern steht über der Tabelle eine Leiste mit offenen Platten und Restzeit pro Drucker; ein
+  Tipp darauf hebt nur dessen Platten hervor.
   **Teile statt Plattennummern:** Die Zeilen der Tabelle sind eigentlich *Teile* eines Satzes (z. B. „Arme + Hände“,
   „Beine“). Standardmäßig ist Teil n die Platte n der Datei, mit der das Modell zuerst gedruckt wurde. Druckst du dieselbe
   Figur anders aufgeteilt – alles auf einer Platte oder feiner auf einem kleineren Drucker –, hakt jeder Druck einfach die

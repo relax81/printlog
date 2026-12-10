@@ -50,6 +50,11 @@ def printer_names(store: Store) -> dict[str, str]:
     return names
 
 
+def printer_colors(store: Store) -> dict[str, str]:
+    """Kurzname → feste Farbe (CSS-Variable), gleiche Reihenfolge wie in der Statistik."""
+    return {k: f"var(--s{i % 8 + 1})" for i, k in enumerate(printer_names(store))}
+
+
 # ---- Formatierung ---------------------------------------------------------
 
 # Datumsformate je Sprache: Deutsch mit Punkten, Englisch mit Monatsnamen (eindeutig).
