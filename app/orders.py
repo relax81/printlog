@@ -29,7 +29,7 @@ from . import parts as _parts
 from . import plates as _plates
 from .db import Store, code_label
 from .defects import fail_parts, partial
-from .i18n import N_, t, tn
+from .i18n import N_, is_en, t, tn
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout
 
 log = logging.getLogger(__name__)
@@ -87,9 +87,11 @@ def _full(store: Store, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if i["pl"]:  # pro Platte: Sätze statt Stück
             i["done"] = i["pl"]["sets_done"]
         by_order.setdefault(i["order_id"], []).append(i)
+    rate = _extras.rates(store.settings())[0] or 0.0
     for o in orders:
         o["items"] = by_order.get(o["id"], [])
         o["state"] = _state(store, o)
+        o["work_rate"] = rate
     return orders
 
 
@@ -164,6 +166,20 @@ def model_stats(store: Store, model_ids: list[int]) -> dict[int, dict[str, Any]]
     return out
 
 
+def own_work(o: dict[str, Any]) -> dict[str, Any]:
+    """Arbeit am ganzen Auftrag (⏱ Arbeit): Vorbereitung einmalig, Nachbearbeitung pro Satz/Stück oder einmalig.
+    ``min``/``cost`` = ganzer Auftrag, ``min_done``/``cost_done`` = bisher (Nachbearbeitung pro Satz nur für
+    gedruckte Sätze; Vorbereitung und „einmalig“ zählen gleich)."""
+    qty = sum(i["qty"] for i in o["items"])
+    done = sum(min(i["done"], i["qty"]) for i in o["items"])
+    prep, post, once = o.get("prep_min") or 0.0, o.get("post_min") or 0.0, bool(o.get("post_once"))
+    plan = prep + (post if once else post * qty)
+    sofar = prep + (post if once else post * done)
+    rate = o.get("work_rate") or 0.0
+    return {"prep": prep, "post": post, "once": once, "qty": qty, "min": plan, "min_done": sofar,
+            "cost": round(plan / 60 * rate, 4), "cost_done": round(sofar / 60 * rate, 4), "rate": rate}
+
+
 def estimate(o: dict[str, Any]) -> dict[str, Any]:
     """Stück, Restdruckzeit, Platten und Preis eines Auftrags (geschätzt aus den Modellen)."""
     qty = sum(i["qty"] for i in o["items"])
@@ -195,10 +211,13 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
             cost += i["qty"] * i["est_cost"] / pp
         else:
             missing += 0 if i["qty"] <= i["done"] else 1
+    ow = own_work(o)
+    if ow["min"]:  # Arbeit am Auftrag ersetzt die aus früheren Drucken geschätzte Arbeit
+        work = ow["cost"]
     price = None
     if cost or work:
         price = _extras.sell_price(cost, work, o.get("customer_margin") or 0, bool(o.get("customer_work")))
-    spent = sum((j.get("cost_total") or 0) + (j.get("cost_work") or 0) for i in o["items"] for j in i["jobs"])
+    spent = sum((j.get("cost_total") or 0) + (j.get("cost_work") or 0) for i in o["items"] for j in i["jobs"]) + ow["cost_done"]
     hours = sum((j["end_ts"] - j["start_ts"]) / 3600 for i in o["items"] for j in i["jobs"]
                 if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"])
     n_jobs = sum(len(i["jobs"]) for i in o["items"])
@@ -231,6 +250,8 @@ def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
         elif partial(j):
             s["fail"] += full * min(max(j.get("fail_share") or 0, 0), 1)
             s["n_fail"] += 1
+    s["own"] = own_work(o)["cost_done"]
+    s["work"] += s["own"]
     s["base"] = sum((j.get("cost_total") or 0) for j in js)
     s["total"] = s["base"] + s["work"]
     s["raw"] = s["power"] + s["filament"]
@@ -242,7 +263,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
     der bisher gedruckten Drucke, daneben die Schätzung für den ganzen Auftrag. Im Diskret-Modus ausgeblendet (.calc)."""
     from .pages import margins
     a = actual_costs(o)
-    if not a["n"] and not est["price"]:
+    if not a["n"] and not a["own"] and not est["price"]:
         return ""
     eur = lambda v: fmt_num(v, 2, "€")  # noqa: E731
 
@@ -256,8 +277,10 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
         left += row("c-dru", t("Drucker"), t("Abschreibung + Wartung"), a["printer"])
         if a["extras"] > 0.004:
             left += row("c-zub", t("Zubehör"), t("Ringe, Magnete, Posten …"), a["extras"])
-        if a["work"] > 0.004:
-            left += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), a["work"])
+        if a["work"] - a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), a["work"] - a["own"])
+        if a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit am Auftrag"), t("⏱ Vorbereitung + Nachbearbeitung"), a["own"])
         left += f'<div class="cdr sum"><i></i><span>{e(t("Selbstkosten"))}</span><b>{eur(a["total"])}</b></div>'
         if a["n_fail"]:
             left += (f'<div class="cdr sub"><i></i><span>{e(tn(a["n_fail"], "davon {n} Fehldruck", "davon {n} Fehldrucke"))}</span>'
@@ -275,6 +298,8 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
                      f'<b>{eur(a["raw"])}</b></div>')
     else:
         left = f'<p class="muted">{e(t("Noch nichts gedruckt."))}</p>'
+        if a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit am Auftrag"), t("⏱ Vorbereitung + Nachbearbeitung"), a["own"])
 
     # Preise: Kundenmarge, sonst die allgemeinen Margen – auf die tatsächlichen Kosten
     right, hint_gain = "", ""
@@ -307,7 +332,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
                       f'<b class="{"ok" if gain >= 0 else "bad"}">{eur(gain)}</b></div>')
             hint_gain = (t("Gewinn ≈ {v}", v=eur(gain)) if early else t("Gewinn {v}", v=eur(gain)))
     summ = t("Kosten im Detail")
-    hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] else "", hint_gain) if x) or t("Schätzung")
+    hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] or a["own"] else "", hint_gain) if x) or t("Schätzung")
     return (f'<details class="ocd calc"><summary><b>{e(summ)}</b><small>{e(hint)}</small><span class="sp"></span>▾</summary>'
             f'<div class="cdg"><div><h4>{e(t("Bisher gedruckt"))}<small>{e(tn(a["n"], "{n} Druck", "{n} Drucke"))}</small></h4>{left}</div>'
             f'<div><h4>{e(t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
@@ -481,6 +506,7 @@ def copy_order(store: Store, oid: int, customer_id: int | None, title: str | Non
     if not o:
         return None
     new = create_order(store, customer_id, title if title is not None else o["title"], None, None, o["note"], gift=bool(o["gift"]))
+    set_work(store, new, prep_min=o["prep_min"], post_min=o["post_min"], post_once=o["post_once"])  # ⏱ Arbeit kommt mit
     have = {r["name"] for r in store._conn.execute("PRAGMA table_info(order_items)")}
     cols = [c for c in ITEM_COPY if c in have]
     pi_cols = [r["name"] for r in store._conn.execute("PRAGMA table_info(plate_info)") if r["name"] not in ("id", "item_id", "model_id")]
@@ -861,9 +887,87 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         err = store.set_split(target, [{"sid": None, "customer_id": o["customer_id"], "qty": o["items"][0]["qty"]}])
         if err:
             log.warning("Überschuss in den Vorrat: %s", err)
+    _move_work(store, o, target)
     with store._lock, store._conn:
         store._conn.execute("UPDATE orders SET billed_job = ?, done_at = COALESCE(done_at, ?) WHERE id = ?", (target, time.time(), oid))
     return target, ("; ".join(notes) or None)
+
+
+# ---- ⏱ Arbeit am ganzen Auftrag ------------------------------------------------------------
+# Liegt bis „Zur Abrechnung“ am Auftrag (orders.prep_min/post_min/post_once) und zählt dort in „Kosten bisher“,
+# den geschätzten Preis und „Kosten im Detail“. Beim Abrechnen kommt sie in den Kasten „Arbeit & Zubehör“ des
+# Projekts (bzw. Drucks) dazu, einmal (work_moved), danach ändert man sie dort.
+
+def set_work(store: Store, oid: int, **f: Any) -> None:
+    allowed = {k: v for k, v in f.items() if k in ("prep_min", "post_min", "post_once")}
+    for k in ("prep_min", "post_min"):
+        if k in allowed:
+            allowed[k] = None if not allowed[k] or allowed[k] <= 0 else round(allowed[k], 2)
+    if "post_once" in allowed:
+        allowed["post_once"] = 1 if allowed["post_once"] else None
+    if not allowed:
+        return
+    with store._lock, store._conn:
+        store._conn.execute(f"UPDATE orders SET {', '.join(f'{k} = ?' for k in allowed)} WHERE id = ?", [*allowed.values(), oid])
+
+
+def _move_work(store: Store, o: dict[str, Any], target: int) -> None:
+    """Arbeit des Auftrags zur Arbeit des Projekts/Drucks addieren (Nachbearbeitung passend umgerechnet)."""
+    ow = own_work(o)
+    if o.get("work_moved") or not ow["min"]:
+        return
+    tj = store.get(target) or {}
+    tq = tj.get("quantity") or 1
+    f: dict[str, Any] = {}
+    if ow["prep"]:
+        f["prep_min"] = round((tj.get("prep_min") or 0) + ow["prep"], 2)
+    if ow["post"]:
+        total = ow["post"] if ow["once"] else ow["post"] * ow["qty"]
+        if tj.get("post_min"):
+            f["post_min"] = round(tj["post_min"] + (total if tj.get("post_once") else total / tq), 2)
+        elif not ow["once"] and tq == ow["qty"]:
+            f["post_min"], f["post_once"] = ow["post"], None
+        else:
+            f["post_min"], f["post_once"] = round(total, 2), 1
+    if f:
+        store.update(target, **f)
+        _extras.refresh(store, target)
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET work_moved = 1 WHERE id = ?", (o["id"],))
+
+
+def work_box(store: Store, o: dict[str, Any]) -> str:
+    """Box „⏱ Arbeit“ auf der Auftragsseite: dieselben Felder wie „Neu gedruckt“ und „Arbeit & Zubehör“."""
+    ow = own_work(o)
+    eur = lambda m: fmt_num(m / 60 * ow["rate"], 2, "€") if ow["rate"] else "–"  # noqa: E731
+    head = (f' <small class="muted">{e(fmt_hours(ow["min"] / 60))}<span class="calc"> · {eur(ow["min"])}</span></small>'
+            if ow["min"] else "")
+    if o.get("work_moved"):
+        b = o.get("billed") or {}
+        where = (f'<a href="job?id={b["id"]}#zk">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>' if b.get("id")
+                 else e(t("das Projekt")))
+        return (f'<div class="obox owkb" id="owk"><h3>⏱ {e(t("Arbeit"))}{head}</h3>'
+                f'<p class="muted" style="margin:0;font-size:13px">{e(t("Beim Abrechnen übernommen. Ändern unter „Arbeit & Zubehör“ von:"))} {where}</p></div>')
+    act = f'orders/{o["id"]}/work'
+    all_sets = bool(o["items"]) and all(i.get("pl") for i in o["items"])
+    unit = t("Satz") if all_sets else ("piece" if is_en() else "Stück")
+    once = ow["once"]
+    post_total = ow["post"] if once else ow["post"] * ow["qty"]
+    post_sub = (t("einmalig für alles") if once else
+                t("{m} × {n} {u} = {s}", m=fmt_input(round(ow["post"], 1)) + " min", n=ow["qty"],
+                  u=t("Stk.") if is_en() and unit == "piece" else unit, s=fmt_input(round(post_total, 1)) + " min"))
+    rate_hint = (t("Stundensatz {a} (Einstellungen → Arbeitszeit).", a=fmt_num(ow["rate"], 2, "€/h")) if ow["rate"]
+                 else t("Noch kein Stundensatz: in den Einstellungen unter „Arbeitszeit“ eintragen."))
+    rows = (f'<div class="zk owk"><div class="ar"><div class="l"><b>{e(t("Vorbereitung"))}</b><small>{e(t("einmalig für den ganzen Auftrag · Slicen, Platten, Drucke starten"))}</small></div>'
+            f'{_extras._stepper(act, "prep_min", o.get("prep_min"), 5, t("Vorbereitung"))}<div class="v calc">{eur(ow["prep"])}</div></div>'
+            f'<div class="ar"><div class="l"><b>{e(t("Nachbearbeitung"))}</b><small>{e(post_sub)}</small>'
+            f'<form class="mini" method="post" action="{act}"><input type="hidden" name="field" value="post_once">'
+            f'<button name="value" value="0" class="{"" if once else "on"}">{e(t("pro {u}", u=unit))}</button>'
+            f'<button name="value" value="1" class="{"on" if once else ""}">{e(t("einmalig"))}</button></form></div>'
+            f'{_extras._stepper(act, "post_min", o.get("post_min"), 1 if not once else 5, t("Nachbearbeitung"))}<div class="v calc">{eur(post_total)}</div></div>'
+            f'<div class="muted zh2">{e(rate_hint)} {e(t("Zählt in „Kosten bisher“ und im Preis. „Zur Abrechnung“ übernimmt sie ins Projekt."))}</div></div>')
+    return (f'<details class="obox odepd" id="owk"{" open" if ow["min"] else ""}><summary><h3>⏱ {e(t("Arbeit"))}{head}'
+            f'<span class="sp"></span><span class="btn sm">{e(t("Arbeit eintragen"))}</span></h3></summary>{rows}</details>')
 
 
 def reopen(store: Store, oid: int) -> None:
@@ -1626,10 +1730,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     fin = f'<div id="fin">{fin}</div>'
-    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
+    body = (f'{head}{edit}{note}{kp}{work_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
     from .pages import ACT_CSS, ACT_JS, BDG_CSS
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}</style>{body}{_calc.dialog(store)}',
+                  f'<style>{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}</style>{body}{_calc.dialog(store)}',
                   ORDER_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
 
 
@@ -2129,6 +2233,7 @@ CSS = """
 .oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
 @media (max-width:560px){.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
+.zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
 .oempty1 h3{margin:0}.oempty1 h3 small{font-weight:500}
 

@@ -1440,6 +1440,24 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                        int(into) if into.isdigit() else None, form.get("due"))
         raise web.HTTPSeeOther(f"../order?id={oid}&saved=1")
 
+    @routes.post("/orders/{oid:\\d+}/work")
+    async def order_work(request: web.Request) -> web.Response:
+        """⏱ Arbeit am Auftrag: field = prep_min | post_min | post_once, value oder delta (Minuten)."""
+        oid = int(request.match_info["oid"])
+        o = od.order(store, oid)
+        if not o:
+            raise web.HTTPNotFound()
+        form = await request.post()
+        fld = str(form.get("field") or "")
+        if not o.get("work_moved"):
+            if fld == "post_once":
+                od.set_work(store, oid, post_once=str(form.get("value")) == "1")
+            elif fld in ("prep_min", "post_min"):
+                delta = _delta(form.get("delta"))
+                val = (o.get(fld) or 0) + delta if delta is not None else parse_num(form.get("value"))
+                od.set_work(store, oid, **{fld: val})
+        raise web.HTTPSeeOther(f"../../order?id={oid}#owk")
+
     @routes.post("/orders/{oid:\\d+}")
     async def order_edit(request: web.Request) -> web.Response:
         oid = int(request.match_info["oid"])
