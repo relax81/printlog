@@ -281,6 +281,11 @@ img.aph{object-fit:cover!important;background:color-mix(in srgb,var(--fg) 5%,var
 # ---- Seite „Lager“ --------------------------------------------------------------------
 
 STORAGE_CSS = """
+.lgact{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.lglab{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.lglab img{max-width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.lglab img.sm{max-height:70px}
+.lglab .row{display:flex;gap:8px;flex-wrap:wrap}
 .lghead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}.lghead h1{margin:0;font-size:24px}
 .lgtabs{display:inline-flex;gap:4px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--card);margin:0 0 14px}
 .lgtabs a{padding:8px 16px;border-radius:10px;text-decoration:none;font-weight:700;color:var(--muted)}
@@ -528,8 +533,10 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                   f'<input name="name" maxlength="80" required placeholder="{e(t("z. B. Kiste 3, Regal oben"))}">'
                   f'<input name="note" maxlength="200" placeholder="{e(t("Notiz (optional)"))}">'
                   f'<button class="btn primary">{t("Anlegen")}</button></form>')
+        labels = (f'<p class="lgact"><a class="btn" href="export/lagerorte.pdf" target="_blank" rel="noopener">🏷 {t("Alle Etiketten (PDF)")}</a>'
+                  f'<span class="muted">{t("QR-Code am Lagerort scannen öffnet „Was nimmst du raus?“.")}</span></p>') if locs else ""
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
-                   f'<div class="locs">{cards}</div>')
+                   f'{labels}<div class="locs">{cards}</div>')
     body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{(SPLIT_CSS + BDG_CSS + ACT_CSS) if tab == "drucke" else ""}</style>{banner}'
             f'{page_head(t("Lager"))}{kpis}{tabs}{content}{picker_data(store)}'
             + (customer_picker(store.customers()) if tab == "drucke" else ""))
@@ -575,12 +582,19 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 <p><a href="storage?tab=orte">← {t("Lagerorte")}</a></p>
 <div class="lghead"><h1>📦 {e(loc["name"])}</h1><span class="muted">{e(summary)}</span></div>
 {f'<p class="muted lgnote">{e(loc["note"])}</p>' if loc.get("note") else ""}
+<p class="lgact"><a class="btn primary" href="loc?c={e(loc["code"])}&amp;scan=1">▣ {t("Entnehmen")}</a>
+<a class="btn" href="#etikett" onclick="document.getElementById('etikett').open=true">🏷 {t("Etikett")}</a></p>
 {search}
 <div class="lgcard"><h2>🧩 {t("Drucke hier")} <small class="muted">({len(prints)})</small></h2>
 {f'<div class="lgx lgp in">{jrows}</div>' if jrows else f'<p class="muted">{t("Keine Drucke an diesem Ort. Zuweisen über den Chip „📦 Lagerort“ auf der Detailseite oder im Lager unter „Drucke & Vorrat“.")}</p>'}</div>
 <div class="lgcard"><h2>🧰 {t("Zubehör hier")} <small class="muted">({len(accs)})</small></h2>
 {f'<div class="lgx la">{arows}</div>' if arows else f'<p class="muted">{t("Kein Zubehör an diesem Ort.")}</p>'}</div>
 <p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>
+<details class="lgcard lgedit" id="etikett"><summary>🏷 {t("Etikett mit QR-Code")}</summary>
+<p class="muted">{t("Zum Aufkleben an den Lagerort. Der QR-Code öffnet „Was nimmst du raus?“ (Adresse unter Einstellungen → Bon & PDF → „Adresse für QR-Codes“).")}</p>
+<div class="lglab"><img src="export/loc/{e(loc["code"])}.png" alt="" loading="lazy"><img class="sm" src="export/loc/{e(loc["code"])}.png?size=s" alt="" loading="lazy">
+<div class="row"><a class="btn" href="export/loc/{e(loc["code"])}.png?dl=1">⬇ {t("Groß (PNG)")}</a><a class="btn" href="export/loc/{e(loc["code"])}.png?size=s&amp;dl=1">⬇ {t("Schmal (PNG)")}</a>
+<a class="btn" href="export/lagerorte.pdf?ids={lid}" target="_blank" rel="noopener">⬇ PDF (A4)</a></div></div></details>
 <details class="lgcard lgedit"><summary>{t("Lagerort bearbeiten")} · <code>{LOC_PREFIX}{e(loc["code"])}</code></summary>
 {_id_box(LOC_PREFIX, loc["code"], "loc")}
 <form method="post" action="storage/locations" class="lgform" style="margin-top:12px"><input type="hidden" name="id" value="{lid}">

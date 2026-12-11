@@ -360,7 +360,17 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - Every location and every accessory has a **fixed ID** (L-XXXX, A-XXXX) and its own page at a fixed address
     (`loc?c=XXXX`, `item?c=XXXX`) that stays the same when you rename it. An item's page shows its photo, stock, reserved
     and free pieces, books a new pack or takes pieces out, and lists the prints that use it. The IDs also work in
-    `go?q=L-XXXX`. This prepares QR codes for quick moving by scan later.
+    `go?q=L-XXXX`.
+  - **QR code at a storage location – take things out by scan**: every location has a **🏷 Label** (QR code, name, L-ID;
+    large for 62 mm tape or narrow for 24 mm, as PNG or A4 PDF; *Storage → Locations → All labels (PDF)* prints all at once).
+    Scanning it with the phone opens the location in the mode **What are you taking out?** (also via **▣ Take out** on the
+    location page). Three sections: **Ready for customers** (bundled per customer; **Pick-up …** records the hand-over and,
+    if you like, the payment – or marks unpaid items as given away), **Stock** and **Accessories**, each with −/+. **Next →**
+    asks *To whom?* (recent customers, search, or *Nobody · just book out*), *How?* (**Paid**, **Open** or **Gift**) and the
+    price per item (suggested like *Give …*, editable), with *Hand over right away* ticked. Paid without an amount means exactly
+    the price; more counts as a tip, less stays open (like *Pay for all*). Accessories are only taken from stock (used up),
+    not sold. A note at the bottom confirms the booking with **Undo**. The QR code uses *Address for QR codes*
+    (Settings → Receipt & PDF), so it only opens where printlog is reachable.
 - **Selling prices** – two named margins, an optional margin per customer and a fixed final price per print.
 - **Hand-over with date and time** – marking a print as handed over saves when it happened (quick menu: now; Billing tab: any date and time). The badge reads e.g. "handed over 4 Dec", the menu and Billing tab show the exact time, and ✎ changes date, time or note later. The date also shows in the customer history, on the receipt and as "Handed over on" in the CSV.
 - **Customers** – partial payments and partial hand-overs, gifts, open amounts per customer. Tick **No billing** for
@@ -654,6 +664,13 @@ filament weight per slot is usually not available there. Support for other brand
 - `GET /loc?c=XXXX`, `GET /item?c=XXXX` – page of a location (L-XXXX) or an accessory (A-XXXX) at a fixed address; `GET /loc?id={id}`
   redirects to the fixed address of a location
 - `POST /storage/item/photos` (multipart: `id`, `photo`, or `remove=1`) – set or remove the photo of an accessory
+- `GET /loc?c=XXXX&scan=1` – a location in the mode *What are you taking out?*; `GET /go?q=L-XXXX&s=1` (the label's QR code)
+  redirects there
+- `POST /api/locations/{id}/take` (JSON: `customer_id` or `new_name` or none, `how` = `paid`/`open`/`gift`, `handed`,
+  `amount`, `items` [{`id`, `qty`, `price`}], `acc` [{`id`, `qty`}]) – give stock away or book it out and take accessories
+  from stock; `POST /api/locations/{id}/pickup` (JSON: `customer_id`, `how`, `amount`, `items` [{`id`, `qty`}]) – hand over
+  what is ready for a customer; both answer with `undo` for `POST /api/locations/undo`
+- `GET /export/loc/{XXXX}.png` (`size=s` narrow, `dl=1` download), `GET /export/lagerorte.pdf` (`ids=1,2`) – location labels
 - `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`)
 - `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash
 - `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `kosten.pdf`, `etikett.png` – share exports (customer receipt, internal receipt, PDF, label with QR code)
@@ -1044,7 +1061,18 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   - Jeder Lagerort und jedes Zubehör hat eine **feste Kennung** (L-XXXX, A-XXXX) und eine eigene Seite unter fester Adresse
     (`loc?c=XXXX`, `item?c=XXXX`), die beim Umbenennen gleich bleibt. Die Seite eines Zubehörs zeigt Foto, Bestand,
     reserviert und frei, bucht eine neue Packung oder eine Entnahme und listet die Drucke, die es verwenden. Die Kennungen
-    gehen auch in `go?q=L-XXXX`. Damit sind spätere QR-Codes zum schnellen Verschieben per Scan vorbereitet.
+    gehen auch in `go?q=L-XXXX`.
+  - **QR-Code am Lagerort – per Scan entnehmen**: Jeder Lagerort hat ein **🏷 Etikett** (QR-Code, Name, L-Kennung; groß für
+    62-mm-Band oder schmal für 24 mm, als PNG oder A4-PDF; *Lager → Lagerorte → Alle Etiketten (PDF)* druckt alle auf einmal).
+    Mit dem Handy gescannt, öffnet er den Lagerort im Modus **Was nimmst du raus?** (auch über **▣ Entnehmen** auf der Seite
+    des Lagerorts). Drei Abschnitte: **Liegt für Kunden bereit** (pro Kunde gebündelt; **Abholung …** trägt die Übergabe ein
+    und auf Wunsch die Zahlung – oder verschenkt noch nicht Bezahltes), **Vorrat** und **Zubehör**, jeweils mit −/+.
+    **Weiter →** fragt *An wen?* (zuletzt genutzte Kunden, Suche oder *Niemand · nur ausbuchen*), *Wie?* (**Bezahlt**,
+    **Offen** oder **Geschenk**) und den Preis pro Posten (Vorschlag wie bei *Abgeben …*, änderbar), *Gleich übergeben* ist
+    angehakt. Bezahlt ohne Betrag heißt genau der Preis; mehr zählt als Trinkgeld, weniger bleibt offen (wie *Zahlung für
+    alle*). Zubehör wird nur aus dem Bestand gebucht (Verbrauch), nicht verkauft. Ein Hinweis unten bestätigt die Buchung mit
+    **Rückgängig**. Der QR-Code nutzt die *Adresse für QR-Codes* (Einstellungen → Bon & PDF), öffnet also nur dort, wo
+    printlog erreichbar ist.
 - **Verkaufspreise** – zwei benannte Margen, optional eine Marge pro Kunde und ein fester Endpreis pro Druck.
 - **Übergabe mit Datum und Uhrzeit** – wer einen Druck als übergeben markiert, speichert dabei, wann (Schnellmenü: jetzt; Tab „Abrechnung“: beliebiges Datum mit Uhrzeit). Das Badge zeigt z. B. „übergeben 4.12.“, Menü und Abrechnung die genaue Uhrzeit, mit ✎ lassen sich Datum, Uhrzeit und Notiz nachträglich ändern. Das Datum steht auch im Verlauf der Kundenseite, auf dem Bon und als „Übergeben am“ im CSV.
 - **Kunden** – Teilzahlungen und Teilübergaben, Verschenktes, offene Beträge pro Kunde. Mit dem Häkchen **Keine Abrechnung**
