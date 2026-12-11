@@ -19,6 +19,7 @@ from aiohttp import web
 
 from . import archive
 from . import bulkpay as bp
+from . import scan as sc
 from . import calc
 from . import ocr
 from . import slicer as _slicer
@@ -304,7 +305,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         q = request.query.get("q") or ""
         item = lg.parse_item_code(q)
         if item and not request.query.get("json"):
-            raise web.HTTPSeeOther(f"{'loc' if item[0] == 'L' else 'item'}?c={item[1]}")
+            scan = "&scan=1" if item[0] == "L" and request.query.get("s") else ""  # QR-Etikett am Lagerort
+            raise web.HTTPSeeOther(f"{'loc' if item[0] == 'L' else 'item'}?c={item[1]}{scan}")
         job_id = store.find_code(q)
         if request.query.get("json"):
             return web.json_response({"id": job_id})
@@ -1854,7 +1856,73 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         loc = lg.by_code(store, "locations", item[1]) if item else None
         if not loc:
             raise web.HTTPSeeOther("storage?tab=orte")
+        if request.query.get("scan"):
+            return _html(sc.scan_page(store, loc))
         return _html(lg.page_location(store, loc, request.query.get("saved")))
+
+    async def _json_body(request: web.Request) -> dict[str, Any]:
+        try:
+            data = await request.json()
+        except (ValueError, TypeError):
+            raise web.HTTPBadRequest() from None
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest()
+        return data
+
+    def _loc_or_404(request: web.Request) -> dict[str, Any]:
+        loc = lg.location(store, int(request.match_info["lid"]))
+        if not loc:
+            raise web.HTTPNotFound()
+        return loc
+
+    @routes.post("/api/locations/{lid:\\d+}/take")
+    async def api_loc_take(request: web.Request) -> web.Response:
+        """Am Lagerort entnehmen: Vorrat abgeben/ausbuchen, Zubehör aus dem Bestand buchen (QR-Scan)."""
+        loc = _loc_or_404(request)
+        return web.json_response(sc.take(store, loc["id"], await _json_body(request)))
+
+    @routes.post("/api/locations/{lid:\\d+}/pickup")
+    async def api_loc_pickup(request: web.Request) -> web.Response:
+        """Abholung am Lagerort: Übergabe + Zahlung/offen/verschenkt."""
+        loc = _loc_or_404(request)
+        return web.json_response(sc.pickup(store, loc["id"], await _json_body(request)))
+
+    @routes.get("/api/locations/{lid:\\d+}/elsewhere")
+    async def api_loc_elsewhere(request: web.Request) -> web.Response:
+        loc = _loc_or_404(request)
+        cid = request.query.get("customer_id") or ""
+        return web.json_response({"items": sc._elsewhere(store, int(cid), loc["id"]) if cid.isdigit() else []})
+
+    @routes.post("/api/locations/undo")
+    async def api_loc_undo(request: web.Request) -> web.Response:
+        sc.undo_all(store, await _json_body(request))
+        return web.json_response({"ok": True})
+
+    @routes.get("/export/loc/{code}.png")
+    async def export_loc_label(request: web.Request) -> web.Response:
+        """Etikett eines Lagerorts (QR öffnet den Entnahme-Modus); ?size=s schmal, ?dl=1 als Download."""
+        item = lg.parse_item_code("L" + request.match_info["code"][-4:])
+        loc = lg.by_code(store, "locations", item[1]) if item else None
+        if not loc:
+            raise web.HTTPNotFound()
+        url = sc.scan_link(_qr.base_url(store.settings(), request), loc["code"])
+        size = "s" if request.query.get("size") == "s" else "l"
+        body = await in_thread(sc.loc_label_png, loc, url, size)
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="image/png", headers={
+            "Content-Disposition": f'{disp}; filename="printlog_{t("etikett")}_L-{loc["code"]}.png"', "Cache-Control": "no-store"})
+
+    @routes.get("/export/lagerorte.pdf")
+    async def export_loc_labels(request: web.Request) -> web.Response:
+        """Alle Lagerort-Etiketten (oder ?ids=…) als A4-PDF zum Ausschneiden."""
+        locs = lg.locations(store)
+        ids = _id_list(request.query.get("ids"))
+        if ids:
+            locs = [x for x in locs if x["id"] in ids]
+        body = await in_thread(sc.labels_pdf, locs, _qr.base_url(store.settings(), request))
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="application/pdf", headers={
+            "Content-Disposition": f'{disp}; filename="printlog_{t("etiketten")}_{t("lagerorte")}.pdf"', "Cache-Control": "no-store"})
 
     @routes.get("/item")
     async def item_page(request: web.Request) -> web.Response:
