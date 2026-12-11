@@ -1375,6 +1375,7 @@ EN: dict[str, str] = {
     'Noch keine Aufträge.': 'No orders yet.',
     'Alle {n} Aufträge →': 'All {n} orders →',
     'Nochmal drucken': 'Print again',
+    'wird sofort gespeichert': 'saved right away',
     'Noch nichts im Archiv.': 'Nothing archived yet.',
     'Archiv ({n})': 'Archive ({n})',
     'Nichts hier.': 'Nothing here.',

@@ -613,7 +613,7 @@ sb.querySelector('.pjbtn').onclick=()=>{const els=pickedEls();if(!els.length)ret
   const name=(prints.find(([,el])=>el)||projs[0]||[])[1];
   df.querySelector('input[name=name]').value=name?name.dataset.name:'';df.querySelector('input[name=quantity]').value=1;
   const cnt=new Map();els.forEach(([,el])=>{const c=el&&el.dataset.cust;if(c)cnt.set(c,(cnt.get(c)||0)+1)});
-  let best='',bn=0;cnt.forEach((n,c)=>{if(n>bn){best=c;bn=n}});df.querySelector('select[name=customer_id]').value=best;
+  let best='',bn=0;cnt.forEach((n,c)=>{if(n>bn){best=c;bn=n}});const bc=best&&KP?KP.custs.find(x=>String(x.id)===best):null;df.querySelector('input[name=customer_name]').value=bc?bc.name:'';
   const pl=df.querySelector('.pl');pl.textContent='';
   els.forEach(([id,el])=>{const d=document.createElement('div');const im=el&&el.querySelector('img');
     if(im){const i2=document.createElement('img');i2.src=im.src;d.appendChild(i2)}else d.appendChild(document.createElement('i'));
@@ -700,6 +700,12 @@ def cust_chip(j: dict[str, Any], cls: str = "tag") -> str:
                 f'<span role="button" tabindex="0" class="kok" data-kid="{j["id"]}" data-sug="{s[0]}" '
                 f'aria-label="{e(t("{name} übernehmen", name=s[1]))}" title="{e(t("{name} übernehmen", name=s[1]))}">✓</span></span>')
     return f'<span role="button" tabindex="0" class="kchip kc" {attrs}>👤 {t("＋ Kunde")}</span>'
+
+
+def _cust_field(j: dict[str, Any]) -> str:
+    """Feld „Kunde“ im Tab Bearbeiten: derselbe Chip wie oben im Kopf (Auswahl mit Suche, speichert sofort)."""
+    return (f'<div class="c3 kfield"><span class="kfl">{t("Kunde")}</span><span>{cust_chip(j, "tag")}</span>'
+            f'<small class="muted">{t("wird sofort gespeichert")}</small></div>')
 
 
 KPICK_CSS = """
@@ -950,7 +956,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 
 def _project_dialog(store: Store, customers: list[dict[str, Any]]) -> str:
     """Dialog „Projekt bilden“ für die Mehrfachauswahl (Inhalt füllt JOBS_JS)."""
-    cust_opts = opt("", t("– kein Kunde –"), "") + "".join(opt(str(c["id"]), c["name"], "") for c in customers)
+    cust_list = '<datalist id="pjclist">' + "".join(f'<option value="{e(c["name"])}">' for c in customers) + "</datalist>"
     projs = store.projects(40)
     proj_opts = "".join(opt(str(p["id"]), " · ".join(x for x in (code_label(p.get("code")), p.get("task_name") or "–",
                                                                    p.get("customer_name") or "", tn(p["n"], "{n} Druck", "{n} Drucke")) if x), "")
@@ -960,10 +966,10 @@ def _project_dialog(store: Store, customers: list[dict[str, Any]]) -> str:
 <h3>📦 <span class="ttl"></span></h3><p class="sub">{t("Die Drucke bleiben einzeln erhalten und erscheinen im Projekt. Preis, Zahlung und Übergabe laufen danach über das Projekt.")}</p>
 <div class="seg2"><button type="button" data-m="new" class="on">{t("Neues Projekt")}</button>{add_btn}</div>
 <div class="mnew"><div class="fr"><label>{t("Name")}<input name="name" required maxlength="120"></label>
-<label>{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>
+<label>{t("Kunde")}<input name="customer_name" list="pjclist" maxlength="120" placeholder="{e(t("– kein Kunde –"))}"></label>
 <label>{t("Stückzahl")}<span class="stp"><button type="button" data-d="-1" aria-label="{e(t("eins weniger"))}">−</button><input name="quantity" type="number" min="1" value="1" inputmode="numeric"><button type="button" data-d="1" aria-label="{e(t("eins mehr"))}">+</button></span></label></div>
 <p class="hint">{t("Fertige Objekte für den Kunden (z. B. 1 Set). Die Stückzahl der einzelnen Platten bleibt unverändert.")}</p></div>
-<div class="madd" hidden><label>{t("Projekt")}<select name="into">{proj_opts}</select></label></div>
+<div class="madd" hidden><label>{t("Projekt")}<select name="into">{proj_opts}</select></label></div>{cust_list}
 <div class="pl"></div>
 <div class="ft"><span class="sp">{t("Bekommt eine eigene Projekt-ID (PL-…), die Drucke behalten ihre.")}</span>
 <button type="button" class="btn cancel">{t("Abbrechen")}</button><button class="btn primary go">{t("Projekt anlegen")}</button></div>
@@ -1922,6 +1928,7 @@ DETAIL_CSS = """
 .jd .note{font-size:14px}
 .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 16px}.fields>*{grid-column:span 3}
 .fields label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}.fields .full{grid-column:1/-1}.fields>.c3{grid-column:span 2}
+.fields .kfield{display:grid;gap:6px;align-content:start}.fields .kfl{font-size:13px;font-weight:600;color:var(--muted)}.fields .kfield>span:not(.kfl){justify-self:start}.fields .kfield .tag{font-size:14px;padding:6px 13px;border:1px solid var(--line);border-radius:999px;font-weight:700;color:var(--fg);background:color-mix(in srgb,var(--fg) 5%,transparent)}.fields .kfield .kchip{color:var(--accent);border:1.5px dashed color-mix(in srgb,var(--accent) 60%,var(--line));background:transparent}.fields .kfield small{font-size:12px}
 .fields .nrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 16px;align-items:end}
 .fields .fl{display:grid;gap:6px}.fields .fl label{white-space:nowrap}
 .step{display:inline-flex;align-items:center;justify-self:start;height:var(--ctl-h);padding:3px;gap:2px;border:1px solid var(--line);border-radius:var(--ctl-r);background:var(--bg)}
@@ -2638,7 +2645,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     elif split:
         cust_field, gift_field = _split.edit_field(), ""
     else:
-        cust_field = f'<label class="c3">{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>'
+        cust_field = _cust_field(job)
         gift_field = (f'<label class="c3">{t("Abrechnung")}<select name="gift">{opt("0", t("berechnen"), "1" if job.get("gift") else "0")}'
                       f'{opt("1", t("🎁 verschenkt (keine Zahlung)"), "1" if job.get("gift") else "0")}</select></label>')
     # Fehldruck direkt oben markieren (öffnet den roten Kasten), nicht mehr im Tab „Bearbeiten“.
@@ -2970,7 +2977,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
 <button type="button" data-step="-1" aria-label="{e(t("eins weniger"))}">−</button>
 <input id="f_qty" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="{p.get("quantity") or ""}" placeholder="1">
 <button type="button" data-step="1" aria-label="{e(t("eins mehr"))}">+</button></div></div></div>
-{_split.edit_field() if split else f'<label class="c3">{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>'}
+{_split.edit_field() if split else _cust_field(p)}
 {"" if split else f'<label class="c3">{t("Abrechnung")}<select name="gift">{opt("0", t("berechnen"), gv)}{opt("1", t("🎁 verschenkt (keine Zahlung)"), gv)}</select></label>'}
 <label class="c3"></label>
 <label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(p.get("job_note") or "")}</textarea></label>
@@ -3070,7 +3077,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     gift_form = (f'<form class="gper" method="get" action="customers">{f"<input type=hidden name=show value={e(show)}>" if show else ""}'
                  f'<span class="otag gift">{tn(g_n, "🎁 verschenkt <b>{n}</b> Druck", "🎁 verschenkt <b>{n}</b> Drucke")} · {t("Wert")} <b>{fmt_num(g_val, 2, "€")}</b>'
                  f'<span class="calc">· {t("Kosten {v}", v=fmt_num(g_cost, 2, "€"))}</span></span>'
-                 f'<select name="period" onchange="this.form.submit()">{per_opts}</select>{free}'
+                 f'<select name="period" class="fsel" onchange="this.form.submit()">{per_opts}</select>{free}'
                  f'{"<button>" + t("Anzeigen") + "</button>" if period == "frei" else ""}</form>')
     summary = (f'<div class="osum"><span class="otag warn">{t("💶 offen")} <b>{fmt_num(open_total, 2, "€")}</b></span>'
                f'<span class="otag run">{tn(undelivered, "📦 nicht übergeben <b>{n}</b> Druck", "📦 nicht übergeben <b>{n}</b> Drucke")}</span>{seg}</div>'

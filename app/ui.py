@@ -357,6 +357,12 @@ border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,
 input.cbxi{padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E");
 background-repeat:no-repeat;background-position:right 12px center}
 input.ico.cbxi{padding-right:6px;background-image:none}
+/* Auswahl als Filter-Chip (wie die Filter der Druckliste) */
+select.fsel{width:auto;min-height:34px;height:auto;padding:4px 30px 4px 14px;border-radius:999px;font-size:14px;font-weight:600;
+ background-color:var(--card);border:1px solid var(--line);-webkit-appearance:none;appearance:none;cursor:pointer;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center}
+select.fsel:hover{border-color:var(--accent)}
 """
 
 

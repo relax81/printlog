@@ -968,6 +968,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPNotFound()
         form = await request.post()
         mid = str(form.get("model") or "")
+        mname = str(form.get("model_name") or "").strip().casefold()
+        if not mid and mname:  # „Anderes Modell …“: Suchfeld mit Namen
+            mid = next((str(k) for k, v in mdl.names(store).items() if v.casefold() == mname), "")
         do = str(form.get("do") or "")
         if mid.isdigit():
             mdl.assign(store, job_id, int(mid))
@@ -1972,9 +1975,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 raise web.HTTPBadRequest()
             into = int(iv)
         cid = str(form.get("customer_id") or "")
+        cname = str(form.get("customer_name") or "").strip()
+        customer_id = store.customer_by_name(cname) if cname else int(cid) if cid.isdigit() else None
         q = str(form.get("quantity") or "").strip()
         pid = store.create_project(ids, name=str(form.get("name") or "").strip() or None,
-                                   customer_id=int(cid) if cid.isdigit() else None,
+                                   customer_id=customer_id,
                                    quantity=int(q) if q.isdigit() and int(q) > 0 else None, into=into)
         if pid is None:
             raise web.HTTPBadRequest()

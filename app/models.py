@@ -710,10 +710,12 @@ def hint_card(store: Store, job: dict[str, Any], back: str, all_models: dict[int
         lab = t("Ja, gleiches Modell") if st != "critical" else f"„{all_models[c[0]]}“"
         opts += (f'<form method="post" action="{act}">{hid}<input type="hidden" name="model" value="{c[0]}">'
                  f'<button class="btn {"primary" if i == 0 and st != "critical" else ""}">✓ {e(lab)}</button></form>')
-    other = "".join(f'<option value="{mid}">{e(n)}</option>' for mid, n in sorted(all_models.items(), key=lambda x: x[1].casefold())
+    other = "".join(f'<option value="{e(n)}">' for mid, n in sorted(all_models.items(), key=lambda x: x[1].casefold())
                     if mid != job.get("model_id"))
-    pick = (f'<form method="post" action="{act}" class="mpick">{hid}<select name="model" onchange="this.form.requestSubmit()">'
-            f'<option value="">{e(t("Anderes Modell …"))}</option>{other}</select></form>') if other else ""
+    # Suchfeld mit eigener Auswahlliste (wie überall), Auswahl schickt sofort ab
+    pick = (f'<form method="post" action="{act}" class="mpick">{hid}<input name="model_name" list="mol{job["id"]}" required '
+            f'placeholder="{e(t("Anderes Modell …"))}" aria-label="{e(t("Anderes Modell …"))}" '
+            f'onchange="if(this.value.trim())this.form.requestSubmit()"><datalist id="mol{job["id"]}">{other}</datalist></form>') if other else ""
     return (f'<div class="mhint {STAGES.get(st, "y")}" id="mh"><div class="mhq"><div class="mhh"><b>🧩 {e(head)}</b>{x}</div>'
             f'{cmp}{chips}<div class="mhopts">{opts}{pick}</div></div></div>')
 
@@ -900,7 +902,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                     f'{"<i>" + str(total) + "</i>" if k == "" else "<i>" + str(n_fav) + "</i>" if k == "fav" else "<i>" + str(n_hidden) + "</i>" if k == "hidden" else ""}</a>'
                     for k, v in FILTERS.items() if k != "hidden" or n_hidden or flt == "hidden")
     chips += (f'<form method="get" class="mcf">{f"<input type=hidden name=f value={flt}>" if flt else ""}'
-              f'<select name="c" onchange="this.form.submit()" aria-label="{e(t("Kunde"))}"><option value="">{e(t("Kunde: alle"))}</option>{copt}</select></form>')
+              f'<select name="c" class="fsel" onchange="this.form.submit()" aria-label="{e(t("Kunde"))}"><option value="">{e(t("Kunde: alle"))}</option>{copt}</select></form>')
     intro = e(t("Ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. printlog erkennt es am Namen, am Vorschaubild und an der Druckdatei. Die Designzeit wird einmal beim ersten berechneten Druck berechnet oder auf mehrere verteilt."))
     search = (f'<form class="msrch" method="get"><input type="search" name="q" value="{e(q or "")}" placeholder="{e(t("Modell suchen …"))}"></form>')
     js = MODELS_JS.replace("%Q%", json.dumps(t("„{a}“ mit „{b}“ zusammenlegen? Drucke und Namen wandern in „{b}“.")))
@@ -1034,7 +1036,7 @@ CSS = """
 .mhq{flex:1;min-width:0}.mhq>b{display:block;margin-bottom:8px}
 .mhopts{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .mhopts form{display:flex;flex-direction:column;gap:3px;margin:0}.mhopts small{color:var(--muted);font-size:11.5px;max-width:260px}
-.mhopts .btn i{font-style:normal;opacity:.7;font-size:12px;margin-left:4px}.mhopts select{min-height:38px}
+.mhopts .btn i{font-style:normal;opacity:.7;font-size:12px;margin-left:4px}.mhopts select{min-height:38px}.mhopts .mpick input{min-width:220px}
 .mhj{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--fg);width:250px;flex:none}
 .mhj img,.mhj .ph{width:54px;height:54px;border-radius:10px;object-fit:cover;background:var(--bg);flex:none}
 .mhj b{display:block;font-size:14.5px;overflow-wrap:anywhere}.mhj small{display:block;color:var(--muted);font-size:12px}.mhj small.mhf{overflow-wrap:anywhere}

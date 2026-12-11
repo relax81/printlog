@@ -1,0 +1,86 @@
+"""Grundcheck Dez. 2026: einheitliche Bedienung (Auswahllisten, Offen-Betrag, Löschen, Namen).
+
+Aufruf: python -m pytest tests
+"""
+
+import asyncio
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from aiohttp import web  # noqa: E402
+from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
+
+from app import models as mdl  # noqa: E402
+from app.db import Store  # noqa: E402
+from app.pages import page_job  # noqa: E402
+from app.web import setup_routes  # noqa: E402
+
+
+def _store():
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "img").mkdir()
+    store = Store(tmp / "t.db")
+    store.set_setting("language", "de")
+    return store, tmp
+
+
+def _job(store, cid, name="Vase", **kw):
+    now = time.time()
+    f = dict(printer="h2s", task_name=name, state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+             cost_total=2.0, customer_id=cid, quantity=1, created_at=now)
+    f.update(kw)
+    return store.insert(**f)
+
+
+async def _post(store, tmp, path, data):
+    app = web.Application()
+    setup_routes(app, store, tmp / "img", None)
+    async with TestClient(TestServer(app)) as client:
+        r = await client.post(path, data=data, allow_redirects=False)
+        return r.status, (await r.json() if r.content_type == "application/json" else None)
+
+
+def test_offen_betrag_gleich_in_druckliste_und_kundenliste() -> None:
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    a = _job(store, k, final_price=1.93336)
+    store.add_payment(a, 1.93)  # Rundungsrest unter einem halben Cent zählt nicht als offen
+    _job(store, k, final_price=5.0)
+    cust = next(c for c in store.customers() if c["id"] == k)
+    assert round(cust["open_amount"], 2) == 5.0
+    assert round(store.summary()["total"]["open_amount"], 2) == 5.0
+
+
+def test_projekt_dialog_nimmt_kundennamen_und_legt_neu_an() -> None:
+    store, tmp = _store()
+    a, b = _job(store, None, "A"), _job(store, None, "B")
+    st, d = asyncio.run(_post(store, tmp, "/api/projects", {"ids": f"{a},{b}", "mode": "new", "name": "Set",
+                                                            "customer_name": "Neue Kundin", "quantity": "1"}))
+    assert st == 200
+    p = store.get(d["id"])
+    assert p["customer_id"] and next(c for c in store.customers() if c["id"] == p["customer_id"])["name"] == "Neue Kundin"
+
+
+def test_anderes_modell_per_name() -> None:
+    store, tmp = _store()
+    a = _job(store, None, "Vase")
+    mdl.create_model(store, "Vase")
+    hid = mdl.create_model(store, "Haken")
+    st, _ = asyncio.run(_post(store, tmp, f"/api/jobs/{a}/model", {"model_name": "haken", "back": "hints"}))
+    assert st == 303
+    assert store.get(a)["model_id"] == hid
+
+
+def test_druckseite_kunde_als_chip_und_loeschen_nur_oben() -> None:
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    jid = _job(store, k)
+    job = next(j for j in store.list_jobs(limit=10) if j["id"] == jid)
+    html = page_job(store, job, None)
+    assert 'class="c3 kfield"' in html and 'select name="customer_id"' not in html
+    assert html.count(f'action="api/jobs/{jid}/delete"') == 1
+    assert "Wieder drucken" not in html and "Als Auftrag wieder drucken" not in html
