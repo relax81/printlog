@@ -882,7 +882,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<label title="{e(t("beim ersten berechneten Druck"))}"><input type="radio" name="design_mode" value="first"{"" if spread else " checked"}><span>{e(t("Einmalig"))}</span></label>'
             f'<label><input type="radio" name="design_mode" value="spread"{" checked" if spread else ""}><span>{e(t("Verteilt"))}</span></label></div>'
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
-            f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
+            f'<div class="mact"><span class="msv" aria-live="polite"></span>'
             f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Nochmal drucken"))}</button>'
             f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button>'
             + (f'<button form="hd{mid}" class="btn mhide" title="{e(t("Wieder in der Liste zeigen"))}">👁\u00a0{e(t("Einblenden"))}</button>' if hid else
@@ -982,11 +982,17 @@ document.querySelectorAll('.mproj').forEach(c=>{const b=c.querySelector('.mptog'
   b.onclick=()=>set(!c.classList.contains('open'));
   c.querySelector('.mphd').addEventListener('click',ev=>{if(!ev.target.closest('a,button'))set(!c.classList.contains('open'))});
   if(location.hash&&c.querySelector(location.hash.replace(/[^#\w-]/g,'')))set(true)});
-// Design: Umschalter einmalig / verteilt; Speichern hervorheben, sobald etwas geändert ist
+// Design und Name speichern sofort (wie Stepper und Chips anderswo), Umschalter einmalig / verteilt
 document.querySelectorAll('.mdf').forEach(f=>{
   const sync=()=>{const sp=f.querySelector('input[name=design_mode][value=spread]').checked;
     f.querySelector('.mr2 .spn').hidden=!sp};
-  f.addEventListener('change',()=>{sync();f.classList.add('dirty')});f.addEventListener('input',()=>f.classList.add('dirty'))});
+  const st=f.querySelector('.msv');let tm=null;
+  const save=async()=>{st.textContent=_t("Speichert …");st.className='msv';
+    try{const r=await fetch(f.action,{method:'POST',body:new FormData(f)});if(!r.ok)throw 0;
+      st.textContent='✓ '+_t("Gespeichert");st.className='msv ok';setTimeout(()=>{if(st.classList.contains('ok'))st.textContent=''},2500)}
+    catch(_){st.textContent=_t("Nicht gespeichert");st.className='msv bad'}};
+  f.addEventListener('change',()=>{sync();clearTimeout(tm);tm=setTimeout(save,150)});
+  f.addEventListener('submit',ev=>{ev.preventDefault();clearTimeout(tm);save()})});
 if(location.hash){const el=document.querySelector(location.hash);if(el)el.classList.add('mdhl')}
 // Zusammenlegen: Auswahl mit Suche
 (()=>{let all=[];try{all=JSON.parse(document.getElementById('mdata').textContent)}catch(_){}
@@ -1099,7 +1105,7 @@ CSS = """
 .mr2 .spn{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}.mr2 .spn[hidden]{display:none}
 .mr2 .spn input{width:38px;text-align:right;padding:4px 6px;min-height:0;height:28px}
 .mact{display:flex;gap:6px;align-items:stretch}.mact .btn{min-height:0;padding:6px 12px;flex:0 0 auto;width:min-content;justify-content:center;text-align:center;white-space:normal;line-height:1.25}
-.mdf.dirty .msave{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.msv{font-size:13px;color:var(--muted);min-width:0;align-self:center}.msv.ok{color:var(--ok)}.msv.bad{color:var(--bad)}
 .mmpop{position:absolute;z-index:70;width:360px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line);border-radius:16px;
  box-shadow:0 24px 70px rgba(0,0,0,.45);padding:12px;font-size:14px;display:flex;flex-direction:column}
 .mmpop[hidden],.mmbg[hidden]{display:none}.mmbg{position:fixed;inset:0;z-index:69;background:transparent}

@@ -250,7 +250,7 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('.lacc');if(!c)
     if(name){const x=document.createElement('span');x.className='tag lcx';const l=document.createElement('a');l.className='lcl';
       l.textContent='📦 '+name;if(id&&!nn)l.href='loc?id='+id;t.className='lcm lacc';t.textContent='▾';x.append(l,t);w.replaceChildren(x)}
     else{t.className='tag kchip lnone lacc';t.textContent='📦 '+_t("＋ Lagerort");w.replaceChildren(t)}
-    c.closest('form')&&c.closest('form').classList.add('dirty')}})},true);
+    f1.dispatchEvent(new Event('change',{bubbles:true}))}})},true);
 document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.lc,.lacc,.amove')){ev.preventDefault();ev.target.click()}});
 """
 
@@ -290,7 +290,7 @@ STORAGE_CSS = """
 .lgbar .chs button.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 table.acc a.acode{display:inline-block;margin-top:4px;font-size:11.5px;color:var(--muted);text-decoration:none;font-family:ui-monospace,monospace}
 table.acc a.acode:hover{color:var(--accent)}
-.lgsave{display:flex;gap:12px;align-items:center;margin-top:14px}
+
 .locs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .locc{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px 16px;text-decoration:none;color:var(--fg);display:flex;flex-direction:column;gap:6px}
 .locc:hover{border-color:var(--accent)}.locc b{font-size:17px}.locc .cd{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted)}
@@ -505,7 +505,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
 <p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt. Ein Foto bekommt ein Artikel auf seiner eigenen Seite (Kennung A-… antippen).")}</p>
 {inventory_rows(store)}
-<div class="lgsave"><button class="btn primary">{t("Speichern")}</button><span class="muted">{t("Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div></form>"""
+<p class="muted">{t("Geänderte Preise gelten gleich für alle Drucke (werden neu berechnet).")}</p></form>"""
     elif tab == "drucke":
         kpis = stock_kpis(store)
         content = _prints_tab(store, locs) + projects_data(store)

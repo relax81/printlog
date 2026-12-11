@@ -1866,7 +1866,7 @@ DETAIL_CSS = """
 .kp{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .kp span{display:block;font-size:13px;color:var(--muted);font-weight:600}
 .kp b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
-.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
+.kp small{display:block;color:var(--muted);font-size:13px;line-height:1.3}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
 .kp.main{border-color:var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent)}
 .kp.main b{color:var(--accent);font-size:32px}
 .prices{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
@@ -1974,7 +1974,7 @@ DETAIL_CSS = """
 .fdnote{font-size:14px;line-height:1.45;margin:0 0 10px;padding:9px 11px;border-left:3px solid var(--bad);white-space:pre-wrap;
  background:color-mix(in srgb,var(--fg) 4%,transparent);border-radius:0 8px 8px 0}
 .fdn{margin:0 0 10px}.fdn summary{cursor:pointer;color:var(--accent);font-size:14px;list-style:none}.fdn summary::-webkit-details-marker{display:none}
-.fdn[open] summary{margin-bottom:8px}.fdnf{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px}
+.fdn[open] summary{margin-bottom:8px}.ovn{margin:8px 0 0}.fdnf{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px}
 .fdnf textarea{width:100%;box-sizing:border-box;min-height:74px;resize:vertical;font:inherit;font-size:15px}
 .fdneed{margin:0 0 8px;font-size:14px;color:var(--bad)}
 .fdph{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.fdph img,.fdph a.add{width:62px;height:62px;border-radius:10px;border:1px solid var(--line);object-fit:cover}
@@ -2286,8 +2286,8 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
         note = f'<p class="fdneed">{t("Bei „Sonstiges“ bitte kurz notieren, was passiert ist.")}</p>{nform}'
     else:
         note = f'<details class="fdn"><summary>＋ {t("Notiz hinzufügen")}</summary>{nform}</details>'
-    pics = "".join(f'<a href="#ph" data-goto="ph"><img src="images/{e(p["file"])}" loading="lazy" alt=""></a>' for p in photos[:3])
-    pics = f'<div class="fdph">{pics}<a class="add" href="#ph" data-goto="ph" title="{e(t("Fotos hinzufügen"))}">＋</a></div>'
+    pics = "".join(f'<a href="#fotos"><img src="images/{e(p["file"])}" loading="lazy" alt=""></a>' for p in photos[:3])
+    pics = f'<div class="fdph">{pics}<a class="add" href="#fotos" title="{e(t("Fotos hinzufügen"))}">＋</a></div>'
     rps = store.reprints(jid)
     if rps:
         rp_html = "".join(
@@ -2586,15 +2586,22 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         side += f'<h3 style="margin-top:16px">{t("Projekt")}</h3>{_project(job)}'
     if job.get("local_path"):
         side += f'<h3 style="margin-top:16px">{t("Ordner")}</h3>{_local_path(job)}'
-    if job.get("job_note"):
-        side += f'<h3 style="margin-top:16px">{t("Notiz")}</h3><div style="white-space:pre-wrap">{e(job["job_note"])}</div>'
+    # Notiz direkt in der Übersicht ändern (wie im Fehldruck-Kasten), nicht nur im Tab Bearbeiten
+    jn = job.get("job_note") or ""
+    nform = (f'<form class="fdnf" method="post" action="api/jobs/{job["id"]}?redirect=ov">'
+             f'<textarea name="job_note" rows="3" aria-label="{e(t("Notiz"))}">{e(jn)}</textarea>'
+             f'<button class="btn">{t("Notiz speichern")}</button></form>')
+    if jn:
+        side += (f'<h3 style="margin-top:16px">{t("Notiz")}</h3><div style="white-space:pre-wrap">{e(jn)}</div>'
+                 f'<details class="fdn ovn"><summary>{t("Notiz ändern")}</summary>{nform}</details>')
+    else:
+        side += f'<details class="fdn ovn"><summary>＋ {t("Notiz hinzufügen")}</summary>{nform}</details>'
     if job.get("note"):
         side += f'<h3 style="margin-top:16px">{t("Hinweis")}</h3><div class="muted">{e(t_note(job["note"]))}</div>'
-    preview = photos[:5]
-    photo_box = (f'<div class="photos">{_photo_tiles(preview)}</div>' if preview
-                 else f'<p class="muted" style="margin:0 0 10px">{t("Noch keine eigenen Fotos.")}</p>')
-    more = (f'<p style="margin:10px 0 0"><a href="#ph" data-goto="ph">{t("Alle {n} Fotos ansehen →", n=len(photos))}</a></p>'
-            if len(photos) > len(preview) else "")
+    # Fotos gibt es nur noch hier (früher zusätzlich ein eigener Tab)
+    photo_box = ('<span id="fotos"></span>' + (f'<div class="photos">{_photo_tiles(photos)}</div>' if photos
+                 else f'<p class="muted" style="margin:0 0 10px">{t("Noch keine eigenen Fotos.")}</p>'))
+    more = ""
 
     # Bearbeiten
     mat_fields = ""
@@ -2682,8 +2689,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div><h2 class="jtitle">{e(job["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if xk else ""}">{kpis}</div></div>
 {_sec("prices", t("Anteil am Projekt") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
-{ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button>
-<button type="button" data-tab="ph" class="{on("ph").strip()}">{t("Fotos ({n})", n=len(photos))}</button></div>
+{ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button></div>
 <section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
 {_sec("druck", t("Druck"), druck_sum, f'<div class="facts">{facts}</div>{side}')}
 {_sec("mat", t("Material"), mat_sum, mat_bar + mat_rows)}
@@ -2706,8 +2712,6 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
 </form></div>
 {unproject}</section>
-<section class="pane{on("ph")}" data-pane="ph"><div class="box">{_upload_form(job["id"])}
-{f'<div class="photos lg">{_photo_tiles(photos)}</div>' if photos else f'<p class="muted">{t("Noch keine eigenen Fotos.")}</p>'}</div></section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
     return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}</style>"

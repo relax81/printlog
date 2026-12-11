@@ -73,7 +73,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   before, the chip already reads *Tom ? ✓* and the ✓ alone assigns it. For many prints at once use *Select → 👤 Assign customer*
   (e.g. together with the filter *Customer: none*). **＋ New customer** creates one with just a name. On a project the customer
   applies to the whole project.
-- **Your own details** – photos (camera upload, auto-resized), notes, filament notes (e.g. the exact colour name),
+- **Your own details** – photos (camera upload, auto-resized; on the print's overview, no extra tab), notes (editable right in the overview), filament notes (e.g. the exact colour name),
   MakerWorld / Printables links with their title, a local folder path, and a short project ID per print (e.g. `PL-7K3Q`).
 - **Multi-colour prints without grams per tray** – some printers/AMS units (e.g. an AMS reported with ID 32) only give
   Home Assistant the total weight. printlog then takes the trays the print used from `…_task_name` (`ams_mapping`) and
@@ -127,7 +127,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   If two models fit almost equally well, it always asks. Your answers are remembered: a confirmed name becomes an alias,
   a rejected pair is never suggested again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
   new prints with the old file name are still recognised), merge (pick the target in a searchable list) and remove aliases; design time is set per model with a switch
-  **Once / Spread** (over N prints). On the first start the existing history is sorted into models silently, without questions.
+  **Once / Spread** (over N prints) and saves right away. On the first start the existing history is sorted into models silently, without questions.
   Mark models you print a lot with a **★ favourite**; filter chips show favourites, models printed often (5+), models not
   printed for a while, or the models of one customer. Each model shows who it is mostly printed for and how many pieces fit
   on a plate, and **Print again** puts it straight into an order (see below). One-off models you will not need again can be
@@ -253,7 +253,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
   customer) whether to charge it. Only prints that finish after the update are asked about.
 - **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to, whether it is the
-  reprint of a failed print, what caused a failed print and whether it is the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
+  reprint of a failed print, what caused a failed print and whether it is the same design as a known model. The order question waits while the print is still in *Just printed* (it is asked there already). Each card on the **Notices** page shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
   name, image and weight per piece match (green), are unsure (orange) or differ (red). One tap answers (*Yes, same model* /
   *Other model …*); **✕ Fine, own model** keeps the print as its own model and never suggests that pair again. Names with
@@ -322,8 +322,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - *Accessories* from an **inventory** (key rings, chains, magnets, bags …) with pack price, price per piece, stock,
     low-stock warning and a buy link. Tap **＋ From inventory**, pick tiles, done; amounts are per piece and multiplied by
     the quantity. One-off items (e.g. a special box) are added as free text with a price. A new pack is booked as an
-    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu. It opens read-only,
-    so a stray tap cannot change stock or prices; **✎ Edit** unlocks the fields (and *addition* and delete). If the stock does
+    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu. Every field saves
+    as soon as you leave it (no separate edit mode); an *addition* is booked once quantity and price are filled in, deleting asks first,
+    and a new item gets its own **＋ Add** button. If the stock does
     not cover what is reserved, or has gone below zero, the row says how many pieces are missing.
   - Assigned accessories are **reserved**; they leave the stock when you count pieces as **🔧 Assembled** (partial amounts
     are fine) or when the pieces are handed over.
@@ -735,7 +736,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   schon für jemanden gedruckt, steht im Chip gleich *Tom ? ✓*, und das ✓ allein ordnet zu. Für viele Drucke auf einmal gibt es
   *Auswählen → 👤 Kunde zuweisen* (z. B. mit dem Filter *Kunde: ohne Kunde*). **＋ Neuer Kunde** legt einen Kunden nur mit Namen an.
   Bei einem Projekt gilt der Kunde fürs ganze Projekt.
-- **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert), Notizen, Filament-Notizen (z. B. der
+- **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert; in der Übersicht des Drucks, kein eigener Tab), Notizen (direkt in der Übersicht änderbar), Filament-Notizen (z. B. der
   genaue Farbname), MakerWorld-/Printables-Links mit Titel, ein lokaler Ordner und eine kurze Projekt-ID pro Druck (z. B. `PL-7K3Q`).
 - **Mehrfarbige Drucke ohne Gramm pro Fach** – manche Drucker/AMS-Einheiten (z. B. ein AMS mit der Kennung 32) melden
   Home Assistant nur die Gesamtmenge. printlog holt dann die benutzten Fächer aus `…_task_name` (`ams_mapping`) und
@@ -795,7 +796,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
   dort lassen sie sich umbenennen (der alte Name bleibt als Alias, neue Drucke mit
   dem alten Dateinamen werden weiter erkannt), zusammenlegen (Ziel in einer Liste mit Suchfeld wählen) und Aliase entfernen; die
-  Designzeit stellst du pro Modell mit dem Umschalter **Einmalig / Verteilt** (auf N Drucke) ein. Beim ersten Start sortiert printlog die vorhandene
+  Designzeit stellst du pro Modell mit dem Umschalter **Einmalig / Verteilt** (auf N Drucke) ein, sie speichert sofort. Beim ersten Start sortiert printlog die vorhandene
   Historie still in Modelle ein, ohne Rückfragen.
   Modelle, die du oft druckst, markierst du mit einem **★ Favoriten**; Filter-Chips zeigen Favoriten, oft gedruckte (5+),
   lange nicht gedruckte oder die Modelle eines Kunden. Jedes Modell zeigt, für wen es meist gedruckt wird und wie viele Stück
@@ -932,7 +933,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den
   Papierkorb geht und (bei Kunde) ob er berechnet wird. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
 - **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck
-  eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
+  eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Die Auftragsfrage wartet, solange der Druck noch in *Neu gedruckt* steht (dort wird sie schon gestellt). Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
   Bild und Gewicht pro Stück passen (grün), unsicher sind (orange) oder abweichen (rot). Ein Tipp beantwortet sie (*Ja, gleiches
   Modell* / *Anderes Modell …*); **✕ Passt so, eigenes Modell** behält den Druck als eigenes Modell und schlägt dieses Paar nie
@@ -1004,8 +1005,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     Warnung bei wenig Bestand und Kauflink. **＋ Aus Inventar** antippen, Kacheln wählen, fertig; Mengen gelten pro Stück und
     werden mit der Stückzahl multipliziert. Einmalige Posten (z. B. eine besondere Schachtel) gehen als Freitext mit Preis.
     Eine neue Packung wird als *Zugang* gebucht, der Stückpreis wird gemittelt. Das Inventar hat eine eigene Seite **Lager** im Menü oben.
-    Es öffnet sich nur zum Lesen, damit ein versehentlicher Tipp nicht Bestand oder Preis ändert; **✎ Bearbeiten** schaltet die
-    Felder frei (samt *Zugang* und Löschen). Reicht der Bestand nicht für das Reservierte oder liegt er unter null, steht in der
+    Jedes Feld speichert, sobald du es verlässt (kein eigener Bearbeiten-Modus mehr); ein
+    *Zugang* wird gebucht, wenn Menge und Preis eingetragen sind, Löschen fragt vorher nach, neues Zubehör hat einen eigenen Knopf **＋ Anlegen**. Reicht der Bestand nicht für das Reservierte oder liegt er unter null, steht in der
     Zeile, wie viele Stück fehlen.
   - Zugeordnetes Zubehör ist **reserviert**; vom Bestand geht es ab, wenn Stück als **🔧 Montiert** gezählt werden
     (Teilmengen gehen) oder wenn die Stücke übergeben werden.

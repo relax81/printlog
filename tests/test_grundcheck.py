@@ -131,3 +131,22 @@ def test_lagerort_chip_einheitlich_fuer_zubehoer() -> None:
     for html in (loc_cell(7, a), _acc_move(a)):
         assert 'class="tag lcx"' in html and 'href="loc?id=3"' in html and "▾" in html
     assert "lnone" in loc_cell(7, {"name": "Neu"}) and "lnone" in _acc_move({"id": 8, "name": "x"})
+
+
+def test_glocke_fragt_nicht_doppelt_solange_neu_gedruckt() -> None:
+    from app import orders as o
+    store, _ = _store()
+    store.set_setting("fresh_since", str(time.time() - 86400))
+    jid = _job(store, None, order_state="ask")
+    assert o.question_count(store) == 0 and not o.open_questions(store)
+    store.update(jid, fresh=1)  # in „Neu gedruckt“ erledigt (z. B. „Später“ → durchgesehen)
+    assert o.question_count(store) == 1
+
+
+def test_druckseite_notiz_in_uebersicht_und_fotos_ohne_tab() -> None:
+    store, _ = _store()
+    jid = _job(store, None, job_note="Rand nacharbeiten")
+    job = next(j for j in store.list_jobs(limit=10) if j["id"] == jid)
+    html = page_job(store, job, None)
+    assert f'action="api/jobs/{jid}?redirect=ov"' in html and "Notiz ändern" in html
+    assert 'data-tab="ph"' not in html and 'id="fotos"' in html

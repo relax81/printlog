@@ -917,14 +917,23 @@ def item_exists(store: Store, item_id: int) -> bool:
     return store._conn.execute("SELECT 1 FROM order_items WHERE id = ?", (item_id,)).fetchone() is not None
 
 
+def _ask_sql(store: Store) -> tuple[str, tuple[Any, ...]]:
+    """Offene „Für welchen Auftrag?“-Fragen. Drucke, die noch in „Neu gedruckt“ warten, fehlen hier: dort steht
+    dieselbe Frage schon (Feld „Auftrag / Projekt“), die Glocke soll nicht doppelt fragen."""
+    from . import fresh
+
+    return (f"jobs.kind IS NULL AND jobs.order_state = 'ask' AND jobs.order_item_id IS NULL AND NOT ({fresh.OPEN_SQL})",
+            (fresh._since(store),))
+
+
 def open_questions(store: Store) -> list[dict[str, Any]]:
-    return [dict(r) for r in store._conn.execute(
-        "SELECT * FROM jobs WHERE kind IS NULL AND order_state = 'ask' AND order_item_id IS NULL ORDER BY start_ts DESC")]
+    where, args = _ask_sql(store)
+    return [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {where} ORDER BY start_ts DESC", args)]
 
 
 def question_count(store: Store) -> int:
-    return int(store._conn.execute(
-        "SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND order_state = 'ask' AND order_item_id IS NULL").fetchone()[0])
+    where, args = _ask_sql(store)
+    return int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {where}", args).fetchone()[0])
 
 
 def hint_cards(store: Store, back: str = "hints") -> str:
