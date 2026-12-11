@@ -1,6 +1,6 @@
 {
- "number": 108,
- "commit": "2824e20",
- "date": 1796882033,
- "subject": "Show the printer of each plate in the order view (#108)"
+ "number": 110,
+ "commit": "86c473c",
+ "date": 1796955770,
+ "subject": "Take items out of a storage location by QR code (#110)"
 }
