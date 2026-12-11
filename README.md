@@ -352,8 +352,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     can hold accessories and finished prints, e.g. leftover pieces in stock. Assign it with the **📦 Location** chip in the
     inventory, on a print's page, under *Prints & stock*, or for several prints at once via **Select → 📦 Location**.
     The print list has a **Location** filter, and the search finds the location name.
-  - **Locations are clickable everywhere**: the name in a 📦 chip (print page, *Prints & stock*) opens the location, the
-    small **▾** next to it moves the print. Picking a location filter in the Storage tabs shows *See everything at this
+  - **Locations are clickable everywhere**: the name in a 📦 chip (print page, *Prints & stock*, accessory
+    inventory and accessory page – one chip style everywhere) opens the location, the small **▾** next to it moves the print or accessory. Picking a location filter in the Storage tabs shows *See everything at this
     location →*. A location's page lists **everything stored there** – prints with how many are available or reserved for
     customers (with **Give …** for stock) and accessories with photo, stock and reservations – with **⇄ Move** per entry.
   - Every location and every accessory has a **fixed ID** (L-XXXX, A-XXXX) and its own page at a fixed address
@@ -1034,8 +1034,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     In einem Lagerort liegen Zubehör und fertige Drucke, z. B. übrige Stücke aus dem Vorrat. Zuweisen über den Chip
     **📦 Lagerort** im Inventar, auf der Detailseite eines Drucks, unter *Drucke & Vorrat* oder für mehrere Drucke über
     **Auswählen → 📦 Lagerort**. Die Druckliste hat einen Filter **Lagerort**, die Suche findet den Namen des Lagerorts.
-  - **Lagerorte sind überall anklickbar**: Der Name im Chip 📦 (Druckseite, *Drucke & Vorrat*) öffnet den Lagerort, das
-    kleine **▾** daneben verschiebt den Druck. Wer in den Lager-Tabs nach einem Lagerort filtert, bekommt *Alles an diesem
+  - **Lagerorte sind überall anklickbar**: Der Name im Chip 📦 (Druckseite, *Drucke & Vorrat*, Zubehör-Inventar
+    und Zubehörseite – überall derselbe Chip) öffnet den Lagerort, das kleine **▾** daneben verschiebt den Druck oder das Zubehör. Wer in den Lager-Tabs nach einem Lagerort filtert, bekommt *Alles an diesem
     Ort ansehen →*. Die Seite eines Lagerorts listet **alles, was dort liegt** – Drucke mit verfügbarer oder für Kunden
     reservierter Stückzahl (mit **Abgeben …** für Vorrat) und Zubehör mit Foto, Bestand und Reservierungen – mit
     **⇄ Verschieben** pro Eintrag.

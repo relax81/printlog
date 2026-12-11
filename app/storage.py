@@ -211,13 +211,20 @@ def acc_pic(a: dict[str, Any], cls: str = "ic") -> str:
     return f'<span class="{cls}">{e(a.get("icon") or "🔹")}</span>'
 
 
+def loc_split(lid: Any, name: str, trigger: str) -> str:
+    """Einheitlicher Lagerort-Chip: Name führt zur Seite des Lagerorts, „▾“ (``trigger`` = Klassen + Daten) wählt neu."""
+    return (f'<span class="tag lcx"><a class="lcl" href="loc?id={int(lid)}" title="{e(t("Alles an diesem Lagerort"))}">📦 {e(name)}</a>'
+            f'<span role="button" tabindex="0" class="lcm {trigger} title="{e(t("Lagerort ändern"))}" '
+            f'aria-label="{e(t("Lagerort ändern"))}">▾</span></span>')
+
+
 def loc_cell(aid: Any, a: dict[str, Any]) -> str:
     """Lagerort im Inventar: Chip mit Auswahlfenster, Wert in versteckten Feldern des Formulars."""
     cur = a.get("location_id") or ""
-    txt = f'📦 {e(a["loc_name"])}' if a.get("loc_name") else f'📦 {t("＋ Lagerort")}'
-    cls = "kset" if a.get("loc_name") else "kchip lnone"
-    return (f'<span role="button" tabindex="0" class="tag {cls} lacc" data-acc="{aid}" data-cur="{cur}" '
-            f'data-lname="{e(a.get("name") or t("Neues Zubehör"))}">{txt}</span>'
+    data = f'data-acc="{aid}" data-cur="{cur}" data-lname="{e(a.get("name") or t("Neues Zubehör"))}"'
+    chip = (loc_split(cur, a["loc_name"], f'lacc" {data}') if a.get("loc_name") and cur else
+            f'<span role="button" tabindex="0" class="tag kchip lnone lacc" {data}>📦 {t("＋ Lagerort")}</span>')
+    return (f'<span class="lacw">{chip}</span>'
             f'<input type="hidden" name="acc_loc__{aid}" value="{cur}"><input type="hidden" name="acc_locnew__{aid}" value="">')
 
 
@@ -237,9 +244,14 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('.lacc');if(!c)
     const f1=document.querySelector('input[name="acc_loc__'+a+'"]'),f2=document.querySelector('input[name="acc_locnew__'+a+'"]');
     f1.value=nn?'':(id||'');f2.value=nn||'';c.dataset.cur=f1.value;
     const x=id?LP.custs.find(y=>String(y.id)===String(id)):null,name=nn||(x&&x.name);
-    c.textContent='📦 '+(name||_t("＋ Lagerort"));c.className='tag '+(name?'kset':'kchip lnone')+' lacc';
+    // Chip neu aufbauen: mit Ort Name + „▾“ (Link nur bei bestehendem Ort), sonst „＋ Lagerort“
+    const w=c.closest('.lacw'),d=c.dataset,t=document.createElement('span');t.setAttribute('role','button');t.tabIndex=0;
+    Object.assign(t.dataset,{acc:d.acc,cur:f1.value,lname:d.lname});
+    if(name){const x=document.createElement('span');x.className='tag lcx';const l=document.createElement('a');l.className='lcl';
+      l.textContent='📦 '+name;if(id&&!nn)l.href='loc?id='+id;t.className='lcm lacc';t.textContent='▾';x.append(l,t);w.replaceChildren(x)}
+    else{t.className='tag kchip lnone lacc';t.textContent='📦 '+_t("＋ Lagerort");w.replaceChildren(t)}
     c.closest('form')&&c.closest('form').classList.add('dirty')}})},true);
-document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.lc,.lacc')){ev.preventDefault();ev.target.click()}});
+document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.lc,.lacc,.amove')){ev.preventDefault();ev.target.click()}});
 """
 
 LPICK_RELOAD_JS = """
@@ -249,11 +261,12 @@ document.addEventListener('click',ev=>{lpChip(ev,()=>{const u=new URL(location.h
 LOC_CSS = """
 .lc.kset,.lacc.kset,.amove.kset{border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-weight:700;background:color-mix(in srgb,var(--fg) 5%,transparent)}
 .lc.kset:hover,.lacc.kset:hover,.amove.kset:hover{border-color:var(--accent)}
-.amove{cursor:pointer;display:inline-flex;white-space:nowrap}.lghead .amove{font-size:14px}
+.amove{cursor:pointer;display:inline-flex;white-space:nowrap}.lghead .amove,.lghead .lcx{font-size:14px}
 .vloc{display:block;margin-top:5px}.vloc .tag{font-size:12.5px}
-.lc.lnone,.lacc.lnone{border-color:color-mix(in srgb,var(--fg) 30%,var(--line));color:var(--muted)}
-.lc.lnone:hover,.lacc.lnone:hover{color:var(--accent);border-color:var(--accent)}
-.lacc{cursor:pointer;display:inline-flex;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.lc.lnone,.lacc.lnone,.amove.lnone{border-color:color-mix(in srgb,var(--fg) 30%,var(--line));color:var(--muted)}
+.lc.lnone:hover,.lacc.lnone:hover,.amove.lnone:hover{color:var(--accent);border-color:var(--accent)}
+.lacc{cursor:pointer;display:inline-flex;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lacw{display:inline-flex;max-width:100%;margin-top:4px}
 .lcx{display:inline-flex!important;align-items:stretch;padding:0!important;border:1px solid var(--line);border-radius:999px;overflow:hidden;
  background:color-mix(in srgb,var(--fg) 5%,transparent);font-weight:700;max-width:100%;vertical-align:middle}
 .lcx .lcl{padding:2px 6px 2px 11px;color:var(--fg);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -580,14 +593,14 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 
 
 def _acc_move(a: dict[str, Any], here: bool = False) -> str:
-    """Chip zum Verschieben eines Zubehörs (speichert sofort)."""
+    """Chip zum Verschieben eines Zubehörs (speichert sofort), gleicher Stil wie bei Drucken."""
     cur = a.get("location_id") or ""
-    txt = f'📦 {e(a["loc_name"])}' if a.get("loc_name") else f'📦 {t("＋ Lagerort")}'
+    data = f'data-aid="{a["id"]}" data-cur="{cur}" data-lname="{e(a.get("name") or "")}"'
     if here:
-        txt = f'⇄ {t("Verschieben")}'
-    cls = "kset" if a.get("loc_name") else "kchip lnone"
-    return (f'<span role="button" tabindex="0" class="tag {cls} amove" data-aid="{a["id"]}" data-cur="{cur}" '
-            f'data-lname="{e(a.get("name") or "")}">{txt}</span>')
+        return f'<span role="button" tabindex="0" class="tag kset amove" {data}>⇄ {t("Verschieben")}</span>'
+    if a.get("loc_name") and cur:
+        return loc_split(cur, a["loc_name"], f'amove" {data}')
+    return f'<span role="button" tabindex="0" class="tag kchip lnone amove" {data}>📦 {t("＋ Lagerort")}</span>'
 
 
 MOVE_JS = """

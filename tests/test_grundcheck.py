@@ -123,3 +123,11 @@ def test_kundenverlauf_offenes_mit_pillen() -> None:
     _job(store, k, final_price=5.0)
     html = page_customer(store, k)
     assert 'class="tlpills"' in html and "bindAct(" in html
+
+
+def test_lagerort_chip_einheitlich_fuer_zubehoer() -> None:
+    from app.storage import _acc_move, loc_cell
+    a = {"id": 7, "name": "Magnet", "location_id": 3, "loc_name": "Kiste"}
+    for html in (loc_cell(7, a), _acc_move(a)):
+        assert 'class="tag lcx"' in html and 'href="loc?id=3"' in html and "▾" in html
+    assert "lnone" in loc_cell(7, {"name": "Neu"}) and "lnone" in _acc_move({"id": 8, "name": "x"})
