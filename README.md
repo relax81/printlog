@@ -157,7 +157,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
-  **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
+  **💶 Deposit** (folded on the order page until something is paid), which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
   **↻ Print again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
   with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
@@ -375,7 +375,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   payments run in two lanes left and right of a date axis; on narrower windows and phones it switches to a compact list.
   *All / Prints / Payments* filters it (remembered per browser). For split prints only this customer's share counts.
   Discreet mode blurs costs like everywhere else.
-  The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right.
+  The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right. A click on a customer's open amount opens **Pay for all** directly.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
   and an A4 PDF cost sheet, in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
@@ -826,7 +826,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
-  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
+  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung** (auf der Auftragsseite eingeklappt, bis etwas angezahlt ist); die Anzahlung steht am
   Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Nochmal drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
   **↻ Nochmal drucken** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
@@ -1058,7 +1058,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Bei breitem Fenster laufen Drucke und Zahlungen in zwei Spuren links und rechts einer Datumsachse, bei schmalem Fenster und
   auf dem Handy wird daraus eine kompakte Liste. *Alles / Drucke / Zahlungen* filtert (merkt sich der Browser). Bei
   aufgeteilten Drucken zählt nur der Anteil dieses Kunden. Im Diskret-Modus werden Kosten wie überall verschwommen.
-  Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts.
+  Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts. Ein Klick auf den offenen Betrag eines Kunden öffnet direkt **Zahlung für alle**.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
   eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert

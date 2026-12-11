@@ -84,3 +84,22 @@ def test_druckseite_kunde_als_chip_und_loeschen_nur_oben() -> None:
     assert 'class="c3 kfield"' in html and 'select name="customer_id"' not in html
     assert html.count(f'action="api/jobs/{jid}/delete"') == 1
     assert "Wieder drucken" not in html and "Als Auftrag wieder drucken" not in html
+
+
+def test_kundenliste_offen_oeffnet_zahlung_fuer_alle() -> None:
+    from app.pages import page_customers
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    _job(store, k, final_price=5.0)
+    html = page_customers(store, None)
+    assert f'data-bulkpay="{k}"' in html and 'id="bpdlg"' in html
+
+
+def test_auftrag_vier_kacheln_und_anzahlung_eingeklappt() -> None:
+    from app import orders as o
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    oid = o.create_order(store, k, "Test")
+    html = o.page_order(store, o.order(store, oid))
+    assert html.count('<div class="okp">') == 1 and "Druckzeit bisher" not in html
+    assert '<details class="obox odepd" id="dep">' in html

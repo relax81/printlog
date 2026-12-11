@@ -3085,6 +3085,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     body = f"""<style>.osum{{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}}
 .otag{{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap;text-decoration:none;
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}}
+button.otag{{font:inherit;font-weight:600;font-size:13px;cursor:pointer}}
 .otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
 .gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;max-width:100%}}.gper select,.gper input{{width:auto}}.gper .otag{{white-space:normal;flex-wrap:wrap;max-width:100%}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
 {banner}<div class="chead"><h2>{t("Kunden")}</h2>
@@ -3093,12 +3094,13 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
 {summary}
 <div class="wrap"><table class="stack ctab"><thead><tr><th>{t("Name · Kontakt · Notiz")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Offen")}</th><th class="n">{t("Bezahlt")}</th><th class="n">{t("Verschenkt")}</th>
 <th class="n calc">{t("Kosten")}</th><th class="n">{t("Letzter Druck")}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>
-<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf ein Schild zeigt die passenden Drucke.")}</p>
+<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf den offenen Betrag öffnet „Zahlung für alle“, „📦 nicht übergeben“ zeigt die passenden Drucke.")}</p>
 <p>{t("Verschenkt: Anzahl und Wert (Endpreis bzw. Kosten + Kundenmarge) der verschenkten Drucke im gewählten Zeitraum, nach Druckstart. Die Kosten stehen im Tooltip.")}</p>
 <p>{t("Die Marge eines Kunden gilt für alle seine Drucke und wird zusätzlich zu den allgemeinen Margen angezeigt.")}</p>
 <p>{t("Keine Abrechnung: für Eigenbedarf, z. B. Drucke für eigene Uploads. Kosten und Statistik zählen weiter, aber es gibt keine Zahlungen, keine Übergaben und nichts Offenes. Anders als „verschenkt“ (pro Druck) gilt das für alle Drucke des Kunden.")}</p>
 <p>{t("Einen Kunden ordnest du in der Druckliste oder oben auf der Druckseite über das Kunden-Feld zu (👤). Beim Löschen eines Kunden bleiben seine Drucke erhalten, nur ohne Kunde.")}</p></div>"""
-    return layout(t("Kunden"), "customers", body, CUSTOMERS_JS)
+    body = f'<style>{_bulkpay.CSS}</style>' + body + _bulkpay.dialog()
+    return layout(t("Kunden"), "customers", body, CUSTOMERS_JS + _bulkpay.BULKPAY_JS)
 
 
 CUSTOMERS_CSS = """
@@ -3177,8 +3179,9 @@ def _open_tags(c: dict[str, Any]) -> str:
         return f'<span class="otag none">{t("Keine Abrechnung")}</span>'
     out = ""
     if c["open_n"]:
-        out += (f'<a class="otag warn" href="./?customer={c["id"]}&todo=unbezahlt">💶 {fmt_num(c["open_amount"], 2, "€")}'
-                f' · {tn(c["open_n"], "{n} Druck", "{n} Drucke")}</a>')
+        # Antippen öffnet gleich „Zahlung für alle“ (wie auf der Kundenseite); die Drucke zeigt der Knopf „Drucke“
+        out += (f'<button type="button" class="otag warn" data-bulkpay="{c["id"]}" title="{e(t("Zahlung eintragen (alle offenen Posten)"))}">'
+                f'💶 {fmt_num(c["open_amount"], 2, "€")} · {tn(c["open_n"], "{n} Druck", "{n} Drucke")}</button>')
     if c["undelivered_n"]:
         out += (f'<a class="otag run" href="./?customer={c["id"]}&todo=abholen">📦 {t("{n} nicht übergeben", n=c["undelivered_n"])}</a>')
     if not out and c["n"]:
