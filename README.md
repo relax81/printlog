@@ -157,6 +157,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   electricity, filament, printer (depreciation + maintenance), accessories and work, how much went into failed prints and
   the raw costs (filament + electricity, plus accessories and per set or piece, if raw costs are shown), next to the prices
   with margin, the estimate for the whole order and the profit (against the estimated costs while not everything is printed).
+  **⏱ Labour** below it holds work for the whole order: preparation once, post-processing per set/piece or once, at the
+  hourly rate from the settings. It counts in *costs so far*, the price and the cost details (instead of the labour guessed
+  from earlier prints of the model), *To billing* adds it to the project's *Labour & accessories* box, and *Print again* copies it.
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
@@ -850,6 +853,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Fehldrucke entfällt und die Rohkosten (Filament + Strom, mit Zubehör und pro Satz bzw. Stück, wenn Rohkosten angezeigt
   werden), daneben die Preise mit Marge, die Schätzung für den ganzen Auftrag und den Gewinn (solange nicht alles gedruckt
   ist, gegen die geschätzten Selbstkosten).
+  Darunter nimmt **⏱ Arbeit** Arbeit für den ganzen Auftrag auf: Vorbereitung einmalig, Nachbearbeitung pro Satz/Stück
+  oder einmalig, zum Stundensatz aus den Einstellungen. Sie zählt in *Kosten bisher*, im Preis und in Kosten im Detail
+  (statt der aus früheren Drucken des Modells geschätzten Arbeit), *Zur Abrechnung* übernimmt sie in den Kasten *Arbeit &
+  Zubehör* des Projekts, *Nochmal drucken* kopiert sie mit.
   ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der

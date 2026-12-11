@@ -496,6 +496,13 @@ class Store:
         if "gift" not in have:
             # 1 = Geschenk: kein Preis, nie offen; „Zur Abrechnung“ markiert das Projekt als verschenkt
             self._conn.execute("ALTER TABLE orders ADD COLUMN gift INTEGER")
+        if "prep_min" not in have:
+            # Arbeit am ganzen Auftrag (app/orders.py): Vorbereitung einmalig, Nachbearbeitung pro Satz/Stück oder
+            # einmalig; work_moved = 1, sobald „Zur Abrechnung“ sie ans Projekt übergeben hat
+            self._conn.execute("ALTER TABLE orders ADD COLUMN prep_min REAL")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN post_min REAL")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN post_once INTEGER")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN work_moved INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
