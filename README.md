@@ -159,10 +159,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
   **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
-  **↻ Again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
+  **↻ Print again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
   with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
   due date and agreed price start fresh. *New order* links to the archive via *Repeat an old order*.
-  **🔁 Print again as order** on a project page creates a new order for the project's customer with one item per part
+  **↻ Print set again** on a project page creates a new order for the project's customer with one item per part
   (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
@@ -268,7 +268,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   as buttons in the bell (*Other* jumps to the note), plus *Not a failed print* and *✕ Don't know*; older ones are linked to the
   print list. Both only apply to prints finished after the update. On the **Models** page models
   that were printed together in a project are bundled under a **project card** (pictures, parts, prints, customer). It folds
-  open to show the single parts, and **🔁 Print set again** creates an order with one item per part. With a search or filter
+  open to show the single parts, and **↻ Print set again** creates an order with one item per part. With a search or filter
   the card opens and shows only the matching parts. Accessories to restock are listed on the page but do not count
   in the bell. The list shows a coloured dot on prints with an open model question and the print page a banner. Optionally
   printlog also sends a Home Assistant notification (*Settings → Automation*).
@@ -368,7 +368,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Such customers carry an **Own use** pill (🏠) in the customer list and on their page, and 🏠 in the customer chip; statistics group them as own use.
   Click a name for the **customer page**: prints, revenue, paid/open, own costs, profit and gifts (all time, this year or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
-  hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
+  hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Print again** to reorder).
   The **History** puts prints and payments in one timeline, newest first: a print shows price, **profit**, own costs
   (incl. work), any tip and status with *paid on …*; a payment shows amount, note, which prints it covered (*printed on …,
   after n days*) and its receipt. Profit stays with the print, never with the payment. On a wide window prints and
@@ -799,7 +799,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Historie still in Modelle ein, ohne Rückfragen.
   Modelle, die du oft druckst, markierst du mit einem **★ Favoriten**; Filter-Chips zeigen Favoriten, oft gedruckte (5+),
   lange nicht gedruckte oder die Modelle eines Kunden. Jedes Modell zeigt, für wen es meist gedruckt wird und wie viele Stück
-  auf eine Platte passen, und **Wieder drucken** legt es direkt in einen Auftrag (siehe unten). Einmal-Modelle, die du nicht
+  auf eine Platte passen, und **Nochmal drucken** legt es direkt in einen Auftrag (siehe unten). Einmal-Modelle, die du nicht
   mehr brauchst, kannst du **🙈 ausblenden**: Sie verschwinden aus der Liste (Filter-Chip *Ausgeblendet* holt sie zurück),
   Drucke und Kosten bleiben, und die Erkennung kennt sie weiter – druckst du eins wieder, steht es von selbst wieder in der
   Liste. Modelle ganz ohne Drucke (z. B. nach dem Löschen eines Testdrucks) stehen nicht in der Liste.
@@ -827,12 +827,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
   Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
-  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
+  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Nochmal drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
-  **↻ Nochmal** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
+  **↻ Nochmal drucken** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
   Auftrag mit denselben Positionen, Stückzahlen, Platten, Schätzungen und Links; du wählst nur Kunde und Titel. Drucke,
   Zahlungen, Termin und vereinbarter Preis fangen neu an. *Neuer Auftrag* führt über *Alten Auftrag wiederholen* ins Archiv.
-  **🔁 Als Auftrag wieder drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
+  **↻ Set nochmal drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
   Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
   passt du danach an.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
@@ -947,7 +947,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   fehlt** – Fehldrucke ohne Ursache stehen mit den Ursachen als Knöpfe in der Glocke (*Sonstiges* springt zur Notiz), dazu
   *Kein Fehldruck* und *✕ Weiß nicht*; ältere sind mit der Druckliste verlinkt. Beides gilt für Drucke ab dem Update.
   Auf der Seite **Modelle** stehen Modelle, die zusammen in einem Projekt gedruckt wurden, gebündelt unter einer
-  **Projektkarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **🔁 Set wieder drucken** legt
+  **Projektkarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **↻ Set nochmal drucken** legt
   einen Auftrag mit einer Position pro Teil an. Bei Suche oder Filter klappt die Karte auf und zeigt nur die passenden Teile. Zubehör zum Nachkaufen
   steht weiter auf der Seite, zählt aber nicht in der Glocke mit. Die Liste zeigt bei Drucken mit offener Modellfrage einen
   farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
@@ -1052,7 +1052,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Ein Klick auf den Namen öffnet die **Kundenseite**: Drucke, Umsatz, bezahlt/offen, Selbstkosten, Gewinn und Verschenktes
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
   Betrag, Fehldrucke, Übergaben, einen **Verlauf** aus Drucken und Zahlungen, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
-  (mit **Nochmal** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
+  (mit **Nochmal drucken** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
   mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …*; eine Zahlung mit Betrag,
   Notiz, für welche Drucke sie war (*gedruckt am …, nach n Tagen*) und Bon. Der Gewinn bleibt beim Druck, nie an der Zahlung.
   Bei breitem Fenster laufen Drucke und Zahlungen in zwei Spuren links und rechts einer Datumsachse, bei schmalem Fenster und

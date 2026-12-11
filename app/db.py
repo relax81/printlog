@@ -1488,7 +1488,8 @@ class Store:
         # Projekte statt ihrer Drucke, damit ein Kundenfilter nur die Anteile dieses Kunden zählt.
         pw, pa = self._filters(**{**filters, "pending": "1"})
         op = self._conn.execute(
-            f"SELECT COALESCE(SUM(MAX({Store.DUE_SQL} - {Store.PAID_SQL}, 0)),0) amount, "
+            # nur Posten mit mehr als einem halben Cent offen (wie „Offen“ und die Kundenliste), sonst summieren sich Rundungsreste
+            f"SELECT COALESCE(SUM(CASE WHEN {Store.PAID_SQL} < {Store.DUE_SQL} - 0.005 THEN {Store.DUE_SQL} - {Store.PAID_SQL} END),0) amount, "
             f"COALESCE(SUM(CASE WHEN {Store.PAID_SQL} < {Store.DUE_SQL} - 0.005 THEN 1 END),0) n FROM jobs {pw} "
             f"{'AND' if pw else 'WHERE'} {Store.PAYABLE_SQL}", pa).fetchone()
         tot = dict(total)
@@ -1632,7 +1633,7 @@ class Store:
         rows = self._conn.execute(
             "SELECT c.*, COUNT(CASE WHEN j.kind IS NULL OR j.kind = 'share' THEN j.id END) n, "
             "COALESCE(SUM(CASE WHEN j.kind IS NULL OR j.kind = 'share' THEN j.cost_total END),0) cost_total, MAX(j.start_ts) last_ts, "
-            f"COALESCE(SUM(CASE WHEN {P} THEN MAX({DUE} - {PAID}, 0) END),0) open_amount, "
+            f"COALESCE(SUM(CASE WHEN {P} AND {PAID} < {DUE} - 0.005 THEN {DUE} - {PAID} END),0) open_amount, "
             f"COALESCE(SUM(CASE WHEN {P} AND {PAID} < {DUE} - 0.005 THEN 1 END),0) open_n, "
             f"COALESCE(SUM({PAID}),0) paid_amount, "
             f"COALESCE(SUM(CASE WHEN {self.DELIVERABLE_SQL.replace('jobs.', 'j.')} AND "

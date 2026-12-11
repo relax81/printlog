@@ -881,7 +881,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<label><input type="radio" name="design_mode" value="spread"{" checked" if spread else ""}><span>{e(t("Verteilt"))}</span></label></div>'
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
             f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
-            f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Wieder drucken"))}</button>'
+            f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Nochmal drucken"))}</button>'
             f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button>'
             + (f'<button form="hd{mid}" class="btn mhide" title="{e(t("Wieder in der Liste zeigen"))}">👁\u00a0{e(t("Einblenden"))}</button>' if hid else
                f'<button form="hd{mid}" class="btn mhide" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈\u00a0{e(t("Ausblenden"))}</button>')
@@ -962,7 +962,7 @@ def _bundle(store: Store, rendered: list[tuple[int, str]], groups: dict[int, tup
         forms += (f'<form id="pa{pid}" method="post" action="orders/from_project" hidden>'
                   f'<input type="hidden" name="project" value="{pid}"></form>')
         again = (f'<button form="pa{pid}" class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                 f'🔁\u00a0{e(t("Set wieder drucken"))}</button>') if p.get("n") else ""
+                 f'↻\u00a0{e(t("Set nochmal drucken"))}</button>') if p.get("n") else ""
         op = " open" if opened else ""
         out += (f'<div class="mproj{op}" id="p{pid}"><div class="mphd"><div class="mpimg">{mos}</div>'
                 f'<div class="mpinfo"><small class="lb">📦 {e(t("Projekt"))}</small><a class="mpn" href="job?id={pid}">{e(p.get("task_name") or "–")}</a>'

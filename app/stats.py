@@ -297,7 +297,7 @@ def _revenue_card(keys: list[str], labels: list[str], rv: dict[str, Any], cost_c
                 + (f'<div class="grid2" style="margin-top:12px">{cost_card}</div>' if cost_card else ""))
     pct = f' · {fmt_num(tot["profit"] / tot["cost"] * 100, 0, "%")} {t("auf die Selbstkosten")}' if tot["cost"] > 0 else ""
     kp = (f'<div><span>{t("Umsatz")}</span><b>{fmt_num(tot["revenue"], 2, "€")}</b>'
-          f'<small>{tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge")}</small>{vj("revenue")}</div>'
+          f'<small>{tn(int(tot["n"]), "{n} Posten", "{n} Posten")}</small>{vj("revenue")}</div>'
           f'<div><span>{t("Bezahlt")}</span><b>{fmt_num(tot["paid"], 2, "€")}</b>'
           f'<small>{t("{v} offen", v=fmt_num(tot["open"], 2, "€"))}</small></div>'
           f'<div><span>{t("Selbstkosten")}</span><b>{fmt_num(tot["cost"], 2, "€")}</b><small>{t("Druck, Zubehör, Arbeit")}</small></div>'

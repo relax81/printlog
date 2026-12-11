@@ -2698,7 +2698,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {mat_fields}<label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(job.get("job_note") or "")}</textarea></label>
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
 </form></div>
-{unproject}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn danger">{t("🗑 Druck löschen")}</button></form></section>
+{unproject}</section>
 <section class="pane{on("ph")}" data-pane="ph"><div class="box">{_upload_form(job["id"])}
 {f'<div class="photos lg">{_photo_tiles(photos)}</div>' if photos else f'<p class="muted">{t("Noch keine eigenen Fotos.")}</p>'}</div></section>
 </div>"""
@@ -2843,7 +2843,7 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
     if any(not k.get("is_scrap") for k in kids):
         from_stock += (f'<form method="post" action="orders/from_project" class="again"><input type="hidden" name="project" value="{p["id"]}">'
                        f'<button class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                       f'🔁 {e(t("Als Auftrag wieder drucken"))}</button></form>')
+                       f'↻ {e(t("Set nochmal drucken"))}</button></form>')
     if cands:
         # Durchsuchbare Auswahl (wie „＋ Aus Vorrat“), Fehldrucke tragen eine rote Pille
         items = [{"id": c["id"], "title": c.get("task_name") or "–", "code": code_label(c.get("code")),
@@ -3079,7 +3079,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
 .otag{{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap;text-decoration:none;
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}}
 .otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
-.gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}}.gper select,.gper input{{width:auto}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
+.gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;max-width:100%}}.gper select,.gper input{{width:auto}}.gper .otag{{white-space:normal;flex-wrap:wrap;max-width:100%}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
 {banner}<div class="chead"><h2>{t("Kunden")}</h2>
 <button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
 <div class="cnew box"{"" if not all_customers else " hidden"}><h3>{t("Neuer Kunde")}</h3>{_customer_form(None, wdef)}</div>
@@ -3090,7 +3090,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
 <p>{t("Verschenkt: Anzahl und Wert (Endpreis bzw. Kosten + Kundenmarge) der verschenkten Drucke im gewählten Zeitraum, nach Druckstart. Die Kosten stehen im Tooltip.")}</p>
 <p>{t("Die Marge eines Kunden gilt für alle seine Drucke und wird zusätzlich zu den allgemeinen Margen angezeigt.")}</p>
 <p>{t("Keine Abrechnung: für Eigenbedarf, z. B. Drucke für eigene Uploads. Kosten und Statistik zählen weiter, aber es gibt keine Zahlungen, keine Übergaben und nichts Offenes. Anders als „verschenkt“ (pro Druck) gilt das für alle Drucke des Kunden.")}</p>
-<p>{t("Drucke weist du auf der Detailseite eines Drucks (Tab „Bearbeiten“) einem Kunden zu. Beim Löschen eines Kunden bleiben seine Drucke erhalten, nur ohne Kunde.")}</p></div>"""
+<p>{t("Einen Kunden ordnest du in der Druckliste oder oben auf der Druckseite über das Kunden-Feld zu (👤). Beim Löschen eines Kunden bleiben seine Drucke erhalten, nur ohne Kunde.")}</p></div>"""
     return layout(t("Kunden"), "customers", body, CUSTOMERS_JS)
 
 
