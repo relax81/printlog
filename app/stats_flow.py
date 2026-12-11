@@ -131,7 +131,7 @@ def stairs_card(fl: dict[str, Any], rv: dict[str, Any]) -> str:
             {"l": "+ " + t("Drucker"), "sub": _pair(t("Abschreibung"), de, t("Wartung"), ma), "from": raw, "parts": [(de, C_DEP), (ma, C_MAINT)]},
             {"l": "+ " + t("Zubehör & Arbeit"), "from": raw + pr, "parts": [(ex, C_EXTRA)]},
             {"l": "= " + t("Selbstkosten"), "from": 0, "parts": [(tot["cost"], C_SUM)], "cls": "sum"},
-            {"l": t("Einnahmen"), "sub": tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge") + (
+            {"l": t("Einnahmen"), "sub": tn(int(tot["n"]), "{n} Posten", "{n} Posten") + (
                 " · " + t("davon {v} noch offen", v=_eur(tot["open"])) if tot["open"] >= 0.005 else ""),
              "from": 0, "parts": [(tot["revenue"], C_REV)]},
         ]
@@ -210,7 +210,7 @@ def groups_card(fl: dict[str, Any], rv: dict[str, Any]) -> str:
     k = (f'<a href="#geld"><span class="h"><i style="background:var(--accent)"></i>{t("Kunden")}</span>'
          f'<b class="{"pos" if tot["profit"] >= 0 else "neg"}">{_eur(tot["profit"])}</b><em>{t("Gewinn")}</em>'
          f'<small>{t("Einnahmen")} <s>{_eur(tot["revenue"])}</s><br>{t("Selbstkosten")} <s>{_eur(tot["cost"])}</s><br>'
-         f'{tn(int(tot["n"]), "{n} Auftrag", "{n} Aufträge")} · {fmt_hours(tot.get("hours") or 0)}</small></a>')
+         f'{tn(int(tot["n"]), "{n} Posten", "{n} Posten")} · {fmt_hours(tot.get("hours") or 0)}</small></a>')
     g = gs["eigen"]
     own = (f'<a href="customers"><span class="h"><i style="background:var(--s6)"></i>{t("Eigenbedarf")}</span>'
            f'<b>{_eur(g["energy"] + g["filament"] + g["extra"])}</b><em>{t("Rohkosten (Filament + Strom)") if g["extra"] < 0.005 else t("Rohkosten + Zubehör")}</em>'

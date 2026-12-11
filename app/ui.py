@@ -171,6 +171,13 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
 font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
 a{color:var(--accent)}h1{font-size:18px;margin:0}
+/* Eine Titelzeile für alle Listen-Seiten: Titel links, Hauptknopf rechts */
+.phead{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:4px 0 12px}.phead h1{margin:0;font-size:24px;letter-spacing:-.01em}.phead .sp{flex:1}
+/* Kopf der Detailseiten: „← zurück“ links, kleine Knöpfe rechts */
+a.back{display:inline-flex;font-weight:600;padding:4px 0 10px;text-decoration:none}
+.dtop{display:flex;justify-content:space-between;align-items:center;gap:8px 10px;flex-wrap:wrap}.dtop .back{padding-bottom:4px}
+.dact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.dact form{margin:0;display:contents}
+@media (max-width:700px){.phead h1{font-size:21px}}
 .logo a{display:block;color:var(--fg);line-height:0}.logo svg{height:28px;width:auto}h2{font-size:15px;margin:20px 0 8px}
 .muted{color:var(--muted)}
 .logo{display:flex;align-items:center;gap:8px}
@@ -357,6 +364,12 @@ border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,
 input.cbxi{padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E");
 background-repeat:no-repeat;background-position:right 12px center}
 input.ico.cbxi{padding-right:6px;background-image:none}
+/* Auswahl als Filter-Chip (wie die Filter der Druckliste) */
+select.fsel{width:auto;min-height:34px;height:auto;padding:4px 30px 4px 14px;border-radius:999px;font-size:14px;font-weight:600;
+ background-color:var(--card);border:1px solid var(--line);-webkit-appearance:none;appearance:none;cursor:pointer;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center}
+select.fsel:hover{border-color:var(--accent)}
 """
 
 
@@ -411,6 +424,11 @@ def version_footer() -> str:
     if v.get("built"):
         parts.append(e(t("Build {zeit}", zeit=fmt_date(v["built"], "ts"))))
     return f'<footer class="ver">{" · ".join(parts)}</footer>'
+
+
+def page_head(title: str, right: str = "") -> str:
+    """Titelzeile einer Listen-Seite: Titel links, Knöpfe/Filter rechts (überall gleich)."""
+    return f'<div class="phead"><h1>{e(title)}</h1><span class="sp"></span>{right}</div>'
 
 
 def layout(title: str, active: str, body: str, script: str = "") -> str:

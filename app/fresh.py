@@ -472,7 +472,9 @@ CSS = """
  margin:0 0 14px;background:var(--card);color:inherit;text-decoration:none;flex-wrap:wrap}
 .ngstrip img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 .ngdone{text-align:center;padding:40px 10px}
-@media (max-width:760px){.ngg{grid-template-columns:1fr}.ngn{display:none}.ngstrip .muted{display:none}}
+@media (max-width:760px){.ngg{grid-template-columns:1fr}.ngn{display:none}.ngstrip .muted{display:none}
+ .ngstrip{flex-wrap:nowrap;gap:8px;padding:6px 8px 6px 10px}.ngstrip img{width:30px;height:30px}.ngstrip img+img{display:none}
+ .ngstrip b{font-size:14px;line-height:1.25;min-width:0}.ngstrip .btn{padding:0 12px;min-height:34px;font-size:14px}}
 """
 
 JS = """

@@ -1024,14 +1024,23 @@ def item_exists(store: Store, item_id: int) -> bool:
     return store._conn.execute("SELECT 1 FROM order_items WHERE id = ?", (item_id,)).fetchone() is not None
 
 
+def _ask_sql(store: Store) -> tuple[str, tuple[Any, ...]]:
+    """Offene „Für welchen Auftrag?“-Fragen. Drucke, die noch in „Neu gedruckt“ warten, fehlen hier: dort steht
+    dieselbe Frage schon (Feld „Auftrag / Projekt“), die Glocke soll nicht doppelt fragen."""
+    from . import fresh
+
+    return (f"jobs.kind IS NULL AND jobs.order_state = 'ask' AND jobs.order_item_id IS NULL AND NOT ({fresh.OPEN_SQL})",
+            (fresh._since(store),))
+
+
 def open_questions(store: Store) -> list[dict[str, Any]]:
-    return [dict(r) for r in store._conn.execute(
-        "SELECT * FROM jobs WHERE kind IS NULL AND order_state = 'ask' AND order_item_id IS NULL ORDER BY start_ts DESC")]
+    where, args = _ask_sql(store)
+    return [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {where} ORDER BY start_ts DESC", args)]
 
 
 def question_count(store: Store) -> int:
-    return int(store._conn.execute(
-        "SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND order_state = 'ask' AND order_item_id IS NULL").fetchone()[0])
+    where, args = _ask_sql(store)
+    return int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {where}", args).fetchone()[0])
 
 
 def hint_cards(store: Store, back: str = "hints") -> str:
@@ -1184,9 +1193,9 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     cust = store.customer(customer_id) if customer_id else None
     chips = (f'<a href="orders" class="{"" if cust else "on"}">{e(t("Alle Kunden"))}</a>'
              + (f'<a class="on" href="orders?c={customer_id}">{e(cust["name"])} ✕</a>' if cust else ""))
-    head = (f'<div class="oph1"><h2>📋 {e(t("Aufträge"))}</h2><span class="sp"></span><span class="ochips">{chips}</span>'
-            f'<a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
-            f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a></div>')
+    from .ui import page_head
+    head = page_head(t("Aufträge"), f'<span class="ochips">{chips}</span><a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
+                     f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a>')
     if archive:
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
@@ -1194,7 +1203,7 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
         srch = (f'<input type="search" class="oasrch" placeholder="{e(t("Suchen: Titel, Kunde, Modell …"))}" aria-label="{e(t("Suchen"))}"'
                 f' autocomplete="off"{" autofocus" if rows else ""}>' if rows else "")
         body = (f'{head}<p><a href="orders{f"?c={customer_id}" if customer_id else ""}">← {e(t("Zur Übersicht"))}</a></p>'
-                f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
+                f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal drucken wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
                 f'{srch}<div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
         return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', ARCH_JS)
     cols = {"open": [], "running": [], "done": []}
@@ -1236,7 +1245,7 @@ def _arch_row(o: dict[str, Any]) -> str:
     return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}</span>'
             f'<span><b>{e(o.get("title") or "–")}</b>'
             f'<small>{when} · {e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
-            f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal"))}</a></div>')
+            f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
 
 
 ARCH_JS = r"""
@@ -1419,10 +1428,13 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     else:
         meta.append(e(t("ohne Kunde")))
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
-    head = (f'<a class="back" href="orders">← {e(t("alle Aufträge"))}</a>'
-            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div>'
-            f'<span class="sp"></span><button type="button" class="btn" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal"))}</button>'
-            f'<button type="button" class="btn" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button></div>')
+    # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
+    head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
+            f'<button type="button" class="btn sm" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
+            f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
+            f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
+            f'<input type="hidden" name="do" value="delete"><button class="btn sm danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></span></div>'
+            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div></div>')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
 
@@ -1461,8 +1473,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     if est["missing"] and est["plates"]:
         rest_sub += " · " + t("ohne Schätzung: {n}", n=est["missing"])
     all_sets = bool(o["items"]) and all(i.get("pl") for i in o["items"])
-    kp = (f'<div class="okp"><div><small>{e(t("Sätze") if all_sets else t("Stück"))}</small><b>{est["done"]} / {est["qty"]}</b><em>{pct:.0f} %</em></div>'
-          f'<div><small>{e(t("Druckzeit bisher"))}</small><b>{fmt_hours(est["hours"]) if est["hours"] else "–"}</b><em>{e(tn(est["n_jobs"], "{n} Druck", "{n} Drucke"))}</em></div>'
+    # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
+    done_sub = f'{pct:.0f} %' + (f' · {tn(est["n_jobs"], "{n} Druck", "{n} Drucke")} · {fmt_hours(est["hours"])}' if est["n_jobs"] else "")
+    kp = (f'<div class="okp"><div><small>{e(t("Sätze") if all_sets else t("Stück"))}</small><b>{est["done"]} / {est["qty"]}</b><em>{e(done_sub)}</em></div>'
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
           f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em></div>'
           f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b><em>{e(price_sub)}</em></div></div>')
@@ -1554,6 +1567,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                    f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}'
                    f'<form method="post" action="{act}"><input type="hidden" name="do" value="unlink"><input type="hidden" name="job" value="{j["id"]}">'
                    f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
+    jl_any = bool(jl)
     if not jl:
         jl = f'<p class="muted">{e(t("Noch keine Drucke zugeordnet."))}</p>'
     cand = ""
@@ -1575,7 +1589,11 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         cand = (f'<div class="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{search}{hint}{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
                 f'<a href="order?id={oid}">{e(t("Fertig"))}</a></div>')
     link_btn = (f'<a class="btn" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
-    jobs_box = f'<div class="obox" id="od"><h3>{e(t("Zugeordnete Drucke"))}<span class="sp"></span>{link_btn}</h3>{jl}{cand}</div>'
+    if not jl_any and not cand:  # noch nichts zugeordnet: eine Zeile statt eines leeren Kastens
+        jobs_box = (f'<div class="obox oempty1" id="od"><h3>{e(t("Zugeordnete Drucke"))} <small class="muted">{e(t("noch keine"))}</small>'
+                    f'<span class="sp"></span>{link_btn}</h3></div>')
+    else:
+        jobs_box = f'<div class="obox" id="od"><h3>{e(t("Zugeordnete Drucke"))}<span class="sp"></span>{link_btn}</h3>{jl}{cand}</div>'
 
     # Abschluss
     if st in ("billed", "archived") and o.get("billed"):
@@ -1607,10 +1625,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<form method="post" action="{act}" class="obill"><input type="hidden" name="do" value="bill">{extra}'
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
-    danger = (f'<form method="post" action="{act}" class="odel odanger" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
-              f'<input type="hidden" name="do" value="delete"><button class="btn lnk">🗑 {e(t("Auftrag löschen"))}</button></form>')
     fin = f'<div id="fin">{fin}</div>'
-    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{danger}{_custlist(store)}{_modellist(store)}')
+    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
     from .pages import ACT_CSS, ACT_JS, BDG_CSS
     return layout(o.get("title") or t("Auftrag"), "orders",
                   f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}</style>{body}{_calc.dialog(store)}',
@@ -1945,7 +1961,7 @@ def often_card(store: Store, cid: int) -> str:
                  f'<small>{e(t("zuletzt {d}", d=fmt_date(m["last"], "date_s")))}'
                  f'{" · " + e(t("{n} Stk.", n=m["last_qty"])) if m.get("last_qty") else ""}</small></span>'
                  f'<span class="n">{m["n"]}×<small class="calc">{fmt_num(m["cost"], 2, "€")}</small></span>'
-                 f'<button type="button" class="btn oagain" data-model="{m["id"]}" data-customer="{cid}">↻ {e(t("Nochmal"))}</button></div>')
+                 f'<button type="button" class="btn oagain" data-model="{m["id"]}" data-customer="{cid}">↻ {e(t("Nochmal drucken"))}</button></div>')
     if not rows:
         return ""
     return (f'<div class="card"><h3>★ {e(t("Bestellt oft"))}</h3>{rows}'
@@ -2113,9 +2129,12 @@ CSS = """
 .oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
 @media (max-width:560px){.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
+.odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
+.oempty1 h3{margin:0}.oempty1 h3 small{font-weight:500}
+
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .osaved{color:var(--ok);margin:0 0 10px}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
-.okp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .okp>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.okp small{color:var(--muted);font-size:12.5px;display:block}
 .okp b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.okp b.acc{color:var(--accent)}.okp em{font-style:normal;color:var(--muted);font-size:12.5px}
 .obox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
@@ -2126,7 +2145,8 @@ CSS = """
 .oprow .nm b{display:block;font-size:15.5px}.oprow .nm a{color:var(--fg);text-decoration:none}.oprow small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
 .oprow .obar{height:8px}.oprow .c{font-variant-numeric:tabular-nums;text-align:right;font-size:15px}
 .oqty,.odel{display:flex;gap:4px;margin:0}.oqty .btn,.odel .btn{min-height:32px;padding:0 10px}
-.oaddf{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,.8fr) auto auto;gap:8px;margin-top:10px}.oaddf .num{text-align:center}
+.oaddf{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,.8fr) auto auto;gap:8px;margin-top:10px}
+.odep{grid-template-columns:110px 160px minmax(0,1fr) auto}.oaddf .num{text-align:center}
 .ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 70px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
 .ojl:first-of-type{border-top:0}.ojl .n{text-align:right;font-variant-numeric:tabular-nums}.ojl .d{color:var(--muted)}.ojl form{margin:0}
 .ojl .ost{justify-self:end}.btn.lnk{border:0;background:none;color:var(--muted);min-height:0;padding:4px 6px}
@@ -2158,7 +2178,7 @@ CSS = """
 .ostep{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;background:var(--bg)}
 .ostep button{width:42px;height:40px;border:0;background:none;color:var(--fg);font-size:20px;cursor:pointer}.ostep input{width:64px;border:0;text-align:center;font-weight:700;font-size:17px;background:none;color:var(--fg)}
 .oest{font-weight:500;color:var(--muted);font-size:13px}
-@media (max-width:1000px){.okp{grid-template-columns:repeat(3,minmax(0,1fr))}.oprow{grid-template-columns:48px minmax(0,1fr) auto auto;row-gap:8px}
+@media (max-width:1000px){.okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oprow{grid-template-columns:48px minmax(0,1fr) auto auto;row-gap:8px}
  .oprow .big{grid-row:1/3}.oprow .nm{grid-column:2;grid-row:1}.oprow .c{grid-column:3;grid-row:1}.oprow .odel{grid-column:4;grid-row:1}
  .oprow .pg{grid-column:2;grid-row:2}.oprow .oqty{grid-column:3/5;grid-row:2;justify-content:flex-end}
  .ojl{grid-template-columns:84px minmax(0,1fr) 64px 30px}.ojl>span:nth-child(3),.ojl .ost{display:none}}
@@ -2166,7 +2186,7 @@ CSS = """
  .oseg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:9px 4px;font-size:14px}
  .oseg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:var(--fg)}
  .oboard{grid-template-columns:1fr}.ocol{display:none;padding:6px}.ocol.on{display:block}.ocol>h3{display:none}
- .okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oform{grid-template-columns:1fr}.oaddf{grid-template-columns:minmax(0,1fr) 70px}.oaddf .ourl,.oaddf button.primary{grid-column:1/-1}.oaddf .kcalc{grid-column:1/-1}.oitem{margin-left:0}.omg{grid-template-columns:repeat(2,minmax(0,1fr))}.ocand{grid-template-columns:38px minmax(0,1fr) auto}.ocand select{grid-column:2}
+ .okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oform{grid-template-columns:1fr}.oaddf{grid-template-columns:minmax(0,1fr) 70px}.oaddf .ourl,.oaddf button.primary{grid-column:1/-1}.oaddf .kcalc{grid-column:1/-1}.odep{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.odep input[name=note],.odep button{grid-column:1/-1}.oitem{margin-left:0}.omg{grid-template-columns:repeat(2,minmax(0,1fr))}.ocand{grid-template-columns:38px minmax(0,1fr) auto}.ocand select{grid-column:2}
  .corow{grid-template-columns:minmax(0,1fr) auto}.corow .obar,.corow>span:nth-child(3){display:none}}
 
 .ocd{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:-4px 0 14px}
@@ -2320,11 +2340,13 @@ def deposit_box(store: Store, o: dict[str, Any], act: str) -> str:
     head = f' <small class="muted calc">{e(t("{v} angezahlt", v=fmt_num(total, 2, "€")))}</small>' if deps else ""
     form = (f'<form method="post" action="{act}" class="oaddf odep"><input type="hidden" name="do" value="dep">'
             f'<input name="amount" inputmode="decimal" class="num" placeholder="€" aria-label="{e(t("Betrag"))}" required>'
-            f'<input type="date" name="date" value="{today}" style="min-width:150px" aria-label="{e(t("Datum"))}">'
+            f'<input type="date" name="date" value="{today}" aria-label="{e(t("Datum"))}">'
             f'<input name="note" maxlength="120" placeholder="{e(t("Notiz (optional)"))}">'
             f'<button class="btn">💶 {e(t("Anzahlung eintragen"))}</button></form>')
     hint = f'<p class="muted" style="margin:4px 0 0;font-size:13px">{e(t("Wird bei „Zur Abrechnung“ als Zahlung auf das Projekt gebucht."))}</p>'
-    return f'<div class="obox" id="dep"><h3>{e(t("Anzahlung"))}{head}</h3>{rows}{form}{hint}</div>'
+    # eingeklappt, solange nichts angezahlt ist: ein Klick auf „💶 Anzahlung“ öffnet das Formular
+    return (f'<details class="obox odepd" id="dep"{" open" if deps else ""}><summary><h3>💶 {e(t("Anzahlung"))}{head}'
+            f'<span class="sp"></span><span class="btn sm">{e(t("Anzahlung eintragen"))}</span></h3></summary>{rows}{form}{hint}</details>')
 
 
 def order_note(store: Store, job: dict[str, Any]) -> str:

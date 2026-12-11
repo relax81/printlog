@@ -73,7 +73,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   before, the chip already reads *Tom ? ✓* and the ✓ alone assigns it. For many prints at once use *Select → 👤 Assign customer*
   (e.g. together with the filter *Customer: none*). **＋ New customer** creates one with just a name. On a project the customer
   applies to the whole project.
-- **Your own details** – photos (camera upload, auto-resized), notes, filament notes (e.g. the exact colour name),
+- **Your own details** – photos (camera upload, auto-resized; on the print's overview, no extra tab), notes (editable right in the overview), filament notes (e.g. the exact colour name),
   MakerWorld / Printables links with their title, a local folder path, and a short project ID per print (e.g. `PL-7K3Q`).
 - **Multi-colour prints without grams per tray** – some printers/AMS units (e.g. an AMS reported with ID 32) only give
   Home Assistant the total weight. printlog then takes the trays the print used from `…_task_name` (`ams_mapping`) and
@@ -127,7 +127,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   If two models fit almost equally well, it always asks. Your answers are remembered: a confirmed name becomes an alias,
   a rejected pair is never suggested again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
   new prints with the old file name are still recognised), merge (pick the target in a searchable list) and remove aliases; design time is set per model with a switch
-  **Once / Spread** (over N prints). On the first start the existing history is sorted into models silently, without questions.
+  **Once / Spread** (over N prints) and saves right away. On the first start the existing history is sorted into models silently, without questions.
   Mark models you print a lot with a **★ favourite**; filter chips show favourites, models printed often (5+), models not
   printed for a while, or the models of one customer. Each model shows who it is mostly printed for and how many pieces fit
   on a plate, and **Print again** puts it straight into an order (see below). One-off models you will not need again can be
@@ -161,12 +161,12 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
-  **💶 Deposit**, which is recorded on the order and moved to the project at **To billing**. **Print again** on the
+  **💶 Deposit** (folded on the order page until something is paid), which is recorded on the order and moved to the project at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
-  **↻ Again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
+  **↻ Print again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
   with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
   due date and agreed price start fresh. *New order* links to the archive via *Repeat an old order*.
-  **🔁 Print again as order** on a project page creates a new order for the project's customer with one item per part
+  **↻ Print set again** on a project page creates a new order for the project's customer with one item per part
   (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
@@ -257,7 +257,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **Later** goes to the next one, **✕ Not needed** stops asking. For a cancelled print the card asks for the cause, whether to keep it or move it to the trash, and (for a
   customer) whether to charge it. Only prints that finish after the update are asked about.
 - **Notices** – a 🔔 bell at the top counts open questions: which order or project a print belongs to, whether it is the
-  reprint of a failed print, what caused a failed print and whether it is the same design as a known model. Each card on the **Notices** page shows the print on the left and the suggestion on the
+  reprint of a failed print, what caused a failed print and whether it is the same design as a known model. The order question waits while the print is still in *Just printed* (it is asked there already). Each card on the **Notices** page shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
   name, image and weight per piece match (green), are unsure (orange) or differ (red). One tap answers (*Yes, same model* /
   *Other model …*); **✕ Fine, own model** keeps the print as its own model and never suggests that pair again. Names with
@@ -272,7 +272,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   as buttons in the bell (*Other* jumps to the note), plus *Not a failed print* and *✕ Don't know*; older ones are linked to the
   print list. Both only apply to prints finished after the update. On the **Models** page models
   that were printed together in a project are bundled under a **project card** (pictures, parts, prints, customer). It folds
-  open to show the single parts, and **🔁 Print set again** creates an order with one item per part. With a search or filter
+  open to show the single parts, and **↻ Print set again** creates an order with one item per part. With a search or filter
   the card opens and shows only the matching parts. Accessories to restock are listed on the page but do not count
   in the bell. The list shows a coloured dot on prints with an open model question and the print page a banner. Optionally
   printlog also sends a Home Assistant notification (*Settings → Automation*).
@@ -326,8 +326,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   - *Accessories* from an **inventory** (key rings, chains, magnets, bags …) with pack price, price per piece, stock,
     low-stock warning and a buy link. Tap **＋ From inventory**, pick tiles, done; amounts are per piece and multiplied by
     the quantity. One-off items (e.g. a special box) are added as free text with a price. A new pack is booked as an
-    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu. It opens read-only,
-    so a stray tap cannot change stock or prices; **✎ Edit** unlocks the fields (and *addition* and delete). If the stock does
+    *addition*, the price per piece is averaged. The inventory has its own page **Storage** in the top menu. Every field saves
+    as soon as you leave it (no separate edit mode); an *addition* is booked once quantity and price are filled in, deleting asks first,
+    and a new item gets its own **＋ Add** button. If the stock does
     not cover what is reserved, or has gone below zero, the row says how many pieces are missing.
   - Assigned accessories are **reserved**; they leave the stock when you count pieces as **🔧 Assembled** (partial amounts
     are fine) or when the pieces are handed over.
@@ -350,14 +351,14 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     location, filter by **Available / For customers / Handed over** and by location. Each row shows how many are
     **available** (free, not reserved: after splitting, the rest in stock; without a customer or with “No billing”, the
     whole quantity) and how many are still waiting for customers; **Give …** hands stock to a customer, into a project or
-    writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged).
+    writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged). Prints for customers carry the same **💶 payment / 📦 hand-over** pills as the print list (tap for the menu; split prints show a summary that opens the split, order prints link to the order).
     The **Stock ↗** button in the print list opens this tab, already filtered to *Available*.
   - *Locations* (box, shelf, drawer …) work like customers: type a new one in the picker, pick it again later. A location
     can hold accessories and finished prints, e.g. leftover pieces in stock. Assign it with the **📦 Location** chip in the
     inventory, on a print's page, under *Prints & stock*, or for several prints at once via **Select → 📦 Location**.
     The print list has a **Location** filter, and the search finds the location name.
-  - **Locations are clickable everywhere**: the name in a 📦 chip (print page, *Prints & stock*) opens the location, the
-    small **▾** next to it moves the print. Picking a location filter in the Storage tabs shows *See everything at this
+  - **Locations are clickable everywhere**: the name in a 📦 chip (print page, *Prints & stock*, accessory
+    inventory and accessory page – one chip style everywhere) opens the location, the small **▾** next to it moves the print or accessory. Picking a location filter in the Storage tabs shows *See everything at this
     location →*. A location's page lists **everything stored there** – prints with how many are available or reserved for
     customers (with **Give …** for stock) and accessories with photo, stock and reservations – with **⇄ Move** per entry.
   - Every location and every accessory has a **fixed ID** (L-XXXX, A-XXXX) and its own page at a fixed address
@@ -382,20 +383,21 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Such customers carry an **Own use** pill (🏠) in the customer list and on their page, and 🏠 in the customer chip; statistics group them as own use.
   Click a name for the **customer page**: prints, revenue, paid/open, own costs, profit and gifts (all time, this year or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
-  hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Again** to reorder).
+  hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Print again** to reorder).
   The **History** puts prints and payments in one timeline, newest first: a print shows price, **profit**, own costs
-  (incl. work), any tip and status with *paid on …*; a payment shows amount, note, which prints it covered (*printed on …,
+  (incl. work), any tip and status with *paid on …* (anything still open gets the tappable 💶 payment / 📦 hand-over pills from the print list); a payment shows amount, note, which prints it covered (*printed on …,
   after n days*) and its receipt. Profit stays with the print, never with the payment. On a wide window prints and
   payments run in two lanes left and right of a date axis; on narrower windows and phones it switches to a compact list.
   *All / Prints / Payments* filters it (remembered per browser). For split prints only this customer's share counts.
   Discreet mode blurs costs like everywhere else.
-  The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right.
+  The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right. A click on a customer's open amount opens **Pay for all** directly.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
   and an A4 PDF cost sheet, in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
   and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
-- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**.
+- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**. The print list's tiles sit in one swipeable row there, so the first prints show up on the first screen.
+- **Same layout everywhere** – every list page starts with the same title row (title left, main button right); detail pages (print, order, customer) put *← back* on the left and small buttons on the right.
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints (three Bambu printers,
   customers with partial payments and open hand-overs, gifts, failed prints, running prints, photos). Handy for screenshots
   and for trying printlog out. The demo has its own database; your real prints, Home Assistant and the backup are never touched.
@@ -756,7 +758,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   schon für jemanden gedruckt, steht im Chip gleich *Tom ? ✓*, und das ✓ allein ordnet zu. Für viele Drucke auf einmal gibt es
   *Auswählen → 👤 Kunde zuweisen* (z. B. mit dem Filter *Kunde: ohne Kunde*). **＋ Neuer Kunde** legt einen Kunden nur mit Namen an.
   Bei einem Projekt gilt der Kunde fürs ganze Projekt.
-- **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert), Notizen, Filament-Notizen (z. B. der
+- **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert; in der Übersicht des Drucks, kein eigener Tab), Notizen (direkt in der Übersicht änderbar), Filament-Notizen (z. B. der
   genaue Farbname), MakerWorld-/Printables-Links mit Titel, ein lokaler Ordner und eine kurze Projekt-ID pro Druck (z. B. `PL-7K3Q`).
 - **Mehrfarbige Drucke ohne Gramm pro Fach** – manche Drucker/AMS-Einheiten (z. B. ein AMS mit der Kennung 32) melden
   Home Assistant nur die Gesamtmenge. printlog holt dann die benutzten Fächer aus `…_task_name` (`ams_mapping`) und
@@ -816,11 +818,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
   dort lassen sie sich umbenennen (der alte Name bleibt als Alias, neue Drucke mit
   dem alten Dateinamen werden weiter erkannt), zusammenlegen (Ziel in einer Liste mit Suchfeld wählen) und Aliase entfernen; die
-  Designzeit stellst du pro Modell mit dem Umschalter **Einmalig / Verteilt** (auf N Drucke) ein. Beim ersten Start sortiert printlog die vorhandene
+  Designzeit stellst du pro Modell mit dem Umschalter **Einmalig / Verteilt** (auf N Drucke) ein, sie speichert sofort. Beim ersten Start sortiert printlog die vorhandene
   Historie still in Modelle ein, ohne Rückfragen.
   Modelle, die du oft druckst, markierst du mit einem **★ Favoriten**; Filter-Chips zeigen Favoriten, oft gedruckte (5+),
   lange nicht gedruckte oder die Modelle eines Kunden. Jedes Modell zeigt, für wen es meist gedruckt wird und wie viele Stück
-  auf eine Platte passen, und **Wieder drucken** legt es direkt in einen Auftrag (siehe unten). Einmal-Modelle, die du nicht
+  auf eine Platte passen, und **Nochmal drucken** legt es direkt in einen Auftrag (siehe unten). Einmal-Modelle, die du nicht
   mehr brauchst, kannst du **🙈 ausblenden**: Sie verschwinden aus der Liste (Filter-Chip *Ausgeblendet* holt sie zurück),
   Drucke und Kosten bleiben, und die Erkennung kennt sie weiter – druckst du eins wieder, steht es von selbst wieder in der
   Liste. Modelle ganz ohne Drucke (z. B. nach dem Löschen eines Testdrucks) stehen nicht in der Liste.
@@ -852,13 +854,13 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
-  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung**; die Anzahlung steht am
-  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Wieder drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
+  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung** (auf der Auftragsseite eingeklappt, bis etwas angezahlt ist); die Anzahlung steht am
+  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Nochmal drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
-  **↻ Nochmal** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
+  **↻ Nochmal drucken** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
   Auftrag mit denselben Positionen, Stückzahlen, Platten, Schätzungen und Links; du wählst nur Kunde und Titel. Drucke,
   Zahlungen, Termin und vereinbarter Preis fangen neu an. *Neuer Auftrag* führt über *Alten Auftrag wiederholen* ins Archiv.
-  **🔁 Als Auftrag wieder drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
+  **↻ Set nochmal drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
   Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
   passt du danach an.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
@@ -958,7 +960,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   nächsten, **✕ Nicht nötig** fragt nicht mehr. Bei einem abgebrochenen Druck fragt die Karte nach der Ursache, ob er bleibt oder in den
   Papierkorb geht und (bei Kunde) ob er berechnet wird. Gefragt wird nur für Drucke, die nach dem Update fertig werden.
 - **Hinweise** – eine 🔔 Glocke oben zählt offene Fragen: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck
-  eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
+  eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Die Auftragsfrage wartet, solange der Druck noch in *Neu gedruckt* steht (dort wird sie schon gestellt). Jede Karte auf der Seite **Hinweise** zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
   Bild und Gewicht pro Stück passen (grün), unsicher sind (orange) oder abweichen (rot). Ein Tipp beantwortet sie (*Ja, gleiches
   Modell* / *Anderes Modell …*); **✕ Passt so, eigenes Modell** behält den Druck als eigenes Modell und schlägt dieses Paar nie
@@ -973,7 +975,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   fehlt** – Fehldrucke ohne Ursache stehen mit den Ursachen als Knöpfe in der Glocke (*Sonstiges* springt zur Notiz), dazu
   *Kein Fehldruck* und *✕ Weiß nicht*; ältere sind mit der Druckliste verlinkt. Beides gilt für Drucke ab dem Update.
   Auf der Seite **Modelle** stehen Modelle, die zusammen in einem Projekt gedruckt wurden, gebündelt unter einer
-  **Projektkarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **🔁 Set wieder drucken** legt
+  **Projektkarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **↻ Set nochmal drucken** legt
   einen Auftrag mit einer Position pro Teil an. Bei Suche oder Filter klappt die Karte auf und zeigt nur die passenden Teile. Zubehör zum Nachkaufen
   steht weiter auf der Seite, zählt aber nicht in der Glocke mit. Die Liste zeigt bei Drucken mit offener Modellfrage einen
   farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
@@ -1030,8 +1032,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     Warnung bei wenig Bestand und Kauflink. **＋ Aus Inventar** antippen, Kacheln wählen, fertig; Mengen gelten pro Stück und
     werden mit der Stückzahl multipliziert. Einmalige Posten (z. B. eine besondere Schachtel) gehen als Freitext mit Preis.
     Eine neue Packung wird als *Zugang* gebucht, der Stückpreis wird gemittelt. Das Inventar hat eine eigene Seite **Lager** im Menü oben.
-    Es öffnet sich nur zum Lesen, damit ein versehentlicher Tipp nicht Bestand oder Preis ändert; **✎ Bearbeiten** schaltet die
-    Felder frei (samt *Zugang* und Löschen). Reicht der Bestand nicht für das Reservierte oder liegt er unter null, steht in der
+    Jedes Feld speichert, sobald du es verlässt (kein eigener Bearbeiten-Modus mehr); ein
+    *Zugang* wird gebucht, wenn Menge und Preis eingetragen sind, Löschen fragt vorher nach, neues Zubehör hat einen eigenen Knopf **＋ Anlegen**. Reicht der Bestand nicht für das Reservierte oder liegt er unter null, steht in der
     Zeile, wie viele Stück fehlen.
   - Zugeordnetes Zubehör ist **reserviert**; vom Bestand geht es ab, wenn Stück als **🔧 Montiert** gezählt werden
     (Teilmengen gehen) oder wenn die Stücke übergeben werden.
@@ -1055,13 +1057,13 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     zeigt, wie viel **verfügbar** ist (frei, nicht reserviert: nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit
     „Keine Abrechnung“ die ganze Stückzahl) und wie viel noch für Kunden wartet; **Abgeben …** gibt Vorrat an einen Kunden,
     in ein Projekt oder bucht ihn aus – auch bei Drucken ohne Kunde, die nie aufgeteilt wurden (dann wird beim Abgeben
-    still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
+    still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Drucke für Kunden tragen dieselben Pillen **💶 Zahlung / 📦 Übergabe** wie in der Druckliste (antippen öffnet das Menü; aufgeteilte Drucke zeigen eine Zusammenfassung, die zur Aufteilung führt, Auftragsdrucke verweisen auf den Auftrag). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
   - *Lagerorte* (Kiste, Regal, Schublade …) funktionieren wie Kunden: im Auswahlfenster neu eintippen, später wieder auswählen.
     In einem Lagerort liegen Zubehör und fertige Drucke, z. B. übrige Stücke aus dem Vorrat. Zuweisen über den Chip
     **📦 Lagerort** im Inventar, auf der Detailseite eines Drucks, unter *Drucke & Vorrat* oder für mehrere Drucke über
     **Auswählen → 📦 Lagerort**. Die Druckliste hat einen Filter **Lagerort**, die Suche findet den Namen des Lagerorts.
-  - **Lagerorte sind überall anklickbar**: Der Name im Chip 📦 (Druckseite, *Drucke & Vorrat*) öffnet den Lagerort, das
-    kleine **▾** daneben verschiebt den Druck. Wer in den Lager-Tabs nach einem Lagerort filtert, bekommt *Alles an diesem
+  - **Lagerorte sind überall anklickbar**: Der Name im Chip 📦 (Druckseite, *Drucke & Vorrat*, Zubehör-Inventar
+    und Zubehörseite – überall derselbe Chip) öffnet den Lagerort, das kleine **▾** daneben verschiebt den Druck oder das Zubehör. Wer in den Lager-Tabs nach einem Lagerort filtert, bekommt *Alles an diesem
     Ort ansehen →*. Die Seite eines Lagerorts listet **alles, was dort liegt** – Drucke mit verfügbarer oder für Kunden
     reservierter Stückzahl (mit **Abgeben …** für Vorrat) und Zubehör mit Foto, Bestand und Reservierungen – mit
     **⇄ Verschieben** pro Eintrag.
@@ -1089,19 +1091,20 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Ein Klick auf den Namen öffnet die **Kundenseite**: Drucke, Umsatz, bezahlt/offen, Selbstkosten, Gewinn und Verschenktes
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
   Betrag, Fehldrucke, Übergaben, einen **Verlauf** aus Drucken und Zahlungen, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
-  (mit **Nochmal** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
-  mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …*; eine Zahlung mit Betrag,
+  (mit **Nochmal drucken** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
+  mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …* (noch Offenes mit den antippbaren Pillen 💶 Zahlung / 📦 Übergabe wie in der Druckliste); eine Zahlung mit Betrag,
   Notiz, für welche Drucke sie war (*gedruckt am …, nach n Tagen*) und Bon. Der Gewinn bleibt beim Druck, nie an der Zahlung.
   Bei breitem Fenster laufen Drucke und Zahlungen in zwei Spuren links und rechts einer Datumsachse, bei schmalem Fenster und
   auf dem Handy wird daraus eine kompakte Liste. *Alles / Drucke / Zahlungen* filtert (merkt sich der Browser). Bei
   aufgeteilten Drucken zählt nur der Anteil dieses Kunden. Im Diskret-Modus werden Kosten wie überall verschwommen.
-  Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts.
+  Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts. Ein Klick auf den offenen Betrag eines Kunden öffnet direkt **Zahlung für alle**.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
   eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
   nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
-- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**.
+- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**. Die Kacheln der Druckliste stehen dort in einer Zeile zum Wischen, so sind die ersten Drucke gleich auf dem ersten Bildschirm.
+- **Überall gleicher Aufbau** – jede Listen-Seite beginnt mit derselben Titelzeile (Titel links, Hauptknopf rechts); Detailseiten (Druck, Auftrag, Kunde) haben *← zurück* links und kleine Knöpfe rechts.
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke (drei
   Bambu-Drucker, Kunden mit Teilzahlungen und offenen Übergaben, Verschenktes, Fehldrucke, laufende Drucke, Fotos). Praktisch
   für Screenshots und zum Ausprobieren. Die Demo hat eine eigene Datenbank; deine echten Drucke, Home Assistant und das Backup bleiben unberührt.

@@ -237,5 +237,7 @@ CSS = """
  .tli{grid-area:i;align-self:start}.tlx{grid-area:x}.tla{grid-area:a;align-self:start}.tls{grid-area:s}
  .tld{grid-area:d;display:flex;gap:6px;font-size:12px;color:var(--muted)}.tld b{color:var(--fg);font-weight:600}
  .tlr>.tlg{display:none}.tlgm{display:block!important}.tlm{flex-direction:column}
+ .tlr:has(.tlpills){grid-template-areas:"i x a" "i d d" "i s s"}.tlr:has(.tlpills) .tls{justify-content:flex-start;margin-top:4px}
+ .tlpills{justify-content:flex-start!important}
 }
 """

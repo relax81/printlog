@@ -26,7 +26,7 @@ from . import printers as _pcfg
 from .costing import KNOWN_TYPES, guess_type, hourly_rate
 from .db import Store
 from .i18n import t, tn
-from .ui import e, fmt_hours, fmt_num, layout, printer_names
+from .ui import e, fmt_hours, fmt_num, layout, page_head, printer_names
 
 log = logging.getLogger("printlog.calc")
 
@@ -512,7 +512,7 @@ def page_calc(store: Store, order_id: int | None = None) -> str:
             f'<input type="hidden" name="data">{into}'
             f'<button class="btn primary" name="do" value="new">＋ {e(t("Als neuen Auftrag anlegen"))}</button></form>')
     body = (f'<a class="back" href="orders">← {e(t("Aufträge"))}</a>'
-            f'<h2>🧮 {e(t("Kosten vorab kalkulieren"))}</h2>'
+            f'{page_head(t("Kosten vorab kalkulieren"))}'
             f'<p class="muted kintro">{e(t("MakerWorld-Link, Screenshot oder Slicer-Datei einfügen, oder Werte von Hand eintragen. printlog rechnet mit deinen Einstellungen und vergleicht die Drucker."))}</p>'
             f'{widget(prm)}{acts}')
     return layout(t("Kalkulieren"), "orders", f'<style>{CSS}</style>{body}', CALC_JS)

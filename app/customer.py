@@ -16,7 +16,7 @@ from .costing import parse_materials
 from .db import Store, code_label
 from .defects import no_charge
 from .i18n import N_, t, tn
-from .pages import amount_due, overpaid, price_base
+from .pages import ACT_CSS, ACT_JS, BDG_CSS, amount_due, customer_badges, overpaid, price_base
 from .stats import REVENUE_CSS, _buckets, _fmt_eur, bar_chart, discount_note, tip_note
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout
 
@@ -204,6 +204,23 @@ def _chart(store: Store, cid: int) -> str:
     return bar_chart(keys, labels, series, vals, _fmt_eur, 180)
 
 
+def _open_badge(o: dict[str, Any], nobill: bool) -> str:
+    """Noch offen (Geld oder Stück): dieselben antippbaren Zahlung/Übergabe-Pillen wie in der Druckliste."""
+    j = o["job"]
+    undelivered = j.get("state") == "done" and (j.get("delivered") or 0) < (j.get("quantity") or 1)
+    if not nobill and o["state"] == "paid" and undelivered and not j.get("split"):
+        # Bezahlt (ggf. mit Trinkgeld) bleibt stehen, dazu nur die Übergabe-Pille
+        from .pages import _acts, _ho_menu
+        label, tone, title, items = _ho_menu(j)
+        return (f'<span class="tlpills">{_badge(o)}<button type="button" class="bdg st-{tone} act"{_acts(title, items)}>'
+                f'📦 {label}</button></span>')
+    if not nobill and (o["state"] in ("open", "part") or (undelivered and o["state"] not in ("own", "nocharge", "none"))):
+        pills = customer_badges(j)
+        if pills:
+            return f'<span class="tlpills">{pills}</span>'
+    return _badge(o)
+
+
 def _badge(o: dict[str, Any]) -> str:
     st = o["state"]
     if st == "paid":
@@ -266,7 +283,7 @@ def _history(store: Store, cid: int, d: dict[str, Any], period: str, nobill: boo
         events.append({"kind": "print", "ts": j["start_ts"], "title": j.get("task_name") or t("Druck"),
                        "href": f'job?id={j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["id"]}',
                        "ref": code_label(j.get("code")), "price": o["price"], "profit": o.get("profit"),
-                       "badge": _badge(o), "link": link, "extra": _extra_notes(o)})
+                       "badge": _open_badge(o, nobill), "link": link, "extra": _extra_notes(o)})
     for g in pay_rows:
         items = g["items"]
         if len(items) > 1:
@@ -396,10 +413,11 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         credit_card = (f'<div class="card" id="guthaben"><h3>{t("Guthaben")}: {fmt_num(balance, 2, "€")}</h3>'
                        f'<p class="muted" style="font-size:13px">{t("Zu viel Gezahltes, das bei der nächsten Zahlung mitverwendet werden kann.")}</p>'
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
-    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}{_tl.CSS}</style>{head}<div class="rvk">{kp}</div>'
+    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}{_tl.CSS}{BDG_CSS}{ACT_CSS}'
+            f'.tlpills{{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}}.tlpills .bdg{{font-size:12px}}</style>{head}<div class="rvk">{kp}</div>'
             f'<div class="cg" style="align-items:start">{_orders.customer_card(store, cid)}{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'
             f'<div class="card"><h3>{t("Filament")}</h3>{mat}</div>{credit_card}</div>'
             f'{history}'
             f'<p class="muted" style="font-size:13px;margin:12px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte.")}</p>')
-    return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS)
+    return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS + ACT_JS + "bindAct(()=>location.reload());")

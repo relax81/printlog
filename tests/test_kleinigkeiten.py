@@ -45,14 +45,13 @@ def test_einstellungen_reiter() -> None:
     assert 'name="order_auto"' not in ansicht
 
 
-def test_inventar_erst_bearbeiten_und_fehlmenge() -> None:
+def test_inventar_speichert_sofort_und_fehlmenge() -> None:
     store = _store()
     zk.save_accessory(store, None, name="Kette", stock=-6, pack_qty=50, pack_price=5.0, unit_price=0.1)
     rows = zk.inventory_rows(store)
-    assert 'class="stack acc ro"' in rows and "accedit" in rows
+    # kein Bearbeiten-Modus mehr: Felder speichern sofort, neue Zeile mit eigenem „Anlegen“
+    assert 'class="stack acc"' in rows and "accedit" not in rows and "accnew" in rows
     assert "fehlen 6 Stk." in rows
-    # ohne Zubehör gleich bearbeitbar (sonst käme man nicht an die Zeile für neues Zubehör)
-    assert ' ro"' not in zk.inventory_rows(_store())
 
 
 def test_offen_unterzeile() -> None:

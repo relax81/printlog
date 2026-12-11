@@ -19,7 +19,7 @@ import time
 from typing import Any
 
 from .db import Store, code_label
-from .i18n import is_en, t
+from .i18n import is_en, t, js
 from .ui import e, fmt_input, fmt_num, parse_num
 
 ICONS = ["🔑", "⛓️", "🪝", "🧲", "🔩", "🔧", "🟤", "💡", "🎀", "📦", "🏷️", "🧷", "🪛", "🔋", "✨"]
@@ -665,27 +665,37 @@ def inventory_rows(store: Store) -> str:
            f'<td data-l="{e(t("Packung"))}"><span class="pk"><input class="num" name="acc_pq__new" inputmode="decimal" placeholder="100"><i>{t("für")}</i>'
            f'<input class="num" name="acc_pp__new" inputmode="decimal" placeholder="6,99"><i>€</i></span></td>'
            f'<td class="n" data-l="{e(t("Bestand"))}"><input class="num" name="acc_st__new" inputmode="decimal" placeholder="{e(t("= Packung"))}"></td>'
-           f'<td class="n" data-l="{e(t("Warnen ab"))}"><input class="num" name="acc_wa__new" inputmode="decimal"></td><td></td><td></td></tr>')
+           f'<td class="n" data-l="{e(t("Warnen ab"))}"><input class="num" name="acc_wa__new" inputmode="decimal"></td>'
+           f'<td colspan="2"><button class="btn primary accnew">＋ {t("Anlegen")}</button></td></tr>')
     groups = sorted({a["grp"] for a in accessories(store) if a.get("grp")}, key=str.casefold)
     lists = ('<datalist id="zk_icons">' + "".join(f'<option value="{i}">' for i in ICONS) + '</datalist>'
              '<datalist id="zk_groups">' + "".join(f'<option value="{e(g)}">' for g in groups) + '</datalist>')
-    ro = " ro" if rows else ""
-    bar = (f'<div class="accbar"><button type="button" class="btn accedit">✎ {t("Bearbeiten")}</button>'
-           f'<button type="button" class="btn accadd">＋ {t("Neues Zubehör")}</button>'
-           f'<span class="muted">{t("Zum Ändern von Bestand, Preis oder Zugang erst „Bearbeiten“ antippen.")}</span></div>') if rows else ""
+    ro = ""
+    bar = (f'<div class="accbar"><button type="button" class="btn accadd">＋ {t("Neues Zubehör")}</button>'
+           f'<span class="muted">{t("Änderungen werden sofort gespeichert. Zugang: Menge und Preis eintragen, dann das Feld verlassen.")}</span>'
+           f'<span class="accst" aria-live="polite"></span></div>') if rows else ""
     return (f'{bar}<div class="wrap"><table class="stack acc{ro}"><thead><tr><th></th><th>{t("Name")} · {t("Kauflink")}</th><th>{t("Gruppe")}</th>'
             f'<th>{t("Lagerort")}</th><th>{t("Packung")}</th><th class="n">{t("Bestand")}</th><th class="n">{t("Warnen ab")}</th><th>{t("Zugang")}</th><th></th></tr></thead>'
-            f'<tbody>{rows}{new}</tbody></table></div>{lists}<script>{ACC_JS}</script>')
+            f'<tbody>{rows}{new}</tbody></table></div>{lists}<script>{js(ACC_JS)}</script>')
 
 
-# Inventar: erst lesen, „Bearbeiten“ schaltet die Felder frei (ein versehentlicher Tipp ändert sonst Bestand oder Preis)
-ACC_JS = """(()=>{const tb=document.querySelector('table.acc.ro');if(!tb)return;
-const ins=tb.querySelectorAll('input:not([type=hidden])');ins.forEach(i=>{i.readOnly=true;i.tabIndex=-1});
-function edit(focusNew){tb.classList.remove('ro');ins.forEach(i=>{i.readOnly=false;i.removeAttribute('tabindex')});
- document.querySelector('.accbar').hidden=true;const f=focusNew?tb.querySelector('tr.new input[name=acc_name__new]'):null;
- if(f){f.scrollIntoView({block:'center'});f.focus()}}
-document.querySelector('.accedit').onclick=()=>edit(false);document.querySelector('.accadd').onclick=()=>edit(true);
-if(location.hash==='#neu')edit(true)})();"""
+# Inventar: Änderungen speichern sofort (wie Chips und Stepper anderswo), kein Bearbeiten-Modus mehr.
+# Neue Zeile per „Anlegen“, Zugang erst wenn Menge (und Preis) fertig sind, Löschen mit Rückfrage.
+ACC_JS = """(()=>{const tb=document.querySelector('table.acc');if(!tb)return;const f=tb.closest('form');
+const st=document.querySelector('.accst');let tm=null;
+async function save(rl){clearTimeout(tm);const fd=new FormData(f);for(const k of [...fd.keys()])if(k.endsWith('__new'))fd.delete(k);
+ if(st){st.textContent=_t("Speichert …");st.className='accst'}
+ try{const r=await fetch(f.action,{method:'POST',body:fd});if(!r.ok)throw 0;if(rl){location.reload();return}
+  if(st){st.textContent='✓ '+_t("Gespeichert");st.className='accst ok'}}
+ catch(_){if(st){st.textContent=_t("Nicht gespeichert");st.className='accst bad'}}}
+tb.addEventListener('change',ev=>{const x=ev.target;if(!x.name||x.closest('tr.new')||x.closest('.zg'))return;
+ if(x.name.startsWith('acc_del__')){if(!x.checked)return;if(!confirm(_t("Dieses Zubehör löschen?"))){x.checked=false;return}save(true);return}
+ clearTimeout(tm);tm=setTimeout(()=>save(false),300)});
+tb.querySelectorAll('.zg').forEach(z=>z.addEventListener('focusout',ev=>{if(z.contains(ev.relatedTarget))return;
+ if(z.querySelector('input').value.trim())save(true)}));
+const add=document.querySelector('.accadd');if(add)add.onclick=()=>{const n=tb.querySelector('tr.new input[name=acc_name__new]');
+ n.scrollIntoView({block:'center'});n.focus()};
+if(location.hash==='#neu'){const n=tb.querySelector('tr.new input[name=acc_name__new]');if(n)n.focus()}})();"""
 
 
 SETTINGS_CSS = """
@@ -703,14 +713,8 @@ table.acc .del input{width:auto}
 table.acc tr.new td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
 table.acc td small.miss{color:var(--bad);font-weight:600;cursor:help}
 .accbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 10px}.accbar[hidden]{display:none}.accbar .muted{font-size:12.5px}
-/* Nur lesen: Felder sehen aus wie Text, Zugang/Löschen/neue Zeile erst nach „Bearbeiten“ */
-table.acc.ro input:not([type=checkbox]){border-color:transparent;background:none;pointer-events:none;padding-left:2px;padding-right:2px}
-@media (min-width:701px){table.acc.ro input.num{text-align:right}}table.acc.ro input::placeholder{color:transparent}
-table.acc.ro input::-webkit-calendar-picker-indicator{display:none!important}
-table.acc.ro .lk input,table.acc.ro tr.new,table.acc.ro td:nth-child(8)>*,table.acc.ro td:nth-child(9)>*,table.acc.ro th:nth-child(8){display:none}
-table.acc.ro .lk{margin-top:0}table.acc.ro .lk:not(:has(.buy)){display:none}
-form:has(table.acc.ro) .lgsave{display:none}
-@media (max-width:700px){table.acc.ro td:nth-child(8),table.acc.ro td:nth-child(9){display:none}}
+.accst{font-size:13px;color:var(--muted)}.accst.ok{color:var(--ok)}.accst.bad{color:var(--bad)}
+table.acc .accnew{white-space:nowrap}
 """
 
 

@@ -31,6 +31,7 @@ from .ui import (
     fmt_ts,
     layout,
     opt,
+    page_head,
     printer_names,
 )
 
@@ -470,7 +471,8 @@ form.fb.nogroup .gbtn{opacity:.4}
 @media (min-width:1301px) and (max-width:1500px){.jk .kpi b{font-size:22px}.jk .kpi.main b{font-size:27px}}
 @media (min-width:701px) and (max-width:900px){.jt,.legend2{display:none}.mlist{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 @media (max-width:700px){
-.jk{grid-template-columns:repeat(3,minmax(0,1fr))}.jk .kpi .kbp{width:100%;box-sizing:border-box;font-size:11px;padding:3px 4px;min-height:0;white-space:normal;line-height:1.2;margin-top:4px}.jk .kpi small{display:none}.jk .kpi b,.jk .kpi.main b{font-size:15px}.jk .kpi span{font-size:11px}.jk .kpi{padding:7px 9px;border-radius:10px}
+/* Kacheln am Handy: eine Zeile zum Wischen statt zwei Reihen, damit die Drucke früher kommen */
+.jk{display:flex;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;gap:8px}.jk::-webkit-scrollbar{display:none}.jk .kpi{flex:0 0 31%;scroll-snap-align:start;min-width:0}.jk .kpi .kbp{width:100%;box-sizing:border-box;font-size:11px;padding:3px 4px;min-height:0;white-space:normal;line-height:1.2;margin-top:4px}.jk .kpi small{display:none}.jk .kpi b,.jk .kpi.main b{font-size:15px}.jk .kpi span{font-size:11px}.jk .kpi{padding:7px 9px;border-radius:10px}
 .legend2{display:none}
 .jt{display:none}.mlist{display:grid;gap:8px}
 }
@@ -613,7 +615,7 @@ sb.querySelector('.pjbtn').onclick=()=>{const els=pickedEls();if(!els.length)ret
   const name=(prints.find(([,el])=>el)||projs[0]||[])[1];
   df.querySelector('input[name=name]').value=name?name.dataset.name:'';df.querySelector('input[name=quantity]').value=1;
   const cnt=new Map();els.forEach(([,el])=>{const c=el&&el.dataset.cust;if(c)cnt.set(c,(cnt.get(c)||0)+1)});
-  let best='',bn=0;cnt.forEach((n,c)=>{if(n>bn){best=c;bn=n}});df.querySelector('select[name=customer_id]').value=best;
+  let best='',bn=0;cnt.forEach((n,c)=>{if(n>bn){best=c;bn=n}});const bc=best&&KP?KP.custs.find(x=>String(x.id)===best):null;df.querySelector('input[name=customer_name]').value=bc?bc.name:'';
   const pl=df.querySelector('.pl');pl.textContent='';
   els.forEach(([id,el])=>{const d=document.createElement('div');const im=el&&el.querySelector('img');
     if(im){const i2=document.createElement('img');i2.src=im.src;d.appendChild(i2)}else d.appendChild(document.createElement('i'));
@@ -700,6 +702,12 @@ def cust_chip(j: dict[str, Any], cls: str = "tag") -> str:
                 f'<span role="button" tabindex="0" class="kok" data-kid="{j["id"]}" data-sug="{s[0]}" '
                 f'aria-label="{e(t("{name} übernehmen", name=s[1]))}" title="{e(t("{name} übernehmen", name=s[1]))}">✓</span></span>')
     return f'<span role="button" tabindex="0" class="kchip kc" {attrs}>👤 {t("＋ Kunde")}</span>'
+
+
+def _cust_field(j: dict[str, Any]) -> str:
+    """Feld „Kunde“ im Tab Bearbeiten: derselbe Chip wie oben im Kopf (Auswahl mit Suche, speichert sofort)."""
+    return (f'<div class="c3 kfield"><span class="kfl">{t("Kunde")}</span><span>{cust_chip(j, "tag")}</span>'
+            f'<small class="muted">{t("wird sofort gespeichert")}</small></div>')
 
 
 KPICK_CSS = """
@@ -950,7 +958,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 
 def _project_dialog(store: Store, customers: list[dict[str, Any]]) -> str:
     """Dialog „Projekt bilden“ für die Mehrfachauswahl (Inhalt füllt JOBS_JS)."""
-    cust_opts = opt("", t("– kein Kunde –"), "") + "".join(opt(str(c["id"]), c["name"], "") for c in customers)
+    cust_list = '<datalist id="pjclist">' + "".join(f'<option value="{e(c["name"])}">' for c in customers) + "</datalist>"
     projs = store.projects(40)
     proj_opts = "".join(opt(str(p["id"]), " · ".join(x for x in (code_label(p.get("code")), p.get("task_name") or "–",
                                                                    p.get("customer_name") or "", tn(p["n"], "{n} Druck", "{n} Drucke")) if x), "")
@@ -960,10 +968,10 @@ def _project_dialog(store: Store, customers: list[dict[str, Any]]) -> str:
 <h3>📦 <span class="ttl"></span></h3><p class="sub">{t("Die Drucke bleiben einzeln erhalten und erscheinen im Projekt. Preis, Zahlung und Übergabe laufen danach über das Projekt.")}</p>
 <div class="seg2"><button type="button" data-m="new" class="on">{t("Neues Projekt")}</button>{add_btn}</div>
 <div class="mnew"><div class="fr"><label>{t("Name")}<input name="name" required maxlength="120"></label>
-<label>{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>
+<label>{t("Kunde")}<input name="customer_name" list="pjclist" maxlength="120" placeholder="{e(t("– kein Kunde –"))}"></label>
 <label>{t("Stückzahl")}<span class="stp"><button type="button" data-d="-1" aria-label="{e(t("eins weniger"))}">−</button><input name="quantity" type="number" min="1" value="1" inputmode="numeric"><button type="button" data-d="1" aria-label="{e(t("eins mehr"))}">+</button></span></label></div>
 <p class="hint">{t("Fertige Objekte für den Kunden (z. B. 1 Set). Die Stückzahl der einzelnen Platten bleibt unverändert.")}</p></div>
-<div class="madd" hidden><label>{t("Projekt")}<select name="into">{proj_opts}</select></label></div>
+<div class="madd" hidden><label>{t("Projekt")}<select name="into">{proj_opts}</select></label></div>{cust_list}
 <div class="pl"></div>
 <div class="ft"><span class="sp">{t("Bekommt eine eigene Projekt-ID (PL-…), die Drucke behalten ihre.")}</span>
 <button type="button" class="btn cancel">{t("Abbrechen")}</button><button class="btn primary go">{t("Projekt anlegen")}</button></div>
@@ -1860,7 +1868,7 @@ DETAIL_CSS = """
 .kp{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .kp span{display:block;font-size:13px;color:var(--muted);font-weight:600}
 .kp b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
-.kp small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
+.kp small{display:block;color:var(--muted);font-size:13px;line-height:1.3}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
 .kp.main{border-color:var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent)}
 .kp.main b{color:var(--accent);font-size:32px}
 .prices{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
@@ -1922,6 +1930,7 @@ DETAIL_CSS = """
 .jd .note{font-size:14px}
 .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 16px}.fields>*{grid-column:span 3}
 .fields label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}.fields .full{grid-column:1/-1}.fields>.c3{grid-column:span 2}
+.fields .kfield{display:grid;gap:6px;align-content:start}.fields .kfl{font-size:13px;font-weight:600;color:var(--muted)}.fields .kfield>span:not(.kfl){justify-self:start}.fields .kfield .tag{font-size:14px;padding:6px 13px;border:1px solid var(--line);border-radius:999px;font-weight:700;color:var(--fg);background:color-mix(in srgb,var(--fg) 5%,transparent)}.fields .kfield .kchip{color:var(--accent);border:1.5px dashed color-mix(in srgb,var(--accent) 60%,var(--line));background:transparent}.fields .kfield small{font-size:12px}
 .fields .nrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 16px;align-items:end}
 .fields .fl{display:grid;gap:6px}.fields .fl label{white-space:nowrap}
 .step{display:inline-flex;align-items:center;justify-self:start;height:var(--ctl-h);padding:3px;gap:2px;border:1px solid var(--line);border-radius:var(--ctl-r);background:var(--bg)}
@@ -1967,7 +1976,7 @@ DETAIL_CSS = """
 .fdnote{font-size:14px;line-height:1.45;margin:0 0 10px;padding:9px 11px;border-left:3px solid var(--bad);white-space:pre-wrap;
  background:color-mix(in srgb,var(--fg) 4%,transparent);border-radius:0 8px 8px 0}
 .fdn{margin:0 0 10px}.fdn summary{cursor:pointer;color:var(--accent);font-size:14px;list-style:none}.fdn summary::-webkit-details-marker{display:none}
-.fdn[open] summary{margin-bottom:8px}.fdnf{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px}
+.fdn[open] summary{margin-bottom:8px}.ovn{margin:8px 0 0}.fdnf{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 10px}
 .fdnf textarea{width:100%;box-sizing:border-box;min-height:74px;resize:vertical;font:inherit;font-size:15px}
 .fdneed{margin:0 0 8px;font-size:14px;color:var(--bad)}
 .fdph{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.fdph img,.fdph a.add{width:62px;height:62px;border-radius:10px;border:1px solid var(--line);object-fit:cover}
@@ -2279,8 +2288,8 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
         note = f'<p class="fdneed">{t("Bei „Sonstiges“ bitte kurz notieren, was passiert ist.")}</p>{nform}'
     else:
         note = f'<details class="fdn"><summary>＋ {t("Notiz hinzufügen")}</summary>{nform}</details>'
-    pics = "".join(f'<a href="#ph" data-goto="ph"><img src="images/{e(p["file"])}" loading="lazy" alt=""></a>' for p in photos[:3])
-    pics = f'<div class="fdph">{pics}<a class="add" href="#ph" data-goto="ph" title="{e(t("Fotos hinzufügen"))}">＋</a></div>'
+    pics = "".join(f'<a href="#fotos"><img src="images/{e(p["file"])}" loading="lazy" alt=""></a>' for p in photos[:3])
+    pics = f'<div class="fdph">{pics}<a class="add" href="#fotos" title="{e(t("Fotos hinzufügen"))}">＋</a></div>'
     rps = store.reprints(jid)
     if rps:
         rp_html = "".join(
@@ -2579,15 +2588,22 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         side += f'<h3 style="margin-top:16px">{t("Projekt")}</h3>{_project(job)}'
     if job.get("local_path"):
         side += f'<h3 style="margin-top:16px">{t("Ordner")}</h3>{_local_path(job)}'
-    if job.get("job_note"):
-        side += f'<h3 style="margin-top:16px">{t("Notiz")}</h3><div style="white-space:pre-wrap">{e(job["job_note"])}</div>'
+    # Notiz direkt in der Übersicht ändern (wie im Fehldruck-Kasten), nicht nur im Tab Bearbeiten
+    jn = job.get("job_note") or ""
+    nform = (f'<form class="fdnf" method="post" action="api/jobs/{job["id"]}?redirect=ov">'
+             f'<textarea name="job_note" rows="3" aria-label="{e(t("Notiz"))}">{e(jn)}</textarea>'
+             f'<button class="btn">{t("Notiz speichern")}</button></form>')
+    if jn:
+        side += (f'<h3 style="margin-top:16px">{t("Notiz")}</h3><div style="white-space:pre-wrap">{e(jn)}</div>'
+                 f'<details class="fdn ovn"><summary>{t("Notiz ändern")}</summary>{nform}</details>')
+    else:
+        side += f'<details class="fdn ovn"><summary>＋ {t("Notiz hinzufügen")}</summary>{nform}</details>'
     if job.get("note"):
         side += f'<h3 style="margin-top:16px">{t("Hinweis")}</h3><div class="muted">{e(t_note(job["note"]))}</div>'
-    preview = photos[:5]
-    photo_box = (f'<div class="photos">{_photo_tiles(preview)}</div>' if preview
-                 else f'<p class="muted" style="margin:0 0 10px">{t("Noch keine eigenen Fotos.")}</p>')
-    more = (f'<p style="margin:10px 0 0"><a href="#ph" data-goto="ph">{t("Alle {n} Fotos ansehen →", n=len(photos))}</a></p>'
-            if len(photos) > len(preview) else "")
+    # Fotos gibt es nur noch hier (früher zusätzlich ein eigener Tab)
+    photo_box = ('<span id="fotos"></span>' + (f'<div class="photos">{_photo_tiles(photos)}</div>' if photos
+                 else f'<p class="muted" style="margin:0 0 10px">{t("Noch keine eigenen Fotos.")}</p>'))
+    more = ""
 
     # Bearbeiten
     mat_fields = ""
@@ -2638,7 +2654,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     elif split:
         cust_field, gift_field = _split.edit_field(), ""
     else:
-        cust_field = f'<label class="c3">{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>'
+        cust_field = _cust_field(job)
         gift_field = (f'<label class="c3">{t("Abrechnung")}<select name="gift">{opt("0", t("berechnen"), "1" if job.get("gift") else "0")}'
                       f'{opt("1", t("🎁 verschenkt (keine Zahlung)"), "1" if job.get("gift") else "0")}</select></label>')
     # Fehldruck direkt oben markieren (öffnet den roten Kasten), nicht mehr im Tab „Bearbeiten“.
@@ -2675,8 +2691,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div><h2 class="jtitle">{e(job["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if xk else ""}">{kpis}</div></div>
 {_sec("prices", t("Anteil am Projekt") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
-{ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button>
-<button type="button" data-tab="ph" class="{on("ph").strip()}">{t("Fotos ({n})", n=len(photos))}</button></div>
+{ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button></div>
 <section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
 {_sec("druck", t("Druck"), druck_sum, f'<div class="facts">{facts}</div>{side}')}
 {_sec("mat", t("Material"), mat_sum, mat_bar + mat_rows)}
@@ -2698,9 +2713,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {mat_fields}<label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(job.get("job_note") or "")}</textarea></label>
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
 </form></div>
-{unproject}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn danger">{t("🗑 Druck löschen")}</button></form></section>
-<section class="pane{on("ph")}" data-pane="ph"><div class="box">{_upload_form(job["id"])}
-{f'<div class="photos lg">{_photo_tiles(photos)}</div>' if photos else f'<p class="muted">{t("Noch keine eigenen Fotos.")}</p>'}</div></section>
+{unproject}</section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
     return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}</style>"
@@ -2843,7 +2856,7 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
     if any(not k.get("is_scrap") for k in kids):
         from_stock += (f'<form method="post" action="orders/from_project" class="again"><input type="hidden" name="project" value="{p["id"]}">'
                        f'<button class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                       f'🔁 {e(t("Als Auftrag wieder drucken"))}</button></form>')
+                       f'↻ {e(t("Set nochmal drucken"))}</button></form>')
     if cands:
         # Durchsuchbare Auswahl (wie „＋ Aus Vorrat“), Fehldrucke tragen eine rote Pille
         items = [{"id": c["id"], "title": c.get("task_name") or "–", "code": code_label(c.get("code")),
@@ -2970,7 +2983,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
 <button type="button" data-step="-1" aria-label="{e(t("eins weniger"))}">−</button>
 <input id="f_qty" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="{p.get("quantity") or ""}" placeholder="1">
 <button type="button" data-step="1" aria-label="{e(t("eins mehr"))}">+</button></div></div></div>
-{_split.edit_field() if split else f'<label class="c3">{t("Kunde")}<select name="customer_id">{cust_opts}</select></label>'}
+{_split.edit_field() if split else _cust_field(p)}
 {"" if split else f'<label class="c3">{t("Abrechnung")}<select name="gift">{opt("0", t("berechnen"), gv)}{opt("1", t("🎁 verschenkt (keine Zahlung)"), gv)}</select></label>'}
 <label class="c3"></label>
 <label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(p.get("job_note") or "")}</textarea></label>
@@ -3070,7 +3083,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     gift_form = (f'<form class="gper" method="get" action="customers">{f"<input type=hidden name=show value={e(show)}>" if show else ""}'
                  f'<span class="otag gift">{tn(g_n, "🎁 verschenkt <b>{n}</b> Druck", "🎁 verschenkt <b>{n}</b> Drucke")} · {t("Wert")} <b>{fmt_num(g_val, 2, "€")}</b>'
                  f'<span class="calc">· {t("Kosten {v}", v=fmt_num(g_cost, 2, "€"))}</span></span>'
-                 f'<select name="period" onchange="this.form.submit()">{per_opts}</select>{free}'
+                 f'<select name="period" class="fsel" onchange="this.form.submit()">{per_opts}</select>{free}'
                  f'{"<button>" + t("Anzeigen") + "</button>" if period == "frei" else ""}</form>')
     summary = (f'<div class="osum"><span class="otag warn">{t("💶 offen")} <b>{fmt_num(open_total, 2, "€")}</b></span>'
                f'<span class="otag run">{tn(undelivered, "📦 nicht übergeben <b>{n}</b> Druck", "📦 nicht übergeben <b>{n}</b> Drucke")}</span>{seg}</div>'
@@ -3078,20 +3091,22 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     body = f"""<style>.osum{{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}}
 .otag{{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap;text-decoration:none;
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}}
+button.otag{{font:inherit;font-weight:600;font-size:13px;cursor:pointer}}
 .otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
-.gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}}.gper select,.gper input{{width:auto}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
-{banner}<div class="chead"><h2>{t("Kunden")}</h2>
+.gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;max-width:100%}}.gper select,.gper input{{width:auto}}.gper .otag{{white-space:normal;flex-wrap:wrap;max-width:100%}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
+{banner}<div class="phead chead"><h1>{t("Kunden")}</h1><span class="sp"></span>
 <button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
 <div class="cnew box"{"" if not all_customers else " hidden"}><h3>{t("Neuer Kunde")}</h3>{_customer_form(None, wdef)}</div>
 {summary}
 <div class="wrap"><table class="stack ctab"><thead><tr><th>{t("Name · Kontakt · Notiz")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Offen")}</th><th class="n">{t("Bezahlt")}</th><th class="n">{t("Verschenkt")}</th>
 <th class="n calc">{t("Kosten")}</th><th class="n">{t("Letzter Druck")}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>
-<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf ein Schild zeigt die passenden Drucke.")}</p>
+<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf den offenen Betrag öffnet „Zahlung für alle“, „📦 nicht übergeben“ zeigt die passenden Drucke.")}</p>
 <p>{t("Verschenkt: Anzahl und Wert (Endpreis bzw. Kosten + Kundenmarge) der verschenkten Drucke im gewählten Zeitraum, nach Druckstart. Die Kosten stehen im Tooltip.")}</p>
 <p>{t("Die Marge eines Kunden gilt für alle seine Drucke und wird zusätzlich zu den allgemeinen Margen angezeigt.")}</p>
 <p>{t("Keine Abrechnung: für Eigenbedarf, z. B. Drucke für eigene Uploads. Kosten und Statistik zählen weiter, aber es gibt keine Zahlungen, keine Übergaben und nichts Offenes. Anders als „verschenkt“ (pro Druck) gilt das für alle Drucke des Kunden.")}</p>
-<p>{t("Drucke weist du auf der Detailseite eines Drucks (Tab „Bearbeiten“) einem Kunden zu. Beim Löschen eines Kunden bleiben seine Drucke erhalten, nur ohne Kunde.")}</p></div>"""
-    return layout(t("Kunden"), "customers", body, CUSTOMERS_JS)
+<p>{t("Einen Kunden ordnest du in der Druckliste oder oben auf der Druckseite über das Kunden-Feld zu (👤). Beim Löschen eines Kunden bleiben seine Drucke erhalten, nur ohne Kunde.")}</p></div>"""
+    body = f'<style>{_bulkpay.CSS}</style>' + body + _bulkpay.dialog()
+    return layout(t("Kunden"), "customers", body, CUSTOMERS_JS + _bulkpay.BULKPAY_JS)
 
 
 CUSTOMERS_CSS = """
@@ -3170,8 +3185,9 @@ def _open_tags(c: dict[str, Any]) -> str:
         return f'<span class="otag none">{t("Keine Abrechnung")}</span>'
     out = ""
     if c["open_n"]:
-        out += (f'<a class="otag warn" href="./?customer={c["id"]}&todo=unbezahlt">💶 {fmt_num(c["open_amount"], 2, "€")}'
-                f' · {tn(c["open_n"], "{n} Druck", "{n} Drucke")}</a>')
+        # Antippen öffnet gleich „Zahlung für alle“ (wie auf der Kundenseite); die Drucke zeigt der Knopf „Drucke“
+        out += (f'<button type="button" class="otag warn" data-bulkpay="{c["id"]}" title="{e(t("Zahlung eintragen (alle offenen Posten)"))}">'
+                f'💶 {fmt_num(c["open_amount"], 2, "€")} · {tn(c["open_n"], "{n} Druck", "{n} Drucke")}</button>')
     if c["undelivered_n"]:
         out += (f'<a class="otag run" href="./?customer={c["id"]}&todo=abholen">📦 {t("{n} nicht übergeben", n=c["undelivered_n"])}</a>')
     if not out and c["n"]:
@@ -3501,7 +3517,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
                    for i, (k, lbl, _) in enumerate(panes))
     panes_html = "".join(f'<section class="spane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
                          for i, (k, _, h) in enumerate(panes))
-    body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}<form method="post" enctype="multipart/form-data" class="settings">
+    body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}{page_head(t("Einstellungen"))}<form method="post" enctype="multipart/form-data" class="settings">
 <button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></button>
 <input type="hidden" name="tab" value="drucker">
 <div class="stabs" role="tablist">{tabs}</div>

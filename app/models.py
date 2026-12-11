@@ -25,7 +25,7 @@ from typing import Any
 
 from .db import Store, code_label
 from .i18n import N_, t, tn
-from .ui import e, fmt_date, fmt_input, fmt_num
+from .ui import e, fmt_date, fmt_input, fmt_num, page_head
 
 log = logging.getLogger("printlog.models")
 
@@ -710,10 +710,12 @@ def hint_card(store: Store, job: dict[str, Any], back: str, all_models: dict[int
         lab = t("Ja, gleiches Modell") if st != "critical" else f"„{all_models[c[0]]}“"
         opts += (f'<form method="post" action="{act}">{hid}<input type="hidden" name="model" value="{c[0]}">'
                  f'<button class="btn {"primary" if i == 0 and st != "critical" else ""}">✓ {e(lab)}</button></form>')
-    other = "".join(f'<option value="{mid}">{e(n)}</option>' for mid, n in sorted(all_models.items(), key=lambda x: x[1].casefold())
+    other = "".join(f'<option value="{e(n)}">' for mid, n in sorted(all_models.items(), key=lambda x: x[1].casefold())
                     if mid != job.get("model_id"))
-    pick = (f'<form method="post" action="{act}" class="mpick">{hid}<select name="model" onchange="this.form.requestSubmit()">'
-            f'<option value="">{e(t("Anderes Modell …"))}</option>{other}</select></form>') if other else ""
+    # Suchfeld mit eigener Auswahlliste (wie überall), Auswahl schickt sofort ab
+    pick = (f'<form method="post" action="{act}" class="mpick">{hid}<input name="model_name" list="mol{job["id"]}" required '
+            f'placeholder="{e(t("Anderes Modell …"))}" aria-label="{e(t("Anderes Modell …"))}" '
+            f'onchange="if(this.value.trim())this.form.requestSubmit()"><datalist id="mol{job["id"]}">{other}</datalist></form>') if other else ""
     return (f'<div class="mhint {STAGES.get(st, "y")}" id="mh"><div class="mhq"><div class="mhh"><b>🧩 {e(head)}</b>{x}</div>'
             f'{cmp}{chips}<div class="mhopts">{opts}{pick}</div></div></div>')
 
@@ -768,7 +770,7 @@ def page_hints(store: Store) -> str:
     empty = "" if cards or ocards or tcards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
     intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck eines Fehldrucks ist und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
-    body = (f'<h2 style="margin-top:4px">🔔 {e(t("Hinweise"))}</h2>{intro}'
+    body = (f'{page_head(t("Hinweise"))}{intro}'
             f'{"<h2>🔁 " + e(t("Nachdruck?")) + "</h2>" if rcards else ""}<div class="mhl">{rcards}</div>'
             f'{"<h2>⚠ " + e(t("Fehldruck: Ursache fehlt")) + "</h2>" if fcards else ""}<div class="mhl">{fcards}</div>'
             f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
@@ -880,8 +882,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<label title="{e(t("beim ersten berechneten Druck"))}"><input type="radio" name="design_mode" value="first"{"" if spread else " checked"}><span>{e(t("Einmalig"))}</span></label>'
             f'<label><input type="radio" name="design_mode" value="spread"{" checked" if spread else ""}><span>{e(t("Verteilt"))}</span></label></div>'
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
-            f'<div class="mact"><button class="btn msave">{e(t("Speichern"))}</button>'
-            f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Wieder drucken"))}</button>'
+            f'<div class="mact"><span class="msv" aria-live="polite"></span>'
+            f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Nochmal drucken"))}</button>'
             f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button>'
             + (f'<button form="hd{mid}" class="btn mhide" title="{e(t("Wieder in der Liste zeigen"))}">👁\u00a0{e(t("Einblenden"))}</button>' if hid else
                f'<button form="hd{mid}" class="btn mhide" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈\u00a0{e(t("Ausblenden"))}</button>')
@@ -900,7 +902,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                     f'{"<i>" + str(total) + "</i>" if k == "" else "<i>" + str(n_fav) + "</i>" if k == "fav" else "<i>" + str(n_hidden) + "</i>" if k == "hidden" else ""}</a>'
                     for k, v in FILTERS.items() if k != "hidden" or n_hidden or flt == "hidden")
     chips += (f'<form method="get" class="mcf">{f"<input type=hidden name=f value={flt}>" if flt else ""}'
-              f'<select name="c" onchange="this.form.submit()" aria-label="{e(t("Kunde"))}"><option value="">{e(t("Kunde: alle"))}</option>{copt}</select></form>')
+              f'<select name="c" class="fsel" onchange="this.form.submit()" aria-label="{e(t("Kunde"))}"><option value="">{e(t("Kunde: alle"))}</option>{copt}</select></form>')
     intro = e(t("Ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. printlog erkennt es am Namen, am Vorschaubild und an der Druckdatei. Die Designzeit wird einmal beim ersten berechneten Druck berechnet oder auf mehrere verteilt."))
     search = (f'<form class="msrch" method="get"><input type="search" name="q" value="{e(q or "")}" placeholder="{e(t("Modell suchen …"))}"></form>')
     js = MODELS_JS.replace("%Q%", json.dumps(t("„{a}“ mit „{b}“ zusammenlegen? Drucke und Namen wandern in „{b}“.")))
@@ -908,7 +910,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                  f'<div id="mmpop" class="mmpop" hidden role="dialog"><div class="hd"></div>'
                  f'<label class="srch">🔍<input type="search" autocomplete="off" placeholder="{e(t("Modell suchen …"))}"></label>'
                  f'<div class="lst"></div><form method="post" class="mmf"><input type="hidden" name="merge"></form></div><div id="mmbg" class="mmbg" hidden></div>')
-    body = (f'<h2 style="margin-top:4px">🧩 {e(t("Modelle"))}</h2><p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
+    body = (f'{page_head(t("Modelle"))}<p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
             f'{search}<div class="mchips">{chips}</div><div class="ml">{items}</div>{favs}{merge_dlg}{od.again_dialog(store)}')
     return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}</style>{body}', js + od.AGAIN_JS)
 
@@ -962,7 +964,7 @@ def _bundle(store: Store, rendered: list[tuple[int, str]], groups: dict[int, tup
         forms += (f'<form id="pa{pid}" method="post" action="orders/from_project" hidden>'
                   f'<input type="hidden" name="project" value="{pid}"></form>')
         again = (f'<button form="pa{pid}" class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                 f'🔁\u00a0{e(t("Set wieder drucken"))}</button>') if p.get("n") else ""
+                 f'↻\u00a0{e(t("Set nochmal drucken"))}</button>') if p.get("n") else ""
         op = " open" if opened else ""
         out += (f'<div class="mproj{op}" id="p{pid}"><div class="mphd"><div class="mpimg">{mos}</div>'
                 f'<div class="mpinfo"><small class="lb">📦 {e(t("Projekt"))}</small><a class="mpn" href="job?id={pid}">{e(p.get("task_name") or "–")}</a>'
@@ -980,11 +982,17 @@ document.querySelectorAll('.mproj').forEach(c=>{const b=c.querySelector('.mptog'
   b.onclick=()=>set(!c.classList.contains('open'));
   c.querySelector('.mphd').addEventListener('click',ev=>{if(!ev.target.closest('a,button'))set(!c.classList.contains('open'))});
   if(location.hash&&c.querySelector(location.hash.replace(/[^#\w-]/g,'')))set(true)});
-// Design: Umschalter einmalig / verteilt; Speichern hervorheben, sobald etwas geändert ist
+// Design und Name speichern sofort (wie Stepper und Chips anderswo), Umschalter einmalig / verteilt
 document.querySelectorAll('.mdf').forEach(f=>{
   const sync=()=>{const sp=f.querySelector('input[name=design_mode][value=spread]').checked;
     f.querySelector('.mr2 .spn').hidden=!sp};
-  f.addEventListener('change',()=>{sync();f.classList.add('dirty')});f.addEventListener('input',()=>f.classList.add('dirty'))});
+  const st=f.querySelector('.msv');let tm=null;
+  const save=async()=>{st.textContent=_t("Speichert …");st.className='msv';
+    try{const r=await fetch(f.action,{method:'POST',body:new FormData(f)});if(!r.ok)throw 0;
+      st.textContent='✓ '+_t("Gespeichert");st.className='msv ok';setTimeout(()=>{if(st.classList.contains('ok'))st.textContent=''},2500)}
+    catch(_){st.textContent=_t("Nicht gespeichert");st.className='msv bad'}};
+  f.addEventListener('change',()=>{sync();clearTimeout(tm);tm=setTimeout(save,150)});
+  f.addEventListener('submit',ev=>{ev.preventDefault();clearTimeout(tm);save()})});
 if(location.hash){const el=document.querySelector(location.hash);if(el)el.classList.add('mdhl')}
 // Zusammenlegen: Auswahl mit Suche
 (()=>{let all=[];try{all=JSON.parse(document.getElementById('mdata').textContent)}catch(_){}
@@ -1034,7 +1042,7 @@ CSS = """
 .mhq{flex:1;min-width:0}.mhq>b{display:block;margin-bottom:8px}
 .mhopts{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .mhopts form{display:flex;flex-direction:column;gap:3px;margin:0}.mhopts small{color:var(--muted);font-size:11.5px;max-width:260px}
-.mhopts .btn i{font-style:normal;opacity:.7;font-size:12px;margin-left:4px}.mhopts select{min-height:38px}
+.mhopts .btn i{font-style:normal;opacity:.7;font-size:12px;margin-left:4px}.mhopts select{min-height:38px}.mhopts .mpick input{min-width:220px}
 .mhj{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--fg);width:250px;flex:none}
 .mhj img,.mhj .ph{width:54px;height:54px;border-radius:10px;object-fit:cover;background:var(--bg);flex:none}
 .mhj b{display:block;font-size:14.5px;overflow-wrap:anywhere}.mhj small{display:block;color:var(--muted);font-size:12px}.mhj small.mhf{overflow-wrap:anywhere}
@@ -1097,7 +1105,7 @@ CSS = """
 .mr2 .spn{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}.mr2 .spn[hidden]{display:none}
 .mr2 .spn input{width:38px;text-align:right;padding:4px 6px;min-height:0;height:28px}
 .mact{display:flex;gap:6px;align-items:stretch}.mact .btn{min-height:0;padding:6px 12px;flex:0 0 auto;width:min-content;justify-content:center;text-align:center;white-space:normal;line-height:1.25}
-.mdf.dirty .msave{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.msv{font-size:13px;color:var(--muted);min-width:0;align-self:center}.msv.ok{color:var(--ok)}.msv.bad{color:var(--bad)}
 .mmpop{position:absolute;z-index:70;width:360px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line);border-radius:16px;
  box-shadow:0 24px 70px rgba(0,0,0,.45);padding:12px;font-size:14px;display:flex;flex-direction:column}
 .mmpop[hidden],.mmbg[hidden]{display:none}.mmbg{position:fixed;inset:0;z-index:69;background:transparent}

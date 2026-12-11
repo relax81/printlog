@@ -211,13 +211,20 @@ def acc_pic(a: dict[str, Any], cls: str = "ic") -> str:
     return f'<span class="{cls}">{e(a.get("icon") or "🔹")}</span>'
 
 
+def loc_split(lid: Any, name: str, trigger: str) -> str:
+    """Einheitlicher Lagerort-Chip: Name führt zur Seite des Lagerorts, „▾“ (``trigger`` = Klassen + Daten) wählt neu."""
+    return (f'<span class="tag lcx"><a class="lcl" href="loc?id={int(lid)}" title="{e(t("Alles an diesem Lagerort"))}">📦 {e(name)}</a>'
+            f'<span role="button" tabindex="0" class="lcm {trigger} title="{e(t("Lagerort ändern"))}" '
+            f'aria-label="{e(t("Lagerort ändern"))}">▾</span></span>')
+
+
 def loc_cell(aid: Any, a: dict[str, Any]) -> str:
     """Lagerort im Inventar: Chip mit Auswahlfenster, Wert in versteckten Feldern des Formulars."""
     cur = a.get("location_id") or ""
-    txt = f'📦 {e(a["loc_name"])}' if a.get("loc_name") else f'📦 {t("＋ Lagerort")}'
-    cls = "kset" if a.get("loc_name") else "kchip lnone"
-    return (f'<span role="button" tabindex="0" class="tag {cls} lacc" data-acc="{aid}" data-cur="{cur}" '
-            f'data-lname="{e(a.get("name") or t("Neues Zubehör"))}">{txt}</span>'
+    data = f'data-acc="{aid}" data-cur="{cur}" data-lname="{e(a.get("name") or t("Neues Zubehör"))}"'
+    chip = (loc_split(cur, a["loc_name"], f'lacc" {data}') if a.get("loc_name") and cur else
+            f'<span role="button" tabindex="0" class="tag kchip lnone lacc" {data}>📦 {t("＋ Lagerort")}</span>')
+    return (f'<span class="lacw">{chip}</span>'
             f'<input type="hidden" name="acc_loc__{aid}" value="{cur}"><input type="hidden" name="acc_locnew__{aid}" value="">')
 
 
@@ -237,9 +244,14 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('.lacc');if(!c)
     const f1=document.querySelector('input[name="acc_loc__'+a+'"]'),f2=document.querySelector('input[name="acc_locnew__'+a+'"]');
     f1.value=nn?'':(id||'');f2.value=nn||'';c.dataset.cur=f1.value;
     const x=id?LP.custs.find(y=>String(y.id)===String(id)):null,name=nn||(x&&x.name);
-    c.textContent='📦 '+(name||_t("＋ Lagerort"));c.className='tag '+(name?'kset':'kchip lnone')+' lacc';
-    c.closest('form')&&c.closest('form').classList.add('dirty')}})},true);
-document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.lc,.lacc')){ev.preventDefault();ev.target.click()}});
+    // Chip neu aufbauen: mit Ort Name + „▾“ (Link nur bei bestehendem Ort), sonst „＋ Lagerort“
+    const w=c.closest('.lacw'),d=c.dataset,t=document.createElement('span');t.setAttribute('role','button');t.tabIndex=0;
+    Object.assign(t.dataset,{acc:d.acc,cur:f1.value,lname:d.lname});
+    if(name){const x=document.createElement('span');x.className='tag lcx';const l=document.createElement('a');l.className='lcl';
+      l.textContent='📦 '+name;if(id&&!nn)l.href='loc?id='+id;t.className='lcm lacc';t.textContent='▾';x.append(l,t);w.replaceChildren(x)}
+    else{t.className='tag kchip lnone lacc';t.textContent='📦 '+_t("＋ Lagerort");w.replaceChildren(t)}
+    f1.dispatchEvent(new Event('change',{bubbles:true}))}})},true);
+document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.lc,.lacc,.amove')){ev.preventDefault();ev.target.click()}});
 """
 
 LPICK_RELOAD_JS = """
@@ -249,11 +261,12 @@ document.addEventListener('click',ev=>{lpChip(ev,()=>{const u=new URL(location.h
 LOC_CSS = """
 .lc.kset,.lacc.kset,.amove.kset{border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-weight:700;background:color-mix(in srgb,var(--fg) 5%,transparent)}
 .lc.kset:hover,.lacc.kset:hover,.amove.kset:hover{border-color:var(--accent)}
-.amove{cursor:pointer;display:inline-flex;white-space:nowrap}.lghead .amove{font-size:14px}
+.amove{cursor:pointer;display:inline-flex;white-space:nowrap}.lghead .amove,.lghead .lcx{font-size:14px}
 .vloc{display:block;margin-top:5px}.vloc .tag{font-size:12.5px}
-.lc.lnone,.lacc.lnone{border-color:color-mix(in srgb,var(--fg) 30%,var(--line));color:var(--muted)}
-.lc.lnone:hover,.lacc.lnone:hover{color:var(--accent);border-color:var(--accent)}
-.lacc{cursor:pointer;display:inline-flex;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.lc.lnone,.lacc.lnone,.amove.lnone{border-color:color-mix(in srgb,var(--fg) 30%,var(--line));color:var(--muted)}
+.lc.lnone:hover,.lacc.lnone:hover,.amove.lnone:hover{color:var(--accent);border-color:var(--accent)}
+.lacc{cursor:pointer;display:inline-flex;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lacw{display:inline-flex;max-width:100%;margin-top:4px}
 .lcx{display:inline-flex!important;align-items:stretch;padding:0!important;border:1px solid var(--line);border-radius:999px;overflow:hidden;
  background:color-mix(in srgb,var(--fg) 5%,transparent);font-weight:700;max-width:100%;vertical-align:middle}
 .lcx .lcl{padding:2px 6px 2px 11px;color:var(--fg);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -282,7 +295,7 @@ STORAGE_CSS = """
 .lgbar .chs button.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 table.acc a.acode{display:inline-block;margin-top:4px;font-size:11.5px;color:var(--muted);text-decoration:none;font-family:ui-monospace,monospace}
 table.acc a.acode:hover{color:var(--accent)}
-.lgsave{display:flex;gap:12px;align-items:center;margin-top:14px}
+
 .locs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .locc{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px 16px;text-decoration:none;color:var(--fg);display:flex;flex-direction:column;gap:6px}
 .locc:hover{border-color:var(--accent)}.locc b{font-size:17px}.locc .cd{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted)}
@@ -313,7 +326,8 @@ table.acc a.acode:hover{color:var(--accent)}
 .lgp .nm b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lgp .nm .pid{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;font-weight:600}
 .lgp .av{text-align:right}.lgp .av b{display:block;font-size:16px}.lgp .av small{display:block;color:var(--muted);font-size:12px}
 .lgp .av.ok b{color:var(--ok)}.lgp .av.run b{color:var(--warn)}.lgp .av.gone b{color:var(--muted)}
-.lgp .av small.opn{color:var(--warn);white-space:nowrap}.lgp .r.st-gone{opacity:.65}
+.lgp .av small.opn{color:var(--warn);white-space:nowrap}
+.lgp .nm .lgpills{color:inherit;text-decoration:none;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lgp .r.st-gone{opacity:.65}
 @media (max-width:700px){.lgp{padding:2px 10px}.lgp .r{grid-template-columns:52px minmax(0,1fr) auto;gap:4px 10px}
  .lgp .r .pic{grid-row:span 2}.lgp .r .lo{grid-column:2;grid-row:2;justify-self:start;max-width:100%;min-width:0}.lgp .r .av{grid-column:3;grid-row:1/span 2}
  .lgp .r .ga{grid-column:2/-1;grid-row:3}.lgp .r .ga:empty{display:none}}
@@ -377,7 +391,7 @@ def _kpis(store: Store, accs: list[dict[str, Any]], locs: list[dict[str, Any]]) 
             f'<div class="kpi"><span>📦 {t("Lagerorte")}</span><b>{len(locs)}</b><small>{t("{n} Drucke eingelagert", n=sum(r["n_jobs"] for r in locs))}</small></div></div>')
 
 
-def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
+def _print_row(store: Store, j: dict[str, Any], here: bool = False, full: dict[str, Any] | None = None) -> str:
     """Eine Zeile eingelagerter Druck: Bild, Name, Lagerort, verfügbar, „Abgeben …“ bei Vorrat.
 
     ``here`` = auf der Seite des Lagerorts (Chip zeigt dann nur „Verschieben“ statt des Ortsnamens als Link).
@@ -405,6 +419,19 @@ def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
         big, small, cls = "–", t("übergeben") if not j.get("is_scrap") else t("nicht verfügbar"), "gone"
     extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
              if j["_status"] == "free" and j["_open"] else "")
+    pill_html = ""
+    if full is not None:
+        # Zahlung/Übergabe direkt hier, gleiche Menüs wie in der Druckliste
+        from .pages import customer_badges
+        pills = customer_badges({**full, "_shares": j["_shares"]} if j.get("split") else full)
+        if not pills and full.get("in_order"):
+            # Wird über den Auftrag abgerechnet: dorthin führen statt nichts zu zeigen
+            pill_html = (f'<a class="lgpills" href="order?id={int(full["in_order"])}">'
+                         f'<span class="bdg">📋 {t("Zahlung im Auftrag")}</span></a>')
+        if pills:
+            # Aufgeteilt: Zusammenfassung aller Anteile, antippen öffnet die Aufteilung (wie in der Druckliste)
+            pill_html = (f'<a class="lgpills" href="job?id={j["id"]}#split">{pills}</a>' if j.get("split")
+                      else f'<span class="lgpills">{pills}</span>')
     give = ""
     if j["_status"] == "free" and not j.get("split") and store.can_give_unsplit(j):
         # Noch nicht aufgeteilt, ohne Kunde: alles ist Vorrat (beim Abgeben wird still aufgeteilt)
@@ -423,7 +450,7 @@ def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
     return (f'<div class="r st-{j["_status"]}" data-n="{e(hay)}" data-g="{j["_status"]}" data-l="{j.get("location_id") or ""}">'
             f'<a class="pic" href="{href}">{pic}</a>'
             f'<div class="nm"><b><a href="{href}">{"📦 " if proj else ""}{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
-            f'<small>{e(" · ".join(x for x in sub if x))}</small></div>'
+            f'<small>{e(" · ".join(x for x in sub if x))}</small>{pill_html}</div>'
             f'<span class="lo">{chip}</span>'
             f'<div class="av {cls}"><b>{e(big)}</b><small>{e(small)}</small>{extra}</div>'
             f'<span class="ga">{give}</span></div>')
@@ -447,7 +474,9 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
            + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
            + (f'<button type="button" data-v="">{t("ohne Ort")}</button>' if any(not i.get("location_id") for i in items) else "")
            + '</span>')
-    rows = "".join(_print_row(store, j) for j in items)
+    want = [r["id"] for r in items if r["_status"] == "cust" or r.get("_open")]
+    full = {r["id"]: r for r in store.list_jobs(limit=len(want) or 1, ids=want)} if want else {}
+    rows = "".join(_print_row(store, j, full=full.get(j["id"])) for j in items)
     return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
 <p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). „Abgeben“ gibt Stück aus dem Vorrat an einen Kunden, in ein Projekt oder bucht sie aus. Der Ortsname im Chip öffnet den Lagerort, „▾“ verschiebt.")}</p>
@@ -456,9 +485,9 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
 
 def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
-    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
+    from .pages import ACT_CSS, ACT_JS, BDG_CSS, KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
-    from .ui import layout
+    from .ui import layout, page_head
 
     accs = accessories(store)
     locs = locations(store)
@@ -481,7 +510,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
 <p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt. Ein Foto bekommt ein Artikel auf seiner eigenen Seite (Kennung A-… antippen).")}</p>
 {inventory_rows(store)}
-<div class="lgsave"><button class="btn primary">{t("Speichern")}</button><span class="muted">{t("Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div></form>"""
+<p class="muted">{t("Geänderte Preise gelten gleich für alle Drucke (werden neu berechnet).")}</p></form>"""
     elif tab == "drucke":
         kpis = stock_kpis(store)
         content = _prints_tab(store, locs) + projects_data(store)
@@ -508,10 +537,10 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                   f'<span class="muted">{t("QR-Code am Lagerort scannen öffnet „Was nimmst du raus?“.")}</span></p>') if locs else ""
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'{labels}<div class="locs">{cards}</div>')
-    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{SPLIT_CSS if tab == "drucke" else ""}</style>{banner}'
-            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}'
+    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{(SPLIT_CSS + BDG_CSS + ACT_CSS) if tab == "drucke" else ""}</style>{banner}'
+            f'{page_head(t("Lager"))}{kpis}{tabs}{content}{picker_data(store)}'
             + (customer_picker(store.customers()) if tab == "drucke" else ""))
-    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS if tab == "drucke" else "") + TABS_JS
+    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS + ACT_JS + "bindAct(()=>location.reload());" if tab == "drucke" else "") + TABS_JS
     return layout(t("Lager"), "storage", body, js)
 
 
@@ -578,14 +607,14 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 
 
 def _acc_move(a: dict[str, Any], here: bool = False) -> str:
-    """Chip zum Verschieben eines Zubehörs (speichert sofort)."""
+    """Chip zum Verschieben eines Zubehörs (speichert sofort), gleicher Stil wie bei Drucken."""
     cur = a.get("location_id") or ""
-    txt = f'📦 {e(a["loc_name"])}' if a.get("loc_name") else f'📦 {t("＋ Lagerort")}'
+    data = f'data-aid="{a["id"]}" data-cur="{cur}" data-lname="{e(a.get("name") or "")}"'
     if here:
-        txt = f'⇄ {t("Verschieben")}'
-    cls = "kset" if a.get("loc_name") else "kchip lnone"
-    return (f'<span role="button" tabindex="0" class="tag {cls} amove" data-aid="{a["id"]}" data-cur="{cur}" '
-            f'data-lname="{e(a.get("name") or "")}">{txt}</span>')
+        return f'<span role="button" tabindex="0" class="tag kset amove" {data}>⇄ {t("Verschieben")}</span>'
+    if a.get("loc_name") and cur:
+        return loc_split(cur, a["loc_name"], f'amove" {data}')
+    return f'<span role="button" tabindex="0" class="tag kchip lnone amove" {data}>📦 {t("＋ Lagerort")}</span>'
 
 
 MOVE_JS = """

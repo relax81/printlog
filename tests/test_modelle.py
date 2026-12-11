@@ -183,7 +183,7 @@ def test_alias_form_nicht_verschachtelt() -> None:
     row = html[html.index(f'id="m{mid}"'):]
     outer = row[row.index('<form'):row.index('</form>')]
     assert "<form" not in outer[5:]  # kein zweites <form> vor dem Ende des Modell-Formulars
-    assert 'name="design_min"' in outer and 'class="btn msave"' in outer
+    assert 'name="design_min"' in outer and 'class="msv"' in outer
     assert re.search(rf'<form id="al{mid}_0"[^>]*hidden><input type="hidden" name="unalias" value="wolfbox">', html)
     assert f'form="al{mid}_0"' in html
     assert "Wieder drucken …" not in html and "Zusammenlegen …" not in html
