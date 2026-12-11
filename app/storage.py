@@ -308,7 +308,8 @@ table.acc a.acode:hover{color:var(--accent)}
 .lgp .nm b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lgp .nm .pid{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;font-weight:600}
 .lgp .av{text-align:right}.lgp .av b{display:block;font-size:16px}.lgp .av small{display:block;color:var(--muted);font-size:12px}
 .lgp .av.ok b{color:var(--ok)}.lgp .av.run b{color:var(--warn)}.lgp .av.gone b{color:var(--muted)}
-.lgp .av small.opn{color:var(--warn);white-space:nowrap}.lgp .r.st-gone{opacity:.65}
+.lgp .av small.opn{color:var(--warn);white-space:nowrap}
+.lgp .nm .lgpills{color:inherit;text-decoration:none;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lgp .r.st-gone{opacity:.65}
 @media (max-width:700px){.lgp{padding:2px 10px}.lgp .r{grid-template-columns:52px minmax(0,1fr) auto;gap:4px 10px}
  .lgp .r .pic{grid-row:span 2}.lgp .r .lo{grid-column:2;grid-row:2;justify-self:start;max-width:100%;min-width:0}.lgp .r .av{grid-column:3;grid-row:1/span 2}
  .lgp .r .ga{grid-column:2/-1;grid-row:3}.lgp .r .ga:empty{display:none}}
@@ -372,7 +373,7 @@ def _kpis(store: Store, accs: list[dict[str, Any]], locs: list[dict[str, Any]]) 
             f'<div class="kpi"><span>📦 {t("Lagerorte")}</span><b>{len(locs)}</b><small>{t("{n} Drucke eingelagert", n=sum(r["n_jobs"] for r in locs))}</small></div></div>')
 
 
-def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
+def _print_row(store: Store, j: dict[str, Any], here: bool = False, full: dict[str, Any] | None = None) -> str:
     """Eine Zeile eingelagerter Druck: Bild, Name, Lagerort, verfügbar, „Abgeben …“ bei Vorrat.
 
     ``here`` = auf der Seite des Lagerorts (Chip zeigt dann nur „Verschieben“ statt des Ortsnamens als Link).
@@ -400,6 +401,19 @@ def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
         big, small, cls = "–", t("übergeben") if not j.get("is_scrap") else t("nicht verfügbar"), "gone"
     extra = (f'<small class="opn">{t("+ {n} für Kunden", n=unit_word(j, j["_open"]))}</small>'
              if j["_status"] == "free" and j["_open"] else "")
+    pill_html = ""
+    if full is not None:
+        # Zahlung/Übergabe direkt hier, gleiche Menüs wie in der Druckliste
+        from .pages import customer_badges
+        pills = customer_badges({**full, "_shares": j["_shares"]} if j.get("split") else full)
+        if not pills and full.get("in_order"):
+            # Wird über den Auftrag abgerechnet: dorthin führen statt nichts zu zeigen
+            pill_html = (f'<a class="lgpills" href="order?id={int(full["in_order"])}">'
+                         f'<span class="bdg">📋 {t("Zahlung im Auftrag")}</span></a>')
+        if pills:
+            # Aufgeteilt: Zusammenfassung aller Anteile, antippen öffnet die Aufteilung (wie in der Druckliste)
+            pill_html = (f'<a class="lgpills" href="job?id={j["id"]}#split">{pills}</a>' if j.get("split")
+                      else f'<span class="lgpills">{pills}</span>')
     give = ""
     if j["_status"] == "free" and not j.get("split") and store.can_give_unsplit(j):
         # Noch nicht aufgeteilt, ohne Kunde: alles ist Vorrat (beim Abgeben wird still aufgeteilt)
@@ -418,7 +432,7 @@ def _print_row(store: Store, j: dict[str, Any], here: bool = False) -> str:
     return (f'<div class="r st-{j["_status"]}" data-n="{e(hay)}" data-g="{j["_status"]}" data-l="{j.get("location_id") or ""}">'
             f'<a class="pic" href="{href}">{pic}</a>'
             f'<div class="nm"><b><a href="{href}">{"📦 " if proj else ""}{e(j.get("task_name") or "–")}</a>{_pid(j)}</b>'
-            f'<small>{e(" · ".join(x for x in sub if x))}</small></div>'
+            f'<small>{e(" · ".join(x for x in sub if x))}</small>{pill_html}</div>'
             f'<span class="lo">{chip}</span>'
             f'<div class="av {cls}"><b>{e(big)}</b><small>{e(small)}</small>{extra}</div>'
             f'<span class="ga">{give}</span></div>')
@@ -442,7 +456,9 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
            + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
            + (f'<button type="button" data-v="">{t("ohne Ort")}</button>' if any(not i.get("location_id") for i in items) else "")
            + '</span>')
-    rows = "".join(_print_row(store, j) for j in items)
+    want = [r["id"] for r in items if r["_status"] == "cust" or r.get("_open")]
+    full = {r["id"]: r for r in store.list_jobs(limit=len(want) or 1, ids=want)} if want else {}
+    rows = "".join(_print_row(store, j, full=full.get(j["id"])) for j in items)
     return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
 <p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). „Abgeben“ gibt Stück aus dem Vorrat an einen Kunden, in ein Projekt oder bucht sie aus. Der Ortsname im Chip öffnet den Lagerort, „▾“ verschiebt.")}</p>
@@ -451,7 +467,7 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
 
 def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
-    from .pages import KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
+    from .pages import ACT_CSS, ACT_JS, BDG_CSS, KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
     from .ui import layout
 
@@ -501,10 +517,10 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                   f'<button class="btn primary">{t("Anlegen")}</button></form>')
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'<div class="locs">{cards}</div>')
-    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{SPLIT_CSS if tab == "drucke" else ""}</style>{banner}'
+    body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{(SPLIT_CSS + BDG_CSS + ACT_CSS) if tab == "drucke" else ""}</style>{banner}'
             f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}'
             + (customer_picker(store.customers()) if tab == "drucke" else ""))
-    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS if tab == "drucke" else "") + TABS_JS
+    js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS + ACT_JS + "bindAct(()=>location.reload());" if tab == "drucke" else "") + TABS_JS
     return layout(t("Lager"), "storage", body, js)
 
 

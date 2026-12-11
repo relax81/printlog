@@ -1526,9 +1526,14 @@ class Store:
         real: str | None = None,
         model: str | None = None,
         loc: str | None = None,
+        ids: list[int] | None = None,
     ) -> tuple[str, list[Any]]:
         clauses: list[str] = []
         args: list[Any] = []
+        if ids is not None:
+            # Bestimmte Zeilen vollständig laden (z. B. Zahlung/Übergabe-Pillen im Lager)
+            clauses.append(f"jobs.id IN ({','.join('?' * len(ids)) or 'NULL'})")
+            args += [int(i) for i in ids]
         if real:
             clauses.append(Store.REAL_SQL)
         # Anteile aufgeteilter Drucke stehen nur in „Offen“ einzeln, sonst zählt der aufgeteilte Druck.

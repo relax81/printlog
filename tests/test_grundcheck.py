@@ -103,3 +103,23 @@ def test_auftrag_vier_kacheln_und_anzahlung_eingeklappt() -> None:
     html = o.page_order(store, o.order(store, oid))
     assert html.count('<div class="okp">') == 1 and "Druckzeit bisher" not in html
     assert '<details class="obox odepd" id="dep">' in html
+
+
+def test_lager_drucke_zeigen_zahlung_und_uebergabe() -> None:
+    from app.storage import create_location, page_storage
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    jid = _job(store, k, final_price=5.0)
+    lid = create_location(store, "Kiste")
+    store.update(jid, location_id=lid)
+    html = page_storage(store, "drucke", None)
+    assert 'class="lgpills"' in html and "bindAct(" in html
+
+
+def test_kundenverlauf_offenes_mit_pillen() -> None:
+    from app.customer import page_customer
+    store, _ = _store()
+    k = store.save_customer(None, "Kundin", None, None)
+    _job(store, k, final_price=5.0)
+    html = page_customer(store, k)
+    assert 'class="tlpills"' in html and "bindAct(" in html

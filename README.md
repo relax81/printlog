@@ -346,7 +346,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     location, filter by **Available / For customers / Handed over** and by location. Each row shows how many are
     **available** (free, not reserved: after splitting, the rest in stock; without a customer or with “No billing”, the
     whole quantity) and how many are still waiting for customers; **Give …** hands stock to a customer, into a project or
-    writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged).
+    writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged). Prints for customers carry the same **💶 payment / 📦 hand-over** pills as the print list (tap for the menu; split prints show a summary that opens the split, order prints link to the order).
     The **Stock ↗** button in the print list opens this tab, already filtered to *Available*.
   - *Locations* (box, shelf, drawer …) work like customers: type a new one in the picker, pick it again later. A location
     can hold accessories and finished prints, e.g. leftover pieces in stock. Assign it with the **📦 Location** chip in the
@@ -370,7 +370,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   last 12 months), revenue per month, print hours, filament, average days until paid, oldest open amount, failed prints,
   hand-overs, a **history** of prints and payments, filament used, the customer's **orders** and what they **order often** (with **Print again** to reorder).
   The **History** puts prints and payments in one timeline, newest first: a print shows price, **profit**, own costs
-  (incl. work), any tip and status with *paid on …*; a payment shows amount, note, which prints it covered (*printed on …,
+  (incl. work), any tip and status with *paid on …* (anything still open gets the tappable 💶 payment / 📦 hand-over pills from the print list); a payment shows amount, note, which prints it covered (*printed on …,
   after n days*) and its receipt. Profit stays with the print, never with the payment. On a wide window prints and
   payments run in two lanes left and right of a date axis; on narrower windows and phones it switches to a compact list.
   *All / Prints / Payments* filters it (remembered per browser). For split prints only this customer's share counts.
@@ -1029,7 +1029,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     zeigt, wie viel **verfügbar** ist (frei, nicht reserviert: nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit
     „Keine Abrechnung“ die ganze Stückzahl) und wie viel noch für Kunden wartet; **Abgeben …** gibt Vorrat an einen Kunden,
     in ein Projekt oder bucht ihn aus – auch bei Drucken ohne Kunde, die nie aufgeteilt wurden (dann wird beim Abgeben
-    still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
+    still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Drucke für Kunden tragen dieselben Pillen **💶 Zahlung / 📦 Übergabe** wie in der Druckliste (antippen öffnet das Menü; aufgeteilte Drucke zeigen eine Zusammenfassung, die zur Aufteilung führt, Auftragsdrucke verweisen auf den Auftrag). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
   - *Lagerorte* (Kiste, Regal, Schublade …) funktionieren wie Kunden: im Auswahlfenster neu eintippen, später wieder auswählen.
     In einem Lagerort liegen Zubehör und fertige Drucke, z. B. übrige Stücke aus dem Vorrat. Zuweisen über den Chip
     **📦 Lagerort** im Inventar, auf der Detailseite eines Drucks, unter *Drucke & Vorrat* oder für mehrere Drucke über
@@ -1053,7 +1053,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   (gesamt, dieses Jahr oder letzte 12 Monate), Umsatz pro Monat, Druckstunden, Filament, Ø Tage bis Zahlung, ältester offener
   Betrag, Fehldrucke, Übergaben, einen **Verlauf** aus Drucken und Zahlungen, verwendetes Filament, die **Aufträge** des Kunden und was er **oft bestellt**
   (mit **Nochmal drucken** zum Nachbestellen). Der **Verlauf** zeigt Drucke und Zahlungen in einer Zeitleiste, neueste oben: ein Druck
-  mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …*; eine Zahlung mit Betrag,
+  mit Preis, **Gewinn**, Selbstkosten (inkl. Arbeit), ggf. Trinkgeld und Status samt *bezahlt am …* (noch Offenes mit den antippbaren Pillen 💶 Zahlung / 📦 Übergabe wie in der Druckliste); eine Zahlung mit Betrag,
   Notiz, für welche Drucke sie war (*gedruckt am …, nach n Tagen*) und Bon. Der Gewinn bleibt beim Druck, nie an der Zahlung.
   Bei breitem Fenster laufen Drucke und Zahlungen in zwei Spuren links und rechts einer Datumsachse, bei schmalem Fenster und
   auf dem Handy wird daraus eine kompakte Liste. *Alles / Drucke / Zahlungen* filtert (merkt sich der Browser). Bei

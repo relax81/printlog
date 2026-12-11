@@ -1377,6 +1377,7 @@ EN: dict[str, str] = {
     'Nochmal drucken': 'Print again',
     'wird sofort gespeichert': 'saved right away',
     'noch keine': 'none yet',
+    'Zahlung im Auftrag': 'Payment in the order',
     'Zahlung eintragen (alle offenen Posten)': 'Record payment (all open items)',
     'Noch nichts im Archiv.': 'Nothing archived yet.',
     'Archiv ({n})': 'Archive ({n})',
