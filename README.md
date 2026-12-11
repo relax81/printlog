@@ -153,6 +153,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   tap, plus *Assign an existing print …* for the search; a print's page has *📋 To order …* with the open orders, items
   and plates. A print of a single part keeps the item's name and plates: a free-text item with several plates only takes
   over a model from a print of its own slicer file or a model of the same name.
+  Below the figures, **Cost details** (folded, hidden in discreet mode) lists what the assigned prints cost so far:
+  electricity, filament, printer (depreciation + maintenance), accessories and work, how much went into failed prints and
+  the raw costs (filament + electricity, plus accessories and per set or piece, if raw costs are shown), next to the prices
+  with margin, the estimate for the whole order and the profit (against the estimated costs while not everything is printed).
   **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
   the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
   work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
@@ -839,6 +843,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Drucke ohne Auftrag (zuerst die, deren Name zur Platte passt) zum direkten Antippen, dazu *Vorhandenen Druck zuordnen …*
   für die Suche; auf der Seite eines Drucks gibt es *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und Platten. Ein
   einzeln gedrucktes Teil ändert Name und Platten der Position nicht: Eine Freitext-Position mit mehreren Platten übernimmt
+  Unter den Kennzahlen zeigt **Kosten im Detail** (eingeklappt, im Diskret-Modus ausgeblendet), was die zugeordneten
+  Drucke bisher gekostet haben: Strom, Filament, Drucker (Abschreibung + Wartung), Zubehör und Arbeit, was davon auf
+  Fehldrucke entfällt und die Rohkosten (Filament + Strom, mit Zubehör und pro Satz bzw. Stück, wenn Rohkosten angezeigt
+  werden), daneben die Preise mit Marge, die Schätzung für den ganzen Auftrag und den Gewinn (solange nicht alles gedruckt
+  ist, gegen die geschätzten Selbstkosten).
   ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
   einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
   Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
