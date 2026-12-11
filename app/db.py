@@ -1279,10 +1279,12 @@ class Store:
         rows = self._conn.execute("SELECT * FROM handovers WHERE job_id = ? ORDER BY ts, id", (job_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def add_handover(self, job_id: int, qty: int, ts: float | None = None, note: str | None = None) -> None:
+    def add_handover(self, job_id: int, qty: int, ts: float | None = None, note: str | None = None) -> int:
+        """Übergabe eintragen; gibt die ID zurück (zum Rückgängigmachen)."""
         with self._lock, self._conn:
-            self._conn.execute("INSERT INTO handovers (job_id, qty, ts, note) VALUES (?, ?, ?, ?)",
-                               (job_id, qty, ts or time.time(), note))
+            cur = self._conn.execute("INSERT INTO handovers (job_id, qty, ts, note) VALUES (?, ?, ?, ?)",
+                                     (job_id, qty, ts or time.time(), note))
+        return int(cur.lastrowid or 0)
 
     def update_handover(self, handover_id: int, ts: float | None = None, note: str | None = None) -> int | None:
         """Datum/Uhrzeit und Notiz einer Übergabe nachträglich ändern; gibt die job_id zurück."""

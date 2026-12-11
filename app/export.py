@@ -693,43 +693,57 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
     return buf.getvalue()
 
 
-def label_png(job: dict[str, Any], url: str) -> bytes:
+def label_png(job: dict[str, Any], url: str, code: str | None = None, sub: str | None = None, height: int = 300) -> bytes:
     """Kleines Etikett zum Beilegen oder Aufkleben: QR-Code links, Name und Projekt-ID rechts.
 
-    Schwarz auf Weiß, ohne Rand, Seitenverhältnis ca. 3:1 (passt z. B. auf 29 oder 62 mm breite Etikettenbänder)."""
-    H = 300
+    Schwarz auf Weiß, ohne Rand, Seitenverhältnis ca. 3:1 (passt z. B. auf 29 oder 62 mm breite Etikettenbänder).
+    ``code`` ersetzt die Projekt-ID (z. B. L-XXXX für Lagerorte), ``sub`` ist eine kleine Zeile darunter,
+    ``height`` die Höhe in Pixeln (180 = schmales Band)."""
+    H = height
+    k = H / 300
     ink, white = (0, 0, 0), (255, 255, 255)
     q = _qr.image(url, module=max(1, H // (len(_qr.matrix(url)) + 4)), border=2, fg=ink, bg=white)
-    TW = 560
-    out = Image.new("RGB", (H + 24 + TW + 24, H), white)
+    TW = int(560 * k)
+    pad = int(24 * k)
+    out = Image.new("RGB", (H + pad + TW + pad, H), white)
     out.paste(q, ((H - q.width) // 2, (H - q.height) // 2))
     d = ImageDraw.Draw(out)
-    x0 = H + 24
-    code = code_label(job.get("code")) or t("Nr. {id}", id=job["id"])
-    f_code = _font("mono-b", 64)
+    x0 = H + pad
+    code = code or code_label(job.get("code")) or t("Nr. {id}", id=job["id"])
+    f_code = _font("mono-b", int(64 * k))
+    f_sub = _font("sans", int(30 * k))
+    sub = (sub or "").strip()
     name = (job.get("task_name") or t("Druck")).strip()
     # Name so groß wie möglich, höchstens 3 Zeilen
     wr = _Bon()
+    room = H - int(120 * k) - (int(44 * k) if sub else 0)
     for size in (54, 48, 42, 36, 32, 28):
-        f_name = _font("sans-b", size)
+        f_name = _font("sans-b", int(size * k))
         lines = wr.wrap(name, f_name, TW)
-        if len(lines) <= 3 and len(lines) * (size + 10) <= H - 120:
+        if len(lines) <= 3 and len(lines) * (int(size * k) + 10) <= room:
             break
     if len(lines) > 3:
         lines = lines[:3]
         lines[-1] = lines[-1].rstrip(" .,") + " …"
+    subs = wr.wrap(sub, f_sub, TW)[:1] if sub else []
     asc, desc = f_name.getmetrics()
     lh = asc + desc + 4
     ca, cd = f_code.getmetrics()
-    block = len(lines) * lh + 18 + ca + cd
+    sa, sd = f_sub.getmetrics()
+    gap = int(18 * k)
+    block = len(lines) * lh + gap + ca + cd + (int(10 * k) + sa + sd if subs else 0)
     y = (H - block) // 2
     for line in lines:
         d.text((x0, y), line, font=f_name, fill=ink)
         y += lh
-    y += 18
+    y += gap
     d.text((x0, y), code, font=f_code, fill=ink)
-    used = max([int(d.textlength(line, font=f_name)) for line in lines] + [int(d.textlength(code, font=f_code))])
-    out = out.crop((0, 0, x0 + used + 30, H))  # rechts nur so breit wie der Text: kompakt für kleine Etiketten
+    y += ca + cd + int(10 * k)
+    for line in subs:
+        d.text((x0, y), line, font=f_sub, fill=(60, 60, 60))
+    used = max([int(d.textlength(line, font=f_name)) for line in lines] + [int(d.textlength(code, font=f_code))]
+               + [int(d.textlength(line, font=f_sub)) for line in subs])
+    out = out.crop((0, 0, x0 + used + int(30 * k), H))  # rechts nur so breit wie der Text: kompakt für kleine Etiketten
     buf = io.BytesIO()
     out.save(buf, "PNG", optimize=True, dpi=(300, 300))
     return buf.getvalue()
