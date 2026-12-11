@@ -1,6 +1,6 @@
 {
- "number": 110,
- "commit": "86c473c",
- "date": 1796955770,
- "subject": "Take items out of a storage location by QR code (#110)"
+ "number": 109,
+ "commit": "d18d8c6",
+ "date": 1796955903,
+ "subject": "Show a folded cost breakdown on the order page (#109)"
 }
