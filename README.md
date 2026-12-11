@@ -382,7 +382,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
   and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
-- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**.
+- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**. The print list's tiles sit in one swipeable row there, so the first prints show up on the first screen.
+- **Same layout everywhere** – every list page starts with the same title row (title left, main button right); detail pages (print, order, customer) put *← back* on the left and small buttons on the right.
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints (three Bambu printers,
   customers with partial payments and open hand-overs, gifts, failed prints, running prints, photos). Handy for screenshots
   and for trying printlog out. The demo has its own database; your real prints, Home Assistant and the backup are never touched.
@@ -1065,7 +1066,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
   nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
-- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**.
+- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**. Die Kacheln der Druckliste stehen dort in einer Zeile zum Wischen, so sind die ersten Drucke gleich auf dem ersten Bildschirm.
+- **Überall gleicher Aufbau** – jede Listen-Seite beginnt mit derselben Titelzeile (Titel links, Hauptknopf rechts); Detailseiten (Druck, Auftrag, Kunde) haben *← zurück* links und kleine Knöpfe rechts.
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke (drei
   Bambu-Drucker, Kunden mit Teilzahlungen und offenen Übergaben, Verschenktes, Fehldrucke, laufende Drucke, Fotos). Praktisch
   für Screenshots und zum Ausprobieren. Die Demo hat eine eigene Datenbank; deine echten Drucke, Home Assistant und das Backup bleiben unberührt.

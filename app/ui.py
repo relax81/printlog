@@ -171,6 +171,13 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
 font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
 a{color:var(--accent)}h1{font-size:18px;margin:0}
+/* Eine Titelzeile für alle Listen-Seiten: Titel links, Hauptknopf rechts */
+.phead{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:4px 0 12px}.phead h1{margin:0;font-size:24px;letter-spacing:-.01em}.phead .sp{flex:1}
+/* Kopf der Detailseiten: „← zurück“ links, kleine Knöpfe rechts */
+a.back{display:inline-flex;font-weight:600;padding:4px 0 10px;text-decoration:none}
+.dtop{display:flex;justify-content:space-between;align-items:center;gap:8px 10px;flex-wrap:wrap}.dtop .back{padding-bottom:4px}
+.dact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.dact form{margin:0;display:contents}
+@media (max-width:700px){.phead h1{font-size:21px}}
 .logo a{display:block;color:var(--fg);line-height:0}.logo svg{height:28px;width:auto}h2{font-size:15px;margin:20px 0 8px}
 .muted{color:var(--muted)}
 .logo{display:flex;align-items:center;gap:8px}
@@ -417,6 +424,11 @@ def version_footer() -> str:
     if v.get("built"):
         parts.append(e(t("Build {zeit}", zeit=fmt_date(v["built"], "ts"))))
     return f'<footer class="ver">{" · ".join(parts)}</footer>'
+
+
+def page_head(title: str, right: str = "") -> str:
+    """Titelzeile einer Listen-Seite: Titel links, Knöpfe/Filter rechts (überall gleich)."""
+    return f'<div class="phead"><h1>{e(title)}</h1><span class="sp"></span>{right}</div>'
 
 
 def layout(title: str, active: str, body: str, script: str = "") -> str:

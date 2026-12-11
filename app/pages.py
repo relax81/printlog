@@ -31,6 +31,7 @@ from .ui import (
     fmt_ts,
     layout,
     opt,
+    page_head,
     printer_names,
 )
 
@@ -470,7 +471,8 @@ form.fb.nogroup .gbtn{opacity:.4}
 @media (min-width:1301px) and (max-width:1500px){.jk .kpi b{font-size:22px}.jk .kpi.main b{font-size:27px}}
 @media (min-width:701px) and (max-width:900px){.jt,.legend2{display:none}.mlist{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 @media (max-width:700px){
-.jk{grid-template-columns:repeat(3,minmax(0,1fr))}.jk .kpi .kbp{width:100%;box-sizing:border-box;font-size:11px;padding:3px 4px;min-height:0;white-space:normal;line-height:1.2;margin-top:4px}.jk .kpi small{display:none}.jk .kpi b,.jk .kpi.main b{font-size:15px}.jk .kpi span{font-size:11px}.jk .kpi{padding:7px 9px;border-radius:10px}
+/* Kacheln am Handy: eine Zeile zum Wischen statt zwei Reihen, damit die Drucke früher kommen */
+.jk{display:flex;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;gap:8px}.jk::-webkit-scrollbar{display:none}.jk .kpi{flex:0 0 31%;scroll-snap-align:start;min-width:0}.jk .kpi .kbp{width:100%;box-sizing:border-box;font-size:11px;padding:3px 4px;min-height:0;white-space:normal;line-height:1.2;margin-top:4px}.jk .kpi small{display:none}.jk .kpi b,.jk .kpi.main b{font-size:15px}.jk .kpi span{font-size:11px}.jk .kpi{padding:7px 9px;border-radius:10px}
 .legend2{display:none}
 .jt{display:none}.mlist{display:grid;gap:8px}
 }
@@ -3092,7 +3094,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
 button.otag{{font:inherit;font-weight:600;font-size:13px;cursor:pointer}}
 .otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
 .gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;max-width:100%}}.gper select,.gper input{{width:auto}}.gper .otag{{white-space:normal;flex-wrap:wrap;max-width:100%}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
-{banner}<div class="chead"><h2>{t("Kunden")}</h2>
+{banner}<div class="phead chead"><h1>{t("Kunden")}</h1><span class="sp"></span>
 <button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
 <div class="cnew box"{"" if not all_customers else " hidden"}><h3>{t("Neuer Kunde")}</h3>{_customer_form(None, wdef)}</div>
 {summary}
@@ -3515,7 +3517,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
                    for i, (k, lbl, _) in enumerate(panes))
     panes_html = "".join(f'<section class="spane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
                          for i, (k, _, h) in enumerate(panes))
-    body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}<form method="post" enctype="multipart/form-data" class="settings">
+    body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}{page_head(t("Einstellungen"))}<form method="post" enctype="multipart/form-data" class="settings">
 <button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></button>
 <input type="hidden" name="tab" value="drucker">
 <div class="stabs" role="tablist">{tabs}</div>

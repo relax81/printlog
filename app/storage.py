@@ -482,7 +482,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
     from .pages import ACT_CSS, ACT_JS, BDG_CSS, KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
-    from .ui import layout
+    from .ui import layout, page_head
 
     accs = accessories(store)
     locs = locations(store)
@@ -531,7 +531,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'<div class="locs">{cards}</div>')
     body = (f'<style>{SETTINGS_CSS}{KPICK_CSS}{MOS_CSS}{LOC_CSS}{STORAGE_CSS}{(SPLIT_CSS + BDG_CSS + ACT_CSS) if tab == "drucke" else ""}</style>{banner}'
-            f'<div class="lghead"><h1>{t("Lager")}</h1></div>{kpis}{tabs}{content}{picker_data(store)}'
+            f'{page_head(t("Lager"))}{kpis}{tabs}{content}{picker_data(store)}'
             + (customer_picker(store.customers()) if tab == "drucke" else ""))
     js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS + ACT_JS + "bindAct(()=>location.reload());" if tab == "drucke" else "") + TABS_JS
     return layout(t("Lager"), "storage", body, js)

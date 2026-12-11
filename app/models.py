@@ -25,7 +25,7 @@ from typing import Any
 
 from .db import Store, code_label
 from .i18n import N_, t, tn
-from .ui import e, fmt_date, fmt_input, fmt_num
+from .ui import e, fmt_date, fmt_input, fmt_num, page_head
 
 log = logging.getLogger("printlog.models")
 
@@ -770,7 +770,7 @@ def page_hints(store: Store) -> str:
     empty = "" if cards or ocards or tcards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
     intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck eines Fehldrucks ist und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
-    body = (f'<h2 style="margin-top:4px">🔔 {e(t("Hinweise"))}</h2>{intro}'
+    body = (f'{page_head(t("Hinweise"))}{intro}'
             f'{"<h2>🔁 " + e(t("Nachdruck?")) + "</h2>" if rcards else ""}<div class="mhl">{rcards}</div>'
             f'{"<h2>⚠ " + e(t("Fehldruck: Ursache fehlt")) + "</h2>" if fcards else ""}<div class="mhl">{fcards}</div>'
             f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
@@ -910,7 +910,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                  f'<div id="mmpop" class="mmpop" hidden role="dialog"><div class="hd"></div>'
                  f'<label class="srch">🔍<input type="search" autocomplete="off" placeholder="{e(t("Modell suchen …"))}"></label>'
                  f'<div class="lst"></div><form method="post" class="mmf"><input type="hidden" name="merge"></form></div><div id="mmbg" class="mmbg" hidden></div>')
-    body = (f'<h2 style="margin-top:4px">🧩 {e(t("Modelle"))}</h2><p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
+    body = (f'{page_head(t("Modelle"))}<p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
             f'{search}<div class="mchips">{chips}</div><div class="ml">{items}</div>{favs}{merge_dlg}{od.again_dialog(store)}')
     return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}</style>{body}', js + od.AGAIN_JS)
 

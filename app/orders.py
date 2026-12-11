@@ -1086,9 +1086,9 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     cust = store.customer(customer_id) if customer_id else None
     chips = (f'<a href="orders" class="{"" if cust else "on"}">{e(t("Alle Kunden"))}</a>'
              + (f'<a class="on" href="orders?c={customer_id}">{e(cust["name"])} ✕</a>' if cust else ""))
-    head = (f'<div class="oph1"><h2>📋 {e(t("Aufträge"))}</h2><span class="sp"></span><span class="ochips">{chips}</span>'
-            f'<a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
-            f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a></div>')
+    from .ui import page_head
+    head = page_head(t("Aufträge"), f'<span class="ochips">{chips}</span><a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
+                     f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a>')
     if archive:
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
@@ -1321,12 +1321,13 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     else:
         meta.append(e(t("ohne Kunde")))
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
-    head = (f'<a class="back" href="orders">← {e(t("alle Aufträge"))}</a>'
-            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div>'
-            f'<span class="sp"></span><button type="button" class="btn" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
-            f'<button type="button" class="btn" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
+    # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
+    head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
+            f'<button type="button" class="btn sm" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
+            f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
-            f'<input type="hidden" name="do" value="delete"><button class="btn danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div>')
+            f'<input type="hidden" name="do" value="delete"><button class="btn sm danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></span></div>'
+            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div></div>')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
 
@@ -2022,7 +2023,7 @@ CSS = """
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
 .oempty1 h3{margin:0}.oempty1 h3 small{font-weight:500}
-.odh .odel .btn{min-height:var(--ctl-h);padding:0 14px}
+
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .osaved{color:var(--ok);margin:0 0 10px}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
 .okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}

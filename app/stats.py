@@ -16,7 +16,7 @@ from .costing import parse_materials
 from .db import Store
 from .defects import DEFECTS, no_charge
 from .i18n import N_, is_en, t, tn
-from .ui import e, fmt_date, fmt_hours, fmt_num, layout, printer_names
+from .ui import e, fmt_date, fmt_hours, fmt_num, layout, page_head, printer_names
 
 PERIODS = {
     "day": (N_("Tag"), 30),      # letzte 30 Tage
@@ -476,7 +476,7 @@ def page_stats(store: Store, period: str = "", power: str = "material", query: d
                    for i, (k, lbl, _) in enumerate(panes))
     panes_html = "".join(f'<section class="tpane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
                          for i, (k, _, h) in enumerate(panes))
-    body = f"""<style>{TABS_CSS}{_rng.RANGE_CSS}{_flow.FLOW_CSS}</style><div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
+    body = f"""<style>{TABS_CSS}{_rng.RANGE_CSS}{_flow.FLOW_CSS}</style>{page_head(t("Statistik"))}<div class="sthead"><div class="stabs" role="tablist">{tabs}</div>
 {_rng.header(rg, today)}</div>
 {panes_html}"""
     return layout(t("Statistik"), "stats", f'<div class="calc">{body}</div>', TABS_JS + _rng.RANGE_JS + _flow.FLOW_JS)
