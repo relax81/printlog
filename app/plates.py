@@ -97,7 +97,7 @@ def plate_stats(store: Store, model_id: int, skip_job: int | None = None) -> dic
 
     ctx = _parts.context(store, model_id)
     rows = [dict(r) for r in store._conn.execute(
-        f"SELECT id, gcode_plate, gcode_file, parts, quantity, start_ts, end_ts, filament_g, weight_g, cost_total, cost_work, materials "
+        f"SELECT id, gcode_plate, gcode_file, parts, quantity, start_ts, end_ts, filament_g, weight_g, cost_total, cost_work, cost, cost_filament, materials "
         f"FROM jobs WHERE model_id = ? AND kind IS NULL AND (gcode_plate IS NOT NULL OR parts IS NOT NULL) AND state = 'done' "
         f"AND NOT {Store.SCRAP_SQL} ORDER BY start_ts DESC", (model_id,))]
     single: dict[int, list[dict[str, Any]]] = {}
@@ -124,7 +124,8 @@ def plate_stats(store: Store, model_id: int, skip_job: int | None = None) -> dic
         grams = [g / k for g, k in (((r["filament_g"] if r["filament_g"] is not None else r["weight_g"]), k) for r, k in rs) if g]
         cost = [r["cost_total"] / k for r, k in rs if r["cost_total"] is not None]
         work = [(r["cost_work"] or 0) / k for r, k in rs if r["cost_total"] is not None]
-        out[p] = {"min": sum(mins) / len(mins) if mins else None, "g": sum(grams) / len(grams) if grams else None,
+        raw = [((r["cost"] or 0) + (r["cost_filament"] or 0)) / k for r, k in rs if r["cost_total"] is not None]
+        out[p] = {"raw": sum(raw) / len(raw) if raw else None, "min": sum(mins) / len(mins) if mins else None, "g": sum(grams) / len(grams) if grams else None,
                   "pieces": max(1, int(rs[0][0]["quantity"] or 1)), "cost": sum(cost) / len(cost) if cost else None,
                   "work": sum(work) / len(work) if work else 0.0, "colors": _colors(rs[0][0].get("materials")), "n": len(rs),
                   "single": p in single}
@@ -181,6 +182,7 @@ def plates_of(store: Store, item: dict[str, Any]) -> list[dict[str, Any]]:
                     "grp": (i.get("grp") or "").strip() or None, "part_model_id": i.get("part_model_id"),
                     "min": s.get("min") or i.get("est_min"), "g": s.get("g") or i.get("est_g"), "pieces": s.get("pieces") or 1,
                     "cost": s.get("cost") if s.get("cost") is not None else (i.get("est_cost") if i.get("est_cost") is not None else item.get("est_cost")),
+                    "raw": s.get("raw") if s.get("cost") is not None else None,  # Rohkosten aus früheren Drucken (sonst aus der Kalkulation, siehe orders)
                     "est": est, "est_printer": i.get("est_printer"), "parts": i.get("parts"), "thumb": i.get("thumb"),
                     "work": s.get("work") or 0.0, "colors": s.get("colors") or [], "want": wanted.get(p) or [], "n": s.get("n") or 0,
                     "extra": int(i.get("extra") or 0), "spp": int(i.get("spp") or 1), "stock": int(i.get("stock") or 0)})

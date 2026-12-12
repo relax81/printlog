@@ -87,8 +87,10 @@ def test_platte_zeigt_echte_werte_nach_druck() -> None:
                                   {"plate": 2, "name": "Kopf", "est_min": 600, "est_g": 197, "est_cost": 6.39}])
     now = time.time()
     j = store.insert(printer="h2s", task_name="Hirsch_Beine", state="done", status="fertig", start_ts=now - 7 * 3600, end_ts=now,
-                     cost_total=3.1, cost_work=0.0, filament_g=152.0, quantity=1, created_at=now)
+                     cost_total=3.1, cost=0.6, cost_filament=1.7, cost_work=0.0, filament_g=152.0, quantity=1, created_at=now)
     od.link_to(store, j, it, 1)
     html = od.page_order(store, od.order(store, oid))
     assert 'class="pv real"' in html and "152 g" in html and 'class="pv est"' in html
     assert "Schätzung, noch nie gedruckt" in html  # Kopf: weiter nur Schätzung
+    # Umschalter Kosten/Rohkosten: beide Werte stehen da, CSS blendet einen aus
+    assert 'class="cvsw"' in html and '<span class="cv t">3,10 €</span>' in html and '<span class="cv r"' in html and ">2,30 €</span>" in html

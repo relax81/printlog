@@ -152,6 +152,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   sees the raw cost in small print under the costs.
   Plates of an item show the actual time, grams and cost of their print once printed (green *actual* tag), with the
   estimate in a dashed tag next to it; a finished order compares *Estimate before* with the actual cost and grams.
+  A small *Cost / Raw cost* switch above the plates shows either the full cost or only filament + power (remembered).
   Prints made before the order: *＋ Assign print* has a search for older prints (name, file or PL number) and, for items
   per plate, a plate choice – if the plate's name is in the print (e.g. *…_Beine* → *Beine*) it is preselected. An open
   field's menu lists up to three matching prints without an order (those whose name fits the plate first) to pick with one
@@ -860,6 +861,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Rohkosten (Filament + Strom, ohne Drucker); bei Kunden ohne Marge stehen die Rohkosten klein unter den Kosten.
   Gedruckte Platten zeigen die echte Zeit, Gramm und Kosten ihres Drucks (grünes Schild *echt*), die Schätzung gestrichelt
   daneben; ein fertiger Auftrag vergleicht *Schätzung vorher* mit den echten Kosten und Gramm.
+  Ein kleiner Umschalter *Kosten / Rohkosten* über den Platten zeigt die vollen Kosten oder nur Filament + Strom (wird gemerkt).
   Drucke von vor dem Auftrag: *＋ Druck zuordnen* hat eine
   Suche für ältere Drucke (Name, Datei oder PL-Nummer) und bei Positionen pro Platte eine Auswahl der Platte – steht ihr Name
   im Druck (z. B. *…_Beine* → *Beine*), ist sie schon gewählt. Das Menü eines offenen Felds zeigt bis zu drei passende
