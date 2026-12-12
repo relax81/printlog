@@ -1381,11 +1381,44 @@ def _arch_row(o: dict[str, Any]) -> str:
     when = fmt_date(o.get("done_at") or o["created_at"], "date_s")
     imgs = [i["image"] for i in o["items"] if i.get("image")][:4]
     pics = "".join(f'<img src="images/{e(x)}" alt="" loading="lazy">' for x in imgs) or '<span class="ph">📋</span>'
-    find = " ".join([o.get("title") or "", o.get("customer_name") or "", *(i["label"] for i in o["items"])]).casefold()
+    links = _arch_links(o)
+    find = " ".join([o.get("title") or "", o.get("customer_name") or "", *(i["label"] for i in o["items"]),
+                     *(h for _, h, _ in links)]).casefold()
     return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}</span>'
             f'<span><b>{e(o.get("title") or "–")}</b>'
             f'<small>{when} · {e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
+            f'{_arch_link_html(o, links)}'
             f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
+
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^www\.", "", re.sub(r"^https?://", "", url).split("/")[0])
+
+
+def _arch_links(o: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Projektlinks eines Auftrags (MakerWorld, Printables …) als (url, host, Positionsname), jeder Link einmal.
+    Hat eine Position keinen eigenen Link, zählt der Projektlink ihrer Drucke."""
+    out: dict[str, tuple[str, str, str]] = {}
+    for i in o["items"]:
+        urls = [i["url"]] if i.get("url") else [j["project_url"] for j in i.get("jobs", []) if j.get("project_url")][:1]
+        for u in urls:
+            if str(u).startswith(("http://", "https://")) and u not in out:
+                out[u] = (u, _host(u), i["label"])
+    return list(out.values())
+
+
+def _arch_link_html(o: dict[str, Any], links: list[tuple[str, str, str]]) -> str:
+    """Kleine 🔗-Pillen im Archiv: ein Link zeigt die Domain, mehrere zeigen den Positionsnamen (Domain im Tooltip);
+    ab dem vierten geht es über „+n“ zur Auftragsseite."""
+    if not links:
+        return ""
+    one = len(links) == 1
+    pills = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener noreferrer" title="{e(lbl)} · {e(h)}">🔗\u00a0{e(h if one else lbl)}</a>'
+                    for u, h, lbl in links[:3])
+    if len(links) > 3:
+        pills += f'<a href="order?id={o["id"]}" class="more">+{len(links) - 3}</a>'
+    return f'<span class="oaurls">{pills}</span>'
 
 
 ARCH_JS = r"""
@@ -2333,11 +2366,14 @@ CSS = """
  border:1px solid var(--line);border-radius:12px;padding:8px 10px 8px 8px}.oarow[hidden]{display:none}
 .oalnk{flex:1;min-width:0;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;color:var(--fg);text-decoration:none}
 .oarow small{display:block;color:var(--muted)}.oaagain{flex:0 0 auto;white-space:nowrap}
+.oaurls{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:40%}
+.oaurls a{font-size:12.5px;line-height:1;padding:6px 9px;border:1px solid var(--line);border-radius:999px;color:var(--fg);text-decoration:none;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}.oaurls a:hover{border-color:var(--accent)}.oaurls a.more{color:var(--muted)}
 .oapic{width:48px;height:48px;border-radius:8px;overflow:hidden;display:grid;gap:1px;background:var(--line)}
 .oapic img{width:100%;height:100%;object-fit:cover;display:block;min-height:0}.oapic.n2,.oapic.n3,.oapic.n4{grid-template-columns:1fr 1fr}
 .oapic.n3 img:first-child{grid-row:span 2}.oapic .ph{display:grid;place-items:center;background:var(--card);font-size:20px}
 .oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
-@media (max-width:560px){.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
+@media (max-width:560px){.oarow{flex-wrap:wrap}.oaurls{order:3;flex-basis:100%;max-width:none;justify-content:flex-start;padding-left:50px}.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
 .zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}

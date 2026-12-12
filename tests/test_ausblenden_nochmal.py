@@ -76,3 +76,27 @@ def test_auftrag_nochmal() -> None:
     assert od.copy_order(store, 9999, None) is None
     html = od.page_order(store, od.order(store, oid), again=True)
     assert 'id="oagain"' in html and 'value="again"' in html
+
+
+def test_archiv_zeigt_projektlinks() -> None:
+    store = _store()
+    siggi = store.save_customer(None, "Siggi", None, None, 0)
+    mid = mdl.create_model(store, "Brustschild")
+    one = od.create_order(store, siggi, "Ein Link", None, None, None)
+    od.add_item(store, one, None, "Fahne", 1, url="https://www.makerworld.com/de/models/1")
+    multi = od.create_order(store, siggi, "Mehrere", None, None, None)
+    a = od.add_item(store, multi, mid, None, 1)  # kein eigener Link: Projektlink des Drucks zählt
+    od.add_item(store, multi, None, "Tuch", 1, url="https://www.printables.com/model/2")
+    od.add_item(store, multi, None, "Doppelt", 1, url="https://www.printables.com/model/2")
+    j = _job(store, "Brustschild", None, mid, customer_id=siggi)
+    od.link(store, j, a)
+    store.update(j, project_url="https://makerworld.com/de/models/3")
+    none = od.create_order(store, siggi, "Ohne", None, None, None)
+    od.add_item(store, none, None, "Nix", 1, url="javascript:alert(1)")
+    store._conn.execute("UPDATE orders SET closed = 1")
+    store._conn.commit()
+    html = od.page_orders(store, archive=True)
+    assert '>🔗 makerworld.com</a>' in html  # ein Link: Domain ohne www
+    assert 'href="https://makerworld.com/de/models/3"' in html and '>🔗 Brustschild</a>' in html  # mehrere: Positionsname
+    assert html.count('href="https://www.printables.com/model/2"') == 1  # gleicher Link nur einmal
+    assert "javascript:" not in html
