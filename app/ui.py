@@ -156,10 +156,10 @@ CSS = """
 --ok:#15803d;--bad:#b91c1c;--warn:#b45309;--run:#1d4ed8;--accent:#0f766e;
 --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;
 /* Design-System: eine Feldhöhe, eine Schriftgröße für Eingaben, feste Seitenbreiten und Abstände */
---ctl-h:38px;--ctl-fs:14px;--ctl-r:9px;--ctl-px:11px;
+--ctl-h:38px;--ctl-sm:32px;--ctl-fs:14px;--ctl-r:9px;--ctl-px:11px;
 --w-page:1440px;--w-form:960px;--w-text:80ch;--gap:12px;--gap-l:16px;--radius:12px}
 /* Touch (Handy, Tablet): größere Ziele, 16px verhindert das automatische Zoomen von iOS beim Tippen ins Feld */
-@media (pointer:coarse){:root{--ctl-h:44px;--ctl-fs:16px}}
+@media (pointer:coarse){:root{--ctl-h:44px;--ctl-sm:36px;--ctl-fs:16px}}
 /* Farbschema: Einstellung „theme“ (auto/light/dark) steht als data-theme am <html>; „auto“ folgt dem System */
 :root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111315;--card:#1a1a19;--fg:#f0efec;--muted:#a3a29b;
@@ -222,7 +222,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;accent-co
 .btn,button.primary,form button:not(.del,.lnk,.eye){min-height:var(--ctl-h)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl-h);padding:0 14px;border:1px solid var(--line);
  border-radius:var(--ctl-r);background:var(--card);color:var(--fg);font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap;cursor:pointer;position:relative}
-.btn.sm{min-height:32px;padding:0 10px;font-size:13px;font-weight:500}
+.btn.sm{min-height:var(--ctl-sm);padding:0 10px;font-size:13px;font-weight:500}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .btn.danger{color:var(--bad);background:transparent}
 .btn:disabled{opacity:.45;cursor:not-allowed}
