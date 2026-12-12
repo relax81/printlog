@@ -1336,6 +1336,7 @@ EN: dict[str, str] = {
     'geschätzt, ohne Marge': 'estimated, no margin',
     'Schätzung vorher': 'Estimate before',
     'echt': 'actual',
+    'Kosten an den Platten': 'Cost on the plates',
     'Echte Werte aus dem Druck': 'Actual values from the print',
     'Ø aus {n} Drucken': 'average of {n} prints',
     'Schätzung vor dem Druck': 'Estimate before printing',

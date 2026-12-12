@@ -1851,6 +1851,23 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
         if c["state"] == "done" and c.get("job"):
             job_cells[c["job"]["id"]] = job_cells.get(c["job"]["id"], 0) + 1
 
+    # Kosten oder Rohkosten (Filament + Strom) an den Platten: beide Werte stehen da, der Umschalter blendet einen aus
+    rates = {pr["key"]: pr.get("rate") or 0 for pr in _calc.params(store)["printers"]}
+
+    def money(total: float | None, raw: float | None, approx: bool = False) -> str:
+        pre = "≈ " if approx else ""
+        tv = e(pre + fmt_num(total, 2, "€")) if total is not None else "–"
+        rv = e(pre + fmt_num(raw, 2, "€")) if raw is not None else "–"
+        return (f'<span class="cv t">{tv}</span><span class="cv r" title="{e(t("Rohkosten: nur Filament + Strom"))}">{rv}</span>')
+
+    def est_raw(p: dict[str, Any]) -> float | None:
+        """Rohkosten der Schätzung: aus früheren Drucken, sonst Kalkulation minus Druckerkosten (Abschreibung + Wartung)."""
+        if p.get("raw") is not None:
+            return p["raw"]
+        if p.get("cost") is None or not p.get("est_printer") or p["est_printer"] not in rates:
+            return None
+        return max(p["cost"] - rates[p["est_printer"]] * (p.get("min") or 0) / 60, 0)
+
     def real_vals(p: dict[str, Any]) -> str:
         """Echte Werte der gedruckten Felder dieser Platte (Ø bei mehreren Sätzen), grün markiert."""
         js = [g[(s, p["plate"])]["job"] for s in range(1, qty + 1) if g[(s, p["plate"])]["state"] == "done" and g[(s, p["plate"])].get("job")]
@@ -1860,39 +1877,41 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
         mins = [(j["end_ts"] - j["start_ts"]) / 60 / k(j) for j in js if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"]]
         grams = [gr / k(j) for j in js for gr in [j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")] if gr]
         cost = [((j.get("cost_total") or 0) + (j.get("cost_work") or 0)) / k(j) for j in js if j.get("cost_total") is not None]
+        raw = [((j.get("cost") or 0) + (j.get("cost_filament") or 0)) / k(j) for j in js if j.get("cost_total") is not None]
         avg = lambda xs: sum(xs) / len(xs)  # noqa: E731
-        vals = ([fmt_hours(avg(mins) / 60)] if mins else []) + ([fmt_num(avg(grams), 0, "g")] if grams else []) + ([fmt_num(avg(cost), 2, "€")] if cost else [])
+        vals = [e(x) for x in ([fmt_hours(avg(mins) / 60)] if mins else []) + ([fmt_num(avg(grams), 0, "g")] if grams else [])]
+        if cost:
+            vals.append(money(avg(cost), avg(raw)))
         if not vals:
             return ""
         tip = t("Echte Werte aus dem Druck") + (" · " + t("Ø aus {n} Drucken", n=len(js)) if len(js) > 1 else "")
-        return (f'<span class="pv real" title="{e(tip)}">✓ {e(t("echt"))}</span> {e((("Ø " if len(js) > 1 else "") + " · ".join(vals)))}')
+        return (f'<span class="pv real" title="{e(tip)}">✓ {e(t("echt"))}</span> {"Ø " if len(js) > 1 else ""}{" · ".join(vals)}')
 
     def row(p: dict[str, Any]) -> str:
         meta = []
         real = real_vals(p)
-        est_bits = []
+        est_bits = []  # fertiges HTML
         if p["min"]:
-            est_bits.append("~" + fmt_hours(p["min"] / 60))
+            est_bits.append(e("~" + fmt_hours(p["min"] / 60)))
         if p["g"]:
-            est_bits.append(fmt_num(p["g"], 0, "g"))
+            est_bits.append(e(fmt_num(p["g"], 0, "g")))
         if p.get("est") and p["cost"] is not None:  # Schätzung aus der Kalkulation: Kosten dazu
-            est_bits.append("≈ " + fmt_num(p["cost"], 2, "€"))
+            est_bits.append(money(p["cost"], est_raw(p), approx=True))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         printed = any(g[(s, p["plate"])]["state"] in ("done", "running") or "miss" in g[(s, p["plate"])]
                       for s in range(1, qty + 1))
         if real:  # gedruckt: echte Werte vorn (grün), Schätzung klein und gestrichelt dahinter
-            est_html = (f' <span class="pv est" title="{e(t("Schätzung vor dem Druck"))}">{e(t("Schätzung"))} {e(" · ".join(est_bits))}</span>'
+            est_html = (f' <span class="pv est" title="{e(t("Schätzung vor dem Druck"))}">{e(t("Schätzung"))} {" · ".join(est_bits)}</span>'
                         if est_bits else "")
             lead = real + est_html
         else:
-            meta[:0] = est_bits
+            lead = " · ".join(est_bits)
             if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
                 txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
                        else "" if printed else t("noch nie gedruckt"))
                 if txt:
                     meta.append(txt)
-            lead = ""
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -2025,6 +2044,10 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             f'<div class="poff" id="po{i["id"]}" hidden>{_split_merge(i, plates, act, hid)}<form method="post" action="{act}"><input type="hidden" name="do" value="by_plate">{hid}'
             f'<input type="hidden" name="on" value="0"><button class="btn lnk">{e(t("Nicht mehr pro Platte verfolgen"))}</button></form></div>')
     return (f'<div class="pbox" id="pb{i["id"]}"><div class="ptot">{" · ".join(e(x) for x in tot)}<span class="sp"></span>'
+            f'<span class="cvsw" role="group" aria-label="{e(t("Kosten an den Platten"))}">'
+            f'<button type="button" data-cv="t" onclick="localStorage.setItem(\'plcv\',\'t\');document.documentElement.classList.remove(\'plraw\')">{e(t("Kosten"))}</button>'
+            f'<button type="button" data-cv="r" title="{e(t("Rohkosten: nur Filament + Strom"))}" onclick="localStorage.setItem(\'plcv\',\'r\');document.documentElement.classList.add(\'plraw\')">{e(t("Rohkosten"))}</button></span>'
+            f'<script>if(localStorage.getItem("plcv")==="r")document.documentElement.classList.add("plraw")</script>'
             f'<button type="button" class="btn sm" data-tgl="pe{i["id"]}" data-tgl2="po{i["id"]}">✏️ {e(t("Teile bearbeiten"))}</button></div>'
             f'{_stock_hint(store, i)}{pfil}<div class="pscroll">{table}</div>{edit}</div>')
 
@@ -2418,6 +2441,7 @@ background:color-mix(in srgb,var(--pc) 18%,transparent);color:color-mix(in srgb,
 .pgrp td{background:none!important;padding:8px 6px 0;font-size:12px;color:var(--muted);font-weight:600}
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}
+.cv.r{display:none}.plraw .cv.t{display:none}.plraw .cv.r{display:inline}.cvsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-right:8px}.cvsw button{background:none;border:0;color:var(--muted);font:inherit;font-size:12px;padding:3px 10px;cursor:pointer}html:not(.plraw) .cvsw [data-cv=t],.plraw .cvsw [data-cv=r]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:600}
 .pv{display:inline-block;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;line-height:16px}.pv.real{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pv.est{border:1px dashed var(--line);color:var(--muted);font-weight:500;margin-left:4px}
 .pc small{font-weight:500;opacity:.8}.pc.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}.pc.open.miss.split{padding:0;gap:0;overflow:hidden;background:none;color:var(--fg);border-color:var(--line)}.pc.split>span{padding:4px 9px}.pc.split>span+span{border-left:1px solid var(--line)}.pc.split .sg{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pc.split .sb{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}.pc.split>i{padding:4px 8px 4px 4px;color:var(--bad)}
