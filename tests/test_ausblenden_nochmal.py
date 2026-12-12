@@ -100,3 +100,18 @@ def test_archiv_zeigt_projektlinks() -> None:
     assert 'href="https://makerworld.com/de/models/3"' in html and '>🔗 Brustschild</a>' in html  # mehrere: Positionsname
     assert html.count('href="https://www.printables.com/model/2"') == 1  # gleicher Link nur einmal
     assert "javascript:" not in html
+
+
+def test_archiv_fotos_und_kacheln() -> None:
+    store = _store()
+    mid = mdl.create_model(store, "Hirsch")
+    oid = od.create_order(store, None, "Deko", None, None, None)
+    a = od.add_item(store, oid, mid, None, 1)
+    j = _job(store, "Hirsch", None, mid)
+    od.link(store, j, a)
+    store.add_photo(j, "foto-hirsch.jpg")
+    store._conn.execute("UPDATE orders SET closed = 1")
+    store._conn.commit()
+    html = od.page_orders(store, archive=True)
+    assert '<img src="images/foto-hirsch.jpg"' in html and "📷 1" in html  # eigenes Foto zuerst, mit Anzahl
+    assert 'data-v="grid"' in html and "localStorage" in html  # Umschalter Liste/Kacheln, Auswahl gemerkt

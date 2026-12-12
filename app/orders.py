@@ -1341,12 +1341,15 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     if archive:
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
-        lst = "".join(_arch_row(o) for o in rows) or f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
+        lst = "".join(_arch_row(o, _gallery.photos(store, _gallery.order_jobs(store, o))) for o in rows) or f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
         srch = (f'<input type="search" class="oasrch" placeholder="{e(t("Suchen: Titel, Kunde, Modell …"))}" aria-label="{e(t("Suchen"))}"'
-                f' autocomplete="off"{" autofocus" if rows else ""}>' if rows else "")
+                f' autocomplete="off"{" autofocus" if rows else ""}>'
+                f'<span class="oaview" role="group" aria-label="{e(t("Ansicht"))}">'
+                f'<button type="button" data-v="list" class="on" title="{e(t("Liste"))}">☰\u00a0{e(t("Liste"))}</button>'
+                f'<button type="button" data-v="grid" title="{e(t("Kacheln mit großen Fotos"))}">▦\u00a0{e(t("Kacheln"))}</button></span>' if rows else "")
         body = (f'{head}<p><a href="orders{f"?c={customer_id}" if customer_id else ""}">← {e(t("Zur Übersicht"))}</a></p>'
                 f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal drucken wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
-                f'{srch}<div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
+                f'<div class="oatools">{srch}</div><div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
         return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', ARCH_JS)
     cols = {"open": [], "running": [], "done": []}
     for o in orders:
@@ -1378,16 +1381,20 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', BOARD_JS)
 
 
-def _arch_row(o: dict[str, Any]) -> str:
+def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> str:
+    """Eine Zeile im Archiv (als Liste oder Kachel, per CSS umgeschaltet): eigene Fotos des Auftrags zuerst,
+    dann Modellbilder, dazu Anzahl Fotos und die Projektlinks."""
+    photos = photos or []
     its = ", ".join(f'{i["label"]} {i["done"]}/{i["qty"]}' for i in o["items"])
     when = fmt_date(o.get("done_at") or o["created_at"], "date_s")
-    imgs = [i["image"] for i in o["items"] if i.get("image")][:4]
+    imgs = list(dict.fromkeys([p["file"] for p in photos] + [i["image"] for i in o["items"] if i.get("image")]))[:4]
     pics = "".join(f'<img src="images/{e(x)}" alt="" loading="lazy">' for x in imgs) or '<span class="ph">📋</span>'
+    nph = (f'<span class="oanph" title="{e(tn(len(photos), "{n} Foto", "{n} Fotos"))}">📷\u00a0{len(photos)}</span>' if photos else "")
     links = _arch_links(o)
     find = " ".join([o.get("title") or "", o.get("customer_name") or "", *(i["label"] for i in o["items"]),
                      *(h for _, h, _ in links)]).casefold()
-    return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}</span>'
-            f'<span><b>{e(o.get("title") or "–")}</b>'
+    return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}{nph}</span>'
+            f'<span class="oatxt"><b>{e(o.get("title") or "–")}</b>'
             f'<small>{when} · {e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
             f'{_arch_link_html(o, links)}'
             f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
@@ -1424,6 +1431,10 @@ def _arch_link_html(o: dict[str, Any], links: list[tuple[str, str, str]]) -> str
 
 
 ARCH_JS = r"""
+(()=>{const a=document.querySelector('.oarch'),bs=[...document.querySelectorAll('.oaview button')];if(!a||!bs.length)return;
+ const set=v=>{a.classList.toggle('grid',v==='grid');bs.forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
+ let v='list';try{v=localStorage.getItem('oaview')||'list'}catch(_){}set(v);
+ bs.forEach(b=>b.onclick=()=>{set(b.dataset.v);try{localStorage.setItem('oaview',b.dataset.v)}catch(_){}})})();
 (()=>{const q=document.querySelector('.oasrch');if(!q)return;const rows=[...document.querySelectorAll('.oarow')],none=document.querySelector('.oanone');
  const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');rows.forEach(r=>r._s=norm(r.dataset.s||''));
  q.addEventListener('input',()=>{const w=norm(q.value.trim()).split(/\s+/).filter(Boolean);let n=0;
@@ -2390,8 +2401,24 @@ CSS = """
 .oapic{width:48px;height:48px;border-radius:8px;overflow:hidden;display:grid;gap:1px;background:var(--line)}
 .oapic img{width:100%;height:100%;object-fit:cover;display:block;min-height:0}.oapic.n2,.oapic.n3,.oapic.n4{grid-template-columns:1fr 1fr}
 .oapic.n3 img:first-child{grid-row:span 2}.oapic .ph{display:grid;place-items:center;background:var(--card);font-size:20px}
-.oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
-@media (max-width:560px){.oarow{flex-wrap:wrap}.oaurls{order:3;flex-basis:100%;max-width:none;justify-content:flex-start;padding-left:50px}.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
+.oatools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.oasrch{flex:1 1 240px;max-width:480px;margin:0;font:inherit}
+.oaview{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.oaview button{border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;padding:6px 12px;cursor:pointer;min-height:0}
+.oaview button.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:var(--fg)}
+.oapic{position:relative}.oanph{display:none}
+.oarch.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.oarch.grid .oarow{flex-direction:column;flex-wrap:nowrap !important;align-items:stretch;padding:0;overflow:hidden;gap:8px;min-width:0}
+.oarch.grid .oatxt small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.oarch.grid .oaurls a{max-width:100%}.oarch.grid .oalnk,.oarch.grid .oatxt,.oarch.grid .oaurls{min-width:0}
+.oarch.grid .oalnk{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.oarch.grid .oapic{width:100%;height:auto;aspect-ratio:4/3;border-radius:0;display:block;background:var(--bg)}
+.oarch.grid .oapic img{position:absolute;inset:0}.oarch.grid .oapic img:not(:first-child){display:none}
+.oarch.grid .oapic .ph{height:100%;font-size:40px}
+.oarch.grid .oanph{display:block;position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:3px 8px}
+.oarch.grid .oatxt{padding:0 12px}.oarch.grid .oalnk .ost{display:none}
+.oarch.grid .oaurls{max-width:none;justify-content:flex-start;padding:0 12px}
+.oarch.grid .oaagain{margin:auto 12px 12px;justify-content:center}.oaintro{margin:-4px 0 10px;font-size:13.5px}
+@media (max-width:560px){.oarow{flex-wrap:wrap}.oarch:not(.grid) .oaurls{order:3;flex-basis:100%;max-width:none;justify-content:flex-start;padding-left:50px}
+ .oarch.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.oarch.grid .oaagain{font-size:13px;padding:6px 8px}.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
 .zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
