@@ -343,11 +343,15 @@ def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
         else:
             missing += 1
     printed = [c for c in gr["cells"].values() if c["state"] in ("done", "running", "open")]
-    cost = work = 0.0
-    cost_missing = 0
+    cost = work = grams = 0.0
+    cost_missing = g_missing = 0
     for (s, p), c in gr["cells"].items():
         if c["state"] in ("done", "running", "open"):
             pl = by_nr[p]
+            if pl["g"]:
+                grams += pl["g"]
+            else:
+                g_missing += 1
             if pl["cost"] is not None:
                 cost += pl["cost"]
                 work += pl["work"]
@@ -367,6 +371,7 @@ def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
                 if p["cost"] is not None:
                     cost += k * p["cost"]
                     work += k * p["work"]
+            grams += p["extra"] * (p["g"] or 0)
             if p["cost"] is not None:  # schon gedruckte Extras zählen wie gedruckte Felder
                 cost += (p["extra"] - k) * p["cost"]
                 work += (p["extra"] - k) * p["work"]
@@ -374,7 +379,8 @@ def summary(store: Store, item: dict[str, Any]) -> dict[str, Any] | None:
             "n_done": sum(1 for c in printed if c["state"] == "done") + n_extra_done,
             "n_open": len(gr["open"]) + sum(gr["extra_open"].values()), "n_extra": n_extra,
             "n_stock": sum(1 for c in gr["cells"].values() if c["state"] == "stock"),
-            "rest_min": rest_min, "missing": missing, "cost": cost, "work": work, "cost_missing": cost_missing}
+            "rest_min": rest_min, "missing": missing, "cost": cost, "work": work, "cost_missing": cost_missing,
+            "grams": grams if not g_missing else None}
 
 
 def needs_job(store: Store, item: dict[str, Any], job: dict[str, Any]) -> bool:
