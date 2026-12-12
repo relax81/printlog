@@ -1,6 +1,6 @@
 {
- "number": 120,
- "commit": "de1cfef",
- "date": 1797119033,
- "subject": "Order report: costs incl. printer or raw costs (#120)"
+ "number": 121,
+ "commit": "3a2894c",
+ "date": 1797119799,
+ "subject": "Order report: raw costs and costs incl. printer side by side (#121)"
 }
