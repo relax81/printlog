@@ -1,6 +1,6 @@
 {
- "number": 116,
- "commit": "a9c1f6b",
- "date": 1797106954,
- "subject": "Orders: actual values on printed plates, estimate-before comparison (#116)"
+ "number": 117,
+ "commit": "a6fc4dc",
+ "date": 1797107528,
+ "subject": "Orders: switch between cost and raw cost on plates (#117)"
 }
