@@ -218,11 +218,25 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
     if cost or work:
         price = _extras.sell_price(cost, work, o.get("customer_margin") or 0, bool(o.get("customer_work")))
     spent = sum((j.get("cost_total") or 0) + (j.get("cost_work") or 0) for i in o["items"] for j in i["jobs"]) + ow["cost_done"]
+    n_jobs = sum(len(i["jobs"]) for i in o["items"])
+    # Alles gedruckt: Preis aus den echten Kosten statt aus der Schätzung (Slicer/frühere Drucke)
+    actual = bool(qty and done >= qty and n_jobs)
+    if actual:
+        base = sum((j.get("cost_total") or 0) for i in o["items"] for j in i["jobs"])
+        price = _extras.sell_price(base, spent - base, o.get("customer_margin") or 0, bool(o.get("customer_work")))
     hours = sum((j["end_ts"] - j["start_ts"]) / 3600 for i in o["items"] for j in i["jobs"]
                 if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"])
-    n_jobs = sum(len(i["jobs"]) for i in o["items"])
     return {"qty": qty, "done": done, "rest_min": rest_min, "plates": plates, "price": price, "missing": missing,
-            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs}
+            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs, "actual": actual}
+
+
+def price_label(o: dict[str, Any], est: dict[str, Any]) -> str:
+    """Herkunft des geschätzten Preises: aus echten Kosten (alles gedruckt) oder geschätzt, „mit Kundenmarge“ nur mit Marge."""
+    if est["price"] is None:
+        return t("noch keine Daten")
+    if o.get("customer_margin"):
+        return t("echte Kosten + Kundenmarge") if est.get("actual") else t("geschätzt, mit Kundenmarge")
+    return t("echte Kosten, ohne Marge") if est.get("actual") else t("geschätzt, ohne Marge")
 
 
 # ---- Kosten im Detail (aufklappbar unter den Kennzahlen) ---------------------------------
@@ -303,7 +317,14 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
 
     # Preise: Kundenmarge, sonst die allgemeinen Margen – auf die tatsächlichen Kosten
     right, hint_gain = "", ""
-    if a["n"]:
+    nobill = bool(o.get("customer_nobill")) and not o.get("gift")
+    if nobill:  # Eigenbedarf: keine Margen, kein Preis, kein Gewinn
+        right += (f'<div class="cdr"><i></i><span>{e(t("Keine Abrechnung"))}<small>{e(t("kein Preis, kein Gewinn"))}</small></span>'
+                  f'<b>–</b></div>')
+        if est.get("cost_est"):
+            right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}<small>{e(t("Selbstkosten"))}</small></span>'
+                      f'<b>{eur(est["cost_est"])}</b></div>')
+    elif a["n"]:
         if o.get("customer_margin"):
             mg = [(t("Kundenmarge"), o["customer_margin"], bool(o.get("customer_work")))]
         else:
@@ -312,7 +333,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
             p = _extras.sell_price(a["base"], a["work"], pct, wo)
             right += (f'<div class="cdr"><i></i><span>{e(name)} <small class="pct">+{fmt_input(pct)} %</small>'
                       f'<small>{e(t("auf die Kosten bisher"))}</small></span><b>{eur(p)}</b></div>')
-    if est["price"] is not None or est.get("cost_est"):
+    if not nobill and not est.get("actual") and (est["price"] is not None or est.get("cost_est")):
         right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}'
                   f'<small>{e(t("Selbstkosten {v}", v=eur(est["cost_est"])))}</small></span>'
                   f'<b>{eur(est["price"]) if est["price"] is not None else "–"}</b></div>')
@@ -335,7 +356,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
     hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] or a["own"] else "", hint_gain) if x) or t("Schätzung")
     return (f'<details class="ocd calc"><summary><b>{e(summ)}</b><small>{e(hint)}</small><span class="sp"></span>▾</summary>'
             f'<div class="cdg"><div><h4>{e(t("Bisher gedruckt"))}<small>{e(tn(a["n"], "{n} Druck", "{n} Drucke"))}</small></h4>{left}</div>'
-            f'<div><h4>{e(t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
+            f'<div><h4>{e(t("Eigenbedarf") if nobill else t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
 
 
 def top_customers(store: Store) -> dict[int, tuple[int, str, int]]:
@@ -1251,7 +1272,7 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     if o["state"] in ("done", "billed"):
         est = estimate(o)
         price = o.get("agreed_price") if o.get("agreed_price") is not None else est["price"]
-        if o.get("gift"):
+        if o.get("gift") or o.get("customer_nobill"):
             price = None
         elif o["state"] == "billed" and o.get("billed"):
             from .pages import amount_due
@@ -1563,26 +1584,42 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
 
     # Kennzahlen
     price = o.get("agreed_price")
-    price_sub = t("vereinbart") if price is not None else (t("geschätzt, mit Kundenmarge") if est["price"] is not None else t("noch keine Daten"))
+    price_sub = t("vereinbart") if price is not None else price_label(o, est)
     if price is None:
         price = est["price"]
     if st == "billed" and o.get("billed"):
         from .pages import amount_due
         price, price_sub = amount_due(o["billed"]), t("Endpreis")
+    nobill = bool(o.get("customer_nobill")) and not o.get("gift")
     if o.get("gift"):
         price, price_sub = None, t("Geschenk, wird nicht berechnet")
+    elif nobill:
+        price, price_sub = None, t("Eigenbedarf")
     pct = est["done"] / est["qty"] * 100 if est["qty"] else 0
     rest = (f'~ {fmt_hours(est["rest_min"] / 60)}' if est["rest_min"] else ("–" if est["plates"] else "✓"))
     rest_sub = (tn(est["plates"], "{n} Platte", "{n} Platten") if est["plates"] else t("alles gedruckt"))
     if est["missing"] and est["plates"]:
         rest_sub += " · " + t("ohne Schätzung: {n}", n=est["missing"])
     all_sets = bool(o["items"]) and all(i.get("pl") for i in o["items"])
+    # Eigenbedarf („Keine Abrechnung“): statt Preis die Rohkosten (Filament + Strom, ohne Drucker); Kunde ohne Marge: klein darunter
+    ac = actual_costs(o)
+    raw_tot = ac["raw"] + ac["extras"]
+    raw_sub = t("Filament + Strom + Zubehör, ohne Drucker") if ac["extras"] > 0.004 else t("Filament + Strom, ohne Drucker")
+    raw_line = ""
+    if nobill:
+        last_tile = (f'<div class="calc"><small>{e(t("Rohkosten"))}</small><b class="acc">{fmt_num(raw_tot, 2, "€") if ac["n"] else "–"}</b>'
+                     f'<em>{e(t("Eigenbedarf") + " · " + raw_sub)}</em></div>')
+    else:
+        last_tile = (f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b>'
+                     f'<em>{e(price_sub)}</em></div>')
+        if not o.get("customer_margin") and ac["n"]:
+            raw_line = f'<em class="rkl rk" title="{e(raw_sub)}">{e(t("Rohkosten {v}, ohne Drucker", v=fmt_num(raw_tot, 2, "€")))}</em>'
     # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
     done_sub = f'{pct:.0f} %' + (f' · {tn(est["n_jobs"], "{n} Druck", "{n} Drucke")} · {fmt_hours(est["hours"])}' if est["n_jobs"] else "")
     kp = (f'<div class="okp"><div><small>{e(t("Sätze") if all_sets else t("Stück"))}</small><b>{est["done"]} / {est["qty"]}</b><em>{e(done_sub)}</em></div>'
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
-          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em></div>'
-          f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b><em>{e(price_sub)}</em></div></div>')
+          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em>{raw_line}</div>'
+          f'{last_tile}</div>')
     kp += cost_detail(store, o, est, price, price_sub, all_sets)
 
     # Positionen
@@ -2242,6 +2279,7 @@ CSS = """
 .okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .okp>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.okp small{color:var(--muted);font-size:12.5px;display:block}
 .okp b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.okp b.acc{color:var(--accent)}.okp em{font-style:normal;color:var(--muted);font-size:12.5px}
+.okp em.rkl{display:block;font-size:12px;opacity:.85}
 .obox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
 .obox>h3{margin:0 0 8px;font-size:16px;display:flex;gap:10px;align-items:center}
 .oprow{display:grid;grid-template-columns:52px minmax(0,1.5fr) minmax(0,1.3fr) 76px auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
@@ -2382,6 +2420,8 @@ def price_of(o: dict[str, Any]) -> tuple[float | None, str]:
     """(Preis, Herkunft): vereinbart, sonst geschätzt mit Kundenmarge; Geschenk ohne Preis."""
     if o.get("gift"):
         return None, t("🎁 Geschenk")
+    if o.get("customer_nobill"):
+        return None, t("Eigenbedarf")
     if o.get("agreed_price") is not None:
         return o["agreed_price"], t("vereinbart")
     p = estimate(o)["price"]
