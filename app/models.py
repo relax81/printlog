@@ -22,7 +22,9 @@ import time
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
+from . import gallery
 from .db import Store, code_label
 from .i18n import N_, t, tn
 from .ui import e, fmt_date, fmt_input, fmt_num, page_head
@@ -838,6 +840,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         "ORDER BY start_ts")}
     here = "models" + ("?" + "&".join(p for p in (f"f={flt}" if flt else "", f"c={cid}" if cid else "", ) if p) if flt or cid else "")
     favs = ""
+    links = order_links(store)
     rendered: list[tuple[int, str]] = []
     for r in rows:
         mid = r["id"]
@@ -867,6 +870,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                      f'<input type="hidden" name="unalias" value="{e(a)}"></form>')
             al += (f'<span class="al"><span>{e(a)}</span>'
                    f'<button form="al{mid}_{i}" title="{e(t("Alias entfernen"))}">×</button></span>')
+        strip, upf = gallery.model_strip(store, mid, (f"models?q={quote(q)}" if q else here) + f"#m{mid}")
+        favs += upf
         spread = r.get("design_mode") == "spread"
         dot_ = f' <a class="mdot y" href="hints" title="{e(t("offene Hinweise"))}"></a>' if r.get("open") else ""
         dm = fmt_input(r.get("design_min")) if r.get("design_min") else ""
@@ -875,6 +880,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<form method="post" action="{act}" class="mdf"><div class="mdname"><div class="mnl">{star}<input name="name" value="{e(r["name"])}" maxlength="120" aria-label="{e(t("Name"))}"></div>'
             f'<small class="muted">{dot_.strip()}<a href="./?model={mid}">{e(t("{n} Drucke", n=r["n"]))}</a>'
             + (f' · {e(t("zuletzt {d}", d=fmt_date(r["last"])))}' if r.get("last") else "") + f'</small>{meta_html}'
+            f'{_order_line(links.get(mid))}{strip}'
             f'<div class="als">{al}</div></div>'
             f'<div class="mdbox"><label class="mdes"><span class="lb">✏️ {e(t("Design"))}</span>'
             f'<span class="mv"><input class="num" name="design_min" value="{dm}" inputmode="decimal" placeholder="0"> min</span></label>'
@@ -884,6 +890,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
             f'<span class="spn"{"" if spread else " hidden"}>{e(t("auf"))} <input class="num" name="spread_n" value="{r.get("spread_n") or 3}" inputmode="numeric"> {e(t("Drucke"))}</span></div></div>'
             f'<div class="mact"><span class="msv" aria-live="polite"></span>'
             f'<button type="button" class="btn oagain" data-model="{mid}">↻\u00a0{e(t("Nochmal drucken"))}</button>'
+            f'<a class="btn mrep" href="export/model/{mid}.pdf" target="_blank" rel="noopener" title="{e(t("Bericht zum Archivieren: Fotos, Platten, Drucke, Links und QR-Codes"))}">📄\u00a0{e(t("Bericht"))}</a>'
             f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(r["name"])}">⇢\u00a0{e(t("Zusammenlegen"))}</button>'
             + (f'<button form="hd{mid}" class="btn mhide" title="{e(t("Wieder in der Liste zeigen"))}">👁\u00a0{e(t("Einblenden"))}</button>' if hid else
                f'<button form="hd{mid}" class="btn mhide" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈\u00a0{e(t("Ausblenden"))}</button>')
@@ -912,7 +919,45 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
                  f'<div class="lst"></div><form method="post" class="mmf"><input type="hidden" name="merge"></form></div><div id="mmbg" class="mmbg" hidden></div>')
     body = (f'{page_head(t("Modelle"))}<p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
             f'{search}<div class="mchips">{chips}</div><div class="ml">{items}</div>{favs}{merge_dlg}{od.again_dialog(store)}')
-    return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}</style>{body}', js + od.AGAIN_JS)
+    return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}{gallery.CSS}</style>{body}', js + od.AGAIN_JS + gallery.JS)
+
+
+def order_links(store: Store) -> dict[int, list[dict[str, Any]]]:
+    """Aufträge je Modell (über die Position oder über zugeordnete Drucke, z. B. einzeln gedruckte Teile), neueste zuerst."""
+    rows = store._conn.execute(
+        "SELECT DISTINCT mid, oid FROM ("
+        " SELECT i.model_id AS mid, i.order_id AS oid FROM order_items i WHERE i.model_id IS NOT NULL"
+        " UNION SELECT j.model_id, i.order_id FROM jobs j JOIN order_items i ON i.id = j.order_item_id"
+        " WHERE j.model_id IS NOT NULL AND j.kind IS NULL)").fetchall()
+    if not rows:
+        return {}
+    from . import orders as od
+
+    info: dict[int, dict[str, Any] | None] = {}
+    out: dict[int, list[dict[str, Any]]] = {}
+    for r in rows:
+        if r["oid"] not in info:
+            o = od.order(store, r["oid"])
+            info[r["oid"]] = {"id": o["id"], "title": o.get("title") or t("Auftrag"), "state": o["state"],
+                              "ts": o["created_at"]} if o else None
+        if info[r["oid"]]:
+            out.setdefault(r["mid"], []).append(info[r["oid"]])
+    for v in out.values():
+        v.sort(key=lambda o: -o["ts"])
+    return out
+
+
+def _order_line(orders: list[dict[str, Any]] | None) -> str:
+    """„📋 Auftrag: …“ unter dem Modellnamen, höchstens zwei, dann +n."""
+    if not orders:
+        return ""
+    from . import orders as od
+
+    lab = t("Auftrag:") if len(orders) == 1 else t("Aufträge:")
+    a = " · ".join(f'<a href="order?id={o["id"]}">{e(o["title"])}</a> <span class="mst">({e(t(od.STATES.get(o["state"], "")))})</span>'
+                   for o in orders[:2])
+    more = f' <span class="mst">+{len(orders) - 2}</span>' if len(orders) > 2 else ""
+    return f'<span class="mord">📋 {e(lab)} {a}{more}</span>'
 
 
 def _bundle(store: Store, rendered: list[tuple[int, str]], groups: dict[int, tuple[int, str]],
@@ -1085,6 +1130,7 @@ CSS = """
 .mdname input{font-weight:700;width:100%;box-sizing:border-box}.mnl{display:flex;align-items:center;gap:6px}
 .mstar{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 4px;min-height:0}.mstar.on{color:#e3b505}
 .mfor{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.mord{display:block;font-size:12.5px;margin-top:3px;color:var(--muted)}.mord a{font-weight:600}.mst{font-size:12px}
 .mhid{display:inline-block;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-top:4px}
 .mchips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 .mchips a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;background:var(--card)}

@@ -21,9 +21,11 @@ import re
 import time
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import quote
 
 from . import calc as _calc
 from . import extras as _extras
+from . import gallery as _gallery
 from . import partfail as _partfail
 from . import parts as _parts
 from . import plates as _plates
@@ -1431,6 +1433,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
             f'<button type="button" class="btn sm" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
+            f'<details class="orep"><summary class="btn sm" title="{e(t("Bericht zum Archivieren: Fotos, Platten, Drucke, Links und QR-Codes"))}">📄 {e(t("Bericht"))}</summary>'
+            f'<div class="orepm"><a href="export/order/{oid}.pdf" target="_blank" rel="noopener">{e(t("Mit Preisen"))}</a>'
+            f'<a href="export/order/{oid}.pdf?prices=0" target="_blank" rel="noopener">{e(t("Ohne Preise"))}</a></div></details>'
             f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
             f'<input type="hidden" name="do" value="delete"><button class="btn sm danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></span></div>'
@@ -1506,6 +1511,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                                                   else f'<span class="muted">{e(tn(i["pl"]["n_open"], "noch {n} Platte", "noch {n} Platten"))}</span>' if i.get("pl")
                                                   else f'<span class="muted">{e(t("noch nicht gedruckt") if not i["done"] else t("{n} fehlen", n=i["qty"] - i["done"]))}</span>')
         model_link = (f'<a href="./?model={i["model_id"]}">{e(i["label"])}</a>' if i["model_id"] else e(i["label"]))
+        if i["model_id"]:  # direkter Weg zum Modell (dort dieselben Fotos, Design, Nochmal drucken)
+            mq = quote(i.get("model_name") or i["label"] or "")
+            sub.append(f'\x00<a class="omdl" href="models?q={mq}#m{i["model_id"]}" title="{e(t("Auf der Modelle-Seite öffnen"))}">🧩 {e(t("Modell"))}</a>')
         if i.get("url"):
             host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", i["url"]).split("/")[0])
             sub.append(f'\x00<a href="{e(i["url"])}" target="_blank" rel="noopener noreferrer">🔗 {e(host)}</a>')
@@ -1626,12 +1634,17 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     fin = f'<div id="fin">{fin}</div>'
-    body = (f'{head}{edit}{note}{kp}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
+    body = (f'{head}{edit}{note}{kp}{_gallery.order_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
     from .pages import ACT_CSS, ACT_JS, BDG_CSS
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}</style>{body}{_calc.dialog(store)}',
-                  ORDER_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
+                  f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
+                  ORDER_JS + _gallery.JS + REP_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
 
+
+
+REP_JS = r"""
+document.addEventListener('click',ev=>document.querySelectorAll('details.orep[open]').forEach(d=>{if(!d.contains(ev.target))d.open=false}));
+"""
 
 
 # ---- Platten pro Position (siehe app/plates.py) ------------------------------------------
@@ -2085,6 +2098,11 @@ AGAIN_JS = r"""
 
 
 CSS = """
+.orep{position:relative;display:inline-block}.orep>summary{list-style:none;cursor:pointer}.orep>summary::-webkit-details-marker{display:none}
+.orepm{position:absolute;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;
+  flex-direction:column;gap:2px;z-index:20;min-width:150px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.orepm a{padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--fg);font-weight:600;font-size:14px;white-space:nowrap}.orepm a:hover{background:var(--bg)}
+.omdl{text-decoration:none;font-weight:600;white-space:nowrap}
 .oph1{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 2px}.oph1 h2{margin:0}.oph1 .sp,.odh .sp,.ofin .sp,.obox h3 .sp,.coh .sp{flex:1}
 .ochips{display:flex;gap:6px;flex-wrap:wrap}.ochips a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;background:var(--card)}
 .ochips a.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:var(--fg);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
