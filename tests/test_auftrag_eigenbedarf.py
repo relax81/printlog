@@ -62,3 +62,33 @@ def test_kunde_ohne_marge_zeigt_rohkosten_klein() -> None:
     html = od.page_order(store, od.order(store, oid))
     assert "echte Kosten, ohne Marge" in html and "Rohkosten 2,00 €, ohne Drucker" in html
     assert "mit Kundenmarge" not in html
+
+
+def test_fertig_zeigt_schaetzung_vorher_als_vergleich() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Ich", None, None, None, no_billing=True)
+    oid = od.create_order(store, cid, "Hirsch", None, None, None)
+    it = od.add_item(store, oid, None, "Hirsch", 1, est_min=60, est_g=30.0, est_cost=2.0)
+    now = time.time()
+    j = store.insert(printer="h2s", task_name="Hirsch", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=3.0, cost=0.5, cost_filament=1.5, cost_printer=1.0, cost_work=0.0, filament_g=40.0,
+                     quantity=1, created_at=now)
+    od.link(store, j, it)
+    html = od.page_order(store, od.order(store, oid))
+    assert "Schätzung vorher" in html and "Geschätzt, ganzer Auftrag" not in html
+    assert "echt +1,00 €" in html and "+10 g" in html
+
+
+def test_platte_zeigt_echte_werte_nach_druck() -> None:
+    store = _store()
+    oid = od.create_order(store, None, "Hirsch", None, None, None)
+    it = od.add_item(store, oid, None, "Hirsch", 1, n_plates=2)
+    pl.save_estimates(store, it, [{"plate": 1, "name": "Beine", "est_min": 360, "est_g": 131, "est_cost": 2.4},
+                                  {"plate": 2, "name": "Kopf", "est_min": 600, "est_g": 197, "est_cost": 6.39}])
+    now = time.time()
+    j = store.insert(printer="h2s", task_name="Hirsch_Beine", state="done", status="fertig", start_ts=now - 7 * 3600, end_ts=now,
+                     cost_total=3.1, cost_work=0.0, filament_g=152.0, quantity=1, created_at=now)
+    od.link_to(store, j, it, 1)
+    html = od.page_order(store, od.order(store, oid))
+    assert 'class="pv real"' in html and "152 g" in html and 'class="pv est"' in html
+    assert "Schätzung, noch nie gedruckt" in html  # Kopf: weiter nur Schätzung

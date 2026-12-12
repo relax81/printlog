@@ -185,9 +185,11 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
     qty = sum(i["qty"] for i in o["items"])
     done = sum(min(i["done"], i["qty"]) for i in o["items"])
     rest_min, plates, cost, work, missing = 0.0, 0, 0.0, 0.0, 0
+    grams: float | None = 0.0  # geschätzte Gramm des ganzen Auftrags (None = nicht für alles bekannt)
     for i in o["items"]:
         if i.get("pl"):
             sm = i["pl"]
+            grams = None if grams is None or sm.get("grams") is None else grams + sm["grams"]
             plates += sm["n_open"]
             rest_min += sm["rest_min"]
             missing += sm["missing"] + (1 if sm["cost_missing"] else 0)
@@ -199,6 +201,8 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
         rest = max(i["qty"] - i["done"], 0)
         p = math.ceil(rest / pp) if rest else 0
         plates += p
+        g1 = s.get("g") or i.get("est_g")
+        grams = None if grams is None or not g1 else grams + g1 * math.ceil(i["qty"] / pp)
         m = s.get("min") or i.get("est_min")
         if p and m:
             rest_min += p * m
@@ -227,7 +231,8 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
     hours = sum((j["end_ts"] - j["start_ts"]) / 3600 for i in o["items"] for j in i["jobs"]
                 if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"])
     return {"qty": qty, "done": done, "rest_min": rest_min, "plates": plates, "price": price, "missing": missing,
-            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs, "actual": actual}
+            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs, "actual": actual,
+            "grams_est": grams or None}
 
 
 def price_label(o: dict[str, Any], est: dict[str, Any]) -> str:
@@ -321,7 +326,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
     if nobill:  # Eigenbedarf: keine Margen, kein Preis, kein Gewinn
         right += (f'<div class="cdr"><i></i><span>{e(t("Keine Abrechnung"))}<small>{e(t("kein Preis, kein Gewinn"))}</small></span>'
                   f'<b>–</b></div>')
-        if est.get("cost_est"):
+        if est.get("cost_est") and not est.get("actual"):
             right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}<small>{e(t("Selbstkosten"))}</small></span>'
                       f'<b>{eur(est["cost_est"])}</b></div>')
     elif a["n"]:
@@ -337,6 +342,16 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
         right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}'
                   f'<small>{e(t("Selbstkosten {v}", v=eur(est["cost_est"])))}</small></span>'
                   f'<b>{eur(est["price"]) if est["price"] is not None else "–"}</b></div>')
+    if est.get("actual") and est.get("cost_est") and a["n"]:
+        # Alles gedruckt: Schätzung von vorher (Slicer/frühere Drucke) als Rückblick neben den echten Werten
+        dc = a["total"] - est["cost_est"]
+        diff = t("echt {v}", v=("+" if dc >= 0 else "−") + eur(abs(dc)))
+        if est.get("grams_est") and a["grams"]:
+            dg = a["grams"] - est["grams_est"]
+            diff += " · " + ("+" if dg >= 0 else "−") + fmt_num(abs(dg), 0, "g")
+        sub = t("Selbstkosten") + (" · " + fmt_num(est["grams_est"], 0, "g") if est.get("grams_est") else "") + " · " + diff
+        right += (f'<div class="cdr"><i></i><span>{e(t("Schätzung vorher"))}<small>{e(sub)}</small></span>'
+                  f'<b>{eur(est["cost_est"])}</b></div>')
     if o.get("gift"):
         right += (f'<div class="cdr sum"><i></i><span>🎁 {e(t("Geschenk"))}<small>{e(t("Kosten, nicht im Gewinn"))}</small></span>'
                   f'<b class="bad">−{eur(a["total"])}</b></div>')
@@ -1830,23 +1845,54 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
     body = ""
     picks = _plate_picks(store, o, i) if any(c["state"] == "open" for c in g.values()) else {}
 
+    # Wie viele Platten deckt ein gedruckter Druck ab? (ein Druck für mehrere Platten: Werte anteilig)
+    job_cells: dict[int, int] = {}
+    for c in g.values():
+        if c["state"] == "done" and c.get("job"):
+            job_cells[c["job"]["id"]] = job_cells.get(c["job"]["id"], 0) + 1
+
+    def real_vals(p: dict[str, Any]) -> str:
+        """Echte Werte der gedruckten Felder dieser Platte (Ø bei mehreren Sätzen), grün markiert."""
+        js = [g[(s, p["plate"])]["job"] for s in range(1, qty + 1) if g[(s, p["plate"])]["state"] == "done" and g[(s, p["plate"])].get("job")]
+        if not js:
+            return ""
+        k = lambda j: job_cells.get(j["id"], 1) or 1  # noqa: E731
+        mins = [(j["end_ts"] - j["start_ts"]) / 60 / k(j) for j in js if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"]]
+        grams = [gr / k(j) for j in js for gr in [j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")] if gr]
+        cost = [((j.get("cost_total") or 0) + (j.get("cost_work") or 0)) / k(j) for j in js if j.get("cost_total") is not None]
+        avg = lambda xs: sum(xs) / len(xs)  # noqa: E731
+        vals = ([fmt_hours(avg(mins) / 60)] if mins else []) + ([fmt_num(avg(grams), 0, "g")] if grams else []) + ([fmt_num(avg(cost), 2, "€")] if cost else [])
+        if not vals:
+            return ""
+        tip = t("Echte Werte aus dem Druck") + (" · " + t("Ø aus {n} Drucken", n=len(js)) if len(js) > 1 else "")
+        return (f'<span class="pv real" title="{e(tip)}">✓ {e(t("echt"))}</span> {e((("Ø " if len(js) > 1 else "") + " · ".join(vals)))}')
+
     def row(p: dict[str, Any]) -> str:
         meta = []
+        real = real_vals(p)
+        est_bits = []
         if p["min"]:
-            meta.append("~" + fmt_hours(p["min"] / 60))
+            est_bits.append("~" + fmt_hours(p["min"] / 60))
         if p["g"]:
-            meta.append(fmt_num(p["g"], 0, "g"))
+            est_bits.append(fmt_num(p["g"], 0, "g"))
         if p.get("est") and p["cost"] is not None:  # Schätzung aus der Kalkulation: Kosten dazu
-            meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
+            est_bits.append("≈ " + fmt_num(p["cost"], 2, "€"))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         printed = any(g[(s, p["plate"])]["state"] in ("done", "running") or "miss" in g[(s, p["plate"])]
                       for s in range(1, qty + 1))
-        if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
-            txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
-                   else "" if printed else t("noch nie gedruckt"))
-            if txt:
-                meta.append(txt)
+        if real:  # gedruckt: echte Werte vorn (grün), Schätzung klein und gestrichelt dahinter
+            est_html = (f' <span class="pv est" title="{e(t("Schätzung vor dem Druck"))}">{e(t("Schätzung"))} {e(" · ".join(est_bits))}</span>'
+                        if est_bits else "")
+            lead = real + est_html
+        else:
+            meta[:0] = est_bits
+            if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
+                txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
+                       else "" if printed else t("noch nie gedruckt"))
+                if txt:
+                    meta.append(txt)
+            lead = ""
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -1934,7 +1980,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                     f'{e(names.get(pr, pr))}</span>')
             attr = f' data-pr="{e(pr)}" class="hpr" style="--pc:{pcols.get(pr, "var(--muted)")}"'
         return (f'<tr{attr}><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{pill}{part}{parts}'
-                f'<small>{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
+                f'<small>{lead}{" · " if lead and meta else ""}{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
 
     for p in order:
         body += row(p)
@@ -2372,6 +2418,7 @@ background:color-mix(in srgb,var(--pc) 18%,transparent);color:color-mix(in srgb,
 .pgrp td{background:none!important;padding:8px 6px 0;font-size:12px;color:var(--muted);font-weight:600}
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}
+.pv{display:inline-block;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;line-height:16px}.pv.real{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pv.est{border:1px dashed var(--line);color:var(--muted);font-weight:500;margin-left:4px}
 .pc small{font-weight:500;opacity:.8}.pc.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}.pc.open.miss.split{padding:0;gap:0;overflow:hidden;background:none;color:var(--fg);border-color:var(--line)}.pc.split>span{padding:4px 9px}.pc.split>span+span{border-left:1px solid var(--line)}.pc.split .sg{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pc.split .sb{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}.pc.split>i{padding:4px 8px 4px 4px;color:var(--bad)}
 @media(max-width:640px){.pc.open.miss.split{flex-direction:column;align-items:stretch;border-radius:12px;white-space:normal}.pc.split>span+span{border-left:0;border-top:1px solid var(--line)}.pc.split>i{display:none}}
