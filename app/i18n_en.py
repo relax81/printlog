@@ -2259,6 +2259,8 @@ EN: dict[str, str] = {
     'Bericht': 'Report',
     'Kosten inkl. Drucker': 'Costs incl. printer',
     'Nur Rohkosten': 'Raw costs only',
+    'Roh + inkl. Drucker': 'Raw + incl. printer',
+    'Rohkosten · Kosten': 'Raw costs · costs',
     'Rohkosten · Preis': 'Raw costs · price',
     'Ø Rohkosten': 'Avg raw costs',
     'Rohkosten = nur Filament und Strom, ohne Druckerkosten, Zubehör und Arbeit.': 'Raw costs = filament and electricity only, without printer costs, accessories and labour.',
