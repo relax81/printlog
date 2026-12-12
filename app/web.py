@@ -1596,7 +1596,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         q = request.query
         n = q.get("n") or "0"
         jid = q.get("id") or ""
-        return _html(_fresh.page(store, int(n) if n.isdigit() else 0, int(jid) if jid.isdigit() else None))
+        if not jid.isdigit():  # die Liste aller neuen Drucke steht auf „Zu erledigen“ (Glocke)
+            raise web.HTTPFound(f"hints?n={int(n) if n.isdigit() else 0}#neu")
+        return _html(_fresh.page(store, int(jid)))
 
     @routes.post("/api/jobs/{job_id:\\d+}/fresh")
     async def api_fresh(request: web.Request) -> web.Response:
@@ -1610,13 +1612,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         else:
             _fresh.dismiss(store, job_id)
         back = str(form.get("back") or "")
-        if not re.fullmatch(r"(fresh|job\?id=\d+)", back):
-            back = "fresh"
-        raise web.HTTPSeeOther("../../../" + back)
+        if not re.fullmatch(r"(hints(\?n=\d+)?|job\?id=\d+)", back):
+            back = "hints"
+        raise web.HTTPSeeOther("../../../" + back + ("#neu" if back.startswith("hints") else ""))
 
     @routes.get("/hints")
     async def hints_page(request: web.Request) -> web.Response:
-        return _html(mdl.page_hints(store))
+        n = request.query.get("n") or "0"
+        return _html(mdl.page_hints(store, int(n) if n.isdigit() else 0))
 
     @routes.post("/api/jobs/{job_id:\\d+}/extras")
     async def api_extras(request: web.Request) -> web.Response:

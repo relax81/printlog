@@ -400,12 +400,12 @@ def theme_attr() -> str:
 
 
 def bell() -> str:
-    """Glocke mit Zähler der offenen Hinweise (Seite „Hinweise“)."""
+    """Glocke mit Zähler: neue Drucke + offene Fragen (Seite „Zu erledigen“)."""
     count = HINTS.get()
     if count is None:
         return ""
     badge = f'<i>{count if count < 100 else "99+"}</i>' if count else ""
-    return (f'<a class="bell{" on" if count else ""}" href="hints" title="{e(t("Hinweise"))}" aria-label="{e(t("Hinweise"))}">'
+    return (f'<a class="bell{" on" if count else ""}" href="hints" title="{e(t("Zu erledigen"))}" aria-label="{e(t("Zu erledigen"))}">'
             '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
             'stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
             f'{badge}</a>')
