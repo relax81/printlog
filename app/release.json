@@ -1,6 +1,6 @@
 {
- "number": 115,
- "commit": "b1c302d",
- "date": 1797095684,
- "subject": "Orders: no price/profit for own-use customers, price from actual costs once printed (#115)"
+ "number": 116,
+ "commit": "a9c1f6b",
+ "date": 1797106954,
+ "subject": "Orders: actual values on printed plates, estimate-before comparison (#116)"
 }
