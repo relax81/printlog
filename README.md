@@ -139,7 +139,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the model (small strip in its row on the **Models** page, with *＋ Photo*), in the gallery and in the billed project.
   An item that has a model links to it (*🧩 Model*), and a model shows its orders (*📋 Order: …*). Models are still created
   by themselves when a print finishes: a sliced file with several plates becomes one model with its parts, a part printed
-  with its own file name becomes its own model. **📄 Report** (order: with or without prices; model) creates a PDF for your
+  with its own file name becomes its own model. **📄 Report** (order: costs incl. printer, raw costs only – filament and electricity – or without prices; model) creates a PDF for your
   archive: photos, QR codes for the project link (MakerWorld, Printables …) and for printlog, key figures, a table of the
   plates/parts with average time, grams and cost and, below each part, its prints (date, PL number, failed ones in red), and
   the note. The printlog QR code opens wherever printlog is reachable (*Address for QR codes* in the settings).
@@ -706,7 +706,7 @@ filament weight per slot is usually not available there. Support for other brand
   what is ready for a customer; both answer with `undo` for `POST /api/locations/undo`
 - `GET /export/loc/{XXXX}.png` (`size=s` narrow, `dl=1` download), `GET /export/lagerorte.pdf` (`ids=1,2`) – location labels
 - `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`; `?back=order?id=…` or `models…` returns there)
-- `GET /export/order/{id}.pdf` (`prices=0` without prices), `GET /export/model/{id}.pdf` – report for an order or a model
+- `GET /export/order/{id}.pdf` (`prices=0` without prices, `costs=raw` raw costs), `GET /export/model/{id}.pdf` – report for an order or a model
 - `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash
 - `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `kosten.pdf`, `etikett.png` – share exports (customer receipt, internal receipt, PDF, label with QR code)
 - `POST /api/projects` (`ids=1,2,3`, `name`, `customer_id`, `quantity`; or `mode=add&into={id}`) – group prints into a project
@@ -862,8 +862,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Fotos am Auftrag, am Modell (kleine Leiste in seiner Zeile auf der Seite **Modelle**, mit *＋ Foto*), in der Galerie und
   im abgerechneten Projekt. Eine Position mit Modell verlinkt darauf (*🧩 Modell*), ein Modell zeigt seine Aufträge
   (*📋 Auftrag: …*). Modelle entstehen weiter von selbst, sobald ein Druck fertig ist: eine Slicer-Datei mit mehreren
-  Platten wird ein Modell mit ihren Teilen, ein Teil mit eigenem Dateinamen ein eigenes Modell. **📄 Bericht** (Auftrag: mit
-  oder ohne Preise; Modell) erstellt ein PDF zum Archivieren: Fotos, QR-Codes zum Projektlink (MakerWorld, Printables …)
+  Platten wird ein Modell mit ihren Teilen, ein Teil mit eigenem Dateinamen ein eigenes Modell. **📄 Bericht** (Auftrag: Kosten
+  inkl. Drucker, nur Rohkosten – Filament und Strom – oder ohne Preise; Modell) erstellt ein PDF zum Archivieren: Fotos, QR-Codes zum Projektlink (MakerWorld, Printables …)
   und zu printlog, Kennzahlen, eine Tabelle der Platten/Teile mit Ø Zeit, Gramm und Kosten und unter jedem Teil seine
   Drucke (Datum, PL-Nummer, Fehldrucke rot) sowie die Notiz. Der printlog-QR-Code öffnet überall dort, wo printlog
   erreichbar ist (*Adresse für QR-Codes* in den Einstellungen).
