@@ -176,15 +176,24 @@ def answer_reprint(store: Store, job_id: int, yes: bool, charge: str = "", value
     return fid
 
 
+def reprint_source(store: Store, job: dict[str, Any]) -> dict[str, Any] | None:
+    """Der Fehldruck, nach dem „Nachdruck?“ fragt – None, wenn nichts (mehr) zu fragen ist."""
+    fid = int(job["reprint_hint"]) if str(job.get("reprint_hint") or "").isdigit() else None
+    f = store.get(fid) if fid else None
+    if not f or not (f.get("is_scrap") or partial(f)) or job.get("reprint_of") or store.reprints(fid):
+        return None
+    return f
+
+
 def reprint_card(store: Store, job: dict[str, Any], back: str) -> str:
     """Karte „Ist das der Nachdruck von PL-XXXX?“ mit beiden Drucken als Bild und der Frage nach der Berechnung."""
     from .models import _img, hint_names
     from .pages import has_billing
 
-    fid = int(job["reprint_hint"]) if str(job.get("reprint_hint") or "").isdigit() else None
-    f = store.get(fid) if fid else None
-    if not f or not (f.get("is_scrap") or partial(f)) or job.get("reprint_of") or store.reprints(fid):
+    f = reprint_source(store, job)
+    if not f:
         return ""
+    fid = f["id"]
     part = partial(f)
     bad_names, good_names = [], []
     if part:
@@ -322,7 +331,10 @@ def cause_card(store: Store, job: dict[str, Any], back: str) -> str:
 
 
 def count(store: Store) -> int:
-    n = int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {REPRINT_OPEN_SQL}").fetchone()[0])
+    """Offene Fragen für die Glocke; „Nachdruck?“ zu Drucken in „Neu gedruckt“ steht in deren Karte (app/fresh.py)."""
+    from .fresh import QUEUED_SQL
+
+    n = int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {REPRINT_OPEN_SQL} AND NOT {QUEUED_SQL}").fetchone()[0])
     since = _since(store)
     if since is not None:
         sql, args = _cause_open_sql(since)

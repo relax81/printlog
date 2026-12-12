@@ -30,6 +30,13 @@ OPEN_SQL = ("jobs.kind IS NULL AND jobs.state = 'done' AND jobs.fresh IS NULL AN
             "AND COALESCE(jobs.split, 0) = 0 AND COALESCE(jobs.end_ts, jobs.start_ts) >= ?")
 
 
+# Druck wartet in „Neu gedruckt“ – ohne Parameter (Startpunkt aus den Einstellungen), für Abfragen anderer Module:
+# Fragen zu so einem Druck stehen in seiner Karte und zählen nicht ein zweites Mal in der Glocke.
+QUEUED_SQL = ("(jobs.kind IS NULL AND jobs.state = 'done' AND jobs.fresh IS NULL AND jobs.project_id IS NULL "
+              "AND COALESCE(jobs.split, 0) = 0 AND COALESCE(jobs.end_ts, jobs.start_ts) >= "
+              "COALESCE((SELECT CAST(value AS REAL) FROM settings WHERE key = 'fresh_since'), 1e18))")
+
+
 def _since(store: Store) -> float:
     s = store.settings().get("fresh_since")
     if not s:
@@ -120,8 +127,14 @@ def _model_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
         pre = cur if cur and st == "tentative" else (cands[0] if cands and st == "tentative" else "new")
         sel = "".join(f'<option value="{m}"{" selected" if m == pre else ""}>{e(names[m])}</option>' for m in opts)
         sel += f'<option value="new"{" selected" if pre == "new" else ""}>＋ {e(t("eigenes Modell"))}</option>'
-        body = (f'<select name="model" aria-label="{e(t("Modell"))}">{sel}</select>{_chip(t("Vorschlag, bitte prüfen"), "m")}'
-                f'<a class="chg" href="hints#mh{job["id"]}">{e(t("Bilder vergleichen"))}</a>')
+        body = f'<select name="model" aria-label="{e(t("Modell"))}">{sel}</select>{_chip(t("Vorschlag, bitte prüfen"), "m")}'
+        best = next((c for c in json.loads(job.get("model_cands") or "[]") if c and c[0] in names), None)
+        if best:  # Bildvergleich direkt in der Karte: Vorschlag als Bild + Ampel (Name, Bild, Gewicht)
+            st = mdl._mstats(store, best[0])
+            img = f'<img src="images/{e(st["image"])}" alt="" loading="lazy">' if st["image"] else ""
+            body += (f'<span class="ngmc">{img}<span><small>{e(t("Vorschlag: Modell"))} „{e(names[best[0]])}“ · '
+                     f'{e(tn(st["n"], "{n} Druck", "{n} Drucke"))}</small>'
+                     f'<span class="achs">{mdl._chips(store, job, best[0], best[2] if len(best) > 2 else [], st)}</span></span></span>')
         return body, True
     if not cur:
         return f'<span class="muted">{e(t("wird gleich erkannt"))}</span><input type="hidden" name="model" value="">', False
@@ -164,6 +177,75 @@ def _order_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
     if not out:
         out = f'<span class="muted">{e(t("– keiner –"))}</span>'
     return out, warn
+
+
+def _reprint_field(store: Store, job: dict[str, Any]) -> str:
+    """„Nachdruck?“ (bisher nur in der Glocke): Ja mit Berechnung des Fehldrucks oder kein Nachdruck."""
+    from . import defhints as dh
+    from .defects import CHARGES, partial
+    from .pages import has_billing
+
+    f = dh.reprint_source(store, job)
+    if not f:
+        return ""
+    ref = code_label(f.get("code")) or "#" + str(f["id"])
+    part = partial(f)
+    bad = []
+    if part:
+        from . import partfail
+
+        bad = partfail.names_of(store, f)
+    head = (t("Sind das die fehlenden {p} aus {ref}?", p=", ".join(bad), ref=ref) if part
+            else t("Ist das der Nachdruck von {ref}?", ref=ref))
+    if f.get("status") == "abgebrochen":
+        state = t("Abgebrochen bei {p} %", p=int(f["progress"])) if f.get("progress") is not None else t("Abgebrochen")
+    else:
+        state = t("Fehldruck")
+
+    def rb(v: str, label: str, on: bool, extra: str = "") -> str:
+        return f'<label><input type="radio" name="reprint" value="{v}"{" checked" if on else ""}> {label}{extra}</label>'
+
+    if has_billing(f):
+        cur = f.get("defect_charge") if f.get("defect_charge") in CHARGES else "none"
+        pct = f.get("defect_value") if cur == "pct" and f.get("defect_value") is not None else dh.PCT_DEFAULT
+        opts = (rb("none", e(t("Ja – Fehldruck nicht berechnen")), cur == "none")
+                + rb("pct", e(t("Ja – anteilig")), cur in ("pct", "amount"),
+                     f' <span class="ngpct"><input name="reprint_pct" inputmode="decimal" value="{fmt_input(pct)}" '
+                     f'aria-label="{e(t("Anteil in %"))}"> %</span>')
+                + rb("full", e(t("Ja – voll berechnen")), cur == "full"))
+    else:
+        opts = rb("yes", e(t("Ja, ist der Nachdruck")), True)
+    opts += rb("no", e(t("Kein Nachdruck")), False)
+    body = (f'<b>{e(head)}</b><a class="ach m" href="job?id={f["id"]}">⚠ {e(state)}</a>'
+            f'<div class="ngr">{opts}</div>')
+    return _field("🔁 " + t("Nachdruck?"), body, True, True)
+
+
+def _parts_field(store: Store, job: dict[str, Any]) -> str:
+    """„Was ist auf dieser Platte?“ (bisher nur in der Glocke): Teile ankreuzen, neues Teil, für die Datei merken."""
+    from . import orders as od
+    from . import parts as pt
+
+    if job.get("parts_ask") != 1 or job.get("parts") or not job.get("order_item_id"):
+        return ""
+    r = store._conn.execute("SELECT order_id FROM order_items WHERE id = ?", (job["order_item_id"],)).fetchone()
+    o = od.order(store, r["order_id"]) if r else None
+    item = next((i for i in (o or {}).get("items", []) if i["id"] == job["order_item_id"]), None)
+    if not item:
+        return ""
+    ctx = pt.context(store, item.get("model_id"))
+    cols, src = pt.job_cols(job, ctx)
+    checks = "".join(f'<label class="ptck"><input type="checkbox" name="part" value="{n}"{" checked" if n in cols else ""}> {e(name)}</label>'
+                     for n, name in pt._names(store, item))
+    new = (f'<input name="new_part" maxlength="80" placeholder="＋ {e(t("Neues Teil (Name)"))}" aria-label="{e(t("Neues Teil"))}">'
+           if item.get("model_id") else "")
+    remember = ""
+    if src in ("new", "map") and pt.file_key(job):
+        remember = (f'<label class="ptck muted"><input type="checkbox" name="parts_remember" value="1" checked> '
+                    f'{e(t("Für diese Datei merken ({f}, Platte {n})", f=pt.file_key(job)[:60], n=job.get("gcode_plate") or "?"))}</label>')
+    body = (f'<input type="hidden" name="parts_set" value="1"><div class="ngr">{checks}</div>'
+            f'<div class="ngr">{new}{remember}</div>')
+    return _field("▦ " + t("Was ist auf dieser Platte?"), body, True, True)
 
 
 def _qty_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
@@ -266,7 +348,7 @@ def _defect_field(job: dict[str, Any]) -> str:
     return f'<div class="ngf warn wide bad"><small>⚠ {e(t("Fehldruck"))}</small><div class="v">{body}</div></div>'
 
 
-def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: str = "fresh") -> str:
+def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: str = "hints") -> str:
     from . import models as mdl
     from .ui import printer_names
 
@@ -297,10 +379,11 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
         fields = (_defect_field(job) + _field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")))
     else:
-        fields = (_field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
+        fields = (_reprint_field(store, job) + _parts_field(store, job)
+                  + _field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
                   + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty)) + _field(t("Lagerort"), loc_html))
-    skip = f'<a class="btn" href="fresh?n={pos + 1}">{e(t("Später"))}</a>' if back == "fresh" else ""
+    skip = f'<a class="btn" href="hints?n={pos + 1}#neu">{e(t("Später"))}</a>' if back.startswith("hints") else ""
     return (f'<div class="ng" id="ng{job["id"]}"><div class="ngh"><b>🆕 {e(t("Neu gedruckt"))}</b>{head_n}<span class="sp"></span>'
             f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="skip">'
             f'<button class="btn sm" title="{e(t("Nichts übernehmen, nicht mehr fragen"))}">✕ {e(t("Nicht nötig"))}</button></form></div>'
@@ -333,8 +416,21 @@ def apply(store: Store, job_id: int, form: Any) -> None:
             od.answer(store, job_id, int(oi))
         elif job.get("order_state") == "ask":
             od.answer(store, job_id, None)
-    if str(job.get("proj_hint") or "").isdigit():
-        ph.answer(store, job_id, add=str(form.get("proj") or "") == "1")
+    reprinted = False
+    rp = str(form.get("reprint") or "")
+    if rp and str(job.get("reprint_hint") or "").isdigit():
+        from . import defhints as dh
+
+        if rp == "no":
+            dh.answer_reprint(store, job_id, False)
+        else:
+            charge = rp if rp in ("none", "pct", "full") else ""
+            reprinted = dh.answer_reprint(store, job_id, True, charge,
+                                          parse_num(form.get("reprint_pct")) if charge == "pct" else None) is not None
+    if str(job.get("proj_hint") or "").isdigit():  # Nachdruck liegt schon im Projekt des Fehldrucks
+        ph.answer(store, job_id, add=not reprinted and str(form.get("proj") or "") == "1")
+    if str(form.get("parts_set") or "") == "1":
+        _apply_parts(store, job_id, form)
     name = str(form.get("customer") or "").strip()
     job = store.get(job_id) or job
     if name:
@@ -372,6 +468,24 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     store.update(job_id, fresh=1)
     if str(form.get("keep") or "1") == "0":
         store.trash_job(job_id)
+
+
+def _apply_parts(store: Store, job_id: int, form: Any) -> None:
+    """Feld „Was ist auf dieser Platte?“ (wie orders/parts)."""
+    from . import parts as pt
+
+    j = store.get(job_id)
+    if not j or not j.get("order_item_id"):
+        return
+    it = store._conn.execute("SELECT model_id FROM order_items WHERE id = ?", (j["order_item_id"],)).fetchone()
+    mid = it["model_id"] if it else None
+    raw = form.getall("part", []) if hasattr(form, "getall") else form.get("part") or []
+    cols = [int(x) for x in (raw if isinstance(raw, list) else [raw]) if str(x).isdigit()]
+    new = str(form.get("new_part") or "").strip()
+    if new and mid:
+        cols.append(pt.add_part(store, mid, new))
+    if cols:
+        pt.set_job(store, job_id, cols, remember=str(form.get("parts_remember") or "") == "1", model_id=mid)
 
 
 def _apply_work(store: Store, job_id: int, form: Any) -> None:
@@ -413,13 +527,20 @@ def dismiss(store: Store, job_id: int) -> None:
 
 
 def strip(store: Store) -> str:
-    """Leiste über der Druckliste: „N neue Drucke durchsehen“."""
+    """Leiste über der Druckliste: führt zu „Zu erledigen“ (gleiche Zahl wie die Glocke)."""
+    from . import models as mdl
+
     n = count(store)
-    if not n:
+    total = mdl.hint_count(store)
+    if not total:
         return ""
+    other = total - n
+    parts = [tn(n, "{n} neuer Druck", "{n} neue Drucke")] if n else []
+    if other:
+        parts.append(tn(other, "{n} weitere Frage", "{n} weitere Fragen"))
     imgs = "".join(f'<img src="images/{e(j["image"])}" alt="" loading="lazy">' for j in open_jobs(store, 3) if j.get("image"))
-    return (f'<a class="ngstrip" href="fresh">{imgs}<b>🆕 {e(tn(n, "{n} neuer Druck zum Durchsehen", "{n} neue Drucke zum Durchsehen"))}</b>'
-            f'<span class="muted">{e(t("Modell, Kunde, Stückzahl, Arbeit"))}</span><span class="sp"></span>'
+    return (f'<a class="ngstrip" href="hints">{imgs}<b>🔔 {e(tn(total, "{n} zu erledigen", "{n} zu erledigen"))}</b>'
+            f'<span class="muted">{e(" · ".join(parts))}</span><span class="sp"></span>'
             f'<span class="btn primary">{e(t("Durchsehen"))}</span></a>')
 
 
@@ -471,7 +592,12 @@ CSS = """
 .ngstrip{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:8px 12px;
  margin:0 0 14px;background:var(--card);color:inherit;text-decoration:none;flex-wrap:wrap}
 .ngstrip img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
-.ngdone{text-align:center;padding:40px 10px}
+.ngdone{text-align:center;padding:40px 10px}.ng.ngdone{padding:22px 16px}.ng.ngdone p{margin:6px 0 12px}
+.ngmc{display:flex;gap:10px;align-items:center;flex-basis:100%;margin-top:4px}.ngmc img{width:52px;height:52px;object-fit:contain;border-radius:8px;
+ background:color-mix(in srgb,var(--fg) 5%,var(--bg));flex:none}.ngmc small{display:block;color:var(--muted);font-size:12.5px;margin-bottom:4px}
+.ngmc .achs{display:flex;gap:4px;flex-wrap:wrap}.ng .ach.n{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+.ng a.ach{text-decoration:none}.ngpct input{width:54px;text-align:right;padding:2px 6px;min-height:0}.ngr .ptck{font-size:14px}
+.ngr input[name=new_part]{flex:1 1 200px;min-width:0;max-width:320px}
 @media (max-width:760px){.ngg{grid-template-columns:1fr}.ngn{display:none}.ngstrip .muted{display:none}
  .ngstrip{flex-wrap:nowrap;gap:8px;padding:6px 8px 6px 10px}.ngstrip img{width:30px;height:30px}.ngstrip img+img{display:none}
  .ngstrip b{font-size:14px;line-height:1.25;min-width:0}.ngstrip .btn{padding:0 12px;min-height:34px;font-size:14px}}
@@ -504,31 +630,46 @@ document.querySelectorAll('.stp2 button[data-d]').forEach(b=>b.onclick=()=>{cons
 """
 
 
-def page(store: Store, n: int = 0, job_id: int | None = None) -> str:
+def section(store: Store, n: int = 0, job_id: int | None = None) -> tuple[str, str, str]:
+    """Karte „Neu gedruckt“ mit Auswahl-Dialogen: (HTML, CSS, JS). Ohne ``job_id`` die ``n``-te wartende Karte
+    für die Seite „Zu erledigen“, mit ``job_id`` genau dieser Druck (Hinweis auf der Druckseite)."""
     from . import extras as ex
     from . import orders as od
+    from . import parts as pt
     from . import storage
 
-    css, js = CSS, JS.replace("%DEC%", "'.'" if is_en() else "','").replace("%PER%", json.dumps(t("pro Stk."))).replace("%RM%", json.dumps(t("Entfernen")))
+    css = CSS + pt.CSS
+    js = JS.replace("%DEC%", "'.'" if is_en() else "','").replace("%PER%", json.dumps(t("pro Stk."))).replace("%RM%", json.dumps(t("Entfernen")))
     jobs = open_jobs(store)
     if job_id:
         j = store.get(job_id)
         jobs = [j] if j else []
         n = 0
     total = len(jobs)
-    if not jobs or n >= total:
-        body = (f'<div class="ngdone"><h2>🎉 {e(t("Alles durchgesehen"))}</h2>'
-                f'<p class="muted">{e(t("Neue Drucke erscheinen hier, sobald sie fertig sind."))}</p>'
-                f'<a class="btn" href="./">{e(t("Zur Druckliste"))}</a></div>')
-    else:
-        job = jobs[n]
-        body = card(store, job, n, total, "fresh" if not job_id else f"job?id={job_id}")
-        if not job.get("is_scrap"):
-            qs = qty_suggest(store, job)
-            body += ex.picker(store, job, int(qs["qty"]) if qs else None)
-            css += ex.BOX_CSS
-            js = ex.box_js(job).replace(f"const per={job.get('quantity') or 1}",
-                                        "const per=+(document.querySelector('.ngform input[name=quantity]')||{}).value||1") + js
-    lists = od._custlist(store) + '<datalist id="loclist">' + "".join(
+    if not jobs:
+        return "", css, ""
+    if n >= total:
+        return (f'<div class="ng ngdone"><b>{e(t("Alle neuen Drucke einmal angesehen"))}</b>'
+                f'<p class="muted">{e(tn(total, "{n} wartet noch auf „Passt“.", "{n} warten noch auf „Passt“."))}</p>'
+                f'<a class="btn" href="hints?n=0#neu">{e(t("Von vorn"))}</a></div>'), css, ""
+    job = jobs[n]
+    back = f"job?id={job_id}" if job_id else ("hints" if not n else f"hints?n={n}")
+    body = card(store, job, n, total, back)
+    if not job.get("is_scrap"):
+        qs = qty_suggest(store, job)
+        body += ex.picker(store, job, int(qs["qty"]) if qs else None)
+        css += ex.BOX_CSS
+        js = ex.box_js(job).replace(f"const per={job.get('quantity') or 1}",
+                                    "const per=+(document.querySelector('.ngform input[name=quantity]')||{}).value||1") + js
+    body += od._custlist(store) + '<datalist id="loclist">' + "".join(
         f'<option value="{e(loc["name"])}">' for loc in storage.locations(store)) + "</datalist>"
-    return layout(t("Neu gedruckt"), "jobs", f'<style>{css}</style><a class="back" href="./">← {e(t("Druckliste"))}</a>{body}{lists}', js)
+    return body, css, js
+
+
+def page(store: Store, job_id: int) -> str:
+    """Einzelner Druck (von der Druckseite aus); die Liste aller neuen Drucke steht auf „Zu erledigen“."""
+    body, css, js = section(store, 0, job_id)
+    if not body:
+        body = (f'<div class="ngdone"><h2>✓ {e(t("Schon durchgesehen"))}</h2>'
+                f'<a class="btn" href="job?id={job_id}">{e(t("Zur Druckseite"))}</a></div>')
+    return layout(t("Neu gedruckt"), "jobs", f'<style>{css}</style><a class="back" href="job?id={job_id}">← {e(t("Druckseite"))}</a>{body}', js)

@@ -31,7 +31,7 @@ from . import parts as _parts
 from . import plates as _plates
 from .db import Store, code_label
 from .defects import fail_parts, partial
-from .i18n import N_, t, tn
+from .i18n import N_, is_en, t, tn
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout
 
 log = logging.getLogger(__name__)
@@ -89,9 +89,11 @@ def _full(store: Store, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if i["pl"]:  # pro Platte: Sätze statt Stück
             i["done"] = i["pl"]["sets_done"]
         by_order.setdefault(i["order_id"], []).append(i)
+    rate = _extras.rates(store.settings())[0] or 0.0
     for o in orders:
         o["items"] = by_order.get(o["id"], [])
         o["state"] = _state(store, o)
+        o["work_rate"] = rate
     return orders
 
 
@@ -166,14 +168,30 @@ def model_stats(store: Store, model_ids: list[int]) -> dict[int, dict[str, Any]]
     return out
 
 
+def own_work(o: dict[str, Any]) -> dict[str, Any]:
+    """Arbeit am ganzen Auftrag (⏱ Arbeit): Vorbereitung einmalig, Nachbearbeitung pro Satz/Stück oder einmalig.
+    ``min``/``cost`` = ganzer Auftrag, ``min_done``/``cost_done`` = bisher (Nachbearbeitung pro Satz nur für
+    gedruckte Sätze; Vorbereitung und „einmalig“ zählen gleich)."""
+    qty = sum(i["qty"] for i in o["items"])
+    done = sum(min(i["done"], i["qty"]) for i in o["items"])
+    prep, post, once = o.get("prep_min") or 0.0, o.get("post_min") or 0.0, bool(o.get("post_once"))
+    plan = prep + (post if once else post * qty)
+    sofar = prep + (post if once else post * done)
+    rate = o.get("work_rate") or 0.0
+    return {"prep": prep, "post": post, "once": once, "qty": qty, "min": plan, "min_done": sofar,
+            "cost": round(plan / 60 * rate, 4), "cost_done": round(sofar / 60 * rate, 4), "rate": rate}
+
+
 def estimate(o: dict[str, Any]) -> dict[str, Any]:
     """Stück, Restdruckzeit, Platten und Preis eines Auftrags (geschätzt aus den Modellen)."""
     qty = sum(i["qty"] for i in o["items"])
     done = sum(min(i["done"], i["qty"]) for i in o["items"])
     rest_min, plates, cost, work, missing = 0.0, 0, 0.0, 0.0, 0
+    grams: float | None = 0.0  # geschätzte Gramm des ganzen Auftrags (None = nicht für alles bekannt)
     for i in o["items"]:
         if i.get("pl"):
             sm = i["pl"]
+            grams = None if grams is None or sm.get("grams") is None else grams + sm["grams"]
             plates += sm["n_open"]
             rest_min += sm["rest_min"]
             missing += sm["missing"] + (1 if sm["cost_missing"] else 0)
@@ -185,6 +203,8 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
         rest = max(i["qty"] - i["done"], 0)
         p = math.ceil(rest / pp) if rest else 0
         plates += p
+        g1 = s.get("g") or i.get("est_g")
+        grams = None if grams is None or not g1 else grams + g1 * math.ceil(i["qty"] / pp)
         m = s.get("min") or i.get("est_min")
         if p and m:
             rest_min += p * m
@@ -197,15 +217,33 @@ def estimate(o: dict[str, Any]) -> dict[str, Any]:
             cost += i["qty"] * i["est_cost"] / pp
         else:
             missing += 0 if i["qty"] <= i["done"] else 1
+    ow = own_work(o)
+    if ow["min"]:  # Arbeit am Auftrag ersetzt die aus früheren Drucken geschätzte Arbeit
+        work = ow["cost"]
     price = None
     if cost or work:
         price = _extras.sell_price(cost, work, o.get("customer_margin") or 0, bool(o.get("customer_work")))
-    spent = sum((j.get("cost_total") or 0) + (j.get("cost_work") or 0) for i in o["items"] for j in i["jobs"])
+    spent = sum((j.get("cost_total") or 0) + (j.get("cost_work") or 0) for i in o["items"] for j in i["jobs"]) + ow["cost_done"]
+    n_jobs = sum(len(i["jobs"]) for i in o["items"])
+    # Alles gedruckt: Preis aus den echten Kosten statt aus der Schätzung (Slicer/frühere Drucke)
+    actual = bool(qty and done >= qty and n_jobs)
+    if actual:
+        base = sum((j.get("cost_total") or 0) for i in o["items"] for j in i["jobs"])
+        price = _extras.sell_price(base, spent - base, o.get("customer_margin") or 0, bool(o.get("customer_work")))
     hours = sum((j["end_ts"] - j["start_ts"]) / 3600 for i in o["items"] for j in i["jobs"]
                 if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"])
-    n_jobs = sum(len(i["jobs"]) for i in o["items"])
     return {"qty": qty, "done": done, "rest_min": rest_min, "plates": plates, "price": price, "missing": missing,
-            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs}
+            "cost_est": cost + work, "spent": spent, "hours": hours, "n_jobs": n_jobs, "actual": actual,
+            "grams_est": grams or None}
+
+
+def price_label(o: dict[str, Any], est: dict[str, Any]) -> str:
+    """Herkunft des geschätzten Preises: aus echten Kosten (alles gedruckt) oder geschätzt, „mit Kundenmarge“ nur mit Marge."""
+    if est["price"] is None:
+        return t("noch keine Daten")
+    if o.get("customer_margin"):
+        return t("echte Kosten + Kundenmarge") if est.get("actual") else t("geschätzt, mit Kundenmarge")
+    return t("echte Kosten, ohne Marge") if est.get("actual") else t("geschätzt, ohne Marge")
 
 
 # ---- Kosten im Detail (aufklappbar unter den Kennzahlen) ---------------------------------
@@ -233,6 +271,8 @@ def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
         elif partial(j):
             s["fail"] += full * min(max(j.get("fail_share") or 0, 0), 1)
             s["n_fail"] += 1
+    s["own"] = own_work(o)["cost_done"]
+    s["work"] += s["own"]
     s["base"] = sum((j.get("cost_total") or 0) for j in js)
     s["total"] = s["base"] + s["work"]
     s["raw"] = s["power"] + s["filament"]
@@ -244,7 +284,7 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
     der bisher gedruckten Drucke, daneben die Schätzung für den ganzen Auftrag. Im Diskret-Modus ausgeblendet (.calc)."""
     from .pages import margins
     a = actual_costs(o)
-    if not a["n"] and not est["price"]:
+    if not a["n"] and not a["own"] and not est["price"]:
         return ""
     eur = lambda v: fmt_num(v, 2, "€")  # noqa: E731
 
@@ -258,8 +298,10 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
         left += row("c-dru", t("Drucker"), t("Abschreibung + Wartung"), a["printer"])
         if a["extras"] > 0.004:
             left += row("c-zub", t("Zubehör"), t("Ringe, Magnete, Posten …"), a["extras"])
-        if a["work"] > 0.004:
-            left += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), a["work"])
+        if a["work"] - a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), a["work"] - a["own"])
+        if a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit am Auftrag"), t("⏱ Vorbereitung + Nachbearbeitung"), a["own"])
         left += f'<div class="cdr sum"><i></i><span>{e(t("Selbstkosten"))}</span><b>{eur(a["total"])}</b></div>'
         if a["n_fail"]:
             left += (f'<div class="cdr sub"><i></i><span>{e(tn(a["n_fail"], "davon {n} Fehldruck", "davon {n} Fehldrucke"))}</span>'
@@ -277,10 +319,19 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
                      f'<b>{eur(a["raw"])}</b></div>')
     else:
         left = f'<p class="muted">{e(t("Noch nichts gedruckt."))}</p>'
+        if a["own"] > 0.004:
+            left += row("c-arb", t("Arbeit am Auftrag"), t("⏱ Vorbereitung + Nachbearbeitung"), a["own"])
 
     # Preise: Kundenmarge, sonst die allgemeinen Margen – auf die tatsächlichen Kosten
     right, hint_gain = "", ""
-    if a["n"]:
+    nobill = bool(o.get("customer_nobill")) and not o.get("gift")
+    if nobill:  # Eigenbedarf: keine Margen, kein Preis, kein Gewinn
+        right += (f'<div class="cdr"><i></i><span>{e(t("Keine Abrechnung"))}<small>{e(t("kein Preis, kein Gewinn"))}</small></span>'
+                  f'<b>–</b></div>')
+        if est.get("cost_est") and not est.get("actual"):
+            right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}<small>{e(t("Selbstkosten"))}</small></span>'
+                      f'<b>{eur(est["cost_est"])}</b></div>')
+    elif a["n"]:
         if o.get("customer_margin"):
             mg = [(t("Kundenmarge"), o["customer_margin"], bool(o.get("customer_work")))]
         else:
@@ -289,10 +340,20 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
             p = _extras.sell_price(a["base"], a["work"], pct, wo)
             right += (f'<div class="cdr"><i></i><span>{e(name)} <small class="pct">+{fmt_input(pct)} %</small>'
                       f'<small>{e(t("auf die Kosten bisher"))}</small></span><b>{eur(p)}</b></div>')
-    if est["price"] is not None or est.get("cost_est"):
+    if not nobill and not est.get("actual") and (est["price"] is not None or est.get("cost_est")):
         right += (f'<div class="cdr"><i></i><span>{e(t("Geschätzt, ganzer Auftrag"))}'
                   f'<small>{e(t("Selbstkosten {v}", v=eur(est["cost_est"])))}</small></span>'
                   f'<b>{eur(est["price"]) if est["price"] is not None else "–"}</b></div>')
+    if est.get("actual") and est.get("cost_est") and a["n"]:
+        # Alles gedruckt: Schätzung von vorher (Slicer/frühere Drucke) als Rückblick neben den echten Werten
+        dc = a["total"] - est["cost_est"]
+        diff = t("echt {v}", v=("+" if dc >= 0 else "−") + eur(abs(dc)))
+        if est.get("grams_est") and a["grams"]:
+            dg = a["grams"] - est["grams_est"]
+            diff += " · " + ("+" if dg >= 0 else "−") + fmt_num(abs(dg), 0, "g")
+        sub = t("Selbstkosten") + (" · " + fmt_num(est["grams_est"], 0, "g") if est.get("grams_est") else "") + " · " + diff
+        right += (f'<div class="cdr"><i></i><span>{e(t("Schätzung vorher"))}<small>{e(sub)}</small></span>'
+                  f'<b>{eur(est["cost_est"])}</b></div>')
     if o.get("gift"):
         right += (f'<div class="cdr sum"><i></i><span>🎁 {e(t("Geschenk"))}<small>{e(t("Kosten, nicht im Gewinn"))}</small></span>'
                   f'<b class="bad">−{eur(a["total"])}</b></div>')
@@ -309,10 +370,10 @@ def cost_detail(store: Store, o: dict[str, Any], est: dict[str, Any], price: flo
                       f'<b class="{"ok" if gain >= 0 else "bad"}">{eur(gain)}</b></div>')
             hint_gain = (t("Gewinn ≈ {v}", v=eur(gain)) if early else t("Gewinn {v}", v=eur(gain)))
     summ = t("Kosten im Detail")
-    hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] else "", hint_gain) if x) or t("Schätzung")
+    hint = " · ".join(x for x in (t("Selbstkosten {v}", v=eur(a["total"])) if a["n"] or a["own"] else "", hint_gain) if x) or t("Schätzung")
     return (f'<details class="ocd calc"><summary><b>{e(summ)}</b><small>{e(hint)}</small><span class="sp"></span>▾</summary>'
             f'<div class="cdg"><div><h4>{e(t("Bisher gedruckt"))}<small>{e(tn(a["n"], "{n} Druck", "{n} Drucke"))}</small></h4>{left}</div>'
-            f'<div><h4>{e(t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
+            f'<div><h4>{e(t("Eigenbedarf") if nobill else t("Preis und Gewinn"))}</h4>{right}</div></div></details>')
 
 
 def top_customers(store: Store) -> dict[int, tuple[int, str, int]]:
@@ -483,6 +544,7 @@ def copy_order(store: Store, oid: int, customer_id: int | None, title: str | Non
     if not o:
         return None
     new = create_order(store, customer_id, title if title is not None else o["title"], None, None, o["note"], gift=bool(o["gift"]))
+    set_work(store, new, prep_min=o["prep_min"], post_min=o["post_min"], post_once=o["post_once"])  # ⏱ Arbeit kommt mit
     have = {r["name"] for r in store._conn.execute("PRAGMA table_info(order_items)")}
     cols = [c for c in ITEM_COPY if c in have]
     pi_cols = [r["name"] for r in store._conn.execute("PRAGMA table_info(plate_info)") if r["name"] not in ("id", "item_id", "model_id")]
@@ -863,9 +925,87 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         err = store.set_split(target, [{"sid": None, "customer_id": o["customer_id"], "qty": o["items"][0]["qty"]}])
         if err:
             log.warning("Überschuss in den Vorrat: %s", err)
+    _move_work(store, o, target)
     with store._lock, store._conn:
         store._conn.execute("UPDATE orders SET billed_job = ?, done_at = COALESCE(done_at, ?) WHERE id = ?", (target, time.time(), oid))
     return target, ("; ".join(notes) or None)
+
+
+# ---- ⏱ Arbeit am ganzen Auftrag ------------------------------------------------------------
+# Liegt bis „Zur Abrechnung“ am Auftrag (orders.prep_min/post_min/post_once) und zählt dort in „Kosten bisher“,
+# den geschätzten Preis und „Kosten im Detail“. Beim Abrechnen kommt sie in den Kasten „Arbeit & Zubehör“ des
+# Projekts (bzw. Drucks) dazu, einmal (work_moved), danach ändert man sie dort.
+
+def set_work(store: Store, oid: int, **f: Any) -> None:
+    allowed = {k: v for k, v in f.items() if k in ("prep_min", "post_min", "post_once")}
+    for k in ("prep_min", "post_min"):
+        if k in allowed:
+            allowed[k] = None if not allowed[k] or allowed[k] <= 0 else round(allowed[k], 2)
+    if "post_once" in allowed:
+        allowed["post_once"] = 1 if allowed["post_once"] else None
+    if not allowed:
+        return
+    with store._lock, store._conn:
+        store._conn.execute(f"UPDATE orders SET {', '.join(f'{k} = ?' for k in allowed)} WHERE id = ?", [*allowed.values(), oid])
+
+
+def _move_work(store: Store, o: dict[str, Any], target: int) -> None:
+    """Arbeit des Auftrags zur Arbeit des Projekts/Drucks addieren (Nachbearbeitung passend umgerechnet)."""
+    ow = own_work(o)
+    if o.get("work_moved") or not ow["min"]:
+        return
+    tj = store.get(target) or {}
+    tq = tj.get("quantity") or 1
+    f: dict[str, Any] = {}
+    if ow["prep"]:
+        f["prep_min"] = round((tj.get("prep_min") or 0) + ow["prep"], 2)
+    if ow["post"]:
+        total = ow["post"] if ow["once"] else ow["post"] * ow["qty"]
+        if tj.get("post_min"):
+            f["post_min"] = round(tj["post_min"] + (total if tj.get("post_once") else total / tq), 2)
+        elif not ow["once"] and tq == ow["qty"]:
+            f["post_min"], f["post_once"] = ow["post"], None
+        else:
+            f["post_min"], f["post_once"] = round(total, 2), 1
+    if f:
+        store.update(target, **f)
+        _extras.refresh(store, target)
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET work_moved = 1 WHERE id = ?", (o["id"],))
+
+
+def work_box(store: Store, o: dict[str, Any]) -> str:
+    """Box „⏱ Arbeit“ auf der Auftragsseite: dieselben Felder wie „Neu gedruckt“ und „Arbeit & Zubehör“."""
+    ow = own_work(o)
+    eur = lambda m: fmt_num(m / 60 * ow["rate"], 2, "€") if ow["rate"] else "–"  # noqa: E731
+    head = (f' <small class="muted">{e(fmt_hours(ow["min"] / 60))}<span class="calc"> · {eur(ow["min"])}</span></small>'
+            if ow["min"] else "")
+    if o.get("work_moved"):
+        b = o.get("billed") or {}
+        where = (f'<a href="job?id={b["id"]}#zk">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>' if b.get("id")
+                 else e(t("das Projekt")))
+        return (f'<div class="obox owkb" id="owk"><h3>⏱ {e(t("Arbeit"))}{head}</h3>'
+                f'<p class="muted" style="margin:0;font-size:13px">{e(t("Beim Abrechnen übernommen. Ändern unter „Arbeit & Zubehör“ von:"))} {where}</p></div>')
+    act = f'orders/{o["id"]}/work'
+    all_sets = bool(o["items"]) and all(i.get("pl") for i in o["items"])
+    unit = t("Satz") if all_sets else ("piece" if is_en() else "Stück")
+    once = ow["once"]
+    post_total = ow["post"] if once else ow["post"] * ow["qty"]
+    post_sub = (t("einmalig für alles") if once else
+                t("{m} × {n} {u} = {s}", m=fmt_input(round(ow["post"], 1)) + " min", n=ow["qty"],
+                  u=t("Stk.") if is_en() and unit == "piece" else unit, s=fmt_input(round(post_total, 1)) + " min"))
+    rate_hint = (t("Stundensatz {a} (Einstellungen → Arbeitszeit).", a=fmt_num(ow["rate"], 2, "€/h")) if ow["rate"]
+                 else t("Noch kein Stundensatz: in den Einstellungen unter „Arbeitszeit“ eintragen."))
+    rows = (f'<div class="zk owk"><div class="ar"><div class="l"><b>{e(t("Vorbereitung"))}</b><small>{e(t("einmalig für den ganzen Auftrag · Slicen, Platten, Drucke starten"))}</small></div>'
+            f'{_extras._stepper(act, "prep_min", o.get("prep_min"), 5, t("Vorbereitung"))}<div class="v calc">{eur(ow["prep"])}</div></div>'
+            f'<div class="ar"><div class="l"><b>{e(t("Nachbearbeitung"))}</b><small>{e(post_sub)}</small>'
+            f'<form class="mini" method="post" action="{act}"><input type="hidden" name="field" value="post_once">'
+            f'<button name="value" value="0" class="{"" if once else "on"}">{e(t("pro {u}", u=unit))}</button>'
+            f'<button name="value" value="1" class="{"on" if once else ""}">{e(t("einmalig"))}</button></form></div>'
+            f'{_extras._stepper(act, "post_min", o.get("post_min"), 1 if not once else 5, t("Nachbearbeitung"))}<div class="v calc">{eur(post_total)}</div></div>'
+            f'<div class="muted zh2">{e(rate_hint)} {e(t("Zählt in „Kosten bisher“ und im Preis. „Zur Abrechnung“ übernimmt sie ins Projekt."))}</div></div>')
+    return (f'<details class="obox odepd" id="owk"{" open" if ow["min"] else ""}><summary><h3>⏱ {e(t("Arbeit"))}{head}'
+            f'<span class="sp"></span><span class="btn sm">{e(t("Arbeit eintragen"))}</span></h3></summary>{rows}</details>')
 
 
 def reopen(store: Store, oid: int) -> None:
@@ -1149,7 +1289,7 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     if o["state"] in ("done", "billed"):
         est = estimate(o)
         price = o.get("agreed_price") if o.get("agreed_price") is not None else est["price"]
-        if o.get("gift"):
+        if o.get("gift") or o.get("customer_nobill"):
             price = None
         elif o["state"] == "billed" and o.get("billed"):
             from .pages import amount_due
@@ -1464,26 +1604,42 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
 
     # Kennzahlen
     price = o.get("agreed_price")
-    price_sub = t("vereinbart") if price is not None else (t("geschätzt, mit Kundenmarge") if est["price"] is not None else t("noch keine Daten"))
+    price_sub = t("vereinbart") if price is not None else price_label(o, est)
     if price is None:
         price = est["price"]
     if st == "billed" and o.get("billed"):
         from .pages import amount_due
         price, price_sub = amount_due(o["billed"]), t("Endpreis")
+    nobill = bool(o.get("customer_nobill")) and not o.get("gift")
     if o.get("gift"):
         price, price_sub = None, t("Geschenk, wird nicht berechnet")
+    elif nobill:
+        price, price_sub = None, t("Eigenbedarf")
     pct = est["done"] / est["qty"] * 100 if est["qty"] else 0
     rest = (f'~ {fmt_hours(est["rest_min"] / 60)}' if est["rest_min"] else ("–" if est["plates"] else "✓"))
     rest_sub = (tn(est["plates"], "{n} Platte", "{n} Platten") if est["plates"] else t("alles gedruckt"))
     if est["missing"] and est["plates"]:
         rest_sub += " · " + t("ohne Schätzung: {n}", n=est["missing"])
     all_sets = bool(o["items"]) and all(i.get("pl") for i in o["items"])
+    # Eigenbedarf („Keine Abrechnung“): statt Preis die Rohkosten (Filament + Strom, ohne Drucker); Kunde ohne Marge: klein darunter
+    ac = actual_costs(o)
+    raw_tot = ac["raw"] + ac["extras"]
+    raw_sub = t("Filament + Strom + Zubehör, ohne Drucker") if ac["extras"] > 0.004 else t("Filament + Strom, ohne Drucker")
+    raw_line = ""
+    if nobill:
+        last_tile = (f'<div class="calc"><small>{e(t("Rohkosten"))}</small><b class="acc">{fmt_num(raw_tot, 2, "€") if ac["n"] else "–"}</b>'
+                     f'<em>{e(t("Eigenbedarf") + " · " + raw_sub)}</em></div>')
+    else:
+        last_tile = (f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b>'
+                     f'<em>{e(price_sub)}</em></div>')
+        if not o.get("customer_margin") and ac["n"]:
+            raw_line = f'<em class="rkl rk" title="{e(raw_sub)}">{e(t("Rohkosten {v}, ohne Drucker", v=fmt_num(raw_tot, 2, "€")))}</em>'
     # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
     done_sub = f'{pct:.0f} %' + (f' · {tn(est["n_jobs"], "{n} Druck", "{n} Drucke")} · {fmt_hours(est["hours"])}' if est["n_jobs"] else "")
     kp = (f'<div class="okp"><div><small>{e(t("Sätze") if all_sets else t("Stück"))}</small><b>{est["done"]} / {est["qty"]}</b><em>{e(done_sub)}</em></div>'
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
-          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em></div>'
-          f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b><em>{e(price_sub)}</em></div></div>')
+          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em>{raw_line}</div>'
+          f'{last_tile}</div>')
     kp += cost_detail(store, o, est, price, price_sub, all_sets)
 
     # Positionen
@@ -1634,10 +1790,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     fin = f'<div id="fin">{fin}</div>'
-    body = (f'{head}{edit}{note}{kp}{_gallery.order_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
+    body = (f'{head}{edit}{note}{kp}{_gallery.order_box(store, o)}{work_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
     from .pages import ACT_CSS, ACT_JS, BDG_CSS
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
+                  f'<style>{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
                   ORDER_JS + _gallery.JS + REP_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
 
 
@@ -1702,23 +1858,73 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
     body = ""
     picks = _plate_picks(store, o, i) if any(c["state"] == "open" for c in g.values()) else {}
 
+    # Wie viele Platten deckt ein gedruckter Druck ab? (ein Druck für mehrere Platten: Werte anteilig)
+    job_cells: dict[int, int] = {}
+    for c in g.values():
+        if c["state"] == "done" and c.get("job"):
+            job_cells[c["job"]["id"]] = job_cells.get(c["job"]["id"], 0) + 1
+
+    # Kosten oder Rohkosten (Filament + Strom) an den Platten: beide Werte stehen da, der Umschalter blendet einen aus
+    rates = {pr["key"]: pr.get("rate") or 0 for pr in _calc.params(store)["printers"]}
+
+    def money(total: float | None, raw: float | None, approx: bool = False) -> str:
+        pre = "≈ " if approx else ""
+        tv = e(pre + fmt_num(total, 2, "€")) if total is not None else "–"
+        rv = e(pre + fmt_num(raw, 2, "€")) if raw is not None else "–"
+        return (f'<span class="cv t">{tv}</span><span class="cv r" title="{e(t("Rohkosten: nur Filament + Strom"))}">{rv}</span>')
+
+    def est_raw(p: dict[str, Any]) -> float | None:
+        """Rohkosten der Schätzung: aus früheren Drucken, sonst Kalkulation minus Druckerkosten (Abschreibung + Wartung)."""
+        if p.get("raw") is not None:
+            return p["raw"]
+        if p.get("cost") is None or not p.get("est_printer") or p["est_printer"] not in rates:
+            return None
+        return max(p["cost"] - rates[p["est_printer"]] * (p.get("min") or 0) / 60, 0)
+
+    def real_vals(p: dict[str, Any]) -> str:
+        """Echte Werte der gedruckten Felder dieser Platte (Ø bei mehreren Sätzen), grün markiert."""
+        js = [g[(s, p["plate"])]["job"] for s in range(1, qty + 1) if g[(s, p["plate"])]["state"] == "done" and g[(s, p["plate"])].get("job")]
+        if not js:
+            return ""
+        k = lambda j: job_cells.get(j["id"], 1) or 1  # noqa: E731
+        mins = [(j["end_ts"] - j["start_ts"]) / 60 / k(j) for j in js if j.get("start_ts") and j.get("end_ts") and j["end_ts"] > j["start_ts"]]
+        grams = [gr / k(j) for j in js for gr in [j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")] if gr]
+        cost = [((j.get("cost_total") or 0) + (j.get("cost_work") or 0)) / k(j) for j in js if j.get("cost_total") is not None]
+        raw = [((j.get("cost") or 0) + (j.get("cost_filament") or 0)) / k(j) for j in js if j.get("cost_total") is not None]
+        avg = lambda xs: sum(xs) / len(xs)  # noqa: E731
+        vals = [e(x) for x in ([fmt_hours(avg(mins) / 60)] if mins else []) + ([fmt_num(avg(grams), 0, "g")] if grams else [])]
+        if cost:
+            vals.append(money(avg(cost), avg(raw)))
+        if not vals:
+            return ""
+        tip = t("Echte Werte aus dem Druck") + (" · " + t("Ø aus {n} Drucken", n=len(js)) if len(js) > 1 else "")
+        return (f'<span class="pv real" title="{e(tip)}">✓ {e(t("echt"))}</span> {"Ø " if len(js) > 1 else ""}{" · ".join(vals)}')
+
     def row(p: dict[str, Any]) -> str:
         meta = []
+        real = real_vals(p)
+        est_bits = []  # fertiges HTML
         if p["min"]:
-            meta.append("~" + fmt_hours(p["min"] / 60))
+            est_bits.append(e("~" + fmt_hours(p["min"] / 60)))
         if p["g"]:
-            meta.append(fmt_num(p["g"], 0, "g"))
+            est_bits.append(e(fmt_num(p["g"], 0, "g")))
         if p.get("est") and p["cost"] is not None:  # Schätzung aus der Kalkulation: Kosten dazu
-            meta.append("≈ " + fmt_num(p["cost"], 2, "€"))
+            est_bits.append(money(p["cost"], est_raw(p), approx=True))
         if (p["pieces"] or 1) > 1:
             meta.append(t("{n} Stk.", n=p["pieces"]))
         printed = any(g[(s, p["plate"])]["state"] in ("done", "running") or "miss" in g[(s, p["plate"])]
                       for s in range(1, qty + 1))
-        if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
-            txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
-                   else "" if printed else t("noch nie gedruckt"))
-            if txt:
-                meta.append(txt)
+        if real:  # gedruckt: echte Werte vorn (grün), Schätzung klein und gestrichelt dahinter
+            est_html = (f' <span class="pv est" title="{e(t("Schätzung vor dem Druck"))}">{e(t("Schätzung"))} {" · ".join(est_bits)}</span>'
+                        if est_bits else "")
+            lead = real + est_html
+        else:
+            lead = " · ".join(est_bits)
+            if not p["n"]:  # „noch nie gedruckt“ nur, wenn auch im Auftrag nichts gedruckt ist
+                txt = (t("Schätzung") if p.get("est") and printed else t("Schätzung, noch nie gedruckt") if p.get("est")
+                       else "" if printed else t("noch nie gedruckt"))
+                if txt:
+                    meta.append(txt)
         tds = ""
         need = done = stock = 0
         for s in range(1, qty + 1):
@@ -1806,7 +2012,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                     f'{e(names.get(pr, pr))}</span>')
             attr = f' data-pr="{e(pr)}" class="hpr" style="--pc:{pcols.get(pr, "var(--muted)")}"'
         return (f'<tr{attr}><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{pill}{part}{parts}'
-                f'<small>{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
+                f'<small>{lead}{" · " if lead and meta else ""}{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
 
     for p in order:
         body += row(p)
@@ -1851,6 +2057,10 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             f'<div class="poff" id="po{i["id"]}" hidden>{_split_merge(i, plates, act, hid)}<form method="post" action="{act}"><input type="hidden" name="do" value="by_plate">{hid}'
             f'<input type="hidden" name="on" value="0"><button class="btn lnk">{e(t("Nicht mehr pro Platte verfolgen"))}</button></form></div>')
     return (f'<div class="pbox" id="pb{i["id"]}"><div class="ptot">{" · ".join(e(x) for x in tot)}<span class="sp"></span>'
+            f'<span class="cvsw" role="group" aria-label="{e(t("Kosten an den Platten"))}">'
+            f'<button type="button" data-cv="t" onclick="localStorage.setItem(\'plcv\',\'t\');document.documentElement.classList.remove(\'plraw\')">{e(t("Kosten"))}</button>'
+            f'<button type="button" data-cv="r" title="{e(t("Rohkosten: nur Filament + Strom"))}" onclick="localStorage.setItem(\'plcv\',\'r\');document.documentElement.classList.add(\'plraw\')">{e(t("Rohkosten"))}</button></span>'
+            f'<script>if(localStorage.getItem("plcv")==="r")document.documentElement.classList.add("plraw")</script>'
             f'<button type="button" class="btn sm" data-tgl="pe{i["id"]}" data-tgl2="po{i["id"]}">✏️ {e(t("Teile bearbeiten"))}</button></div>'
             f'{_stock_hint(store, i)}{pfil}<div class="pscroll">{table}</div>{edit}</div>')
 
@@ -2147,14 +2357,16 @@ CSS = """
 .oasrch{width:100%;max-width:480px;margin:0 0 10px;font:inherit}.oaintro{margin:-4px 0 10px;font-size:13.5px}
 @media (max-width:560px){.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
+.zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
-.oempty1 h3{margin:0}.oempty1 h3 small{font-weight:500}
+.oempty1 h3{margin:0;flex-wrap:wrap;row-gap:8px}.oempty1 h3 small{font-weight:500;white-space:nowrap}
 
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .osaved{color:var(--ok);margin:0 0 10px}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
 .okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .okp>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.okp small{color:var(--muted);font-size:12.5px;display:block}
 .okp b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.okp b.acc{color:var(--accent)}.okp em{font-style:normal;color:var(--muted);font-size:12.5px}
+.okp em.rkl{display:block;font-size:12px;opacity:.85}
 .obox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
 .obox>h3{margin:0 0 8px;font-size:16px;display:flex;gap:10px;align-items:center}
 .oprow{display:grid;grid-template-columns:52px minmax(0,1.5fr) minmax(0,1.3fr) 76px auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
@@ -2163,7 +2375,8 @@ CSS = """
 .oprow .nm b{display:block;font-size:15.5px}.oprow .nm a{color:var(--fg);text-decoration:none}.oprow small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
 .oprow .obar{height:8px}.oprow .c{font-variant-numeric:tabular-nums;text-align:right;font-size:15px}
 .oqty,.odel{display:flex;gap:4px;margin:0}.oqty .btn,.odel .btn{min-height:32px;padding:0 10px}
-.oaddf{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,.8fr) auto auto;gap:8px;margin-top:10px}
+.oaddf{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,.8fr) auto auto;gap:8px;margin-top:10px;align-items:center}
+.oaddf>input,.oaddf>.btn{height:var(--ctl-h);min-height:var(--ctl-h);margin:0;box-sizing:border-box}.oaddf>.btn{white-space:nowrap}
 .odep{grid-template-columns:110px 160px minmax(0,1fr) auto}.oaddf .num{text-align:center}
 .ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 70px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
 .ojl:first-of-type{border-top:0}.ojl .n{text-align:right;font-variant-numeric:tabular-nums}.ojl .d{color:var(--muted)}.ojl form{margin:0}
@@ -2204,7 +2417,7 @@ CSS = """
  .oseg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:9px 4px;font-size:14px}
  .oseg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:var(--fg)}
  .oboard{grid-template-columns:1fr}.ocol{display:none;padding:6px}.ocol.on{display:block}.ocol>h3{display:none}
- .okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oform{grid-template-columns:1fr}.oaddf{grid-template-columns:minmax(0,1fr) 70px}.oaddf .ourl,.oaddf button.primary{grid-column:1/-1}.oaddf .kcalc{grid-column:1/-1}.odep{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.odep input[name=note],.odep button{grid-column:1/-1}.oitem{margin-left:0}.omg{grid-template-columns:repeat(2,minmax(0,1fr))}.ocand{grid-template-columns:38px minmax(0,1fr) auto}.ocand select{grid-column:2}
+ .okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oform{grid-template-columns:1fr}.oaddf{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 70px}.oaddf>input[name=item]{grid-column:1/3}.oaddf .ourl{grid-column:1/-1}.oaddf button.primary{grid-column:2/-1}.odep{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.odep input[name=note],.odep button{grid-column:1/-1}.oitem{margin-left:0}.omg{grid-template-columns:repeat(2,minmax(0,1fr))}.ocand{grid-template-columns:38px minmax(0,1fr) auto}.ocand select{grid-column:2}
  .corow{grid-template-columns:minmax(0,1fr) auto}.corow .obar,.corow>span:nth-child(3){display:none}}
 
 .ocd{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:-4px 0 14px}
@@ -2246,6 +2459,8 @@ background:color-mix(in srgb,var(--pc) 18%,transparent);color:color-mix(in srgb,
 .pgrp td{background:none!important;padding:8px 6px 0;font-size:12px;color:var(--muted);font-weight:600}
 .pc{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;
 white-space:nowrap;background:none;color:var(--fg);cursor:pointer;font-family:inherit;text-decoration:none}
+.cv.r{display:none}.plraw .cv.t{display:none}.plraw .cv.r{display:inline}.cvsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-right:8px}.cvsw button{background:none;border:0;color:var(--muted);font:inherit;font-size:12px;padding:3px 10px;cursor:pointer}html:not(.plraw) .cvsw [data-cv=t],.plraw .cvsw [data-cv=r]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:600}
+.pv{display:inline-block;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;line-height:16px}.pv.real{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pv.est{border:1px dashed var(--line);color:var(--muted);font-weight:500;margin-left:4px}
 .pc small{font-weight:500;opacity:.8}.pc.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .pc.running{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}.pc.open{border-color:var(--line)}.pc.open.miss{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}.pc.open.miss.split{padding:0;gap:0;overflow:hidden;background:none;color:var(--fg);border-color:var(--line)}.pc.split>span{padding:4px 9px}.pc.split>span+span{border-left:1px solid var(--line)}.pc.split .sg{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pc.split .sb{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}.pc.split>i{padding:4px 8px 4px 4px;color:var(--bad)}
 @media(max-width:640px){.pc.open.miss.split{flex-direction:column;align-items:stretch;border-radius:12px;white-space:normal}.pc.split>span+span{border-left:0;border-top:1px solid var(--line)}.pc.split>i{display:none}}
@@ -2294,6 +2509,8 @@ def price_of(o: dict[str, Any]) -> tuple[float | None, str]:
     """(Preis, Herkunft): vereinbart, sonst geschätzt mit Kundenmarge; Geschenk ohne Preis."""
     if o.get("gift"):
         return None, t("🎁 Geschenk")
+    if o.get("customer_nobill"):
+        return None, t("Eigenbedarf")
     if o.get("agreed_price") is not None:
         return o["agreed_price"], t("vereinbart")
     p = estimate(o)["price"]

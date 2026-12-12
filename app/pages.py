@@ -1859,7 +1859,9 @@ DETAIL_CSS = """
 .hero .big{width:100%;aspect-ratio:1;object-fit:contain;background:var(--bg);border-radius:14px;border:1px solid var(--line);cursor:zoom-in;display:block}
 .hero .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;cursor:default}
 .jtitle{font-size:28px;line-height:1.15;margin:2px 0 10px;letter-spacing:-.01em;overflow-wrap:anywhere}
-.badges{display:flex;flex-wrap:wrap;gap:8px}a.bdg{text-decoration:none}
+.badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* alle Pillen im Kopf gleich hoch (Status, Kunde, PL-Nr., Modell, Lagerort, Drucker, Zahlung) */
+.badges>*{height:var(--ctl-sm);box-sizing:border-box;padding-top:0;padding-bottom:0}.badges>.kchip.sug>.kc{padding-top:0;padding-bottom:0;height:100%;display:inline-flex;align-items:center}a.bdg{text-decoration:none}
 .bdg{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--bg);
  border:1px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap}
 .bdg.st:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
@@ -1880,8 +1882,8 @@ DETAIL_CSS = """
 .mmore[open] summary::before{content:"▾ "}.mmore summary:hover{color:var(--fg)}
 .mmore .pr{opacity:.8}.mmore .pr b{font-size:17px}
 .pr .tag{font-size:13px;color:var(--muted);white-space:nowrap}
-.tabs{display:flex;gap:6px;margin:18px 0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px;width:max-content;max-width:100%}
-.tabs button{border:0;background:none;padding:10px 22px;border-radius:10px;color:var(--muted);font-weight:700;font-size:15px}
+.tabs{display:flex;gap:4px;margin:18px 0 14px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:4px;width:max-content;max-width:100%}
+.tabs button{border:0;background:none;min-height:var(--ctl-h);padding:0 22px;border-radius:10px;color:var(--muted);font-weight:700;font-size:15px}
 .tabs button.on{background:var(--accent);color:var(--bg)}
 .pane{display:none}.pane.on{display:block}
 .ovg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
@@ -1993,7 +1995,7 @@ DETAIL_CSS = """
 @media (max-width:760px){.jd{font-size:15px}.hero{grid-template-columns:1fr;padding:12px;gap:14px}
  .hero .big{aspect-ratio:auto;height:240px}.jtitle{font-size:22px}
  .kps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kps .main{grid-column:1/-1}.kp{padding:10px}.kp b{font-size:18px}.kp.main b{font-size:28px}
- .ovg,.fields,.dealg{grid-template-columns:1fr}.fields>*,.fields>.c3{grid-column:1/-1}.fields .nrow{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1;padding:10px 6px}
+ .ovg,.fields,.dealg{grid-template-columns:1fr}.fields>*,.fields>.c3{grid-column:1/-1}.fields .nrow{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1;padding:0 6px}
  .hero{grid-template-columns:84px minmax(0,1fr);gap:10px 12px}.hero>div:first-child{grid-row:1}
  .hero .big{width:84px;height:84px;aspect-ratio:1;border-radius:12px}.hero .noimg{font-size:0}
  .hero>div:nth-child(2){display:contents}.jtitle{grid-column:2;grid-row:1;align-self:center;font-size:19px;margin:0}

@@ -82,7 +82,7 @@ def test_alles_uebernehmen() -> None:
     xs = extras.job_extras(store, j)
     assert xs and xs[0]["name"] == "Filzgleiter"
     assert fresh.count(store) == 0
-    assert "Alles durchgesehen" in fresh.page(store)
+    assert fresh.section(store)[0] == "" and "Alles erledigt." in mdl.page_hints(store)
 
 
 def test_abgebrochen_ursache_und_papierkorb() -> None:
@@ -118,7 +118,7 @@ def test_arbeit_und_zubehoer_direkt() -> None:
     ring = extras.save_accessory(store, None, name="Schlüsselring", unit_price=0.2, stock=50)
     store.set_setting("fresh_since", f"{time.time() - 86400:.0f}")
     j = _job(store, "Anhänger", 1800, 30, 3)
-    html = fresh.page(store)
+    html = mdl.page_hints(store)  # Karte steht auf „Zu erledigen“
     assert "data-ng-work" in html and "data-zk-pick" in html and "data-ng-free" in html
     assert 'id="zkpick"' in html and "Schlüsselring" in html  # Inventar-Dialog auf der Seite
     assert 'name="copy_work"' not in html
