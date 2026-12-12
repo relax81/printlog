@@ -1,6 +1,6 @@
 {
- "number": 114,
- "commit": "7ab7ac3",
- "date": 1797052121,
- "subject": "One \"To do\" page behind the bell and the print-list bar (#114)"
+ "number": 115,
+ "commit": "b1c302d",
+ "date": 1797095684,
+ "subject": "Orders: no price/profit for own-use customers, price from actual costs once printed (#115)"
 }
