@@ -332,12 +332,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.get("/export/order/{oid:\\d+}.pdf")
     async def export_order_report(request: web.Request) -> web.Response:
-        """Bericht eines Auftrags als PDF (Fotos, Platten mit Drucken, Links, QR-Codes); ?prices=0 ohne Preise."""
+        """Bericht eines Auftrags als PDF (Fotos, Platten mit Drucken, Links, QR-Codes); ?prices=0 ohne Preise,
+        ?costs=raw Kosten als Rohkosten (Filament + Strom)."""
         o = od.order(store, int(request.match_info["oid"]))
         if not o:
             raise web.HTTPNotFound(text=t("Auftrag nicht gefunden"))
         base = _qr.base_url(store.settings(), request)
-        d = _report.order_data(store, o, image_dir, base, prices=request.query.get("prices") != "0")
+        d = _report.order_data(store, o, image_dir, base, prices=request.query.get("prices") != "0",
+                               raw=request.query.get("costs") == "raw")
         body = await in_thread(_report.render, d, bon_logo(store, image_dir))
         return _pdf_response(request, body, d["file"])
 
