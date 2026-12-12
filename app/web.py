@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import re
+import secrets
 import time
 from datetime import datetime
 from pathlib import Path
@@ -34,11 +35,13 @@ from . import fresh as _fresh
 from . import defhints as _defhints
 from . import partfail as _partfail
 from . import qr as _qr
+from . import gallery as _gallery
+from . import report as _report
 from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
 from .db import Store, code_label
 from .defects import DEFECTS, partial
-from .export import bon_png, collect, file_name, label_png, receipt_png, report_pdf
+from .export import bon_logo, bon_png, collect, file_name, label_png, receipt_png, report_pdf
 from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
 from .pages import (
@@ -326,6 +329,32 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         day = datetime.fromtimestamp(min(p["ts"] for p in pays)).strftime("%Y-%m-%d")
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("quittung")}_{day}.png"', "Cache-Control": "no-store"})
+
+    @routes.get("/export/order/{oid:\\d+}.pdf")
+    async def export_order_report(request: web.Request) -> web.Response:
+        """Bericht eines Auftrags als PDF (Fotos, Platten mit Drucken, Links, QR-Codes); ?prices=0 ohne Preise."""
+        o = od.order(store, int(request.match_info["oid"]))
+        if not o:
+            raise web.HTTPNotFound(text=t("Auftrag nicht gefunden"))
+        base = _qr.base_url(store.settings(), request)
+        d = _report.order_data(store, o, image_dir, base, prices=request.query.get("prices") != "0")
+        body = await in_thread(_report.render, d, bon_logo(store, image_dir))
+        return _pdf_response(request, body, d["file"])
+
+    @routes.get("/export/model/{mid:\\d+}.pdf")
+    async def export_model_report(request: web.Request) -> web.Response:
+        """Bericht eines Modells als PDF; ?prices=0 ohne Kosten."""
+        base = _qr.base_url(store.settings(), request)
+        d = _report.model_data(store, int(request.match_info["mid"]), image_dir, base, prices=request.query.get("prices") != "0")
+        if not d:
+            raise web.HTTPNotFound(text=t("Modell nicht gefunden"))
+        body = await in_thread(_report.render, d, bon_logo(store, image_dir))
+        return _pdf_response(request, body, d["file"])
+
+    def _pdf_response(request: web.Request, body: bytes, name: str) -> web.Response:
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="application/pdf", headers={
+            "Content-Disposition": f'{disp}; filename="{name}"', "Cache-Control": "no-store"})
 
     @routes.get("/export/{job_id:\\d+}/{kind}")
     async def export(request: web.Request) -> web.Response:
@@ -1733,12 +1762,13 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         while (part := await reader.next()) is not None:
             if getattr(part, "name", None) != "photo" or not getattr(part, "filename", None):
                 continue
-            name = await _receive_photo(part, f"photo_{job_id}_{int(time.time())}_{n}")
+            name = await _receive_photo(part, f"photo_{job_id}_{int(time.time())}_{secrets.token_hex(3)}_{n}")
             if not name:
                 continue
             store.add_photo(job_id, name)
             n += 1
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}&saved=photo{n}")
+        back = _gallery.safe_back(request.query.get("back"))  # vom Auftrag bzw. Modell aus: dorthin zurück
+        raise web.HTTPSeeOther(f"../../../{back}" if back else f"../../../job?id={job_id}&saved=photo{n}")
 
     async def _receive_photo(part: Any, base: str) -> str | None:
         """Ein hochgeladenes Foto speichern und verkleinern. Gibt den Dateinamen zurück, bei Fehlern None."""
@@ -1769,7 +1799,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not photo:
             raise web.HTTPSeeOther("../../../")
         (image_dir / photo["file"]).unlink(missing_ok=True)
-        raise web.HTTPSeeOther(f"../../../job?id={photo['job_id']}")
+        back = _gallery.safe_back(request.query.get("back"))
+        raise web.HTTPSeeOther(f"../../../{back}" if back else f"../../../job?id={photo['job_id']}")
 
     @routes.post("/api/jobs/{job_id:\\d+}/delete")
     async def api_delete(request: web.Request) -> web.Response:
