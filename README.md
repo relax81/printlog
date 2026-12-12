@@ -184,6 +184,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **↻ Print again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
   with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
   due date and agreed price start fresh. *New order* links to the archive via *Repeat an old order*.
+  Archive rows also show the order's project links (MakerWorld, Printables …) as small 🔗 pills, so you can quickly look up
+  what it was; one link shows its domain, several show the item name.
+  Each row shows the order's own photos first (📷 count), then the model pictures; **☰ List / ▦ Tiles** switches
+  to a gallery with large photos, and the choice is remembered.
   **↻ Print set again** on a project page creates a new order for the project's customer with one item per part
   (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
@@ -907,6 +911,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   **↻ Nochmal drucken** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
   Auftrag mit denselben Positionen, Stückzahlen, Platten, Schätzungen und Links; du wählst nur Kunde und Titel. Drucke,
   Zahlungen, Termin und vereinbarter Preis fangen neu an. *Neuer Auftrag* führt über *Alten Auftrag wiederholen* ins Archiv.
+  Im Archiv stehen außerdem die Projektlinks des Auftrags (MakerWorld, Printables …) als kleine 🔗-Pillen, so siehst du
+  schnell nach, was es war; ein Link zeigt die Domain, mehrere zeigen den Positionsnamen.
+  Jede Zeile zeigt zuerst die eigenen Fotos des Auftrags (📷 Anzahl), dann die Modellbilder; **☰ Liste / ▦ Kacheln**
+  schaltet auf eine Galerie mit großen Fotos um, die Auswahl bleibt gespeichert.
   **↻ Set nochmal drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
   Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
   passt du danach an.
