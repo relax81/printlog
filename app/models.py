@@ -568,11 +568,22 @@ def open_hints(store: Store) -> list[dict[str, Any]]:
 
 
 def hint_count(store: Store) -> int:
-    from . import defhints, orders, parts, projhints
+    """Zahl an der Glocke = alles auf „Zu erledigen“: neue Drucke (je eine Karte) + weitere Fragen.
 
-    # Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen.
-    n = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1").fetchone()[0]
-    return int(n) + orders.question_count(store) + parts.question_count(store) + projhints.count(store) + defhints.count(store)
+    Fragen zu einem Druck, der noch in „Neu gedruckt“ wartet, stehen in seiner Karte und zählen nicht doppelt.
+    Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen."""
+    from . import defhints, fresh, orders
+
+    n = fresh.count(store)  # setzt beim ersten Mal den Startpunkt, den QUEUED_SQL liest
+    q = fresh.QUEUED_SQL
+    n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1 AND NOT {q}").fetchone()[0])
+    n += int(store._conn.execute(
+        "SELECT COUNT(*) FROM jobs JOIN order_items i ON i.id = jobs.order_item_id "
+        f"WHERE jobs.kind IS NULL AND jobs.parts_ask = 1 AND jobs.parts IS NULL AND NOT {q}").fetchone()[0])
+    from .projhints import OPEN_SQL as PH_SQL
+
+    n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
+    return n + orders.question_count(store) + defhints.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -738,23 +749,30 @@ def _img(job: dict[str, Any]) -> str:
             else '<span class="ph"></span>')
 
 
-def page_hints(store: Store) -> str:
-    from . import extras
+def page_hints(store: Store, n: int = 0) -> str:
+    """Seite „Zu erledigen“ hinter Glocke und Leiste: oben die Karte „Neu gedruckt“ (alle Fragen zu diesem Druck),
+    darunter weitere Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen, und Zubehör zum Nachkaufen."""
+    from . import defhints, extras, fresh, orders, parts, projhints
     from .ui import layout
 
-    from . import defhints, orders, parts, projhints
+    queued = set(r[0] for r in store._conn.execute(f"SELECT id FROM jobs WHERE {fresh.QUEUED_SQL}")) if fresh.count(store) else set()
 
+    def rest(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [j for j in jobs if j["id"] not in queued]
+
+    new_n = fresh.count(store)
+    fbody, fcss, fjs = fresh.section(store, n)
     allm = names(store)
-    cards = "".join(hint_card(store, j, "hints", allm, with_job=True) for j in open_hints(store))
+    cards = "".join(hint_card(store, j, "hints", allm, with_job=True) for j in rest(open_hints(store)))
     ocards = orders.hint_cards(store)
-    tcards = "".join(parts.card(store, j, "hints") for j in parts.questions(store))
-    pcards = "".join(projhints.card(store, j, "hints") for j in projhints.open_jobs(store))
-    rcards = "".join(defhints.reprint_card(store, j, "hints") for j in defhints.reprint_jobs(store))
+    tcards = "".join(parts.card(store, j, "hints") for j in rest(parts.questions(store)))
+    pcards = "".join(projhints.card(store, j, "hints") for j in rest(projhints.open_jobs(store)))
+    rcards = "".join(defhints.reprint_card(store, j, "hints") for j in rest(defhints.reprint_jobs(store)))
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
+    other_n = hint_count(store) - new_n
     older = defhints.older_without_cause(store)
-    if fcards and older:
-        fcards += (f'<p class="muted">{e(tn(older, "Dazu {n} älterer Fehldruck ohne Ursache", "Dazu {n} ältere Fehldrucke ohne Ursache"))}'
-                   f' – <a href="./?status=fd:none">{e(t("in der Druckliste ansehen"))} →</a></p>')
+    more = (f'<p class="muted">{e(tn(older, "Dazu {n} älterer Fehldruck ohne Ursache", "Dazu {n} ältere Fehldrucke ohne Ursache"))}'
+            f' – <a href="./?status=fd:none">{e(t("in der Druckliste ansehen"))} →</a></p>') if fcards and older else ""
     low = extras.low_stock(store)
     stock = ""
     if low:
@@ -765,20 +783,32 @@ def page_hints(store: Store) -> str:
             free = (a.get("stock") or 0) - (a.get("reserved") or 0)
             rows += (f'<li><span>{e(a.get("icon") or "🔹")} <b>{e(a["name"])}</b></span>'
                      f'<span class="muted">{e(t("{n} frei", n=fmt_input(round(free, 2))))}</span>{buy}</li>')
-        stock = (f'<h2>🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
+        stock = (f'<h2 id="kaufen">🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
                  f'<ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>')
-    empty = "" if cards or ocards or tcards or pcards or rcards or fcards else f'<p class="muted">✓ {e(t("Keine offenen Hinweise."))}</p>'
-    intro = (f'<p class="muted">{e(t("Hier fragt printlog nach, wenn es sich nicht sicher ist: zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck eines Fehldrucks ist und ob er dasselbe Design wie ein schon bekanntes Modell ist. Links steht jeweils der Druck, rechts der Vorschlag. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
+    others = rcards + fcards + ocards + tcards + pcards + cards
+    tabs = ""
+    for href, label, cnt, on in (("#neu", "🆕 " + t("Neu gedruckt"), new_n, bool(fbody)),
+                                 ("#weitere", "❓ " + t("Weitere Fragen"), other_n, bool(others)),
+                                 ("#kaufen", "🧰 " + t("Nachkaufen"), len(low), bool(low))):
+        if on:
+            tabs += f'<a class="tdtab" href="{href}">{e(label)} <b>{cnt}</b></a>'
+    intro = (f'<p class="muted">{e(t("Alles, was printlog von dir wissen will, an einem Ort. Jeder neue Druck kommt einmal als Karte – alle Fragen zu ihm stehen darin. Darunter stehen Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
              f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
-    body = (f'{page_head(t("Hinweise"))}{intro}'
-            f'{"<h2>🔁 " + e(t("Nachdruck?")) + "</h2>" if rcards else ""}<div class="mhl">{rcards}</div>'
-            f'{"<h2>⚠ " + e(t("Fehldruck: Ursache fehlt")) + "</h2>" if fcards else ""}<div class="mhl">{fcards}</div>'
-            f'{"<h2>📋 " + e(t("Auftrag zuordnen")) + "</h2>" if ocards else ""}<div class="mhl">{ocards}</div>'
-            f'{"<h2>▦ " + e(t("Was ist auf dieser Platte?")) + "</h2>" if tcards else ""}<div class="mhl">{tcards}</div>'
-            f'{"<h2>📦 " + e(t("Zum Projekt?")) + "</h2>" if pcards else ""}<div class="mhl">{pcards}</div>'
-            f'{"<h2>🧩 " + e(t("Modell prüfen")) + "</h2>" if cards else ""}<div class="mhl">{cards}</div>{empty}{stock}')
-    return layout(t("Hinweise"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}</style>{body}')
-
+    body = f'{page_head(t("Zu erledigen"))}' + (f'<div class="tdtabs">{tabs}</div>' if tabs else "") + intro
+    if fbody:
+        body += f'<div id="neu">{fbody}</div>'
+    if others:
+        body += (f'<h2 id="weitere">❓ {e(t("Weitere Fragen"))}</h2>'
+                 f'<div class="mhl">{rcards}</div><div class="mhl">{fcards}</div>{more}<div class="mhl">{ocards}</div>'
+                 f'<div class="mhl">{tcards}</div><div class="mhl">{pcards}</div><div class="mhl">{cards}</div>')
+    if not fbody and not others:
+        body += f'<p class="muted tdempty">✓ {e(t("Alles erledigt."))}</p>'
+    body += stock
+    css = (".tdtabs{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px}.tdtab{border:1px solid var(--line);border-radius:999px;"
+           "padding:5px 13px;color:inherit;text-decoration:none;background:var(--card);font-size:14px}.tdtab b{margin-left:2px}"
+           ".tdtab:first-child{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}"
+           ".tdempty{font-size:16px;padding:18px 0}#neu{margin-top:6px}")
+    return layout(t("Zu erledigen"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}{fcss}{css}</style>{body}', fjs)
 
 FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt"),
            "hidden": N_("🙈 Ausgeblendet")}
