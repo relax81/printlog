@@ -1620,6 +1620,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<details class="orep"><summary class="btn sm" title="{e(t("Bericht zum Archivieren: Fotos, Platten, Drucke, Links und QR-Codes"))}">📄 {e(t("Bericht"))}</summary>'
             f'<div class="orepm"><a href="export/order/{oid}.pdf" target="_blank" rel="noopener">{e(t("Kosten inkl. Drucker"))}</a>'
             f'<a href="export/order/{oid}.pdf?costs=raw" target="_blank" rel="noopener" title="{e(t("Rohkosten: nur Filament + Strom"))}">{e(t("Nur Rohkosten"))}</a>'
+            f'<a href="export/order/{oid}.pdf?costs=both" target="_blank" rel="noopener">{e(t("Roh + inkl. Drucker"))}</a>'
             f'<a href="export/order/{oid}.pdf?prices=0" target="_blank" rel="noopener">{e(t("Ohne Preise"))}</a></div></details>'
             f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'

@@ -92,7 +92,7 @@ def test_links_auftrag_und_modell() -> None:
     store, mid, oid, a, b = _setup()
     html = od.page_order(store, od.order(store, oid))
     assert f"models?q=Ritter#m{mid}" in html  # 🧩 Modell an der Position
-    assert f"export/order/{oid}.pdf" in html and "prices=0" in html and "costs=raw" in html
+    assert f"export/order/{oid}.pdf" in html and "prices=0" in html and "costs=raw" in html and "costs=both" in html
     page = mdl.page_models(store)
     assert f'href="order?id={oid}"' in page and "Ritter für den Spieleabend" in page
     assert f"export/model/{mid}.pdf" in page
@@ -119,7 +119,9 @@ def test_bericht_pdf_auftrag_und_modell() -> None:
     d2 = report.order_data(store, o, img, "http://printlog.local/", prices=False)
     assert not any("€" in v for _k, v in d2["tiles"]) and report.render(d2).startswith(b"%PDF")
     d3 = report.order_data(store, o, img, "http://printlog.local/", raw=True)
-    assert d3["raw"] and d3["sums"]["cost"] < d["sums"]["cost"] + 0.001 and report.render(d3).startswith(b"%PDF")
+    assert d3["money"] == ["raw"] and d3["sums"]["cost"] < d["sums"]["cost"] + 0.001 and report.render(d3).startswith(b"%PDF")
+    d4 = report.order_data(store, o, img, "http://printlog.local/", both=True)
+    assert d4["money"] == ["raw", "cost"] and "raw" in d4["sums"] and report.render(d4).startswith(b"%PDF")
     m = report.model_data(store, mid, img, "http://printlog.local/")
     assert m and m["title"] == "Ritter" and "models?q=Ritter" in m["links"][-1]["url"]
     assert report.render(m).startswith(b"%PDF")
