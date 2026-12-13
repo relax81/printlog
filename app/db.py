@@ -531,6 +531,14 @@ class Store:
             # aus dem die Umstellung „Projekte → Aufträge“ (app/migrate.py) den Auftrag angelegt hat (für Rückgängig)
             self._conn.execute("ALTER TABLE orders ADD COLUMN code TEXT")
             self._conn.execute("ALTER TABLE orders ADD COLUMN from_project INTEGER")
+        if "priority" not in have:
+            # Priorität (1 = 🔥 Eilig, -1 = 💤 Wenn Zeit, leer = normal) und Pause „⏸️ Wartet“ (z. B. auf Filament):
+            # paused_at = seit wann, pause_until = ab welchem Tag es weitergeht (leer = bis von Hand fortgesetzt).
+            # Die Pause endet von selbst am Datum oder sobald ein Druck des Auftrags startet (orders.pause_active)
+            self._conn.execute("ALTER TABLE orders ADD COLUMN priority INTEGER")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN paused_at REAL")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN pause_reason TEXT")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN pause_until TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)

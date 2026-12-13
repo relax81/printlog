@@ -6,6 +6,8 @@
 * Geplant: offene Platten aus offenen Aufträgen (Dauer aus Slicer-Schätzung/früheren Drucken). Sie werden nicht
   gespeichert, sondern bei jedem Aufruf neu hinter den laufenden Druck gereiht: Drucker der Platte (Kalkulation bzw.
   zuletzt gedruckt), sonst der Drucker, der zuerst frei wird. Nie vor „jetzt“; zu spät für das Abholdatum → rot.
+  Reihenfolge: 🔥 Eilig, dann nach Termin, dann ohne Termin (Kunden vor Privatem), 💤 Wenn Zeit zuletzt.
+  ⏸️ Wartet: mit Datum erst ab diesem Tag eingeplant, ohne Datum gar nicht (Hinweis unter dem Zeitstrahl).
 * Tag (0–24 Uhr), Woche (5 Tage zurück bis morgen), Monat (Stunden pro Tag als Kacheln).
 """
 
@@ -131,18 +133,33 @@ def running_end(store: Store, job: dict[str, Any], lv: dict[str, Any] | None, no
     return max(job["start_ts"] + typ, now), src
 
 
-def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, float]]:
-    """Offene Platten aus offenen Aufträgen, fällige zuerst. Dazu: Anzahl ohne Zeitschätzung und geschätzte Minuten
-    der laufenden Auftragsdrucke (Druck-ID → Minuten)."""
+def _plan_order(o: dict[str, Any]) -> tuple[Any, ...]:
+    from . import orders as od
+
+    return (od.prio_rank(o), o.get("due") is None, o.get("due") or "", bool(o.get("private")))
+
+
+def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, float], int]:
+    """Offene Platten aus offenen Aufträgen in Reihenfolge (siehe oben). Dazu: Anzahl ohne Zeitschätzung und
+    geschätzte Minuten der laufenden Auftragsdrucke (Druck-ID → Minuten). Pausierte Aufträge ohne Datum fehlen
+    (Anzahl als viertes Ergebnis), mit Datum tragen sie „nb“ = frühester Start."""
     from . import orders as od
 
     out: list[dict[str, Any]] = []
     missing = 0
+    paused = 0
     job_min: dict[int, float] = {}
-    for o in od.all_orders(store):
-        if o["state"] not in ("open", "running"):
-            continue
-        base = {"oid": o["id"], "order": o.get("title") or t("Auftrag"), "due": o.get("due")}
+    todo_orders = sorted((o for o in od.all_orders(store) if o["state"] in ("open", "running")), key=_plan_order)
+    for o in todo_orders:
+        nb = None
+        if o.get("paused"):
+            nb = _deadline(o.get("pause_until")) if o.get("pause_until") else None
+            if nb is None:
+                paused += 1
+                continue
+            nb -= 86400  # ab Beginn dieses Tages
+        base = {"oid": o["id"], "order": o.get("title") or t("Auftrag"), "due": o.get("due"), "prio": od.prio_rank(o),
+                "nb": nb, "wait": o.get("pause_reason") if nb else None}
         for i in o["items"]:
             pl = i.get("pl")
             if pl:
@@ -180,7 +197,7 @@ def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, floa
             for k in range(n):
                 out.append({**base, "name": i["label"] + (f" ({k + 1}/{n})" if n > 1 else ""), "item": i["label"],
                             "min": m, "printer": printer, "set": None})
-    return out, missing, job_min
+    return out, missing, job_min, paused
 
 
 def _deadline(due: Any) -> float | None:
@@ -208,7 +225,7 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
             keys.append(j["printer"])
     if not keys:
         keys = [k for k in names][:8]
-    plans, missing, item_min = _plan_items(store)
+    plans, missing, item_min, n_paused = _plan_items(store)
 
     rows: dict[str, dict[str, Any]] = {k: {"key": k, "name": names.get(k, k), "color": colors.get(k, "var(--s1)"),
                                            "bars": [], "run": None, "last_end": None, "busy": 0.0, "waiting": 0}
@@ -243,7 +260,9 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
 
     # geplante Platten hinter den laufenden Druck reihen
     count = {k: 0 for k in keys}
-    for p in plans:
+    for p in [p for p in plans if not p.get("nb")] + [p for p in plans if p.get("nb")]:  # Wartende füllen nicht vor
+        if not keys:  # noch kein Drucker bekannt
+            break
         k = p["printer"] if p["printer"] in rows else None
         auto = k is None
         if auto:
@@ -251,6 +270,8 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
         if count[k] >= MAX_PLAN:
             continue
         start = free[k] + (GAP_S if free[k] > now else 0)
+        if p.get("nb"):
+            start = max(start, p["nb"])
         end = start + p["min"] * 60
         free[k] = end
         count[k] += 1
@@ -259,7 +280,8 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
         if plan:
             rows[k]["bars"].append({"kind": "plan", "s": start, "e": end, "name": p["name"], "item": p["item"],
                                     "order": p["order"], "oid": p["oid"], "auto": auto, "due": p.get("due"),
-                                    "late": bool(dl and end > dl), "min": p["min"]})
+                                    "late": bool(dl and end > dl), "min": p["min"], "prio": p.get("prio", 1),
+                                    "wait": p.get("wait"), "nb": p.get("nb")})
 
     # Auslastung im sichtbaren Zeitraum (nur Vergangenheit)
     past_end = min(t1, now)
@@ -280,6 +302,7 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
         steps.append((ts, n))
     total = sum(r["busy"] for r in rows.values())
     return {"rows": list(rows.values()), "t0": t0, "t1": t1, "now": now, "steps": steps, "missing": missing,
+            "paused": n_paused,
             "pct": total / span / max(len(rows), 1) * 100 if past_end > t0 else None,
             "running": sum(1 for r in rows.values() if r["run"])}
 
@@ -356,6 +379,12 @@ def _pop(b: dict[str, Any], r: dict[str, Any], now: float) -> str:
         head += f' · {e(t("geplant"))}</div>'
         body = (f'<div>{e(t("Auftrag"))}: {e(b["order"])} · {e(b["item"])}</div>'
                 f'<div>~{e(_when(b["s"], now))} – ~{e(_when(b["e"], now))} ({e(_dur(b["e"] - b["s"]))})</div>')
+        if b.get("prio") == 0:
+            body += f'<div class="bad">{e(t("🔥 Eilig"))}</div>'
+        elif b.get("prio") == 2:
+            body += f'<div class="m">{e(t("💤 Wenn Zeit"))}</div>'
+        if b.get("wait"):
+            body += f'<div class="wait">⏸️ {e(t("Wartet auf {x}", x=b["wait"]))} · {e(t("ab {d}", d=fmt_date(b["nb"], "dm")))}</div>'
         if b["auto"]:
             body += f'<div class="m">{e(t("Kein Drucker festgelegt: der zuerst freie."))}</div>'
         if b["late"]:
@@ -497,6 +526,9 @@ def _grid(d: dict[str, Any], rng: str, t0d: date, n_days: int, today: date) -> s
     note = ""
     if d["missing"]:
         note = (f'<p class="muted tl-note">{e(tn(d["missing"], "{n} offene Platte hat noch keine Zeitschätzung und fehlt hier.", "{n} offene Platten haben noch keine Zeitschätzung und fehlen hier."))}</p>')
+    if d.get("paused"):
+        note += (f'<p class="tl-note tl-wait">⏸️ {e(tn(d["paused"], "{n} Auftrag wartet ohne Datum und ist nicht eingeplant.", "{n} Aufträge warten ohne Datum und sind nicht eingeplant."))} '
+                 f'<a href="orders">{e(t("Zu den Aufträgen"))}</a></p>')
     legend = (f'<div class="tl-leg"><span><i></i>{e(t("gedruckt"))}</span><span><i class="run"></i>{e(t("läuft"))}</span>'
               f'<span class="tlp"><i class="plan"></i>{e(t("geplant"))}</span><span class="tlp"><i class="plan late"></i>{e(t("zu spät"))}</span>'
               f'<span><i class="cancel"></i>{e(t("abgebrochen"))}</span><span><i class="defect"></i>{e(t("Fehldruck"))}</span></div>')
@@ -593,7 +625,7 @@ TL_CSS = """<style>
 .tl-leg i.plan.late{border-color:var(--bad)}
 .tl-leg i.cancel{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--s2) 45%,transparent) 0 3px,transparent 3px 6px);border:1px solid color-mix(in srgb,var(--s2) 60%,transparent)}
 .tl-leg i.defect{box-shadow:inset 0 -3px 0 var(--bad)}
-.tl-note{margin:8px 0 0;font-size:13px}
+.tl-note{margin:8px 0 0;font-size:13px}.tl-wait,.tl-pop .wait{color:var(--warn);font-weight:600}
 .tl-pop{position:absolute;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);
  padding:10px 12px;width:270px;max-width:calc(100vw - 24px);font-size:13.5px;line-height:1.45}
 .tl-pop b{font-size:14.5px}.tl-pop .m{color:var(--muted)}.tl-pop .bad{color:var(--bad);font-weight:600}

@@ -100,6 +100,8 @@ def _full(store: Store, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
         o["items"] = by_order.get(o["id"], [])
         o["state"] = _state(store, o)
         o["work_rate"] = rate
+        o["private"] = is_private(o)
+        o["paused"] = o["state"] in ("open", "running") and pause_active(o)
     return orders
 
 
@@ -539,6 +541,58 @@ def save_order(store: Store, oid: int, **f: Any) -> None:
         ids = [r[0] for r in store._conn.execute(
             "SELECT j.id FROM jobs j JOIN order_items i ON i.id = j.order_item_id WHERE i.order_id = ?", (oid,))]
         store.assign_customer(ids, allowed["customer_id"])
+
+
+# ---- Privat, Priorität, Pause ------------------------------------------------------
+
+PRIO = {1: N_("🔥 Eilig"), 0: N_("Normal"), -1: N_("💤 Wenn Zeit")}
+
+
+def is_private(o: dict[str, Any]) -> bool:
+    """Privat = ohne Kunde (z. B. für den Vorrat) oder Kunde mit „Keine Abrechnung“ (Eigenbedarf). Ein 🎁 Geschenk
+    folgt seinem Kunden: an einen echten Kunden bleibt es bei den Kunden."""
+    return not o.get("customer_id") or bool(o.get("customer_nobill"))
+
+
+def prio_rank(o: dict[str, Any]) -> int:
+    """Sortierstufe: 0 = 🔥 Eilig, 1 = normal, 2 = 💤 Wenn Zeit."""
+    p = o.get("priority") or 0
+    return 0 if p > 0 else 2 if p < 0 else 1
+
+
+def pause_active(o: dict[str, Any], today: date | None = None) -> bool:
+    """⏸️ Wartet: gesetzt und noch nicht vorbei. Endet von selbst am Tag „ab“ oder sobald ein Druck des Auftrags
+    nach dem Pausieren gestartet ist (dann ist das Material offenbar da)."""
+    since = o.get("paused_at")
+    if not since:
+        return False
+    until = o.get("pause_until")
+    if until:
+        try:
+            if date.fromisoformat(str(until)[:10]) <= (today or date.today()):
+                return False
+        except ValueError:
+            pass
+    return not any((j.get("start_ts") or 0) > since for i in o.get("items") or [] for j in i.get("jobs") or [])
+
+
+def set_priority(store: Store, oid: int, prio: int) -> None:
+    val = 1 if prio > 0 else -1 if prio < 0 else None
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET priority = ? WHERE id = ?", (val, oid))
+
+
+def set_pause(store: Store, oid: int, reason: Any = None, until: Any = None) -> None:
+    """Auftrag pausieren (⏸️ Wartet), Grund frei (vorbelegt „Filament“), optional ab welchem Tag es weitergeht."""
+    why = str(reason or "").strip()[:60] or t("Filament")
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET paused_at = ?, pause_reason = ?, pause_until = ? WHERE id = ?",
+                            (time.time(), why, _due(until), oid))
+
+
+def resume(store: Store, oid: int) -> None:
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET paused_at = NULL, pause_reason = NULL, pause_until = NULL WHERE id = ?", (oid,))
 
 
 def add_item(store: Store, oid: int, model_id: int | None, name: str | None, qty: int, **extra: Any) -> int:
@@ -1448,8 +1502,58 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
         foot += f'<div class="ofoot">{" · ".join(bits)}</div>'
     title = e(o.get("title") or "")
     who = who_label(o)
-    return (f'<a class="ocard {o["state"]}" href="order?id={o["id"]}"><div class="oh"><b>{e(who)}</b>'
-            f'<span class="sp"></span>{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}{pos}{foot}</a>')
+    flag = flag_menu(o, "orders") if o["state"] in ("open", "running") else ""
+    cls = o["state"] + (" priv" if o.get("private") else "") + (" hi" if prio_rank(o) == 0 else "") + (" paused" if o.get("paused") else "")
+    gift = f'<span class="opri gift">{e(t("🎁 Geschenk"))}</span>' if o.get("gift") and o["state"] in ("open", "running") else ""
+    href = f"order?id={o['id']}"
+    return (f'<div class="ocard {cls}" data-href="{href}"><div class="oh"><b><a href="{href}">{e(who)}</a></b>'
+            f'<span class="sp"></span>{gift}{flag}{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}'
+            f'{pause_strip(o, "orders")}{pos}{foot}</div>')
+
+
+def _prio_pill(o: dict[str, Any]) -> str:
+    r = prio_rank(o)
+    if r == 1:
+        return ""
+    return f'<span class="opri {"hi" if r == 0 else "lo"}">{e(t(PRIO[1 if r == 0 else -1]))}</span>'
+
+
+def flag_menu(o: dict[str, Any], back: str) -> str:
+    """Pille 🔥/💤 (bei normal ein dezentes ⚑) mit Menü: Priorität in drei Stufen und ⏸️ Wartet (Grund, ab Datum)."""
+    act = f"orders/{o['id']}/flag"
+    hid = f'<input type="hidden" name="back" value="{e(back)}">'
+    cur = o.get("priority") or 0
+    hints = {1: t("zuerst drucken"), 0: t("nach Termin"), -1: t("füllt Lücken")}
+    opts = "".join(f'<button name="prio" value="{v}" class="o{" on" if cur == v else ""}">{e(t(PRIO[v]))}<small>{e(hints[v])}</small></button>'
+                   for v in (1, 0, -1))
+    if o.get("paused"):
+        pause = (f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="resume">'
+                 f'<button class="o go">▶ {e(t("Weiter"))}<small>{e(t("Pause beenden"))}</small></button></form>')
+    else:
+        pause = (f'<form method="post" action="{act}" class="oflp">{hid}<input type="hidden" name="do" value="pause">'
+                 f'<label>{e(t("Wartet auf"))}<input name="reason" value="{e(t("Filament"))}" maxlength="60"></label>'
+                 f'<label>{e(t("ab (optional)"))}<input type="date" name="until"></label>'
+                 f'<button class="btn sm owait">⏸️ {e(t("Pausieren"))}</button></form>')
+    summ = _prio_pill(o) or f'<span class="opri none" title="{e(t("Priorität / Pause"))}">⚑</span>'
+    return (f'<details class="oflg"><summary aria-label="{e(t("Priorität / Pause"))}">{summ}</summary><div class="oflm">'
+            f'<div class="h">{e(t("Priorität"))}</div><form method="post" action="{act}">{hid}<input type="hidden" name="do" value="prio">{opts}</form>'
+            f'<div class="h">{e(t("⏸️ Wartet"))}</div>{pause}</div></details>')
+
+
+def pause_strip(o: dict[str, Any], back: str) -> str:
+    """Gut sichtbarer Streifen „⏸️ Wartet auf Filament · ab 17.12.“ mit ▶ Weiter."""
+    if not o.get("paused"):
+        return ""
+    txt = t("Wartet auf {x}", x=o.get("pause_reason") or t("Filament"))
+    if o.get("pause_until"):
+        try:
+            d = date.fromisoformat(str(o["pause_until"])[:10])
+            txt += " · " + t("ab {d}", d=fmt_date(datetime(d.year, d.month, d.day), "dm"))
+        except ValueError:
+            pass
+    return (f'<div class="opause"><span>⏸️ <b>{e(txt)}</b></span><form method="post" action="orders/{o["id"]}/flag">'
+            f'<input type="hidden" name="back" value="{e(back)}"><input type="hidden" name="do" value="resume">'
+            f'<button class="btn sm">▶ {e(t("Weiter"))}</button></form></div>')
 
 
 def _custlist(store: Store) -> str:
@@ -1514,7 +1618,13 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
                   for k, v in cols.items())
     board = ""
     for k, v in cols.items():
-        cards = "".join(_card(o, names) for o in v)
+        v.sort(key=prio_rank)  # 🔥 Eilig nach oben, 💤 Wenn Zeit nach unten, sonst wie bisher nach Termin
+        mine = [o for o in v if not o.get("private")]
+        priv = [o for o in v if o.get("private")]
+        cards = "".join(_card(o, names) for o in mine)
+        if priv:
+            cards += (f'<div class="oprivh" title="{e(t("Ohne Kunde oder Kunde mit „Keine Abrechnung“"))}">🏠 {e(t("Privat"))} <i>{len(priv)}</i></div>'
+                      + "".join(_card(o, names) for o in priv))
         extra = ""
         if k == "open":
             extra = f'<a class="oadd" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a>'
@@ -1525,7 +1635,7 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
             cards = f'<p class="muted oempty">{e(t("Nichts hier."))}</p>'
         board += (f'<div class="ocol{" on" if k == first else ""}" data-k="{k}"><h3><span class="d" style="background:{colors[k]}"></span>'
                   f'{e(t(STATES[k]))}<i>{len(v)}</i></h3>{cards}{extra}</div>')
-    intro = e(t("Ein Auftrag ist das, was ein Kunde bestellt hat, mit einer oder mehreren Positionen. Ordne Drucke zu, dann zählt printlog die Stück mit; sind alle gedruckt, geht es mit einem Tipp in die Abrechnung."))
+    intro = e(t("Ein Auftrag ist das, was ein Kunde bestellt hat, mit einer oder mehreren Positionen. Ordne Drucke zu, dann zählt printlog die Stück mit; sind alle gedruckt, geht es mit einem Tipp in die Abrechnung. Über ⚑ an der Karte: 🔥 Eilig, 💤 Wenn Zeit oder ⏸️ Wartet (z. B. auf Filament)."))
     body = (f'{head}<p class="muted ointro">{intro}</p><div class="oseg">{seg}</div><div class="oboard">{board}</div>')
     return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}</style>{body}', BOARD_JS)
 
@@ -1594,6 +1704,9 @@ BOARD_JS = r"""
 document.querySelectorAll('.oseg button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.oseg button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.ocol').forEach(c=>c.classList.toggle('on',c.dataset.k===b.dataset.k))});
+document.querySelectorAll('.ocard[data-href]').forEach(c=>c.addEventListener('click',ev=>{
+  if(ev.target.closest('a,details,form,button,input'))return;location.href=c.dataset.href}));
+document.addEventListener('click',ev=>{document.querySelectorAll('details.oflg[open]').forEach(d=>{if(!d.contains(ev.target))d.open=false})});
 """
 
 
@@ -1792,7 +1905,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<div class="orepm">{raw_link}<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
             f'<input type="hidden" name="do" value="delete"><button class="btn lnk danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div></details></span></div>'
-            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div></div>')
+            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
+            f'{pause_strip(o, f"order?id={oid}")}')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
 
@@ -2626,6 +2740,33 @@ CSS = """
 .ocard.running{box-shadow:inset 3px 0 0 var(--run)}.ocard.done{box-shadow:0 0 0 2px color-mix(in srgb,var(--ok) 55%,transparent)}
 .ocard .oh{display:flex;gap:8px;align-items:baseline}.ocard .oh b{font-size:15px}.ocard .oh .sp{flex:1}
 .ocard .ot{color:var(--muted);font-size:13px;margin:1px 0 6px}
+.ocard[data-href]{cursor:pointer}.ocard .oh b a{color:inherit;text-decoration:none}
+.opri{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap;display:inline-block}
+.opri.hi{background:color-mix(in srgb,var(--bad) 18%,var(--card));color:var(--bad)}
+.opri.lo{background:var(--line);color:var(--muted)}
+.opri.gift{background:color-mix(in srgb,#e0739a 18%,var(--card));color:#d0507f}
+.opri.none{color:var(--muted);background:none;padding:0 4px;font-size:14px;opacity:.55}.oflg:hover .opri.none,.oflg[open] .opri.none{opacity:1}
+.ocard.hi{box-shadow:inset 3px 0 0 var(--bad)}
+.ocard.priv{background:color-mix(in srgb,var(--card) 60%,var(--bg));border-style:dashed}.ocard.priv .oh b{color:var(--muted)}
+.ocard.paused{border:2px solid var(--warn);box-shadow:none}
+.oprivh{display:flex;align-items:center;gap:8px;margin:14px 4px 8px;font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.oprivh:after{content:"";flex:1;height:1px;background:var(--line)}
+.oprivh i{font-style:normal;background:var(--line);color:var(--fg);border-radius:999px;padding:1px 7px;font-size:11.5px;letter-spacing:0}
+.oflg{position:relative;display:inline-block}.oflg>summary{list-style:none;cursor:pointer}.oflg>summary::-webkit-details-marker{display:none}
+.oflm{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;
+ box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:230px;text-align:left;font-weight:400;letter-spacing:0;text-transform:none}
+.oflm .h{font-size:12px;color:var(--muted);padding:6px 10px 4px;font-weight:600}
+.oflm form{margin:0}.oflm button.o{display:flex;width:100%;gap:8px;align-items:center;border:0;background:none;color:var(--fg);
+ padding:8px 10px;border-radius:8px;font:600 14px inherit;cursor:pointer;text-align:left}
+.oflm button.o small{color:var(--muted);font-weight:400;font-size:12px;margin-left:auto}
+.oflm button.o:hover{background:var(--bg)}.oflm button.o.on{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.oflp{display:flex;flex-direction:column;gap:6px;padding:2px 10px 8px}.oflp label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.oflp input{width:100%;box-sizing:border-box}
+.btn.owait{background:var(--warn);color:#fff;border-color:var(--warn)}
+.opause{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:6px 0 8px;padding:7px 8px 7px 11px;border-radius:9px;
+ background:color-mix(in srgb,var(--warn) 22%,var(--card));color:var(--warn);font-size:13.5px;border-left:4px solid var(--warn)}
+.opause b{font-weight:800}.opause form{margin:0}.opause .btn{white-space:nowrap}
+.odh+.opause{margin:10px 0 4px;font-size:15px;padding:10px 12px 10px 14px}
 .opos{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}
 .opos img,.opos .oph{width:30px;height:30px;border-radius:7px;object-fit:cover;background:var(--bg)}
 .oph{display:grid;place-items:center;font-size:15px;border:1px dashed var(--line);box-sizing:border-box}

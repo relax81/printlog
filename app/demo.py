@@ -494,6 +494,7 @@ def _orders(store: Store, cust_ids: list[int], pid: int | None, now: float, L: A
             od.add_item(store, oid, others[0], None, 6)
             used.add(others[0])
         od.add_deposit(store, oid, 10.0, now - 2 * 86400, L(("bar", "cash")))  # Anzahlung vor „Zur Abrechnung“
+        od.set_priority(store, oid, 1)  # 🔥 Eilig
     # 2) Offen: drei Aufträge mit Termin, einer mit Freitext
     open_first: list[tuple[int, int]] = []  # (Position, Modell) des ersten Eintrags je offenem Auftrag
     for k, (cid, title, due, qty) in enumerate(zip(billing[1:4], (("Dezember-Bestellung", "December order"), ("Geschenke", "Gifts"),
@@ -509,6 +510,16 @@ def _orders(store: Store, cust_ids: list[int], pid: int | None, now: float, L: A
             od.add_item(store, oid, ms[1], None, 1)
         if k == 2:
             od.add_item(store, oid, None, L(("Halter Akkuschrauber (Modell suchen)", "Drill holder (find a model)")), 2)
+        if k == 1:  # ⏸ wartet auf Filament, geht übermorgen weiter
+            od.set_pause(store, oid, L(("Filament Weiß", "White filament")), day(2))
+    # Privat: Eigenbedarf für einen Kunden mit „Keine Abrechnung“, 💤 Wenn Zeit
+    own = [c for c in cust_ids if (store.customer(c) or {}).get("no_billing")]
+    if own:
+        oid = od.create_order(store, own[0], L(("Werkstatt-Wand", "Workshop wall")), None, None, None)
+        ms = [r["model_id"] for r in top if r["model_id"] not in used][:1]
+        if ms:
+            od.add_item(store, oid, ms[0], None, 4)
+        od.set_priority(store, oid, -1)
     # Glocke: ein fertiger Druck passt zu zwei offenen Aufträgen
     same = [i for i, m in open_first if open_first and m == open_first[0][1]]
     if len(same) > 1:
