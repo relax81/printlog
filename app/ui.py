@@ -426,9 +426,9 @@ def version_footer() -> str:
     return f'<footer class="ver">{" · ".join(parts)}</footer>'
 
 
-def page_head(title: str, right: str = "") -> str:
-    """Titelzeile einer Listen-Seite: Titel links, Knöpfe/Filter rechts (überall gleich)."""
-    return f'<div class="phead"><h1>{e(title)}</h1><span class="sp"></span>{right}</div>'
+def page_head(title: str, right: str = "", mid: str = "") -> str:
+    """Titelzeile einer Listen-Seite: Titel links (``mid`` gleich daneben), Knöpfe/Filter rechts (überall gleich)."""
+    return f'<div class="phead"><h1>{e(title)}</h1>{mid}<span class="sp"></span>{right}</div>'
 
 
 def gear(active: str) -> str:

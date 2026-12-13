@@ -328,3 +328,30 @@ def accessory_photo(path: Path, kind: str, seed: int) -> None:
     bg.paste(layer, (0, 0), layer)
     bg = Image.blend(bg, ImageChops.add(bg, _noise(W, H), scale=1.0, offset=-128), 0.25)
     bg.save(path, "JPEG", quality=84)
+
+
+def idea_cover(path: Path, shape: str, colors: list[str], qty: int, seed: int, top: tuple[int, int, int],
+               bottom: tuple[int, int, int], aspect: tuple[int, int] = (4, 3)) -> None:
+    """Vorschaubild einer Idee wie ein Modellbild auf MakerWorld: Modell mit Schatten vor weichem Verlauf."""
+    w = 720
+    h = int(w * aspect[1] / aspect[0])
+    bg = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(bg)
+    for y in range(h):
+        k = y / h
+        d.line([(0, y), (w, y)], fill=tuple(int(top[i] * (1 - k) + bottom[i] * k) for i in range(3)))
+    glow = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(glow).ellipse([w * .15, -h * .3, w * .85, h * .55], fill=60)
+    bg = Image.composite(Image.new("RGB", (w, h), (255, 255, 255)), bg, glow.filter(ImageFilter.GaussianBlur(w / 8)))
+    m = render(plate(shape, colors, qty, seed), 900, margin=0.12).convert("RGBA")
+    box = m.getbbox()
+    if box:
+        m = m.crop(box)
+    s = min(w * 0.72 / m.width, h * 0.66 / m.height)
+    m = m.resize((max(1, int(m.width * s)), max(1, int(m.height * s))), Image.Resampling.LANCZOS)
+    x, y = (w - m.width) // 2, int((h - m.height) * 0.56)
+    sh = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(sh).ellipse([x + m.width * .08, y + m.height * .78, x + m.width * .92, y + m.height * 1.04], fill=90)
+    bg = Image.composite(Image.new("RGB", (w, h), (0, 0, 0)), bg, sh.filter(ImageFilter.GaussianBlur(18)))
+    bg.paste(m, (x, y), m)
+    bg.save(path, quality=86)

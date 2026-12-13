@@ -10,6 +10,7 @@ from typing import Any
 from . import bulkpay as _bulkpay
 from . import payhist as _payhist
 from . import extras as _extras
+from . import ideas as _ideas
 from . import orders as _orders
 from . import timeline as _tl
 from .costing import parse_materials
@@ -415,7 +416,8 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
     body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}{_tl.CSS}{BDG_CSS}{ACT_CSS}'
             f'.tlpills{{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}}.tlpills .bdg{{font-size:12px}}</style>{head}<div class="rvk">{kp}</div>'
-            f'<div class="cg" style="align-items:start">{_orders.customer_card(store, cid)}{oft}</div><div class="cg">'
+            f'<div class="cg" style="align-items:start"><div style="display:grid;gap:12px;align-content:start">'
+            f'{_orders.customer_card(store, cid)}{_ideas.customer_box(store, cid)}</div>{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'
             f'<div class="card"><h3>{t("Filament")}</h3>{mat}</div>{credit_card}</div>'
             f'{history}'

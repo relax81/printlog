@@ -18,7 +18,7 @@ for n in desk:
     save(im, n)
 for n in ['failed-print', 'failed-print-stats', 'project-list', 'project-detail', 'assign-customer', 'split-list', 'split-detail', 'split-dialog', 'stock',
           'work-accessories', 'accessory-picker', 'accessory-inventory', 'hints', 'models', 'locations', 'accessory-item', 'location',
-          'orders', 'order-detail', 'order-plates', 'order-shared', 'pay-all', 'calc']:
+          'orders', 'order-detail', 'order-plates', 'order-shared', 'pay-all', 'calc', 'ideas', 'idea-detail']:
     if os.path.exists(f'{src}/{n}.png'):
         im = Image.open(f'{src}/{n}.png').convert('RGB')
         save(trim_bottom(im) if n in ('project-detail', 'stock', 'hints', 'locations', 'accessory-item', 'location', 'orders', 'order-detail', 'calc') else im, n)

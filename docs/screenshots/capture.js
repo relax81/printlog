@@ -153,6 +153,10 @@ const hdr = { 'Accept-Language': lang };
   await p.fill('.kurlin', 'https://makerworld.com/en/models/1-demo'); await p.click('.kfetch');
   await p.waitForSelector('.kcmp tbody tr[data-k]'); await p.waitForTimeout(700);
   await p.screenshot({ path: `${out}/calc.png`, fullPage: true });
+  // Ideen: Galerie + Detail-Dialog einer Idee mit Kunden
+  await shot('ideas', 'ideas', { h: 1000 });
+  await p.click('.ic:has(.ik) .im'); await p.waitForTimeout(500);
+  await p.screenshot({ path: `${out}/idea-detail.png` });
   // phone
   const ph = await b.newContext({ ...devices['iPhone 13'], locale: lang === 'de' ? 'de-DE' : lang, colorScheme: scheme, extraHTTPHeaders: hdr });
   await ph.addInitScript(init);

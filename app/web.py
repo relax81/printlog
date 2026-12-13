@@ -28,6 +28,7 @@ from . import version
 from . import extras as zk
 from . import models as mdl
 from . import migrate as _migrate
+from . import ideas as _ideas
 from . import orders as od
 from . import parts as _parts
 from . import plates as pl
@@ -1420,6 +1421,108 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         iid = od.add_item(store, new, None, name, qty, **f)
         _apply_calc(iid, d)
         raise web.HTTPSeeOther(f"../order?id={new}")
+
+    # ---- Ideen (Merkliste) -------------------------------------------------------
+
+    def _upload(form: Any) -> bytes | None:
+        up = form.get("image")
+        if up is None or not hasattr(up, "file"):
+            return None
+        raw = up.file.read(_ideas.MAX_IMAGE + 1)
+        return raw if raw and len(raw) <= _ideas.MAX_IMAGE else None
+
+    async def _idea_link(request: web.Request, url: str) -> dict[str, Any]:
+        """Link lesen und Bild holen (im Demo-Modus ohne Netz: Beispielwerte, kein Bild)."""
+        session = request.config_dict.get("session")
+        info = await _ideas.read_link(session, url, demo=demo)
+        info["image"] = None
+        if info.get("image_url") and not demo:
+            info["image"] = await _ideas.fetch_image(session, info["image_url"], image_dir, f"idea-{secrets.token_hex(6)}")
+        return info
+
+    def _idea_fields(form: Any) -> dict[str, Any]:
+        return {"title": str(form.get("title") or ""), "note": str(form.get("note") or ""), "tags": str(form.get("tags") or ""),
+                "cust": [int(c) for c in form.getall("cust", []) if str(c).isdigit()]}
+
+    @routes.get("/ideas")
+    async def ideas_page(request: web.Request) -> web.Response:
+        q = request.query
+        cid = q.get("c")
+        return _html(_ideas.page(store, q.get("tag") or None, int(cid) if cid and cid.isdigit() else None,
+                                 "cust" if q.get("sort") == "cust" else "new", bool(q.get("archiv")), q.get("m") != "0"))
+
+    @routes.get("/ideas/share")
+    async def ideas_share(request: web.Request) -> web.Response:
+        """Ziel von „Teilen → printlog“ (Android, installierte App): Link aus url/text holen, Merken-Dialog öffnen."""
+        q = request.query
+        url = od.clean_url(q.get("url")) or _ideas.url_in(q.get("text")) or _ideas.url_in(q.get("title")) or ""
+        title = str(q.get("title") or "").strip()
+        if title and _ideas.url_in(title):
+            title = ""
+        raise web.HTTPSeeOther("../ideas?" + urlencode({"add": url, "t": title[:200]}))
+
+    @routes.post("/ideas/add")
+    async def ideas_add(request: web.Request) -> web.Response:
+        form = await request.post()
+        f = _idea_fields(form)
+        url = od.clean_url(form.get("url")) or ""
+        info = await _idea_link(request, url) if url else {"title": None, "data": None, "image": None}
+        img = info.get("image")
+        raw = _upload(form)
+        if raw:
+            img = await in_thread(_ideas.save_image, raw, image_dir, f"idea-{secrets.token_hex(6)}") or img
+        title = f["title"].strip() or info.get("title") or url or t("Idee")
+        iid = _ideas.add(store, url or None, title, img, info.get("data"), f["note"], f["tags"], f["cust"])
+        if str(form.get("do")) == "order":
+            oid = _ideas.to_order(store, iid)
+            raise web.HTTPSeeOther(f"../order?id={oid}")
+        raise web.HTTPSeeOther(f"../ideas?open={iid}")
+
+    @routes.post("/ideas/{iid:\\d+}")
+    async def ideas_edit(request: web.Request) -> web.Response:
+        iid = int(request.match_info["iid"])
+        it = _ideas.get(store, iid)
+        if not it:
+            raise web.HTTPNotFound(text=t("Idee nicht gefunden"))
+        form = await request.post()
+        do = str(form.get("do") or "save")
+        if do == "delete":
+            _ideas.delete(store, iid, image_dir)
+            raise web.HTTPSeeOther("../ideas?archiv=1")
+        if "title" in form:
+            f = _idea_fields(form)
+            upd: dict[str, Any] = {"title": f["title"], "note": f["note"], "tags": f["tags"]}
+            url = od.clean_url(form.get("url")) or ""
+            if url != (it.get("url") or ""):
+                upd["url"] = url or None
+                if url:
+                    info = await _idea_link(request, url)
+                    upd["calc"] = info.get("data") or (it.get("data") if (it.get("data") or {}).get("manual") else None)
+                    if info.get("image") and not it.get("image"):
+                        upd["image"] = info["image"]
+            if not (it.get("data") and not it["data"].get("manual")) and "calc" not in upd:
+                mins, grams = od.parse_minutes(form.get("minutes")), parse_num(form.get("grams"))
+                man = _ideas.manual_data(mins, grams)
+                upd["calc"] = man if man else None
+            raw = _upload(form)
+            if raw:
+                img = await in_thread(_ideas.save_image, raw, image_dir, f"idea-{secrets.token_hex(6)}")
+                if img:
+                    upd["image"] = img
+            _ideas.update(store, iid, **{k: v for k, v in upd.items() if k != "calc"})
+            if "calc" in upd:
+                with store._lock, store._conn:
+                    store._conn.execute("UPDATE ideas SET calc = ? WHERE id = ?",
+                                        (json.dumps(upd["calc"], ensure_ascii=False) if upd["calc"] else None, iid))
+            _ideas.set_customers(store, iid, f["cust"])
+        if do == "order" and it["state"] == "open":
+            oid = _ideas.to_order(store, iid)
+            raise web.HTTPSeeOther(f"../order?id={oid}")
+        if do in ("gone", "open"):
+            _ideas.update(store, iid, state=do)
+            raise web.HTTPSeeOther("../ideas")
+        back = "../ideas" + ("?archiv=1" if it["state"] != "open" else "")
+        raise web.HTTPSeeOther(back)
 
     @routes.get("/orders")
     async def orders_page(request: web.Request) -> web.Response:
