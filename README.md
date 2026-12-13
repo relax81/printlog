@@ -295,7 +295,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   printlog installed as an app (Chrome menu → *Install app*, not just *Add to home screen*; Chrome only installs real
   apps over HTTPS – on plain http in the home network set the printlog address under `chrome://flags` →
   *Insecure origins treated as secure*), **Share → printlog** from the MakerWorld app or browser; on desktop drag the
-  *💡 → printlog* bookmark button (in the add dialog) to the bookmarks bar.
+  *💡 → printlog* bookmark button (in the add dialog) to the bookmarks bar; it sends title, picture and
+  print data straight from the open page, so it also works when MakerWorld blocks printlog's own request (clicking it
+  again on the same model fills in what an idea is missing).
 - **Slicer file** – the most precise source for an estimate: in the calculator (and under *Estimate and cost* of an item)
   choose 📄 *Slicer file* or drop the file onto it. Best is the sliced file from Bambu Studio or OrcaSlicer (**.gcode.3mf**,
   *File → Export*): per plate printlog reads print time, filaments (type, colour, grams per slot), the plate name, the
@@ -1086,7 +1088,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   installiert (Chrome-Menü → *App installieren*, nicht nur *Zum Startbildschirm*; echte Apps installiert Chrome nur über
   HTTPS – bei http im Heimnetz die printlog-Adresse unter `chrome://flags` → *Insecure origins treated as secure*
   eintragen), **Teilen → printlog** aus der MakerWorld-App oder dem Browser; am PC den Lesezeichen-Knopf
-  *💡 → printlog* (im Merken-Dialog) in die Lesezeichenleiste ziehen.
+  *💡 → printlog* (im Merken-Dialog) in die Lesezeichenleiste ziehen; er schickt Titel, Bild und Druckdaten direkt
+  aus der geöffneten Seite mit und klappt deshalb auch, wenn MakerWorld den Abruf durch printlog blockiert (nochmal
+  auf demselben Modell anklicken ergänzt, was einer Idee fehlt).
 - **Slicer-Datei** – die genaueste Quelle für eine Schätzung: im Rechner (und unter *Schätzung und Kosten* einer Position)
   📄 *Slicer-Datei* wählen oder die Datei hineinziehen. Am besten die geslicte Datei aus Bambu Studio oder OrcaSlicer
   (**.gcode.3mf**, *Datei → Exportieren*): pro Platte liest printlog Druckzeit, Filamente (Typ, Farbe, Gramm pro Fach), den
