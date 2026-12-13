@@ -156,6 +156,12 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the project, and saving there brings you back to the order. *Costs in detail* lives in *Billing* too.
   After billing, the order shows the same prints and costs as its project (prints added to the project count too, with a
   timeline), and *Work & accessories* of the project can be edited right on the order.
+- **Projects → orders** – *Settings → Data & backup → Projects → orders* turns every project without an order into an
+  order (same customer and title, one item per model, billed through the project). It shows a preview first, makes a safety
+  backup when you click *Switch now*, and *Undo* removes those orders again; payments, hand-overs, photos and costs are not
+  touched. Afterwards a project opens its order (the project page stays reachable via *⋯ → Open billing row*), grouping
+  prints via *Select* creates an order right away, and every order has its own **PL number** (billed: the project's),
+  so search and QR codes find it.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -909,6 +915,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Zahlung, Übergabe und Aufteilung wie am Projekt; nach dem Speichern bleibst du auf dem Auftrag. *Kosten im Detail* liegt ebenfalls dort.
   Nach der Abrechnung zeigt der Auftrag dieselben Drucke und Kosten wie sein Projekt (auch dort hinzugefügte Drucke, mit
   Zeitleiste), und *Arbeit & Zubehör* des Projekts lässt sich direkt am Auftrag bearbeiten.
+- **Projekte → Aufträge** – *Einstellungen → Daten & Backup → Projekte → Aufträge* macht aus jedem Projekt ohne Auftrag
+  einen Auftrag (gleicher Kunde und Titel, eine Position pro Modell, abgerechnet über das Projekt). Erst kommt eine Vorschau,
+  beim Klick auf *Jetzt umstellen* legt printlog eine Sicherung an, und *Rückgängig machen* entfernt diese Aufträge wieder;
+  Zahlungen, Übergaben, Fotos und Kosten bleiben unberührt. Danach öffnet ein Projekt seinen Auftrag (die Projektseite
+  bleibt über *⋯ → Abrechnungszeile öffnen* erreichbar), *Auswählen → Zusammenfassen* legt gleich einen Auftrag an, und
+  jeder Auftrag hat eine eigene **PL-Nummer** (abgerechnet: die des Projekts), die Suche und QR-Codes finden.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)

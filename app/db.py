@@ -504,6 +504,11 @@ class Store:
             self._conn.execute("ALTER TABLE orders ADD COLUMN post_min REAL")
             self._conn.execute("ALTER TABLE orders ADD COLUMN post_once INTEGER")
             self._conn.execute("ALTER TABLE orders ADD COLUMN work_moved INTEGER")
+        if "code" not in have:
+            # PL-Nummer des Auftrags (abgerechnet: die seines Projekts, siehe orders.code_of); from_project = Projekt-ID,
+            # aus dem die Umstellung „Projekte → Aufträge“ (app/migrate.py) den Auftrag angelegt hat (für Rückgängig)
+            self._conn.execute("ALTER TABLE orders ADD COLUMN code TEXT")
+            self._conn.execute("ALTER TABLE orders ADD COLUMN from_project INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
@@ -529,6 +534,7 @@ class Store:
 
     def _code_taken(self, code: str) -> bool:
         return bool(self._conn.execute("SELECT 1 FROM jobs WHERE code = ?", (code,)).fetchone()
+                    or self._conn.execute("SELECT 1 FROM orders WHERE code = ?", (code,)).fetchone()
                     or self._conn.execute("SELECT 1 FROM trash WHERE json_extract(data, '$.code') = ?", (code,)).fetchone())
 
     def new_code(self) -> str:
@@ -544,6 +550,9 @@ class Store:
         for job_id in ids:
             self._conn.execute("UPDATE jobs SET code = ? WHERE id = ?", (self.new_code(), job_id))
         n = len(ids)
+        for (oid,) in self._conn.execute("SELECT id FROM orders WHERE code IS NULL ORDER BY id").fetchall():
+            self._conn.execute("UPDATE orders SET code = ? WHERE id = ?", (self.new_code(), oid))
+            n += 1
         for table in ("accessories", "locations"):
             for (rid,) in self._conn.execute(f"SELECT id FROM {table} WHERE code IS NULL ORDER BY id").fetchall():
                 self._conn.execute(f"UPDATE {table} SET code = ? WHERE id = ?", (self.new_item_code(table), rid))
@@ -565,6 +574,14 @@ class Store:
         if not code:
             return None
         row = self._conn.execute("SELECT id FROM jobs WHERE code = ?", (code,)).fetchone()
+        return row[0] if row else None
+
+    def find_order_code(self, text: str | None) -> int | None:
+        """Auftrags-ID zu einer PL-Nummer, die ein Auftrag selbst trägt (noch nicht abgerechnet)."""
+        code = parse_code(text)
+        if not code:
+            return None
+        row = self._conn.execute("SELECT id FROM orders WHERE code = ?", (code,)).fetchone()
         return row[0] if row else None
 
     # ---- Schreiben -------------------------------------------------------

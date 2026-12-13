@@ -27,6 +27,7 @@ from . import slicer as _slicer
 from . import version
 from . import extras as zk
 from . import models as mdl
+from . import migrate as _migrate
 from . import orders as od
 from . import parts as _parts
 from . import plates as pl
@@ -309,6 +310,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         saved = request.query.get("saved")
         if request.query.get("split") == "0":
             saved = "nosplit"
+        if job.get("kind") == "project" and not request.query.get("raw"):
+            po = od.order_of_project(store, job["id"])  # Projekt gehört zu einem Auftrag: dort ist alles beisammen
+            if po:
+                raise web.HTTPSeeOther(f"order?id={po['id']}")
         return _html(page_job(store, job, saved))
 
     @routes.get("/go")
@@ -324,6 +329,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             return web.json_response({"id": job_id})
         if job_id:
             raise web.HTTPSeeOther(f"job?id={job_id}")
+        oid = store.find_order_code(q)  # PL-Nummer eines noch nicht abgerechneten Auftrags
+        if oid:
+            raise web.HTTPSeeOther(f"order?id={oid}")
         raise web.HTTPSeeOther("./?" + urlencode({"q": q}) if q else "./")
 
     @routes.get("/export/quittung.png")
@@ -455,7 +463,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def settings(request: web.Request) -> web.Response:
         live = await _live_states(ha_state, store)
         q = request.query
-        data_msg = {k: q[k] for k in ("restored", "reset") if archive.safety_path(data_dir, q.get(k, ""))}
+        data_msg = {k: q[k] for k in ("restored", "reset", "migrated") if archive.safety_path(data_dir, q.get(k, ""))}
+        if q.get("unmigrated", "").isdigit():
+            data_msg["unmigrated"] = q["unmigrated"]
         return _html(page_settings(store, q.get("saved"), q.get("logo"), live, q.get("pmsg"),
                                    archive.safety_files(data_dir), data_msg))
 
@@ -694,6 +704,20 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         async with busy:
             safety = await in_thread(archive.reset, store, image_dir, data_dir, scope == "all")
         raise web.HTTPSeeOther(f"settings?reset={quote(safety)}#backup")
+
+    @routes.post("/orders-migrate")
+    async def orders_migrate(request: web.Request) -> web.Response:
+        """Umstellung „Projekte → Aufträge“: do=apply (vorher automatische Sicherung) oder do=undo."""
+        form = await request.post()
+        if form.get("do") not in ("apply", "undo"):
+            raise web.HTTPSeeOther("settings#backup")
+        async with busy:
+            if form.get("do") == "undo":
+                n = await in_thread(_migrate.undo, store)
+                raise web.HTTPSeeOther(f"settings?unmigrated={n}#backup")
+            safety = await in_thread(archive.safety_backup, store, image_dir, data_dir, "vor-umstellung")
+            await in_thread(_migrate.apply, store)
+        raise web.HTTPSeeOther(f"settings?migrated={quote(safety.name)}#backup")
 
     @routes.get("/stats")
     async def stats(request: web.Request) -> web.Response:
@@ -2148,6 +2172,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                                    quantity=int(q) if q.isdigit() and int(q) > 0 else None, into=into)
         if pid is None:
             raise web.HTTPBadRequest()
+        if into is None and _migrate.active(store):  # nach der Umstellung wird ein neues Projekt gleich ein Auftrag
+            oid = _migrate.to_order(store, pid, mark=False)
+            if oid:
+                return web.json_response({"ok": True, "id": pid, "order": oid})
         return web.json_response({"ok": True, "id": pid})
 
     @routes.post("/api/projects/{job_id:\\d+}/add")
