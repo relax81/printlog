@@ -123,8 +123,10 @@ def _settled(store: Store, job: dict[str, Any], customer_id: int | None = None) 
     if job.get("project_id"):
         job = store.get(job["project_id"]) or job
     if job.get("split"):
-        mine = [x for x in store.shares([job["id"]]).get(job["id"], [])
-                if customer_id and x.get("customer_id") == customer_id and x.get("share_kind") != "out"]
+        shares = [x for x in store.shares([job["id"]]).get(job["id"], []) if x.get("share_kind") != "out"]
+        if not customer_id:  # Auftrag ohne festen Kunden (z. B. aus einem aufgeteilten Projekt): alle Kundenanteile zählen
+            return all(_settled(store, x) for x in shares if x.get("customer_id"))
+        mine = [x for x in shares if x.get("customer_id") == customer_id]
         return bool(mine) and all(_settled(store, x) for x in mine)
     if not has_billing(job):
         return True
@@ -1365,7 +1367,8 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
             bits.append(f'<b class="calc">{fmt_num(price, 2, "€")}</b>')
         foot += f'<div class="ofoot">{" · ".join(bits)}</div>'
     title = e(o.get("title") or "")
-    return (f'<a class="ocard {o["state"]}" href="order?id={o["id"]}"><div class="oh"><b>{e(o.get("customer_name") or t("ohne Kunde"))}</b>'
+    who = o.get("customer_name") or (t("aufgeteilt") if (o.get("billed") or {}).get("split") else t("ohne Kunde"))
+    return (f'<a class="ocard {o["state"]}" href="order?id={o["id"]}"><div class="oh"><b>{e(who)}</b>'
             f'<span class="sp"></span>{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}{pos}{foot}</a>')
 
 
@@ -1457,7 +1460,7 @@ def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> 
                      *(h for _, h, _ in links)]).casefold()
     return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}{nph}</span>'
             f'<span class="oatxt"><b>{e(o.get("title") or "–")}</b>'
-            f'<small>{when} · {e(o.get("customer_name") or t("ohne Kunde"))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
+            f'<small>{when} · {e(o.get("customer_name") or (t("aufgeteilt") if (o.get("billed") or {}).get("split") else t("ohne Kunde")))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
             f'{_arch_link_html(o, links)}'
             f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
 
@@ -1688,6 +1691,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         meta.append(f'<a href="customer?id={o["customer_id"]}">{e(o.get("customer_name") or "")}</a>')
         if o.get("customer_margin"):
             meta.append(f'<span class="calc">{e(t("+{p} %", p=fmt_input(o["customer_margin"])))}</span>')
+    elif (o.get("billed") or {}).get("split"):
+        meta.append(e(t("aufgeteilt")))
     else:
         meta.append(e(t("ohne Kunde")))
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
