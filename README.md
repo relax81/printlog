@@ -292,7 +292,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   customers with *No billing*, or via *Hide price*). Optionally link customers who are **eyeing** an idea, add tags and a
   note; filter by tag or customer, sort by customer, search. **→ Order** turns an idea into an order with the estimate,
   archived ideas stay findable. The customer page shows a box *👀 Eyeing*. Adding from elsewhere: on Android, with
-  printlog installed as an app, **Share → printlog** from the MakerWorld app or browser; on desktop drag the
+  printlog installed as an app (Chrome menu → *Install app*, not just *Add to home screen*; Chrome only installs real
+  apps over HTTPS – on plain http in the home network set the printlog address under `chrome://flags` →
+  *Insecure origins treated as secure*), **Share → printlog** from the MakerWorld app or browser; on desktop drag the
   *💡 → printlog* bookmark button (in the add dialog) to the bookmarks bar.
 - **Slicer file** – the most precise source for an estimate: in the calculator (and under *Estimate and cost* of an item)
   choose 📄 *Slicer file* or drop the file onto it. Best is the sliced file from Bambu Studio or OrcaSlicer (**.gcode.3mf**,
@@ -1081,7 +1083,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   verknüpfen, die mit einer Idee **liebäugeln**, dazu Tags und Notiz; filtern nach Tag oder Kunde, nach Kunde
   sortieren, suchen. **→ Auftrag** macht aus der Idee einen Auftrag mit Schätzung, erledigte Ideen bleiben im Archiv.
   Auf der Kundenseite steht ein Kasten *👀 Liebäugelt mit*. Von unterwegs: unter Android, mit printlog als App
-  installiert, **Teilen → printlog** aus der MakerWorld-App oder dem Browser; am PC den Lesezeichen-Knopf
+  installiert (Chrome-Menü → *App installieren*, nicht nur *Zum Startbildschirm*; echte Apps installiert Chrome nur über
+  HTTPS – bei http im Heimnetz die printlog-Adresse unter `chrome://flags` → *Insecure origins treated as secure*
+  eintragen), **Teilen → printlog** aus der MakerWorld-App oder dem Browser; am PC den Lesezeichen-Knopf
   *💡 → printlog* (im Merken-Dialog) in die Lesezeichenleiste ziehen.
 - **Slicer-Datei** – die genaueste Quelle für eine Schätzung: im Rechner (und unter *Schätzung und Kosten* einer Position)
   📄 *Slicer-Datei* wählen oder die Datei hineinziehen. Am besten die geslicte Datei aus Bambu Studio oder OrcaSlicer

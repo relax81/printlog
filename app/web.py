@@ -2371,6 +2371,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             headers={"Content-Type": "application/manifest+json"},
         )
 
+    @routes.get("/sw.js")
+    async def service_worker(_req: web.Request) -> web.Response:
+        # Minimaler Service Worker: macht printlog in Chrome/Android als echte App installierbar
+        # (Voraussetzung für „Teilen → printlog“). Kein Cache, alles geht wie bisher ans Netz.
+        js = ("self.addEventListener('install',()=>self.skipWaiting());\n"
+              "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));\n"
+              "self.addEventListener('fetch',()=>{});\n")
+        return web.Response(text=js, content_type="application/javascript",
+                            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
     @routes.get("/favicon.ico")
     async def favicon(_req: web.Request) -> web.StreamResponse:
         return web.FileResponse(STATIC_DIR / "favicon-32.png", headers={"Content-Type": "image/png"})
