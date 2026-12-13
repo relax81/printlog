@@ -1,6 +1,6 @@
 {
- "number": 139,
- "commit": "fadf444",
- "date": 1797198016,
- "subject": "Make printlog installable as an Android app for the share target (#139)"
+ "number": 140,
+ "commit": "fa19001",
+ "date": 1797198393,
+ "subject": "Keep text size fixed in Samsung Internet (text-size-adjust) (#140)"
 }
