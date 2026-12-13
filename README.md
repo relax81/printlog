@@ -147,6 +147,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   internal receipt image and the label of the billed project, and always the report; pills below it switch between its four variants, the last choice is
   remembered (on a phone via the share sheet, otherwise as a download). *Print again* and *Delete* sit behind **⋯**. A billed project shows a
   **📋 order** chip that leads back to its order.
+- **Order page tabs** – an order has the tabs *Overview* (items, assigned prints, billing step), *Billing*, *Work* and
+  *Photos*. Before billing, *Billing* holds the deposit; afterwards the same final price, payment, handover and split boxes as
+  the project, and saving there brings you back to the order. *Costs in detail* lives in *Billing* too.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -875,6 +878,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Kunden, Bon intern und Etikett des abgerechneten Projekts, immer mit dem Bericht; Pillen darunter wechseln zwischen seinen vier Varianten, die letzte Wahl
   bleibt gemerkt (am Handy über das Teilen-Menü, sonst als Download). *Nochmal drucken* und *Löschen* liegen hinter **⋯**. Ein abgerechnetes Projekt
   zeigt einen Chip **📋 Auftrag**, der zurück zu seinem Auftrag führt.
+- **Tabs am Auftrag** – ein Auftrag hat die Tabs *Übersicht* (Positionen, zugeordnete Drucke, Abrechnen), *Abrechnung*,
+  *Arbeit* und *Fotos*. Vor der Abrechnung steht unter *Abrechnung* die Anzahlung, danach dieselben Kästen für Endpreis,
+  Zahlung, Übergabe und Aufteilung wie am Projekt; nach dem Speichern bleibst du auf dem Auftrag. *Kosten im Detail* liegt ebenfalls dort.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)

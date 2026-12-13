@@ -2298,4 +2298,7 @@ EN: dict[str, str] = {
     '{n} Fehldrucke': '{n} failed prints',
     'noch nicht gedruckt, Werte geschätzt': 'not printed yet, estimated values',
     'Modell nicht gefunden': 'Model not found',
+    'Zahlung und Übergabe': 'Payment and handover',
+    'Hier gibt es nichts abzurechnen: ohne Kunde, Eigenbedarf oder Fehldruck.': 'Nothing to bill here: no customer, own use or failed print.',
+    'Endpreis, Zahlung und Übergabe gibt es hier, sobald du „Zur Abrechnung“ gewählt hast (Übersicht, unten).': 'Final price, payment and handover appear here once you choose “To billing” (Overview, at the bottom).',
 }
