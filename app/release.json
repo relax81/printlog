@@ -1,6 +1,6 @@
 {
- "number": 133,
- "commit": "ff21de9",
- "date": 1797142923,
- "subject": "Bill all-stock orders cleanly: single-plate stock, one stock entry, 📦 Stock label (#133)"
+ "number": 134,
+ "commit": "20099b2",
+ "date": 1797143678,
+ "subject": "Drop the word \"project\" from the UI, one order question in the bell, one print-again dialog (#134)"
 }
