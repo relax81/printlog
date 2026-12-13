@@ -443,6 +443,54 @@ def item_of_job(store: Store, job: dict[str, Any]) -> dict[str, Any] | None:
     return dict(r) if r else None
 
 
+def running_estimate(store: Store, job: dict[str, Any]) -> dict[str, Any] | None:
+    """Geschätzte Kosten eines Drucks, solange er läuft (echte Werte gibt es erst am Druckende).
+
+    Kommt aus dem Auftrag, dem der Druck zugeordnet ist: Platte(n) des Drucks aus der Kalkulation bzw. Slicer-Datei
+    (Gramm, Filamente, Druckzeit), gerechnet mit dem Drucker, auf dem er wirklich läuft. Ohne erkennbare Platte die
+    Werte der Position (Freitext) oder der einzigen Platte. None, wenn nichts bekannt ist."""
+    if job.get("kind") or job.get("cost_total") is not None or job.get("state") == "done":
+        return None
+    item = item_of_job(store, job)
+    if not item:
+        return None
+    plates = _plates.plates_of(store, item)
+    nums = [p["plate"] for p in plates]
+    pick: list[int] = []
+    if plates:
+        cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
+        if cols and (len(cols) == 1 or same_file(item.get("slicer_file"), job.get("gcode_file"))):
+            pick = cols
+        if not pick:
+            g = guess_plate(store, {**item, "pl": {"plates": plates}}, job)
+            pick = [g] if g else []
+        if not pick and len(plates) == 1:
+            pick = nums
+    calc = _calc.stored(item)
+    on = _calc.on_plates(calc) if calc else []
+    rows: list[dict[str, Any]] = []
+    for n in pick:
+        if 0 < n <= len(on):  # Platte aus der Kalkulation (Slicer-Datei, MakerWorld …): echte Filamente
+            rows.append({**on[n - 1], "on": True, "printer": job.get("printer"), "n": None})
+        else:
+            p = next(x for x in plates if x["plate"] == n)
+            if p.get("min") or p.get("g"):
+                rows.append({"minutes": p.get("min"), "fil": [{"type": "PLA", "grams": p.get("g") or 0}]})
+    if not pick and (item.get("est_min") or item.get("est_g")):
+        rows.append({"minutes": item.get("est_min"), "fil": [{"type": "PLA", "grams": item.get("est_g") or 0}]})
+    if not rows:
+        return None
+    q = _calc.quote(store, {"plates": rows, "printer": job.get("printer")})
+    sel = next((r for r in q["rows"] if r["key"] == job.get("printer")), None)
+    if sel is None:  # Drucker (noch) ohne Kennzahlen: nur Filament sicher
+        sel = {"energy": None, "printer": None, "filament": q["filament"], "total": q["filament"]}
+    names = [next((p["name"] for p in plates if p["plate"] == n), "") for n in pick]
+    return {"total": sel["total"], "energy": sel["energy"], "printer": sel["printer"], "filament": sel["filament"],
+            "grams": q["grams"] or None, "minutes": q["minutes"] or None,
+            "plates": [x for x in names if x] if len(plates) > 1 else [],
+            "src": "slicer" if item.get("slicer_file") else "calc"}
+
+
 def counts(store: Store) -> dict[str, int]:
     out = {k: 0 for k in STATES}
     for o in all_orders(store):

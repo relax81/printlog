@@ -1886,6 +1886,7 @@ DETAIL_CSS = SHARE_CSS + """
 .kp small{display:block;color:var(--muted);font-size:13px;line-height:1.3}.kp small.rk{font-size:12px;margin-top:1px;opacity:.85;white-space:normal}.kp small.rks{margin-top:0;font-weight:600}
 .kp.main{border-color:var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent)}
 .kp.main b{color:var(--accent);font-size:32px}
+.kp.kpest{border-style:dashed}.kp.kpest b{opacity:.85}.kp .ap{font-style:normal;font-size:.6em;opacity:.7;margin-right:4px}
 .prices{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .pr{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .pr:last-child{border-bottom:0}.pr b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -2564,12 +2565,36 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     per = (t("wird nach dem Druck berechnet") if total is None
            else t("{v} pro Stück", v=fmt_num(total / qty, 2, "€")) if qty > 1 else t("für den ganzen Druck"))
     xk = extra_kpis(job)
-    kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(total, 2, "€")}</b><small>{per}</small>'
-            f'{raw_line(job) if total is not None else ""}</div>'
-            f'<div class="kp"><span>{t("⚡ Strom")}</span><b>{fmt_num(job["cost"], 2, "€")}</b><small>{fmt_num(job["kwh"], 3, "kWh")}</small></div>'
-            f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(job.get("cost_filament"), 2, "€")}</b><small>{fmt_num(grams, 1, "g")}</small></div>'
-            f'<div class="kp"><span>{t("🖨 Drucker")}</span><b>{fmt_num(job.get("cost_printer"), 2, "€")}</b><small>{t("Abschr. + Wartung")}</small></div>') + xk
-    price_rows, more = margin_rows(store, job, qty, work)
+    # Läuft der Druck noch, gibt es echte Kosten erst am Ende: bis dahin die Schätzung aus dem Auftrag
+    # (Slicer-Datei/Kalkulation der Platte, mit dem Drucker gerechnet, auf dem er läuft), klar als „≈ Schätzung“.
+    est = _orders.running_estimate(store, job) if total is None else None
+    if est:
+        est_note = t("Schätzung aus der Slicer-Datei") if est["src"] == "slicer" else t("Schätzung aus der Kalkulation")
+        if est["plates"]:
+            est_note += " · " + ", ".join(est["plates"])
+        est_tip = e(t("Geschätzt, solange der Druck läuft. Nach dem Druck stehen hier die echten Kosten."))
+
+        def ekp(label: str, v: float | None, sub: str, main: bool = False) -> str:
+            return (f'<div class="kp{" main" if main else ""} kpest" title="{est_tip}"><span>{label}</span>'
+                    f'<b>{'<i class="ap">≈</i>' + fmt_num(v, 2, "€") if v is not None else "–"}</b><small>{sub}</small></div>')
+
+        mins = est["minutes"]
+        kpis = (ekp(t("Gesamtkosten"), est["total"] + work if est["total"] is not None else None, e(est_note), True)
+                + ekp(t("⚡ Strom"), est["energy"], t("geschätzt") + (f' · {fmt_hours(mins / 60)}' if mins else ""))
+                + ekp(t("🧵 Filament"), est["filament"], "≈ " + fmt_num(est["grams"], 1, "g") if est["grams"] else t("geschätzt"))
+                + ekp(t("🖨 Drucker"), est["printer"], t("Abschr. + Wartung"))) + xk
+        price_rows, more = margin_rows(store, {**job, "cost_total": est["total"]}, qty, work)
+        price_rows = price_rows.replace("<b>", "<b>≈ ")
+        more = more.replace("<b>", "<b>≈ ")
+        if price_rows:
+            price_rows += f'<p class="muted wnote">{t("≈ geschätzt, solange der Druck läuft")}</p>'
+    else:
+        kpis = (f'<div class="kp main"><span>{t("Gesamtkosten")}</span><b>{fmt_num(total, 2, "€")}</b><small>{per}</small>'
+                f'{raw_line(job) if total is not None else ""}</div>'
+                f'<div class="kp"><span>{t("⚡ Strom")}</span><b>{fmt_num(job["cost"], 2, "€")}</b><small>{fmt_num(job["kwh"], 3, "kWh")}</small></div>'
+                f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(job.get("cost_filament"), 2, "€")}</b><small>{fmt_num(grams, 1, "g")}</small></div>'
+                f'<div class="kp"><span>{t("🖨 Drucker")}</span><b>{fmt_num(job.get("cost_printer"), 2, "€")}</b><small>{t("Abschr. + Wartung")}</small></div>') + xk
+        price_rows, more = margin_rows(store, job, qty, work)
     price_rows += more + profit_rows(job, qty)
     if not price_rows:
         price_rows = f'<p class="muted" style="margin:6px 0 0">{t("Keine Margen eingestellt (Einstellungen).")}</p>'
