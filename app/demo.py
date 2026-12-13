@@ -165,6 +165,12 @@ class DemoHA:
             return {"state": "idle" if "a1mini" in entity_id else "running"}
         if entity_id.endswith("_energy"):
             return {"state": "248.61"}
+        if entity_id.endswith("_remaining_time"):  # Restzeit der beiden laufenden Demo-Drucke (Zeitstrahl)
+            return {"state": "190" if "h2s" in entity_id else "85", "attributes": {"unit_of_measurement": "min"}}
+        if entity_id.endswith("_print_progress"):
+            return {"state": "46" if "h2s" in entity_id else "61"}
+        if entity_id.endswith("_end_time"):
+            return {"state": "unknown"}
         if "_tray_" in entity_id:
             return {"state": "PLA Basic"}
         return {"state": "on"}
@@ -370,8 +376,8 @@ def _fresh(store: Store, now: float) -> None:
             "customer_id", "fresh", "quantity", "split"}
     row = {c: v for c, v in k.items() if c not in skip and v is not None}
     f = 3.8
-    start = now - 5 * 3600
     dur = ((k.get("end_ts") or 0) - (k.get("start_ts") or 0)) * f
+    start = min(now - 5 * 3600, now - dur - 1800)  # fertig, nicht in der Zukunft
     row.update(start_ts=start, end_ts=start + dur, final_ts=start + dur + 300, printer_start_ts=start, model_state="auto",
                quantity=k.get("quantity"))
     for key in ("weight_g", "filament_g", "cost_total", "cost_filament", "cost", "kwh", "cost_printer"):
@@ -810,7 +816,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
                 cursor = end + rnd.uniform(6, 45) * 60
                 if datetime.fromtimestamp(cursor).hour >= 23 or datetime.fromtimestamp(cursor).hour < 6:
                     break
-            busy[p["key"]] = cursor
+            busy[p["key"]] = min(cursor, now)  # früh am Morgen erzeugt: nichts in die Zukunft legen
         day += timedelta(days=1)
 
     # Status, Strom, Kosten

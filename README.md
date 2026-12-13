@@ -343,6 +343,17 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   `print_bed_type` and `bed_target_temperature` sensors and also show on the print page. **Income and profit**: revenue, paid, open, own costs, profit
   and gifts, a chart revenue = own costs + profit and a table per customer.
 - **Calendar** with the prints, hours, costs and thumbnails of each day.
+- **Printer timeline** – *Calendar → Printers* shows one row per printer on a shared time axis (day, week or month), so
+  you see at a glance which printers are busy, when they finish and where there are gaps. Printed jobs are solid bars
+  (cancelled ones hatched, failed prints with a red edge), a running print shows its progress and *done ~15:35* (end
+  time from `…_end_time`/`…_remaining_time` of the Bambu Lab integration, otherwise from earlier prints of the same model
+  or the order estimate), and a red line marks *now*. A row *All printers* on top shows how many printers ran at the
+  same time, and each printer gets its utilisation in percent. Open plates of open orders appear as dashed bars, queued
+  behind the running print on their printer (from the estimate, otherwise the one that last printed the plate, otherwise
+  the first free printer). They are never stored: if you print a plate on another printer, it moves there and the rest
+  moves up. A printer that is idle while plates wait says *idle · 2 plates waiting*; a plate that would finish after the
+  order's due date gets a red edge. *Planned* hides them. The week runs from five days back to tomorrow; the month shows
+  the hours per day as tiles. The page reloads every minute while something is printing.
 - **Data & backup** in the settings: full backup as one **ZIP** (database, photos, logo, all settings) to download and restore,
   **CSV export** (Excel-friendly), a scheduled **backup** to a mounted folder and a guarded **reset**.
 
@@ -1091,6 +1102,18 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Säulen pro Tag, Woche oder Monat (automatisch nach Länge) und optional der **Vergleich mit dem Vorjahr** unter den
   Kennzahlen sowie bei Umsatz und Gewinn. Der Zeitraum steht in der Adresse, bleibt also beim Neuladen und lässt sich merken.
 - **Kalender** mit Drucken, Stunden, Kosten und Vorschaubildern pro Tag.
+- **Drucker-Zeitstrahl** – *Kalender → Drucker* zeigt eine Zeile pro Drucker auf einer gemeinsamen Zeitachse (Tag, Woche
+  oder Monat). So siehst du auf einen Blick, welche Drucker laufen, wann sie fertig sind und wo Lücken sind. Gedruckte
+  Drucke sind volle Balken (abgebrochene schraffiert, Fehldrucke mit rotem Strich), ein laufender Druck zeigt seinen
+  Fortschritt und „fertig ~15:35“ (Ende aus `…_end_time`/`…_remaining_time` der Bambu-Lab-Integration, sonst aus früheren
+  Drucken desselben Modells oder der Auftragsschätzung), eine rote Linie markiert „jetzt“. Oben zeigt „Alle Drucker“, wie
+  viele gleichzeitig liefen, und jeder Drucker bekommt seine Auslastung in Prozent. Offene Platten offener Aufträge
+  erscheinen gestrichelt und reihen sich hinter den laufenden Druck ihres Druckers (aus der Schätzung, sonst der, auf dem
+  die Platte zuletzt lief, sonst der zuerst freie). Gespeichert wird dabei nichts: Druckst du eine Platte auf einem anderen
+  Drucker, wandert sie dorthin und der Rest rückt nach. Steht ein Drucker still, obwohl Platten warten, steht dort
+  „frei · 2 Platten warten“; wird eine Platte erst nach dem Abholdatum fertig, bekommt sie einen roten Rand. „Geplantes“
+  blendet sie aus. Die Woche reicht von fünf Tagen zurück bis morgen, der Monat zeigt die Stunden pro Tag als Kacheln.
+  Solange etwas druckt, lädt die Seite jede Minute neu.
 - **Daten & Backup** in den Einstellungen: Komplettsicherung als ein **ZIP** (Datenbank, Fotos, Logo, alle Einstellungen) zum
   Herunterladen und Wiedereinspielen, **CSV-Export** (Excel-tauglich), geplantes **Backup** in einen eingehängten Ordner und
   abgesichertes **Zurücksetzen**.
