@@ -45,8 +45,9 @@ def _setup():
 def test_vor_der_abrechnung_nur_bericht() -> None:
     store, oid = _setup()
     page = od.page_order(store, od.order(store, oid))
-    urls = [x[2] for x in _exports(page)]
-    assert all(u.startswith(f"export/order/{oid}.pdf") for u in urls) and len(urls) == 4
+    items = _exports(page)
+    assert len(items) == 1 and items[0][2] == f"export/order/{oid}.pdf"  # ein Eintrag „Bericht“ …
+    assert [v[0] for v in items[0][6]] == ["full", "raw", "both", "noprice"]  # … mit vier Varianten als Pillen
     assert 'data-nostatus="1"' in page  # ohne Bon kein Häkchen „Bezahlt/Übergeben mit drauf“
     assert "SHARE_JS" not in page and "navigator.share" in page
     # Nochmal drucken und Löschen liegen hinter „⋯“
@@ -63,13 +64,14 @@ def test_nach_der_abrechnung_bon_etikett_bericht() -> None:
     assert f"export/{target}/bon-kunde.png" in urls and f"export/{target}/bon-intern.png" in urls
     assert f"export/{target}/etikett.png" in urls
     assert f"export/{target}/kosten.pdf" not in urls  # dafür gibt es den Bericht
-    assert f"export/order/{oid}.pdf?prices=0" in urls
+    rep = items[-1]
+    assert rep[2] == f"export/order/{oid}.pdf" and len(items) == 4
     # „ohne Preise“ darf im Diskret-Modus bleiben, die Varianten mit Preisen nicht
-    flags = {x[2]: x[5] for x in items}
-    assert flags[f"export/order/{oid}.pdf?prices=0"] == 0 and flags[f"export/order/{oid}.pdf"] == 1
+    flags = {v[2]: v[4] for v in rep[6]}
+    assert flags[f"export/order/{oid}.pdf?prices=0"] == 0 and flags[f"export/order/{oid}.pdf?costs=raw"] == 1 and rep[5] == 0
     assert 'data-nostatus' not in page
     code = store.get(target)["code"]
-    assert any(code in x[3] and x[3].endswith(".pdf") for x in items)  # Dateiname mit PL-Nummer
+    assert all(code in v[3] and v[3].endswith(".pdf") for v in rep[6])  # Dateiname mit PL-Nummer
 
     # Rückweg: das Projekt zeigt seinen Auftrag
     proj = pages.page_project(store, store.get(target), None)
@@ -78,3 +80,4 @@ def test_nach_der_abrechnung_bon_etikett_bericht() -> None:
 
 def test_share_js_haengt_parameter_an_vorhandene_abfrage() -> None:
     assert "u.includes('?')?'&':'?'" in pages.SHARE_JS
+    assert "pl_share_var" in pages.SHARE_JS and ".vp.on" in pages.SHARE_CSS

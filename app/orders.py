@@ -1607,16 +1607,14 @@ def share_button(o: dict[str, Any]) -> str:
     billed = o.get("billed") if o.get("state") in ("billed", "archived") else None
     ref = {"id": f"A{oid}", "task_name": o.get("title") or t("Auftrag"), "code": (billed or {}).get("code")}
     pdf = "application/pdf"
-    rep = t("Fotos, Platten, Drucke, Links und QR-Codes")
-    extra = [
-        (t("📄 Bericht · Kosten inkl. Drucker"), rep, f"export/order/{oid}.pdf", file_name(ref, "bericht", "pdf"), pdf, 1),
-        (t("📄 Bericht · nur Rohkosten"), t("Filament + Strom, ohne Drucker"), f"export/order/{oid}.pdf?costs=raw",
-         file_name(ref, "bericht_roh", "pdf"), pdf, 1),
-        (t("📄 Bericht · Roh + inkl. Drucker"), t("beide Spalten nebeneinander"), f"export/order/{oid}.pdf?costs=both",
-         file_name(ref, "bericht_beides", "pdf"), pdf, 1),
-        (t("📄 Bericht · ohne Preise"), t("zum Weitergeben, ohne Kosten und Preise"), f"export/order/{oid}.pdf?prices=0",
-         file_name(ref, "bericht_ohne_preise", "pdf"), pdf, 0),
+    url = f"export/order/{oid}.pdf"
+    variants = [  # [Schlüssel, Pille, Adresse, Dateiname, intern (im Diskret-Modus aus)]
+        ["full", t("inkl. Drucker"), url, file_name(ref, "bericht", "pdf"), 1],
+        ["raw", t("Roh"), url + "?costs=raw", file_name(ref, "bericht_roh", "pdf"), 1],
+        ["both", t("Beides"), url + "?costs=both", file_name(ref, "bericht_beides", "pdf"), 1],
+        ["noprice", t("Ohne Preise"), url + "?prices=0", file_name(ref, "bericht_ohne_preise", "pdf"), 0],
     ]
+    extra = [(t("📄 Bericht"), t("Fotos, Platten, Drucke, Links und QR-Codes"), url, file_name(ref, "bericht", "pdf"), pdf, 0, variants)]
     return _share_button(billed, extra, pdf=False)
 
 

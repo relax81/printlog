@@ -1847,6 +1847,9 @@ SHARE_CSS = """
 .actmenu.share .chk{display:flex;align-items:center;gap:8px;padding:8px 6px 2px;font-size:13px;font-weight:600;cursor:pointer}
 .actmenu.share .chk input{width:18px;height:18px;margin:0}
 .actmenu.share .hint{padding:2px 6px;color:var(--muted);font-size:12px}
+.actmenu.share .vseg{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.actmenu.share .vp{flex:1;text-align:center;white-space:nowrap;padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12.5px;font-weight:600}
+.actmenu.share .vp.on{background:var(--accent);border-color:var(--accent);color:#fff}
 """
 
 DETAIL_CSS = SHARE_CSS + """
@@ -2402,7 +2405,15 @@ SHARE_JS = """
      pl.onclick=e3=>e3.stopPropagation();pl.append(pb,document.createTextNode(' '+_t("Zubehör und Arbeit auf dem Kunden-Bon")))}
    items.forEach(it=>{if(it[5]&&priv)return;const x=document.createElement('button');x.type='button';
      const l=document.createElement('span');l.textContent=it[0];const s=document.createElement('small');s.textContent=it[1];
-     x.append(l,s);x.onclick=e2=>{e2.stopPropagation();run(x,it,cb.checked,pb&&pb.checked)};m.appendChild(x)});
+     x.append(l,s);
+     // Varianten (z. B. Bericht): Pillen im Eintrag, die gewählte merkt sich der Browser
+     let cur=null;const vs=(it[6]||[]).filter(v=>!(v[4]&&priv));
+     if(vs.length){let k='';try{k=localStorage.getItem('pl_share_var')||''}catch(_){}cur=vs.find(v=>v[0]===k)||vs[0];
+       const seg=document.createElement('span');seg.className='vseg';
+       vs.forEach(v=>{const p=document.createElement('span');p.className='vp'+(v===cur?' on':'');p.textContent=v[1];p.setAttribute('role','radio');
+         p.onclick=e3=>{e3.stopPropagation();cur=v;try{localStorage.setItem('pl_share_var',v[0])}catch(_){}
+           seg.querySelectorAll('.vp').forEach(q=>q.classList.toggle('on',q===p))};seg.appendChild(p)});x.appendChild(seg)}
+     x.onclick=e2=>{e2.stopPropagation();run(x,cur?[it[0],it[1],cur[2],cur[3],it[4]]:it,cb.checked,pb&&pb.checked)};m.appendChild(x)});
    if(!b.dataset.nostatus)m.appendChild(cl);if(pl)m.appendChild(pl);
    if(priv){const n=document.createElement('small');n.className='hint';n.textContent=_t("Diskret-Modus: interne Varianten ausgeblendet");m.appendChild(n)}
    document.body.appendChild(m);const rc=b.getBoundingClientRect();
