@@ -172,3 +172,20 @@ def test_modelle_seite_gehoert_zu() -> None:
     assert 'class="mproj open"' in html and "1 passend" in html and f'id="m{store.get(lone)["model_id"]}"' not in html
     html = mdl.page_models(store)
     assert html.index('id="m' + str(store.get(lone)["model_id"]) + '"') < html.index(f'id="p{pid}"')  # neuestes zuerst
+
+
+def test_neu_gedruckt_auftrag_vorschlag_in_einer_auswahl() -> None:
+    """„Zum Projekt?“ steckt jetzt in der Auftragsauswahl der Karte „Neu gedruckt“ (eine Frage statt zwei)."""
+    from app import fresh
+
+    store = _store()
+    t0 = time.time() - 2 * 86400
+    store.set_setting("projhints_since", f"{t0:.0f}")
+    pid, _, _ = _project(store, t0)
+    more = _job(store, "Figur hat", t0 + 86400)
+    mdl.recognize(store, more, IMG)
+    ph.check_pending(store)
+    html, warn = fresh._order_field(store, store.get(more))
+    assert '<option value="proj" selected>' in html and "Brick-Figur" in html and 'name="proj"' not in html and warn
+    fresh.apply(store, more, {"order_item": "proj"})
+    assert store.get(more)["project_id"] == pid and store.get(more)["proj_hint"] == ""

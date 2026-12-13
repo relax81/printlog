@@ -155,7 +155,7 @@ def test_stueck_an_projekt() -> None:
     store.update(j, cost_total=20.0)
     assert round(store.get(pid)["cost_total"], 2) == 12.0
     html = page_job(store, store.get(j), None)
-    assert "Set" in html and "über das Projekt" in html
+    assert "Set" in html and "über den Auftrag" in html
     # Aus dem Projekt lösen → zurück in den Vorrat
     store.remove_from_project(share["id"])
     assert store.get(share["id"]) is None and store.stock(store.get(j))["units"] == 8
@@ -251,7 +251,7 @@ def test_aus_vorrat_in_projekt() -> None:
     assert any(r.get("pid") == pid and r["qty"] == 2 for r in split_config(store, jj)["rows"])
     assert stock_for_project(store, store.get(pid)) == []
     # Projekt nicht in Projekt, unbekanntes Projekt
-    assert store.give(j, None, 1, project_id=999999) == "Projekt nicht gefunden"
+    assert store.give(j, None, 1, project_id=999999) == "Auftrag nicht gefunden"
     p2 = store.create_project([_job(store, kundin, "Y")], name="P2")
     store.set_split(p2, [{"customer_id": andere, "qty": 1}])
     assert store.give(p2, None, 1, project_id=pid) is not None and not isinstance(store.give(p2, None, 1, project_id=pid), int)

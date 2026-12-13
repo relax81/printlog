@@ -94,7 +94,7 @@ def check_pending(store: Store) -> list[str]:
         store.update(j["id"], proj_hint=str(m[0]) if m else "")
         if m:
             p = store.get(m[0]) or {}
-            hints.append(t("„{job}“ – zum Projekt „{p}“?", job=j.get("task_name") or "?", p=p.get("task_name") or "?"))
+            hints.append(t("„{job}“ – gehört zu Auftrag „{p}“?", job=j.get("task_name") or "?", p=p.get("task_name") or "?"))
     return hints
 
 
@@ -134,8 +134,8 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
     hid = f'<input type="hidden" name="back" value="{e(back)}">'
     title, sub = hint_names(store, job)
     reason = {
-        "model": t("gleiches Modell wie „{k}“ im Projekt", k=k.get("task_name") or "?"),
-        "learned": t("lag schon einmal mit „{k}“ im selben Projekt", k=k.get("task_name") or "?"),
+        "model": t("gleiches Modell wie „{k}“ im Auftrag", k=k.get("task_name") or "?"),
+        "learned": t("lag schon einmal mit „{k}“ im selben Auftrag", k=k.get("task_name") or "?"),
         "sibling": t("gleicher Anfang wie „{k}“, anderer Zusatz", k=k.get("task_name") or "?"),
     }.get(why, "")
     thumbs = "".join(f'<img src="images/{e(x["image"])}" alt="" loading="lazy">' for x in kids[:4] if x.get("image"))
@@ -150,17 +150,17 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
     file = job.get("task_name") or title
     other = k.get("task_name") if why == "sibling" else None
     jname = (f'<b>{e(title)}</b><small class="mhf">📄 {_mark(file, other)}</small>' if sub else f'<b>{_mark(file, other)}</b>')
-    return (f'<div class="mhint ord" id="ph{job["id"]}"><div class="mhq"><div class="mhh"><b>📦 {e(t("Gehört der Druck zu diesem Projekt?"))}</b>'
+    return (f'<div class="mhint ord" id="ph{job["id"]}"><div class="mhq"><div class="mhh"><b>📦 {e(t("Gehört der Druck zu diesem Auftrag?"))}</b>'
             f'<form method="post" action="{act}" class="mhx">{hid}<input type="hidden" name="do" value="no">'
             f'<button class="btn sm" title="{e(t("Nicht mehr fragen"))}">✕ {e(t("Gehört nicht dazu"))}</button></form></div>'
             f'<div class="mcmp"><a class="mside" href="job?id={job["id"]}">{_img(job)}<span><small class="lb">{e(t("Dieser Druck"))}</small>'
             f'{jname}<small>{e(jmeta)}</small></span></a>'
             f'<span class="mvs" aria-hidden="true">⇄</span>'
-            f'<a class="mside" href="job?id={pid}">{pimg}<span><small class="lb">{e(t("Projekt"))}</small>'
+            f'<a class="mside" href="job?id={pid}">{pimg}<span><small class="lb">{e(t("Auftrag"))}</small>'
             f'<b>{e(p.get("task_name") or "–")}</b><small>{e(pmeta)}</small></span></a></div>'
             + (f'<div class="achs"><span class="ach y">{e(reason)}</span></div>' if reason else "")
             + f'<div class="mhopts"><form method="post" action="{act}">{hid}<input type="hidden" name="do" value="add">'
-            f'<button class="btn primary">＋ {e(t("Zum Projekt „{p}“", p=p.get("task_name") or "–"))}</button></form></div></div></div>')
+            f'<button class="btn primary">＋ {e(t("Zu Auftrag „{p}“", p=p.get("task_name") or "–"))}</button></form></div></div></div>')
 
 
 def group_of(store: Store) -> dict[int, tuple[int, str]]:

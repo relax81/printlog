@@ -818,7 +818,7 @@ class Store:
                 customer_id = max(set(cids), key=cids.count) if cids else None
             all_gift = all(r.get("gift") for r in rows)
             into = self.insert(kind="project", printer="", state="done", status="fertig",
-                               task_name=(name or first.get("task_name") or "Projekt").strip(), customer_id=customer_id,
+                               task_name=(name or first.get("task_name") or "Auftrag").strip(), customer_id=customer_id,
                                quantity=quantity, gift=1 if all_gift else None, start_ts=first.get("start_ts"))
             done = [r for r in rows if r["state"] == "done"]
             if done and all((r["delivered"] or 0) >= (r.get("quantity") or 1) for r in done) and len(done) == len(rows) \
@@ -1088,11 +1088,11 @@ class Store:
         for r in rows:
             if r.get("project_id") and not (r.get("sid") and int(r["sid"]) in editable):
                 if parent.get("kind") == "project":
-                    return "Ein Projekt lässt sich nicht in ein anderes Projekt aufteilen"
+                    return "Ein Auftrag lässt sich nicht in einen anderen Auftrag aufteilen"
                 if not self._conn.execute("SELECT 1 FROM jobs WHERE id = ? AND kind = 'project'", (int(r["project_id"]),)).fetchone():
-                    return "Projekt nicht gefunden"
+                    return "Auftrag nicht gefunden"
             if r.get("new_project") and parent.get("kind") == "project":
-                return "Ein Projekt lässt sich nicht in ein anderes Projekt aufteilen"
+                return "Ein Auftrag lässt sich nicht in einen anderen Auftrag aufteilen"
         keep = {int(r["sid"]) for r in rows if r.get("sid")}
         drop = [s for sid, s in editable.items() if sid not in keep]
         force = {int(x) for x in force}
@@ -1161,7 +1161,7 @@ class Store:
 
     def new_project(self, name: str, like: dict[str, Any] | None = None) -> int:
         """Leeres Projekt anlegen (für Stück aus einem aufgeteilten Druck)."""
-        return self.insert(kind="project", printer="", state="done", status="fertig", task_name=name.strip() or "Projekt",
+        return self.insert(kind="project", printer="", state="done", status="fertig", task_name=name.strip() or "Auftrag",
                            quantity=1, start_ts=(like or {}).get("start_ts") or time.time())
 
     def _tidy_projects(self, pids: set[int]) -> None:
@@ -1212,7 +1212,7 @@ class Store:
         st = self.stock(parent)
         if part:
             if parent.get("kind") != "project" or part not in st["per"]:
-                return "Teil gehört nicht zum Projekt"
+                return "Teil gehört nicht zum Auftrag"
             avail = st["loose"].get(part, 0) + max(st["units"], 0) * st["per"][part]
         else:
             avail = st["units"]
@@ -1239,10 +1239,10 @@ class Store:
         """Stück aus dem Vorrat in ein Projekt geben: gleicher Anteil wie über „Aufteilung ändern“ (share_kind
         „project“). Hat das Projekt schon Stück aus diesem Druck, wird dessen Anteil erhöht."""
         if parent.get("kind") == "project":
-            return "Ein Projekt lässt sich nicht in ein anderes Projekt aufteilen"
+            return "Ein Auftrag lässt sich nicht in einen anderen Auftrag aufteilen"
         row = self._conn.execute("SELECT customer_id FROM jobs WHERE id = ? AND kind = 'project'", (project_id,)).fetchone()
         if not row:
-            return "Projekt nicht gefunden"
+            return "Auftrag nicht gefunden"
         if qty > self.stock(parent)["units"]:
             return "Nicht genug im Vorrat"
         have = self._conn.execute("SELECT id, quantity FROM jobs WHERE kind = 'share' AND share_of = ? AND share_kind = 'project' "

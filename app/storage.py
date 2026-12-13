@@ -479,7 +479,7 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
     rows = "".join(_print_row(store, j, full=full.get(j["id"])) for j in items)
     return f"""<div class="lgbar"><input type="search" placeholder="{e(t("Drucke suchen … (Name, PL-ID, Kunde, Lagerort)"))}" autocomplete="off">{sch}{lch}
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
-<p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). „Abgeben“ gibt Stück aus dem Vorrat an einen Kunden, in ein Projekt oder bucht sie aus. Der Ortsname im Chip öffnet den Lagerort, „▾“ verschiebt.")}</p>
+<p class="muted">{t("Alle Drucke mit Lagerort und alles im Vorrat. „Verfügbar“ = frei, also nicht für einen Kunden reserviert (nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit „Keine Abrechnung“ die ganze Stückzahl). „Abgeben“ gibt Stück aus dem Vorrat an einen Kunden, in einen Auftrag oder bucht sie aus. Der Ortsname im Chip öffnet den Lagerort, „▾“ verschiebt.")}</p>
 <div class="lgx lgp">{rows}</div><p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>"""
 
 

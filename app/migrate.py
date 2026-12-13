@@ -40,7 +40,7 @@ def candidates(store: Store) -> list[dict[str, Any]]:
         kids = store.children([pid]).get(pid, [])
         if not kids:
             continue
-        out.append({"id": pid, "title": p.get("task_name") or t("Projekt"), "code": p.get("code"),
+        out.append({"id": pid, "title": p.get("task_name") or t("Auftrag"), "code": p.get("code"),
                     "customer": None if p.get("split") else p.get("customer_name"), "split": bool(p.get("split")),
                     "n": len(kids), "start": min((k["start_ts"] for k in kids if k.get("start_ts")), default=p.get("start_ts")),
                     "payments": len(store.payments(pid)), "items": len(_groups(kids))})

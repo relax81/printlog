@@ -1111,20 +1111,27 @@ def _bundle(store: Store, rendered: list[tuple[int, str]], groups: dict[int, tup
         imgs = [by_id[m]["image"] for m in allm if by_id.get(m, {}).get("image")][:4]
         mos = (f'<div class="pmos n{len(imgs)}">' + "".join(f'<img src="images/{e(i)}" alt="" loading="lazy">' for i in imgs) + "</div>"
                if imgs else '<span class="ph"></span>')
-        meta = [tn(len(allm), "{n} Teil", "{n} Teile"), t("{n} Drucke im Projekt", n=p.get("n") or 0)]
+        meta = [tn(len(allm), "{n} Teil", "{n} Teile"), t("{n} Drucke im Auftrag", n=p.get("n") or 0)]
         if p.get("last"):
             meta.append(t("zuletzt {d}", d=fmt_date(p["last"])))
         if p.get("customer_id") in cname:
             meta.append(t("für {c}", c=cname[p["customer_id"]]))
         if len(parts_) < len(allm):
             meta.append(t("{n} passend", n=len(parts_)))
-        forms += (f'<form id="pa{pid}" method="post" action="orders/from_project" hidden>'
-                  f'<input type="hidden" name="project" value="{pid}"></form>')
-        again = (f'<button form="pa{pid}" class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                 f'↻\u00a0{e(t("Set nochmal drucken"))}</button>') if p.get("n") else ""
+        oid = store._conn.execute("SELECT id FROM orders WHERE billed_job = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        if not p.get("n"):
+            again = ""
+        elif oid:  # gleicher Dialog wie am Auftrag: „↻ Nochmal drucken“
+            again = (f'<a class="btn" href="order?id={oid[0]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">'
+                     f'↻\u00a0{e(t("Nochmal drucken"))}</a>')
+        else:
+            forms += (f'<form id="pa{pid}" method="post" action="orders/from_project" hidden>'
+                      f'<input type="hidden" name="project" value="{pid}"></form>')
+            again = (f'<button form="pa{pid}" class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
+                     f'↻\u00a0{e(t("Nochmal drucken"))}</button>')
         op = " open" if opened else ""
         out += (f'<div class="mproj{op}" id="p{pid}"><div class="mphd"><div class="mpimg">{mos}</div>'
-                f'<div class="mpinfo"><small class="lb">📦 {e(t("Projekt"))}</small><a class="mpn" href="job?id={pid}">{e(p.get("task_name") or "–")}</a>'
+                f'<div class="mpinfo"><small class="lb">📦 {e(t("Auftrag"))}</small><a class="mpn" href="job?id={pid}">{e(p.get("task_name") or "–")}</a>'
                 f'<small class="muted">{e(" · ".join(meta))}</small></div>'
                 f'<div class="mact">{again}<button type="button" class="btn mptog" aria-expanded="{"true" if opened else "false"}" aria-controls="pp{pid}">'
                 f'<span class="ar">▸</span>\u00a0{e(tn(len(parts_), "{n} Teil", "{n} Teile"))}</button></div></div>'

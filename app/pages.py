@@ -275,7 +275,7 @@ def _project(job: dict[str, Any]) -> str:
     url, title = job.get("project_url"), job.get("project_title")
     if not url and not title:
         return ""
-    label = e(title or t("Projekt"))
+    label = e(title or t("Auftrag"))
     if url and url.startswith(("http://", "https://")):
         return f'<div class="note">🔗 <a href="{e(url)}" target="_blank" rel="noopener">{label}</a></div>'
     return f'<div class="note">🔗 {label}</div>'
@@ -605,7 +605,7 @@ const dlg=document.getElementById('pjdlg'),df=dlg.querySelector('form');
 function pickedEls(){const out=[];picked.forEach(id=>{const el=document.querySelector('.jr[data-href="job?id='+id+'"]')||document.querySelector('[href="job?id='+id+'"].mcard,[href="job?id='+id+'"].gcard');out.push([id,el])});return out}
 function dlgMode(m){df.querySelectorAll('.seg2 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   df.querySelector('.mnew').hidden=m!=='new';df.querySelector('.madd').hidden=m!=='add';df.querySelector('input[name=name]').required=m==='new';
-  df.dataset.m=m;df.querySelector('.go').textContent=m==='new'?_t("Projekt anlegen"):_t("Hinzufügen")}
+  df.dataset.m=m;df.querySelector('.go').textContent=m==='new'?_t("Auftrag anlegen"):_t("Hinzufügen")}
 df.querySelectorAll('.seg2 button').forEach(b=>b.onclick=()=>dlgMode(b.dataset.m));
 df.querySelectorAll('.stp button').forEach(b=>b.onclick=()=>{const i=df.querySelector('input[name=quantity]');i.value=Math.max(1,(+i.value||1)+(+b.dataset.d))});
 df.querySelector('.cancel').onclick=()=>dlg.hidden=true;
@@ -620,7 +620,7 @@ sb.querySelector('.pjbtn').onclick=()=>{const els=pickedEls();if(!els.length)ret
   els.forEach(([id,el])=>{const d=document.createElement('div');const im=el&&el.querySelector('img');
     if(im){const i2=document.createElement('img');i2.src=im.src;d.appendChild(i2)}else d.appendChild(document.createElement('i'));
     const n=document.createElement('span');n.textContent=(el&&el.dataset.kind==='project'?'📦 ':'')+(el?el.dataset.name:'#'+id);d.appendChild(n);pl.appendChild(d)});
-  const n=prints.length;df.querySelector('.ttl').textContent=n==1?_t("Projekt aus 1 Druck"):_t("Projekt aus {n} Drucken").replace('{n}',n);
+  const n=prints.length;df.querySelector('.ttl').textContent=n==1?_t("Auftrag aus 1 Druck"):_t("Auftrag aus {n} Drucken").replace('{n}',n);
   const into=df.querySelector('select[name=into]');
   if(projs.length===1&&into){into.value=projs[0][0];dlgMode('add')}else dlgMode('new');
   dlg.hidden=false;if(df.dataset.m==='new')df.querySelector('input[name=name]').select()};
@@ -933,7 +933,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
              f'<a href="storage?tab=drucke&amp;f=free" title="{e(t("Vorrat im Lager ansehen"))}">{I_BOX}<span class="t">{e(t("Vorrat"))} ↗</span></a>')
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
     body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
-<div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, Projekt-ID …"))}"></label>
+<div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, PL-Nummer …"))}"></label>
 <span class="seg vseg">{views}</span>
 <button type="button" class="ib gbtn{" on" if f.get("group") else ""}" title="{e(t("Liste nach Tagen gruppieren"))}" aria-label="{e(t("Nach Tagen"))}">{I_CAL}</button>
 <button type="button" class="ib selbtn" title="{e(t("Mehrere Drucke auswählen, z. B. zum Löschen"))}" aria-label="{e(t("Auswählen"))}">{I_CHECK}</button></div>
@@ -948,7 +948,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
 <button type="button" class="btn kbtn" disabled title="{e(t("Ausgewählten Drucken einen Kunden zuweisen"))}">👤 <span class="bl">{t("Kunde zuweisen")}</span><span class="bs">{t("Kunde")}</span></button>
 <button type="button" class="btn kbtn lbtn" disabled title="{e(t("Ausgewählten Drucken einen Lagerort zuweisen"))}">📦 <span class="bl">{t("Lagerort")}</span></button>
 <button type="button" class="btn kbtn bpbtn" disabled title="{e(t("Zahlung für die ausgewählten Drucke eines Kunden erfassen"))}">💶 <span class="bl">{t("Zahlung")}</span></button>
-<button type="button" class="btn pjbtn" disabled title="{e(t("Ausgewählte Drucke zu einem Projekt zusammenfassen"))}">📦 <span class="bl">{t("Projekt bilden")}</span></button>
+<button type="button" class="btn pjbtn" disabled title="{e(t("Ausgewählte Drucke zu einem Auftrag zusammenfassen"))}">📦 <span class="bl">{t("Auftrag bilden")}</span></button>
 <button type="button" class="btn danger del" disabled title="{e(t("Löschen"))}">🗑 <span class="bl">{t("Löschen")}</span></button></div>
 {_project_dialog(store, customers)}{customer_picker(customers)}{_storage.picker_data(store)}{_bulkpay.dialog()}
 <div id="toast" hidden><span></span><button type="button">{t("Rückgängig")}</button></div>"""
@@ -963,18 +963,18 @@ def _project_dialog(store: Store, customers: list[dict[str, Any]]) -> str:
     proj_opts = "".join(opt(str(p["id"]), " · ".join(x for x in (code_label(p.get("code")), p.get("task_name") or "–",
                                                                    p.get("customer_name") or "", tn(p["n"], "{n} Druck", "{n} Drucke")) if x), "")
                         for p in projs)
-    add_btn = f'<button type="button" data-m="add">{t("Zu bestehendem Projekt …")}</button>' if projs else ""
+    add_btn = f'<button type="button" data-m="add">{t("Zu bestehendem Auftrag …")}</button>' if projs else ""
     return f"""<div id="pjdlg" class="dlgbg" hidden><form class="dlg" autocomplete="off">
-<h3>📦 <span class="ttl"></span></h3><p class="sub">{t("Die Drucke bleiben einzeln erhalten und erscheinen im Projekt. Preis, Zahlung und Übergabe laufen danach über das Projekt.")}</p>
-<div class="seg2"><button type="button" data-m="new" class="on">{t("Neues Projekt")}</button>{add_btn}</div>
+<h3>📦 <span class="ttl"></span></h3><p class="sub">{t("Die Drucke bleiben einzeln erhalten und erscheinen im Auftrag. Preis, Zahlung und Übergabe laufen danach über den Auftrag.")}</p>
+<div class="seg2"><button type="button" data-m="new" class="on">{t("Neuer Auftrag")}</button>{add_btn}</div>
 <div class="mnew"><div class="fr"><label>{t("Name")}<input name="name" required maxlength="120"></label>
 <label>{t("Kunde")}<input name="customer_name" list="pjclist" maxlength="120" placeholder="{e(t("– kein Kunde –"))}"></label>
 <label>{t("Stückzahl")}<span class="stp"><button type="button" data-d="-1" aria-label="{e(t("eins weniger"))}">−</button><input name="quantity" type="number" min="1" value="1" inputmode="numeric"><button type="button" data-d="1" aria-label="{e(t("eins mehr"))}">+</button></span></label></div>
 <p class="hint">{t("Fertige Objekte für den Kunden (z. B. 1 Set). Die Stückzahl der einzelnen Platten bleibt unverändert.")}</p></div>
-<div class="madd" hidden><label>{t("Projekt")}<select name="into">{proj_opts}</select></label></div>{cust_list}
+<div class="madd" hidden><label>{t("Auftrag")}<select name="into">{proj_opts}</select></label></div>{cust_list}
 <div class="pl"></div>
-<div class="ft"><span class="sp">{t("Bekommt eine eigene Projekt-ID (PL-…), die Drucke behalten ihre.")}</span>
-<button type="button" class="btn cancel">{t("Abbrechen")}</button><button class="btn primary go">{t("Projekt anlegen")}</button></div>
+<div class="ft"><span class="sp">{t("Bekommt eine eigene PL-Nummer, die Drucke behalten ihre.")}</span>
+<button type="button" class="btn cancel">{t("Abbrechen")}</button><button class="btn primary go">{t("Auftrag anlegen")}</button></div>
 </form></div>"""
 
 
@@ -1713,7 +1713,7 @@ def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float
         tags.append(f'<span class="tnote">↻ {t("Nachdruck")}</span>')
     url, title = j.get("project_url"), j.get("project_title")
     if url and url.startswith(("http://", "https://")):
-        tags.append(f'<a class="tag" href="{e(url)}" target="_blank" rel="noopener">🔗 {e(title or t("Projekt"))}</a>')
+        tags.append(f'<a class="tag" href="{e(url)}" target="_blank" rel="noopener">🔗 {e(title or t("Auftrag"))}</a>')
     elif title:
         tags.append(f'<span class="tag">🔗 {e(title)}</span>')
     if j.get("local_path"):
@@ -1742,7 +1742,7 @@ def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float
         cls += " kid" + (" last" if last else "")
         attrs += f' data-parent="{parent["id"]}"' + (" hidden" if hidden else "")
         sh = share_of(j, parent)
-        prices = (f'<div class="jp inproj calc"><span>{t("im Projekt")}</span><span></span><span></span>'
+        prices = (f'<div class="jp inproj calc"><span>{t("im Auftrag")}</span><span></span><span></span>'
                   + (f'<b class="nb">{t("nicht berechnet")}</b>' if sh == 0 else
                      f'<b>{t("{p} % der Kosten", p=fmt_num(sh * 100, 1))}</b>' if sh is not None else "<b>–</b>") + "</div>")
     return (
@@ -1771,7 +1771,7 @@ def _mobile_card(j: dict[str, Any], names: dict[str, str], photo: str | None,
         status = _status_of(j)
         return (f'<a class="mcard proj" href="job?id={j["id"]}" data-kind="project" data-name="{e(j["task_name"] or "")}" '
                 f'data-cust="{j.get("customer_id") or ""}">{mosaic(kids)}'
-                f'<div><div class="mt">{e(j["task_name"] or "–")}</div><div class="mp">📦 {t("Projekt")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</div></div>'
+                f'<div><div class="mt">{e(j["task_name"] or "–")}</div><div class="mp">📦 {t("Auftrag")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</div></div>'
                 f'<div class="mr"><b class="calc">{fmt_num(j.get("cost_total"), 2, "€")}</b>'
                 f'<div class="s s-{e(status.split()[0])}">{e(t(status))}</div><div class="mcb">{customer_badges(j)}</div></div>'
                 f'<div class="mm">{project_chips(kids)}<div class="meta"><div>{"".join(f"<span>{m}</span>" for m in meta if m)}</div></div>'
@@ -2279,7 +2279,7 @@ def _defect_box(store: Store, job: dict[str, Any], photos: list[dict[str, Any]])
             bill = (f'<div><h4>{e(title)}</h4>'
                     f'<form class="bseg" method="post" action="{act}">{seg}</form>{amt}<div class="res">{left}{right}</div></div>')
         left = (f'<div><span>{e(t("{name} zahlt", name=name))}</span><b class="calc">{fmt_num(due, 2, "€")}</b>'
-                f'<small>{(t("zählt nicht zum Projektpreis") if mode == "none" else t("fließt in den Projektpreis ein")) if job.get("project_id") else t("nichts, fällt aus „Offen“ heraus") if mode == "none" else t("steht unter „Offen“ und auf dem Bon")}</small></div>')
+                f'<small>{(t("zählt nicht zum Auftragspreis") if mode == "none" else t("fließt in den Auftragspreis ein")) if job.get("project_id") else t("nichts, fällt aus „Offen“ heraus") if mode == "none" else t("steht unter „Offen“ und auf dem Bon")}</small></div>')
         right = (f'<div class="{"bad" if gap is not None and gap >= 0.005 else "ok"}"><span>{t("Ungedeckt") if gap is None or gap >= 0.005 else t("Gedeckt")}</span>'
                  f'<b class="calc">{fmt_num(max(gap, 0) if gap is not None else None, 2, "€")}</b>'
                  f'<small class="calc">{t("Kosten {c} − {d}", c=fmt_num(cost, 2, "€"), d=fmt_num(due, 2, "€"))}</small></div>')
@@ -2387,7 +2387,7 @@ def _share_button(job: dict[str, Any] | None, extra: list[tuple[Any, ...]] | Non
         ]
         if pdf:  # ein PDF für alles: der Bericht (Fotos, Drucke, Kosten, Preise, Zahlungen) in seinen Varianten
             items.append(report_item(f"export/job/{jid}.pdf", job, t("Fotos, Drucke, Kosten, Preise und Zahlungen")))
-        items.append((t("🏷 Etikett"), t("nur Name, QR-Code und Projekt-ID, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
+        items.append((t("🏷 Etikett"), t("nur Name, QR-Code und PL-Nummer, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
                       file_name(job, "etikett", "png"), "image/png", 0))
     items += extra or []
     pos = ' data-pos="1"' if job and (job.get("cost_extras") or _extras.work_total(job)) else ""
@@ -2526,7 +2526,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
             badges += _split.split_button(job)
     if job.get("code"):
         badges += (f'<button type="button" class="bdg pidb" data-copy="{e(code_label(job["code"]))}" '
-                   f'title="{e(t("Projekt-ID: tippe sie in die Suche, um den Druck wiederzufinden. Klick kopiert."))}">'
+                   f'title="{e(t("PL-Nummer: tippe sie in die Suche, um den Druck wiederzufinden. Klick kopiert."))}">'
                    f'# {e(code_label(job["code"]))}</button>')
     badges += _models.chip(store, job)
     badges += _orders.job_chip(store, job)
@@ -2547,7 +2547,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
             badges += (f'<a class="bdg" href="job?id={orig["id"]}" title="{e(t("Ersetzt einen Fehldruck"))}">'
                        f'↻ {t("Nachdruck von {ref}", ref=e(code_label(orig.get("code")) or "#" + str(orig["id"])))}</a>')
     if parent:
-        badges += (f'<a class="bdg pjb" href="job?id={parent["id"]}" title="{e(t("Gehört zum Projekt {name}", name=parent.get("task_name") or ""))}">'
+        badges += (f'<a class="bdg pjb" href="job?id={parent["id"]}" title="{e(t("Gehört zum Auftrag {name}", name=parent.get("task_name") or ""))}">'
                    f'📦 {e(code_label(parent.get("code")))}</a>')
     badges += f'<span class="bdg">🖨 {e(names.get(job["printer"], job["printer"]))}</span>'
     if parent and job.get("customer_name"):
@@ -2585,8 +2585,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
                       + (f'<div>{t("Entspricht <b>{v}</b> vom Preis {p}", v=fmt_num(due * sh, 2, "€"), p=fmt_num(due, 2, "€"))}</div>'
                          if due is not None and sh else "") + '</div>')
         pj_banner = (f'<div class="pjbanner">{mosaic(sibs)}<div class="t2"><b>📦 {t("Teil von „{name}“", name=e(parent.get("task_name") or "–"))} · {e(code_label(parent.get("code")))}</b>'
-                     f'<small>{t("Druck {i} von {n}", i=pos, n=len(sibs))} · {t("Kunde, Preis, Zahlung und Übergabe laufen über das Projekt.")}</small></div>'
-                     f'<a class="btn primary" href="job?id={parent["id"]}">{t("Zum Projekt →")}</a></div>')
+                     f'<small>{t("Druck {i} von {n}", i=pos, n=len(sibs))} · {t("Kunde, Preis, Zahlung und Übergabe laufen über den Auftrag.")}</small></div>'
+                     f'<a class="btn primary" href="job?id={parent["id"]}">{t("Zum Auftrag →")}</a></div>')
         if has_billing(parent):
             pd, pp = amount_due(parent), parent.get("paid") or 0
             info = [fmt_num(pd, 2, "€")]
@@ -2594,8 +2594,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
                 info.append(t("bezahlt") if pp >= pd - 0.005 else t("{v} offen", v=fmt_num(pd - pp, 2, "€")))
             n, d = parent.get("quantity") or 1, min(parent.get("delivered") or 0, parent.get("quantity") or 1)
             info.append(t("{d} von {n} übergeben", d=d, n=n))
-            pj_strip = (f'<div class="strip"><div class="sa"><span>{t("Abrechnung")}</span><b class="pjn">{t("im Projekt {name}", name=e(parent.get("task_name") or ""))}</b>'
-                        f'<small class="calc">{" · ".join(info)}</small></div><a href="job?id={parent["id"]}#ab" class="btn sm">{t("Zum Projekt →")}</a></div>')
+            pj_strip = (f'<div class="strip"><div class="sa"><span>{t("Abrechnung")}</span><b class="pjn">{t("im Auftrag {name}", name=e(parent.get("task_name") or ""))}</b>'
+                        f'<small class="calc">{" · ".join(info)}</small></div><a href="job?id={parent["id"]}#ab" class="btn sm">{t("Zum Auftrag →")}</a></div>')
 
     # Übersicht
     materials = parse_materials(job.get("materials"))
@@ -2633,7 +2633,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         facts += f'<div><span>{t("Druckplatte")}</span><b>{e(beds.fact(job))}</b></div>'
     side = ""
     if job.get("project_url") or job.get("project_title"):
-        side += f'<h3 style="margin-top:16px">{t("Projekt")}</h3>{_project(job)}'
+        side += f'<h3 style="margin-top:16px">{t("Auftrag")}</h3>{_project(job)}'
     if job.get("local_path"):
         side += f'<h3 style="margin-top:16px">{t("Ordner")}</h3>{_local_path(job)}'
     # Notiz direkt in der Übersicht ändern (wie im Fehldruck-Kasten), nicht nur im Tab Bearbeiten
@@ -2697,7 +2697,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     cust_opts = opt("", t("– kein Kunde –"), cur) + "".join(opt(str(c["id"]), c["name"], cur) for c in customers)
     if parent:
         cust_field = (f'<label class="c3">{t("Kunde")}<span class="ro">{e(job.get("customer_name") or t("– kein Kunde –"))} · '
-                      f'<a href="job?id={parent["id"]}#ed">{t("im Projekt ändern")}</a></span></label>')
+                      f'<a href="job?id={parent["id"]}#ed">{t("im Auftrag ändern")}</a></span></label>')
         gift_field = ""
     elif split:
         cust_field, gift_field = _split.edit_field(), ""
@@ -2729,7 +2729,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     banner = (f'<div class="banner warn">{t("Keine Aufteilung möglich: Home Assistant kennt für diesen Druck keine Fach-Zuordnung oder keine Spulen-Restmengen mehr (Verlauf etwa 10 Tage).")}</div>'
               if saved == "nosplit" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     unproject = (f'<form class="jdel" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '
-                 f'title="{e(t("Der Druck wird wieder einzeln abgerechnet."))}">{t("📦 Aus Projekt lösen")}</button></form>') if parent else ""
+                 f'title="{e(t("Der Druck wird wieder einzeln abgerechnet."))}">{t("📦 Aus Auftrag lösen")}</button></form>') if parent else ""
     fbanner = _fresh.banner(store, job)
     if fbanner:
         banner += f'<style>{_fresh.CSS}</style>{fbanner}'
@@ -2737,7 +2737,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <div class="jact">{_orders.job_link_box(store, job)}{_share_button(job)}{fd_btn}<form class="jdel" method="post" action="api/jobs/{job["id"]}/delete"><button class="btn sm danger" title="{e(t("Diesen Druck löschen"))}">{t("🗑 Löschen")}</button></form></div></div>
 {pj_banner}<section class="hero"><div>{big}</div>
 <div><h2 class="jtitle">{e(job["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if xk else ""}">{kpis}</div></div>
-{_sec("prices", t("Anteil am Projekt") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
+{_sec("prices", t("Anteil am Auftrag") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
 {ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button></div>
 <section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
@@ -2755,8 +2755,8 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <button type="button" data-step="1" aria-label="{e(t("eins mehr"))}">+</button></div></div></div>
 {cust_field}
 {gift_field}
-<label>{t("Projekttitel")}<input name="project_title" value="{e(job.get("project_title") or "")}" placeholder="{e(t("wird beim Speichern aus dem Link geholt, wenn leer"))}"></label>
-<label>{t("Projektlink (MakerWorld, Printables …)")}<input name="project_url" type="url" value="{e(job.get("project_url") or "")}" placeholder="https://makerworld.com/…"></label>
+<label>{t("Titel")}<input name="project_title" value="{e(job.get("project_title") or "")}" placeholder="{e(t("wird beim Speichern aus dem Link geholt, wenn leer"))}"></label>
+<label>{t("Modell-Link (MakerWorld, Printables …)")}<input name="project_url" type="url" value="{e(job.get("project_url") or "")}" placeholder="https://makerworld.com/…"></label>
 <label class="full">{t("Lokaler Ordner oder 3D-Datei (Windows-Pfad)")}<input name="local_path" value="{e(job.get("local_path") or "")}" placeholder="{e(t("z. B. D:\\3D-Druck\\Projekte\\Halter"))}" spellcheck="false"></label>
 {mat_fields}<label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(job.get("job_note") or "")}</textarea></label>
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
@@ -2892,7 +2892,7 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
                  f'<td class="r hm">{fmt_num(grams, 1, "g")}</td><td class="r calc"><b>{fmt_num(k.get("cost_total"), 2, "€")}</b></td>'
                  f'<td><div class="st">{st}</div></td>'
                  f'<td class="hm"><form method="post" action="api/jobs/{k["id"]}/unproject?back=project">'
-                 f'<button class="x" title="{e(t("Aus Projekt lösen"))}">×</button></form></td></tr>')
+                 f'<button class="x" title="{e(t("Aus Auftrag lösen"))}">×</button></form></td></tr>')
     base = price_base(p)
     foot = (f'<tr><td></td><td>{t("Summe")}</td><td class="hm"></td><td class="r hm">{fmt_hours(print_hours(kids))}</td><td class="hm"></td>'
             f'<td class="r hm">{fmt_num(p.get("filament_g"), 1, "g")}</td><td class="r calc">{fmt_num(p.get("cost_total"), 2, "€")}'
@@ -2902,9 +2902,14 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
     add = ""
     from_stock = _split.stock_button(store, p)
     if any(not k.get("is_scrap") for k in kids):
-        from_stock += (f'<form method="post" action="orders/from_project" class="again"><input type="hidden" name="project" value="{p["id"]}">'
-                       f'<button class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
-                       f'↻ {e(t("Set nochmal drucken"))}</button></form>')
+        oid = store._conn.execute("SELECT id FROM orders WHERE billed_job = ? ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
+        if oid:  # gleicher Dialog wie am Auftrag
+            from_stock += (f'<a class="btn" href="order?id={oid[0]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">'
+                           f'↻ {e(t("Nochmal drucken"))}</a>')
+        else:
+            from_stock += (f'<form method="post" action="orders/from_project" class="again"><input type="hidden" name="project" value="{p["id"]}">'
+                           f'<button class="btn" title="{e(t("Neuer Auftrag mit einer Position pro Teil, je 1 Stück. Danach kannst du Stückzahlen anpassen."))}">'
+                           f'↻ {e(t("Nochmal drucken"))}</button></form>')
     if cands:
         # Durchsuchbare Auswahl (wie „＋ Aus Vorrat“), Fehldrucke tragen eine rote Pille
         items = [{"id": c["id"], "title": c.get("task_name") or "–", "code": code_label(c.get("code")),
@@ -2918,7 +2923,7 @@ def _parts_box(store: Store, p: dict[str, Any], kids: list[dict[str, Any]], name
                f'<script type="application/json" id="spcands">{raw}</script>')
     elif from_stock:
         add = f'<div class="addf">{from_stock}</div>'
-    head = (f'<div class="boxh"><h3>{t("Drucke im Projekt")}</h3><span class="muted">'
+    head = (f'<div class="boxh"><h3>{t("Drucke im Auftrag")}</h3><span class="muted">'
             f'{tn(len(kids), "{n} Druck", "{n} Drucke")} · {printers_of(kids, names)} · {t("{h} Druckzeit", h=fmt_hours(print_hours(kids)))}</span></div>')
     return (f'<div class="box">{head}<div style="overflow-x:auto"><table class="ptab"><thead><tr><th style="width:44px"></th><th>{t("Druck")}</th>'
             f'<th class="hm">{t("Start")}</th><th class="r hm">{t("Dauer")}</th><th class="r hm">{t("Stk.")}</th><th class="r hm">{t("Filament")}</th>'
@@ -2969,10 +2974,10 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
     badges = f'<span class="bdg st st-{tone}">{e(t(status))}</span>'
     badges += cust_chip(p, "bdg") + _split.split_button(p) + _storage.loc_chip(p)
     badges += _orders.job_chip(store, p)  # Rückweg zum Auftrag, über den das Projekt abgerechnet wurde
-    badges += f'<span class="bdg pjb">📦 {t("Projekt")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</span>'
+    badges += f'<span class="bdg pjb">📦 {t("Auftrag")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</span>'
     if p.get("code"):
         badges += (f'<button type="button" class="bdg pidb" data-copy="{e(code_label(p["code"]))}" '
-                   f'title="{e(t("Projekt-ID: tippe sie in die Suche, um das Projekt wiederzufinden. Klick kopiert."))}">'
+                   f'title="{e(t("PL-Nummer: tippe sie in die Suche, um den Auftrag wiederzufinden. Klick kopiert."))}">'
                    f'# {e(code_label(p["code"]))}</button>')
     if p.get("quantity"):
         badges += f'<span class="bdg">{_pcs(qty)}</span>'
@@ -3017,7 +3022,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
                         for ph in kid_photos)
     kid_box = f'<div class="kphotos"><h3>{t("Fotos der einzelnen Drucke")}</h3><div class="photos lg">{kid_tiles}</div></div>' if kid_tiles else ""
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>
-<div class="jact">{_share_button(p)}<form class="jdel" method="post" action="api/projects/{p["id"]}/dissolve"><button class="btn sm danger" title="{e(t("Projekt auflösen: die Drucke bleiben erhalten und werden wieder einzeln geführt"))}">{t("Auflösen")}</button></form></div></div>
+<div class="jact">{_share_button(p)}<form class="jdel" method="post" action="api/projects/{p["id"]}/dissolve"><button class="btn sm danger" title="{e(t("Auftrag auflösen: die Drucke bleiben erhalten und werden wieder einzeln geführt"))}">{t("Auflösen")}</button></form></div></div>
 <section class="hero"><div>{mosaic(kids)}</div>
 <div><h2 class="jtitle">{e(p["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if extra_kpis(p) else ""}">{kpis}</div></div>
 {_sec("prices", t("Verkaufspreise"), price_sum, price_rows, "prices calc")}</section>
@@ -3038,11 +3043,11 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
 <label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(p.get("job_note") or "")}</textarea></label>
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
 </form></div>
-<form class="jdel dissolve" method="post" action="api/projects/{p["id"]}/dissolve"><button class="btn danger">{t("📦 Projekt auflösen")}</button>
+<form class="jdel dissolve" method="post" action="api/projects/{p["id"]}/dissolve"><button class="btn danger">{t("📦 Auftrag auflösen")}</button>
 <p>{t("Die Drucke bleiben erhalten und werden wieder einzeln geführt. Zahlungen gehen an den ersten Druck.")}</p></form></section>
 <section class="pane" data-pane="ph"><div class="box">{_upload_form(p["id"])}{all_photos}{kid_box}</div></section>
 </div>"""
-    return layout(p["task_name"] or t("Projekt"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_storage.LOC_CSS}</style>" + body
+    return layout(p["task_name"] or t("Auftrag"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_storage.LOC_CSS}</style>" + body
                   + customer_picker(customers) + _storage.picker_data(store) + _split.dialogs(store, p, kids) + _extras.picker(store, p),
                   ACT_JS + DETAIL_JS + SHARE_JS + KPICK_JS + KPICK_DETAIL_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS
                   + _split.SPLIT_JS + _extras.box_js(p))
@@ -3477,7 +3482,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 {reset_btn}
 </div></div>
 <h2>{t("QR-Code")}</h2>
-<p class="muted">{t("Unten auf dem Bon und auf dem Etikett (Teilen → Etikett) steht ein QR-Code mit der Projekt-ID. Scannen öffnet den Druck in printlog. Das klappt nur dort, wo printlog erreichbar ist, für Kunden also meist nicht.")}</p>
+<p class="muted">{t("Unten auf dem Bon und auf dem Etikett (Teilen → Etikett) steht ein QR-Code mit der PL-Nummer. Scannen öffnet den Druck oder Auftrag in printlog. Das klappt nur dort, wo printlog erreichbar ist, für Kunden also meist nicht.")}</p>
 <div class="fbox">
 <div class="frow"><label class="flbl" for="s_qrbon">{t("QR-Code auf dem Bon")}</label><select id="s_qrbon" name="qr_bon">{"".join(opt(k, t(v), _qr.bon_mode(cfg)) for k, v in _qr.BON_MODES.items())}</select>
 <small class="fhint muted">{t("Ohne QR-Code zeigt der Bon wie bisher ein Strichmuster als Zierde (kein lesbarer Code).")}</small></div>
@@ -3746,13 +3751,13 @@ def _printers_pane(store: Store, live: dict[str, Any] | None, msg: str | None) -
 
 def csv_rows(store: Store, f: dict[str, str | None]) -> list[list[Any]]:
     names = printer_names(store)
-    header = [t(h) for h in (N_("ID"), N_("Projekt-ID"), N_("Auftrag"), N_("Drucker"), N_("Kunde"), N_("Stück"), N_("Start"), N_("Ende"), N_("Dauer h"), N_("Status"),
+    header = [t(h) for h in (N_("ID"), N_("PL-Nummer"), N_("Auftrag"), N_("Drucker"), N_("Kunde"), N_("Stück"), N_("Start"), N_("Ende"), N_("Dauer h"), N_("Status"),
               N_("Fortschritt %"), N_("Filament g"), N_("Material"), N_("kWh"), N_("Strom €"), N_("Filament €"), N_("Drucker €"),
-              N_("Gesamt €"), N_("Fehldruck"), N_("Ursache"), N_("Berechnung"), N_("Projekt"), N_("Projektlink"), N_("Ordner"), N_("Notiz"))]
+              N_("Gesamt €"), N_("Fehldruck"), N_("Ursache"), N_("Berechnung"), N_("Auftrag"), N_("Modell-Link"), N_("Ordner"), N_("Notiz"))]
     mg = margins(store)
     at = header.index(t("Gesamt €")) + 1
     header[at:at] = [f"{n} +{fmt_input(p)} % €" for n, p in mg]
-    header += [t("Endpreis €"), t("Zu zahlen €"), t("Bezahlt €"), t("Übergeben Stück"), t("Übergeben am"), t("Gehört zu Projekt"), t("Aufteilung"),
+    header += [t("Endpreis €"), t("Zu zahlen €"), t("Bezahlt €"), t("Übergeben Stück"), t("Übergeben am"), t("Gehört zu Auftrag"), t("Aufteilung"),
                t("Zubehör €"), t("Zubehör"), t("Arbeit min"), t("Design min"), t("Arbeit + Design €"), t("Montiert Stück")]
     out: list[list[Any]] = [header]
     q = db_filters(f)

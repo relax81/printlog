@@ -808,7 +808,7 @@ def job_link_box(store: Store, job: dict[str, Any]) -> str:
     if job.get("kind") or job.get("order_item_id"):
         return ""
     new_btn = (f'<form method="post" action="orders/from_job" class="jnew"><input type="hidden" name="job" value="{job["id"]}">'
-               f'<button class="btn sm{{cls}}" title="{e(t("Legt einen Auftrag mit Name, Kunde, Projektlink und Platte dieses Drucks an und ordnet den Druck zu."))}">'
+               f'<button class="btn sm{{cls}}" title="{e(t("Legt einen Auftrag mit Name, Kunde, Modell-Link und Platte dieses Drucks an und ordnet den Druck zu."))}">'
                f'{{label}}</button></form>')
     items = [{**i, "order": o} for o in all_orders(store) if o["state"] in ("open", "running", "done") for i in o["items"]]
     if not items:
@@ -1070,7 +1070,7 @@ def work_box(store: Store, o: dict[str, Any]) -> str:
     if o.get("work_moved"):
         b = o.get("billed") or {}
         where = (f'<a href="job?id={b["id"]}#zk">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>' if b.get("id")
-                 else e(t("das Projekt")))
+                 else e(t("den Auftrag")))
         return (f'<div class="obox owkb" id="owk"><h3>⏱ {e(t("Arbeit"))}{head}</h3>'
                 f'<p class="muted" style="margin:0;font-size:13px">{e(t("Beim Abrechnen übernommen. Ändern unter „Arbeit & Zubehör“ von:"))} {where}</p></div>')
     act = f'orders/{o["id"]}/work'
@@ -1090,7 +1090,7 @@ def work_box(store: Store, o: dict[str, Any]) -> str:
             f'<button name="value" value="0" class="{"" if once else "on"}">{e(t("pro {u}", u=unit))}</button>'
             f'<button name="value" value="1" class="{"on" if once else ""}">{e(t("einmalig"))}</button></form></div>'
             f'{_extras._stepper(act, "post_min", o.get("post_min"), 1 if not once else 5, t("Nachbearbeitung"))}<div class="v calc">{eur(post_total)}</div></div>'
-            f'<div class="muted zh2">{e(rate_hint)} {e(t("Zählt in „Kosten bisher“ und im Preis. „Zur Abrechnung“ übernimmt sie ins Projekt."))}</div></div>')
+            f'<div class="muted zh2">{e(rate_hint)} {e(t("Zählt in „Kosten bisher“ und im Preis. Nach „Zur Abrechnung“ änderst du sie im Tab „Arbeit & Zubehör“."))}</div></div>')
     return (f'<details class="obox odepd" id="owk"{" open" if ow["min"] else ""}><summary><h3>⏱ {e(t("Arbeit"))}{head}'
             f'<span class="sp"></span><span class="btn sm">{e(t("Arbeit eintragen"))}</span></h3></summary>{rows}</details>')
 
@@ -1553,7 +1553,7 @@ def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] 
     i = i or {}
     est = i.get("est_min")
     est_txt = f"{int(est // 60)}:{int(round(est % 60)):02d}" if est else ""
-    link = (f'<label class="w">{e(t("Projektlink (MakerWorld, Printables …)"))}<input name="url" type="url" value="{e(i.get("url") or "")}" '
+    link = (f'<label class="w">{e(t("Modell-Link (MakerWorld, Printables …)"))}<input name="url" type="url" value="{e(i.get("url") or "")}" '
             f'placeholder="https://makerworld.com/…"><small class="muted">{e(t("Ist die Position leer, wird der Titel der Seite übernommen."))}</small></label>')
     if i.get("model_id"):
         return link
@@ -1730,7 +1730,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     if oc:  # PL-Nummer: Suche und QR-Codes finden den Auftrag darüber
         meta.insert(0, f'<span class="ocode" title="{e(t("Auftrags-ID: tippe sie in die Suche, um den Auftrag wiederzufinden"))}">{e(code_label(oc))}</span>')
     billed_row = o.get("billed") if st in ("billed", "archived") else None
-    raw_link = (f'<a class="btn lnk" href="job?id={billed_row["id"]}&amp;raw=1" title="{e(t("Projekt-/Druckseite mit Bearbeiten, Drucke hinzufügen und Auflösen"))}">'
+    raw_link = (f'<a class="btn lnk" href="job?id={billed_row["id"]}&amp;raw=1" title="{e(t("Abrechnungszeile mit Bearbeiten, Drucke hinzufügen und Auflösen"))}">'
                 f'📦 {e(t("Abrechnungszeile öffnen"))}</a>') if billed_row else ""
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
@@ -1862,7 +1862,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     add = (f'<form method="post" action="{act}" class="oaddf"><input type="hidden" name="do" value="add">'
            f'<input name="item" list="modellist" autocomplete="off" placeholder="{e(t("Modell oder Freitext …"))}">'
            f'<input name="qty" inputmode="numeric" value="1" class="num" aria-label="{e(t("Stück"))}">'
-           f'<input name="url" type="url" class="ourl" placeholder="🔗 {e(t("Link (optional)"))}" aria-label="{e(t("Projektlink (MakerWorld, Printables …)"))}">'
+           f'<input name="url" type="url" class="ourl" placeholder="🔗 {e(t("Link (optional)"))}" aria-label="{e(t("Modell-Link (MakerWorld, Printables …)"))}">'
            f'<button type="button" class="btn kcalc" data-order="{o["id"]}" title="{e(t("Position kalkulieren: MakerWorld-Link, Screenshot oder von Hand"))}">🧮 {e(t("Kalkulieren"))}</button>'
            f'<button class="btn primary">＋ {e(t("Position"))}</button></form>')
     items = f'<div class="obox"><h3>{e(t("Positionen"))}</h3>{rows}{add}</div>'
@@ -1954,10 +1954,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="reopen"><button class="btn">{e(t("Wieder öffnen"))}</button></form></div>')
     else:
         ready = st == "done"
-        txt = (t("Alles gedruckt. „Zur Abrechnung“ fasst die Drucke zum Projekt zusammen, danach Endpreis, Zahlung und Übergabe wie gewohnt.")
+        txt = (t("Alles gedruckt. Nach „Zur Abrechnung“ stehen Endpreis, Zahlung und Übergabe im Tab Abrechnung.")
                if ready else t("Sind alle Positionen gedruckt, rückt der Auftrag in „Fertig · abrechnen“. Abrechnen geht auch vorher."))
         if o.get("gift"):
-            txt += " " + t("Als Geschenk markiert: Das Projekt wird als verschenkt abgerechnet.")
+            txt += " " + t("Als Geschenk markiert: Der Auftrag wird als verschenkt abgerechnet.")
         elif o.get("agreed_price") is not None:
             txt += " " + t("Der vereinbarte Preis {p} wird Endpreis.", p=fmt_num(o["agreed_price"], 2, "€"))
         n_extra = surplus(o)
@@ -2844,7 +2844,7 @@ def deposit_box(store: Store, o: dict[str, Any], act: str) -> str:
             f'<input type="date" name="date" value="{today}" aria-label="{e(t("Datum"))}">'
             f'<input name="note" maxlength="120" placeholder="{e(t("Notiz (optional)"))}">'
             f'<button class="btn">💶 {e(t("Anzahlung eintragen"))}</button></form>')
-    hint = f'<p class="muted" style="margin:4px 0 0;font-size:13px">{e(t("Wird bei „Zur Abrechnung“ als Zahlung auf das Projekt gebucht."))}</p>'
+    hint = f'<p class="muted" style="margin:4px 0 0;font-size:13px">{e(t("Zählt bei „Zur Abrechnung“ als erste Zahlung."))}</p>'
     # eingeklappt, solange nichts angezahlt ist: ein Klick auf „💶 Anzahlung“ öffnet das Formular
     return (f'<details class="obox odepd" id="dep"{" open" if deps else ""}><summary><h3>💶 {e(t("Anzahlung"))}{head}'
             f'<span class="sp"></span><span class="btn sm">{e(t("Anzahlung eintragen"))}</span></h3></summary>{rows}{form}{hint}</details>')
