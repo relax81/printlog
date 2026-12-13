@@ -96,3 +96,32 @@ def test_seiten() -> None:
     assert "Glocken" in idx.page(s, archive=True) and "Glocken" not in idx.page(s)
     idx.delete(s, i)
     assert idx.get(s, i) is None
+
+
+def test_installierbar_service_worker_und_manifest() -> None:
+    import asyncio
+    import json as _json
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.web import setup_routes
+
+    s = _store()
+    tmp = Path(tempfile.mkdtemp())
+
+    async def run() -> tuple[int, str, str, dict]:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, s, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            r = await c.get("/sw.js")
+            m = await c.get("/manifest.webmanifest")
+            return r.status, r.headers.get("Content-Type", ""), await r.text(), _json.loads(await m.text())
+
+    st, ct, js, man = asyncio.run(run())
+    assert st == 200 and "javascript" in ct and "fetch" in js
+    assert man["share_target"]["action"] == "/ideas/share" and man["scope"] == "/"
+    assert {"192x192", "512x512"} <= {i["sizes"] for i in man["icons"]}

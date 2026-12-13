@@ -3,6 +3,7 @@
   "short_name": "Printlog",
   "description": "Protokoll und Kosten meiner 3D-Drucke",
   "lang": "de",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
