@@ -125,3 +125,19 @@ def test_installierbar_service_worker_und_manifest() -> None:
     assert st == 200 and "javascript" in ct and "fetch" in js
     assert man["share_target"]["action"] == "/ideas/share" and man["scope"] == "/"
     assert {"192x192", "512x512"} <= {i["sizes"] for i in man["icons"]}
+
+
+def test_daten_vom_lesezeichen() -> None:
+    import json as _json
+
+    design = {"title": "Opossum", "instances": [
+        {"id": 1, "isDefault": True, "prediction": 3600, "extention": {"modelInfo": {
+            "compatibility": {"devProductName": "P1S"},
+            "plates": [{"name": "P1", "prediction": 3600, "filaments": [{"type": "PLA", "usedG": 20, "color": "#ff0000"}]}]}}}]}
+    title, data = idx.data_from_page("https://makerworld.com/de/models/9", _json.dumps(design))
+    assert title == "Opossum" and data and data["plates"][0]["minutes"] == 60
+    assert idx.data_from_page("https://example.com/x", _json.dumps(design)) == (None, None)
+    assert idx.data_from_page("https://makerworld.com/de/models/9", "kaputt") == (None, None)
+    s = _store()
+    i = idx.add(s, "https://makerworld.com/de/models/9", "Opossum")
+    assert idx.by_url(s, "https://makerworld.com/de/models/9") == i and idx.by_url(s, "https://x.y/") is None

@@ -1461,6 +1461,39 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             title = ""
         raise web.HTTPSeeOther("../ideas?" + urlencode({"add": url, "t": title[:200]}))
 
+    @routes.get("/ideas/page")
+    async def ideas_from_page(request: web.Request) -> web.Response:
+        """Ziel des Lesezeichens: Daten kommen aus der geöffneten Modellseite. Gleicher Link → offene Idee ergänzen."""
+        q = request.query
+        url = od.clean_url(q.get("url")) or ""
+        if not url:
+            raise web.HTTPSeeOther("../ideas?add=")
+        title, data = _ideas.data_from_page(url, q.get("d"))
+        if not title:
+            from .media import _SUFFIX
+
+            title = _SUFFIX.sub("", str(q.get("t") or "")).strip()[:200] or None
+        img_url = str(q.get("img") or "")
+        img = None
+        session = request.config_dict.get("session")
+        if img_url.startswith(("http://", "https://")) and not demo:
+            img = await _ideas.fetch_image(session, img_url, image_dir, f"idea-{secrets.token_hex(6)}")
+        if not data and not img:  # nichts mitgeschickt (andere Seite): wie bisher selbst lesen
+            info = await _idea_link(request, url)
+            title, data, img = title or info.get("title"), info.get("data"), info.get("image")
+        iid = _ideas.by_url(store, url)
+        if iid:
+            it = _ideas.get(store, iid) or {}
+            upd: dict[str, Any] = {}
+            if img and not it.get("image"):
+                upd["image"] = img
+            if data and not it.get("data"):
+                upd["calc"] = data
+            _ideas.update(store, iid, **upd)
+        else:
+            iid = _ideas.add(store, url, title or url, img, data)
+        raise web.HTTPSeeOther(f"../ideas?open={iid}")
+
     @routes.post("/ideas/add")
     async def ideas_add(request: web.Request) -> web.Response:
         form = await request.post()

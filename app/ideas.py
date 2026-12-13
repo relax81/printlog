@@ -64,6 +64,32 @@ def url_in(text: Any) -> str | None:
     return m.group(0).rstrip(".,;)") if m else None
 
 
+def by_url(store: Store, url: str | None) -> int | None:
+    """Offene Idee mit genau diesem Link (zum Ergänzen statt doppelt anlegen)."""
+    if not url:
+        return None
+    with store._lock:
+        r = store._conn.execute("SELECT id FROM ideas WHERE url = ? AND state = 'open' ORDER BY id DESC LIMIT 1", (url,)).fetchone()
+    return int(r[0]) if r else None
+
+
+def data_from_page(url: str, design_json: str | None) -> tuple[str | None, dict[str, Any] | None]:
+    """(Titel, Kalkulation) aus dem, was das Lesezeichen direkt aus der geöffneten MakerWorld-Seite mitschickt."""
+    if not design_json or not _calc.is_makerworld(url):
+        return None, None
+    try:
+        design = json.loads(design_json)
+    except ValueError:
+        return None, None
+    if not isinstance(design, dict):
+        return None, None
+    page = json.dumps({"props": {"pageProps": {"design": design}}}).replace("</", "<\\/")
+    mw = _calc.parse_makerworld(f'<script id="__NEXT_DATA__" type="application/json">{page}</script>', url)
+    if not mw:
+        return None, None
+    return mw.get("title") or None, data_from_makerworld(mw)
+
+
 def add(store: Store, url: str | None, title: str | None, image: str | None = None, data: dict[str, Any] | None = None,
         note: str | None = None, tags: Any = None, customers: list[int] | None = None) -> int:
     now = time.time()
@@ -222,8 +248,14 @@ async def read_link(session: Any, url: str, demo: bool = False) -> dict[str, Any
                     "User-Agent": _calc._UA, "Accept-Language": "de,en;q=0.8", "Accept": "text/html,application/xhtml+xml"}) as resp:
                 if resp.status == 200:
                     text = (await resp.content.read(_calc.MAX_HTML)).decode("utf-8", "replace")
+                else:
+                    log.info("Idee: Seite antwortet mit %s", resp.status)
         except Exception as err:  # noqa: BLE001
             log.info("Idee: Seite nicht lesbar (%s)", err)
+    if text:
+        if "just a moment" in text[:5000].lower() or "cf-chl" in text[:20000]:
+            log.info("Idee: Abruf blockiert (Cloudflare)")
+            text = ""
     if text:
         if _calc.is_makerworld(url):
             mw = _calc.parse_makerworld(text, url)
@@ -593,8 +625,19 @@ JS = r"""
  dlg.querySelector('.idel').onclick=ev=>{if(!confirm(_t("Idee endgültig löschen?")))ev.preventDefault()};
  function openAdd(u,ttl){const f=add.querySelector('form');f.reset();f.url.value=u||'';f.title.value=ttl||'';custBox(f,[]);add.showModal();(u?f.querySelector('button.primary'):f.url).focus()}
  document.querySelectorAll('.iaddb').forEach(b=>b.onclick=ev=>{ev.preventDefault();openAdd()});
- const bm=add.querySelector('a.bm');if(bm){const base=new URL('ideas',location.href).href;
-  bm.href="javascript:(()=>{location.href='"+base+"?add='+encodeURIComponent(location.href)+'&t='+encodeURIComponent(document.title)})()";
+ const bm=add.querySelector('a.bm');if(bm){const base=new URL('ideas/page',location.href).href;
+  // Läuft auf der Modellseite: schickt Link, Titel, Bild und (MakerWorld) das gewählte Druckprofil mit,
+  // damit printlog die Seite nicht selbst abrufen muss (MakerWorld blockiert Server-Abrufe oft).
+  const bmf=()=>{const q=s=>document.querySelector(s),m=p=>(q('meta[property="'+p+'"]')||{}).content||'';let d='';
+    try{const n=JSON.parse(q('#__NEXT_DATA__').textContent).props.pageProps.design,is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
+      const i=is.find(x=>String(x.id)===w)||is.find(x=>x.isDefault)||is[0];
+      const F=a=>(a||[]).slice(0,16).map(f=>({type:f.type,name:f.name,usedG:f.usedG,grams:f.grams,color:f.color}));
+      const P=x=>x?{devProductName:x.devProductName}:null;
+      if(i){const mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({title:n.title,instances:[{id:i.id,title:i.title,isDefault:true,prediction:i.prediction,weight:i.weight,
+        instanceFilaments:F(i.instanceFilaments),extention:{modelInfo:{compatibility:P(mi.compatibility),otherCompatibility:(mi.otherCompatibility||[]).slice(0,12).map(P),
+        plates:(mi.plates||[]).slice(0,30).map(p=>({name:p.name,prediction:p.prediction,filaments:F(p.filaments)}))}}}]})}}catch(e){}
+    location.href=__B__+'?url='+encodeURIComponent(location.href)+'&t='+encodeURIComponent(m('og:title')||document.title)+'&img='+encodeURIComponent(m('og:image'))+'&d='+encodeURIComponent(d)};
+  bm.href='javascript:('+bmf.toString().replace('__B__',JSON.stringify(base)).replace(/\n\s*/g,'')+')()';
   bm.title=_t("In die Lesezeichenleiste ziehen, nicht anklicken.");bm.onclick=ev=>ev.preventDefault()}
  const q=new URLSearchParams(location.search);
  if(q.get('add')!==null)openAdd(q.get('add'),q.get('t')||'');
