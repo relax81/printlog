@@ -172,7 +172,12 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   after which the per-plate table appears there; *2 For whom and by when?*; *3 Price* with the calculated price to take
   over in one click and a **🎁 Gift** tick: the order has no price, never counts as open, and *To billing* marks the order
   as given away (costs stay in the statistics). The tick is also under ✏️ *Edit* of an order.
-  The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). Assign prints to an item and
+  The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). In every column customer orders
+  come first and a section **🏠 Private** below holds orders without a customer or for a customer with *No billing* (own
+  use, stock); a 🎁 gift follows its customer. The **⚑** on a card sets the **priority** – 🔥 *Urgent* (top of the column,
+  planned first), normal, 💤 *When there's time* (planned last) – or **⏸️ Waiting** with a reason (default *Filament*) and an
+  optional *from* date: the card gets an orange frame and strip, its plates are planned from that day (without a date not
+  at all), and the pause ends on that day, with *▶ Resume* or as soon as a print of the order starts. Assign prints to an item and
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
   print and estimates what is left from the model's recent prints: plates, print time and a price with the customer margin.
   Once everything is printed, the price uses the actual costs instead of the estimate. For a customer with **No billing**
@@ -378,7 +383,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   same time, and each printer gets its utilisation in percent. Open plates of open orders appear as dashed bars, queued
   behind the running print on their printer (from the estimate, otherwise the one that last printed the plate, otherwise
   the first free printer). They are never stored: if you print a plate on another printer, it moves there and the rest
-  moves up. A printer that is idle while plates wait says *idle · 2 plates waiting*; a plate that would finish after the
+  moves up. Order: 🔥 urgent first, then by due date, then without a date (customers before private), 💤 last; waiting
+  orders start at their *from* date. A printer that is idle while plates wait says *idle · 2 plates waiting*; a plate that would finish after the
   order's due date gets a red edge. *Planned* hides them. The week runs from five days back to tomorrow; the month shows
   the hours per day as tiles. The page reloads every minute while something is printing.
 - **Data & backup** in the settings: full backup as one **ZIP** (database, photos, logo, all settings) to download and restore,
@@ -945,7 +951,12 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   wen und bis wann?*; *3 Preis* mit dem kalkulierten Preis zum Übernehmen per Klick und dem Häkchen **🎁 Geschenk**: Der
   Auftrag hat keinen Preis, zählt nirgends als offen, und *Zur Abrechnung* markiert den Auftrag als verschenkt (Kosten
   bleiben in der Statistik). Das Häkchen gibt es auch unter ✏️ *Bearbeiten* eines Auftrags. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
-  als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
+  als Reiter). In jeder Spalte stehen Kundenaufträge oben, darunter der Abschnitt **🏠 Privat** für Aufträge ohne Kunde oder
+  für einen Kunden mit *Keine Abrechnung* (Eigenbedarf, Vorrat); ein 🎁 Geschenk folgt seinem Kunden. Über **⚑** an der Karte
+  setzt du die **Priorität** – 🔥 *Eilig* (oben in der Spalte, wird zuerst eingeplant), normal, 💤 *Wenn Zeit* (zuletzt) – oder
+  **⏸️ Wartet** mit Grund (vorbelegt *Filament*) und optionalem Datum *ab*: Die Karte bekommt einen orangen Rahmen und Streifen,
+  ihre Platten werden erst ab diesem Tag eingeplant (ohne Datum gar nicht), und die Pause endet an dem Tag, mit *▶ Weiter* oder
+  sobald ein Druck des Auftrags startet. Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
   fehlt: Platten, Druckzeit und einen Preis mit Kundenmarge. Ist alles gedruckt, rechnet der Preis mit den echten Kosten
   statt der Schätzung. Bei Kunden mit **Keine Abrechnung** zeigt der Auftrag keinen Preis und keinen Gewinn, sondern die
@@ -1164,7 +1175,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   viele gleichzeitig liefen, und jeder Drucker bekommt seine Auslastung in Prozent. Offene Platten offener Aufträge
   erscheinen gestrichelt und reihen sich hinter den laufenden Druck ihres Druckers (aus der Schätzung, sonst der, auf dem
   die Platte zuletzt lief, sonst der zuerst freie). Gespeichert wird dabei nichts: Druckst du eine Platte auf einem anderen
-  Drucker, wandert sie dorthin und der Rest rückt nach. Steht ein Drucker still, obwohl Platten warten, steht dort
+  Drucker, wandert sie dorthin und der Rest rückt nach. Reihenfolge: 🔥 Eilig zuerst, dann nach Termin, dann ohne Termin
+  (Kunden vor Privatem), 💤 zuletzt; wartende Aufträge beginnen an ihrem Datum *ab*. Steht ein Drucker still, obwohl Platten warten, steht dort
   „frei · 2 Platten warten“; wird eine Platte erst nach dem Abholdatum fertig, bekommt sie einen roten Rand. „Geplantes“
   blendet sie aus. Die Woche reicht von fünf Tagen zurück bis morgen, der Monat zeigt die Stunden pro Tag als Kacheln.
   Solange etwas druckt, lädt die Seite jede Minute neu.

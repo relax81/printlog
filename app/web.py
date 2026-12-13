@@ -1659,6 +1659,25 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 od.set_work(store, oid, **{fld: val})
         raise web.HTTPSeeOther(f"../../order?id={oid}#owk")
 
+    @routes.post("/orders/{oid:\\d+}/flag")
+    async def order_flag(request: web.Request) -> web.Response:
+        """Priorität (🔥/normal/💤) und ⏸ Wartet (Grund, ab Datum) bzw. ▶ Weiter – von Board-Karte oder Auftragsseite."""
+        oid = int(request.match_info["oid"])
+        if not od.order(store, oid):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        do = str(form.get("do") or "")
+        if do == "prio":
+            p = str(form.get("prio") or "0")
+            od.set_priority(store, oid, int(p) if re.fullmatch(r"-?1|0", p) else 0)
+        elif do == "pause":
+            od.set_pause(store, oid, form.get("reason"), form.get("until"))
+        elif do == "resume":
+            od.resume(store, oid)
+        back = str(form.get("back") or "")
+        target = back if back == "orders" or re.fullmatch(rf"order\?id={oid}", back) else "orders"
+        raise web.HTTPSeeOther(f"../../{target}")
+
     @routes.post("/orders/{oid:\\d+}")
     async def order_edit(request: web.Request) -> web.Response:
         oid = int(request.match_info["oid"])
