@@ -1,6 +1,6 @@
 {
- "number": 135,
- "commit": "e0d2231",
- "date": 1797143876,
- "subject": "Calendar becomes a view of the print list, settings move to a gear icon (#135)"
+ "number": 136,
+ "commit": "2f15238",
+ "date": 1797185244,
+ "subject": "Show estimated costs on the page of a running print (#136)"
 }
