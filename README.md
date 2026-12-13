@@ -125,7 +125,11 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   image +25, same print file +10, same plate +5, weight per piece within ±15 % +5. From 85 points it assigns the model
   automatically; 60–84 it assigns it tentatively and asks; 35–59 it only suggests one; below that it creates a new model.
   If two models fit almost equally well, it always asks. Your answers are remembered: a confirmed name becomes an alias,
-  a rejected pair is never suggested again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
+  a rejected pair is never suggested again. A running print is already recognised when the match is certain (85+ points
+  without the weight); otherwise recognition waits for the end. A print that gets a model automatically or by your answer
+  takes over the project link, title and folder of the model's last print if it has none of its own. Recognised wrongly?
+  **✕ Not this model** next to the 🧩 model badge on the print page detaches it: the print gets its own model, inherited
+  links are removed and that name is never matched to the old model again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
   new prints with the old file name are still recognised), merge (pick the target in a searchable list) and remove aliases; design time is set per model with a switch
   **Once / Spread** (over N prints) and saves right away. On the first start the existing history is sorted into models silently, without questions.
   Mark models you print a lot with a **★ favourite**; filter chips show favourites, models printed often (5+), models not
@@ -871,7 +875,11 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   +35, sehr ähnliches Vorschaubild +25, gleiche Druckdatei +10, gleiche Platte +5, Gewicht pro Stück ±15 % +5. Ab 85 Punkten
   ordnet es automatisch zu, bei 60–84 vorläufig mit Nachfrage, bei 35–59 macht es nur einen Vorschlag, darunter legt es ein
   neues Modell an. Passen zwei Modelle fast gleich gut, fragt es immer. Deine Antworten merkt es sich: ein bestätigter Name
-  wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
+  wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Ein laufender Druck wird schon erkannt, wenn der Treffer
+  sicher ist (ab 85 Punkten ohne Gewicht), sonst erst am Druckende. Bekommt ein Druck automatisch oder durch deine Antwort
+  ein Modell, übernimmt er Projektlink, Titel und Ordner vom letzten Druck des Modells, wenn er selbst keine hat. Falsch
+  erkannt? **✕ Nicht dieses Modell** neben dem 🧩-Modellschild auf der Druckseite trennt ihn wieder: Der Druck bekommt ein
+  eigenes Modell, geerbte Links verschwinden, und dieser Name wird nie wieder dem alten Modell zugeordnet. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
   dort lassen sie sich umbenennen (der alte Name bleibt als Alias, neue Drucke mit
   dem alten Dateinamen werden weiter erkannt), zusammenlegen (Ziel in einer Liste mit Suchfeld wählen) und Aliase entfernen; die
   Designzeit stellst du pro Modell mit dem Umschalter **Einmalig / Verteilt** (auf N Drucke) ein, sie speichert sofort. Beim ersten Start sortiert printlog die vorhandene

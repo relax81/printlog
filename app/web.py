@@ -780,10 +780,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 title = await fetch_title(app.get("session"), url) or title_from_url(url)
             fields["project_url"] = url
             fields["project_title"] = title
+            fields["links_inherited"] = None
         elif "project_title" in form:
             fields["project_title"] = str(form["project_title"]).strip() or None
         if "local_path" in form:
             fields["local_path"] = clean_local_path(str(form["local_path"]))
+            fields["links_inherited"] = None
         if "final_price" in form:
             fields["final_price"] = parse_num(form["final_price"])
         if "discount" in form:  # Rabatt entfernen (0) oder ändern
@@ -1040,6 +1042,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             mdl.make_new(store, job_id)
         elif do == "keep":
             mdl.dismiss(store, job_id)
+        elif do == "split":
+            mdl.split_off(store, job_id)
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|models|job\?id=\d+)", back):
             back = f"job?id={job_id}"

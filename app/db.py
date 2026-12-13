@@ -323,6 +323,7 @@ class Store:
         "model_state": "TEXT",        # auto | tentative | suggest | critical | new | confirmed
         "model_cands": "TEXT",        # JSON [[model_id, score], …] für Vorschläge
         "model_hint": "INTEGER",      # 1 = offener Hinweis
+        "links_inherited": "TEXT",    # JSON-Liste der vom Modell geerbten Felder (project_url, local_path …)
         "gcode_plate": "INTEGER",     # Plattennummer aus gcode_filename (plate_N)
         "gcode_file": "TEXT",         # Datei aus gcode_file_downloaded
         "parts": "TEXT",              # JSON-Liste der Teile auf dieser Platte (von Hand), sonst automatisch (app/parts.py)
