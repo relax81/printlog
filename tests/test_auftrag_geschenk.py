@@ -217,3 +217,32 @@ def test_passende_drucke_im_plattenmenue() -> None:
     assert [j["id"] for j in picks[2]] == [beine] and picks[1] == []
     html = od.page_order(store, o)
     assert f'name="pick" value="{beine}:2"' in html and f'value="{beine}:1"' not in html
+
+
+def test_auftrag_ganz_in_den_vorrat() -> None:
+    """Auftrag ohne Kunde, alles „davon Vorrat“ (auch bei nur einer Platte): Projekt liegt ganz im Lager, Auftrag im Archiv."""
+    from app import plates as pl
+
+    for n_plates in (1, 2):
+        store = _store()
+        oid = od.create_order(store, None, "Anhänger", None, None, None)
+        it = od.add_item(store, oid, None, "Anhänger", 2, n_plates=n_plates)
+        pl.save_estimates(store, it, [{"plate": p, "name": f"P{p}", "est_min": 30, "est_cost": 1.0, "stock": 2}
+                                      for p in range(1, n_plates + 1)])
+        jobs = [_plate_job(store, "Anhänger", 4, p, 7200 - p * 100 - k) for p in range(1, n_plates + 1) for k in (0, 1)]
+        for j in jobs:
+            od.link(store, j, it)
+        target, err = od.bill(store, oid)
+        assert target and err is None
+        proj = store.get(target)
+        assert proj["kind"] == "project" and proj["split"] == 1 and not proj["customer_id"]
+        assert sorted(k["id"] for k in store.children([target])[target]) == sorted(jobs)
+        assert target in [x["id"] for x in store.stock_items()]
+        assert store.stock(proj)["units"] == (8 if n_plates == 1 else 2)  # eine Platte: Stück, sonst Sätze
+        o = od.order(store, oid)
+        assert o["state"] == "archived"
+        assert od.who_label(o) == "📦 Vorrat" and "📦 Vorrat" in od.page_order(store, o)
+        if n_plates == 1:
+            from app import split as sp
+            sp.attach(store, [proj])
+            assert sp.unit_word(proj, 8) == "8 Stück"

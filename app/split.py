@@ -78,10 +78,17 @@ def _ensure(store: Store | None, j: dict[str, Any]) -> None:
         attach(store, [j])
 
 
+def one_piece_sets(j: dict[str, Any]) -> bool:
+    """Projekt, dessen „Satz“ genau ein Stück ist (z. B. ganz in den Vorrat abgerechneter Auftrag mit einer Platte):
+    Stückzahl = Summe der Stück seiner Drucke. Dann heißt es „Stück“ statt „Sätze“."""
+    kids = [k for k in j.get("_kids") or [] if not k.get("is_scrap")]
+    return bool(kids) and sum(int(k.get("quantity") or 1) for k in kids) == int(j.get("quantity") or 1) > 1
+
+
 def unit_word(j: dict[str, Any], n: float) -> str:
     """„4 Stück“ bzw. beim Projekt „2 Sätze“."""
     n = int(n) if float(n).is_integer() else n
-    if j.get("kind") == "project":
+    if j.get("kind") == "project" and not one_piece_sets(j):
         return tn(n, "{n} Satz", "{n} Sätze") if isinstance(n, int) else t("{n} Sätze", n=fmt_input(n))
     return _pcs(n)
 
@@ -292,11 +299,12 @@ def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | No
     """Daten für das Fenster „Aus Vorrat abgeben“ (Projekte als Ziel nur bei Drucken, nicht bei Projekten)."""
     st = j.get("_stock") or {}
     kids = kids if kids is not None else j.get("_kids") or []
+    sets = j.get("kind") == "project" and not one_piece_sets({**j, "_kids": kids})
     items = []
     if max(st.get("units", 0), 0) or j.get("kind") != "project":
-        items.append({"part": None, "label": t("Ganzer Satz") if j.get("kind") == "project" else t("Stück"),
+        items.append({"part": None, "label": t("Ganzer Satz") if sets else t("Stück"),
                       "max": max(st.get("units", 0), 0), "unit": unit_cost(j), "uwork": unit_work(j), "first": first_unit_price(j, None)})
-    if j.get("kind") == "project":
+    if sets:
         for k in kids:
             if k["id"] not in (st.get("per") or {}):
                 continue
@@ -304,7 +312,7 @@ def give_config(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | No
             if n >= 1 - 1e-6:
                 items.append({"part": k["id"], "label": t("Einzelteil: {name}", name=k.get("task_name") or "?"),
                               "max": math.floor(n + 1e-6), "unit": unit_cost(j, k["id"], kids), "uwork": unit_work(j, k["id"], kids), "first": first_unit_price(j, k["id"])})
-    out = {"id": j["id"], "title": j.get("task_name") or "", "items": items, "sets": j.get("kind") == "project",
+    out = {"id": j["id"], "title": j.get("task_name") or "", "items": items, "sets": sets,
            "mode": store.settings().get("stock_price") or "cost", "margins": _margins(store), "wm": _work_on(store),
            "toProject": j.get("kind") != "project"}
     if projects and j.get("kind") != "project":

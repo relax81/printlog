@@ -2375,4 +2375,6 @@ EN: dict[str, str] = {
     "{n} Positionen": "{n} items",
     "{n} Zahlung": "{n} payment",
     "{n} Zahlungen": "{n} payments",
+    "📦 Vorrat": "📦 Stock",
+    "Nicht in den Vorrat gelegt: {e}": "Not put into stock: {e}",
 }
