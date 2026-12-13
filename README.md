@@ -357,7 +357,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   grams. The build plate (e.g. Textured PEI, Cool Plate) and bed temperature come from the Bambu integration's
   `print_bed_type` and `bed_target_temperature` sensors and also show on the print page. **Income and profit**: revenue, paid, open, own costs, profit
   and gifts, a chart revenue = own costs + profit and a table per customer.
-- **Calendar** with the prints, hours, costs and thumbnails of each day.
+- **Calendar** with the prints, hours, costs and thumbnails of each day – a view of the print list next to *Table* and *Gallery*
+  (it has no menu entry of its own any more).
 - **Printer timeline** – *Calendar → Printers* shows one row per printer on a shared time axis (day, week or month), so
   you see at a glance which printers are busy, when they finish and where there are gaps. Printed jobs are solid bars
   (cancelled ones hatched, failed prints with a red edge), a running print shows its progress and *done ~15:35* (end
@@ -462,7 +463,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
   and PL number as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
-- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**. The print list's tiles sit in one swipeable row there, so the first prints show up on the first screen.
+- **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics and Models are under **More**. Settings sit behind the **⚙** next to the bell and the eye, on every screen size. The print list's tiles sit in one swipeable row there, so the first prints show up on the first screen.
 - **Same layout everywhere** – every list page starts with the same title row (title left, main button right); detail pages (print, order, customer) put *← back* on the left and small buttons on the right.
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints (three Bambu printers,
   customers with partial payments and open hand-overs, gifts, failed prints, running prints, photos). Handy for screenshots
@@ -1129,7 +1130,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   mit zwei Datumsfeldern (am Handy der normale Datumswähler), Pfeile ‹ › zum Blättern um einen gleich langen Zeitraum,
   Säulen pro Tag, Woche oder Monat (automatisch nach Länge) und optional der **Vergleich mit dem Vorjahr** unter den
   Kennzahlen sowie bei Umsatz und Gewinn. Der Zeitraum steht in der Adresse, bleibt also beim Neuladen und lässt sich merken.
-- **Kalender** mit Drucken, Stunden, Kosten und Vorschaubildern pro Tag.
+- **Kalender** mit Drucken, Stunden, Kosten und Vorschaubildern pro Tag – eine Ansicht der Druckliste neben *Tabelle* und
+  *Galerie* (kein eigener Menüpunkt mehr).
 - **Drucker-Zeitstrahl** – *Kalender → Drucker* zeigt eine Zeile pro Drucker auf einer gemeinsamen Zeitachse (Tag, Woche
   oder Monat). So siehst du auf einen Blick, welche Drucker laufen, wann sie fertig sind und wo Lücken sind. Gedruckte
   Drucke sind volle Balken (abgebrochene schraffiert, Fehldrucke mit rotem Strich), ein laufender Druck zeigt seinen
@@ -1238,7 +1240,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
   nur Name, QR-Code und PL-Nummer als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
-- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**. Die Kacheln der Druckliste stehen dort in einer Zeile zum Wischen, so sind die ersten Drucke gleich auf dem ersten Bildschirm.
+- **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik und Modelle liegen unter **Mehr**. Die Einstellungen liegen auf jeder Bildschirmgröße hinter dem **⚙** neben Glocke und Auge. Die Kacheln der Druckliste stehen dort in einer Zeile zum Wischen, so sind die ersten Drucke gleich auf dem ersten Bildschirm.
 - **Überall gleicher Aufbau** – jede Listen-Seite beginnt mit derselben Titelzeile (Titel links, Hauptknopf rechts); Detailseiten (Druck, Auftrag, Kunde) haben *← zurück* links und kleine Knöpfe rechts.
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke (drei
   Bambu-Drucker, Kunden mit Teilzahlungen und offenen Übergaben, Verschenktes, Fehldrucke, laufende Drucke, Fotos). Praktisch
@@ -1516,8 +1518,8 @@ Sonderfälle:
 - **Eigene Fotos** werden gedreht (EXIF) und auf höchstens 2560 px verkleinert.
 - **Layout**: Seiten höchstens 1440 px breit, Formulare (Einstellungen, Bearbeiten, Papierkorb) 960 px. Eingabefelder sind
   überall gleich hoch, am PC 38 px, auf Handy und Tablet 44 px mit 16 px Schrift (iOS zoomt dann nicht ins Feld).
-  Am Handy wandert die Navigation in eine eigene Zeile mit Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und
-  Einstellungen liegen dort unter **Mehr**. Der Kalender zeigt am Handy nur die Anzahl der Drucke pro Tag.
+  Am Handy wandert die Navigation in eine eigene Zeile mit Drucke, Aufträge, Kunden und Lager; Statistik und Modelle liegen dort
+  unter **Mehr**, die Einstellungen hinter dem ⚙. Der Kalender zeigt am Handy nur die Anzahl der Drucke pro Tag.
 
 ### Fehlersuche
 

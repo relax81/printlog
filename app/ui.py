@@ -29,12 +29,12 @@ NAV = [
     ("./", N_("Drucke"), "jobs"),
     ("orders", N_("Aufträge"), "orders"),
     ("stats", N_("Statistik"), "stats"),
-    ("calendar", N_("Kalender"), "calendar"),
     ("customers", N_("Kunden"), "customers"),
     ("storage", N_("Lager"), "storage"),
     ("models", N_("Modelle"), "models"),
-    ("settings", N_("Einstellungen"), "settings"),
 ]
+# Kalender ist eine Ansicht der Druckliste, Einstellungen ein Zahnrad neben Glocke und Auge
+NAV_ALIAS = {"calendar": "jobs"}
 # Am Handy passen nur diese Punkte in die Zeile, der Rest liegt hinter „Mehr“.
 NAV_PHONE = ("jobs", "orders", "customers", "storage")
 
@@ -195,7 +195,7 @@ button.pidb{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;let
 .top{display:flex;gap:8px 14px;align-items:center;margin-bottom:12px}.top .logo{margin-right:auto}
 .tact{display:flex;align-items:center;gap:6px}
 .bell{position:relative;display:grid;place-items:center;width:34px;height:34px;margin:-6px 0;color:var(--muted);border-radius:10px}
-.bell.on{color:var(--fg)}.bell i{position:absolute;top:0;right:-2px;background:var(--bad);color:#fff;font-style:normal;font-size:10.5px;
+.bell.on{color:var(--fg)}.gear.cur{color:var(--accent);background:var(--card)}.bell i{position:absolute;top:0;right:-2px;background:var(--bad);color:#fff;font-style:normal;font-size:10.5px;
  font-weight:700;border-radius:999px;padding:0 5px;line-height:16px;min-width:16px;text-align:center;box-sizing:border-box}
 nav{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 nav a{text-decoration:none;font-weight:600;color:var(--muted)}nav a.on{color:var(--fg)}
@@ -431,7 +431,21 @@ def page_head(title: str, right: str = "") -> str:
     return f'<div class="phead"><h1>{e(title)}</h1><span class="sp"></span>{right}</div>'
 
 
+def gear(active: str) -> str:
+    """Zahnrad im Kopf: Einstellungen (selten gebraucht, braucht kein Wort)."""
+    return (f'<a class="bell gear{" on cur" if active == "settings" else ""}" href="settings" title="{e(t("Einstellungen"))}" aria-label="{e(t("Einstellungen"))}">'
+            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            'stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06'
+            'a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83'
+            'l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83'
+            'l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83'
+            'l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>')
+
+
 def layout(title: str, active: str, body: str, script: str = "") -> str:
+    page = active
+    active = NAV_ALIAS.get(active, active)
+
     def link(href: str, label: str, key: str, cls: str = "") -> str:
         c = " ".join(x for x in (cls, "on" if key == active else "") if x)
         return f'<a href="{href}" class="{c}">{e(t(label))}</a>'
@@ -455,7 +469,7 @@ def layout(title: str, active: str, body: str, script: str = "") -> str:
 <script>try{{if(localStorage.getItem('pl_priv')==='1')document.documentElement.classList.add('priv')}}catch(_){{}}</script>
 <style>{CSS}</style></head><body><div class="page">
 <div class="top"><h1 class="logo"><a href="./" title="Printlog">{LOGO_SVG}</a>{demo_pill}</h1><nav>{links}</nav>
-<span class="tact">{bell()}<button type="button" class="eye" id="eye" title="{e(t("Kalkulation aus-/einblenden (Diskret-Modus)"))}" aria-label="{e(t("Kalkulation aus- oder einblenden"))}">{EYE_SVG}</button></span></div>
+<span class="tact">{bell()}{gear(page)}<button type="button" class="eye" id="eye" title="{e(t("Kalkulation aus-/einblenden (Diskret-Modus)"))}" aria-label="{e(t("Kalkulation aus- oder einblenden"))}">{EYE_SVG}</button></span></div>
 {demo_bar_html}{body}
 {"" if demo_pill else version_footer()}</div><div id="zoom"><img alt=""></div><div id="tip" class="tip"></div>
 <script>{BASE_JS}{DEMO_JS if demo_pill else ""}{js(script)}</script></body></html>"""

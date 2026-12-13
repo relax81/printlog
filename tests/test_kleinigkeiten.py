@@ -28,10 +28,12 @@ def _f(**kw: str) -> dict:
 def test_handy_menue_mehr() -> None:
     html = page_jobs(_store(), _f(), True)
     assert '<details class="more">' in html
-    # Lager bleibt am Handy sichtbar, Modelle und Einstellungen liegen hinter „Mehr“
+    # Lager bleibt am Handy sichtbar, Modelle liegen hinter „Mehr“; Kalender ist eine Ansicht, Einstellungen ein Zahnrad
     assert '<a href="storage" class="">' in html and '<a href="models" class="xm">' in html
+    assert '<a href="calendar" class=' not in html and 'href="calendar" title="Kalender"' in html
+    assert 'class="bell gear" href="settings"' in html
     s = page_settings(_store(), None)
-    assert '<details class="more on"><summary>Einstellungen' in s
+    assert 'class="bell gear on cur" href="settings"' in s and '<details class="more">' in s
 
 
 def test_einstellungen_reiter() -> None:
