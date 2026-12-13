@@ -1,6 +1,6 @@
 {
- "number": 132,
- "commit": "31cea2b",
- "date": 1797139657,
- "subject": "Orders from split projects: settle when all customer shares are done (#132)"
+ "number": 133,
+ "commit": "ff21de9",
+ "date": 1797142923,
+ "subject": "Bill all-stock orders cleanly: single-plate stock, one stock entry, 📦 Stock label (#133)"
 }
