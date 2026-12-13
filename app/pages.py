@@ -862,6 +862,9 @@ I_BOX = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="cu
          '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>')
 I_CAL = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
          '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>')
+I_MONTH = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
+           '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'
+           '<path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" stroke-width="2.6" stroke-linecap="round"/></svg>')
 I_SORT = ('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
           '<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>')
 I_CHECK = ('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
@@ -927,6 +930,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
                 f'<span class="t">{e(label)}</span>{extra}</a>')
 
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
+             f'<a href="calendar" title="{e(t("Kalender"))}">{I_MONTH}<span class="t">{e(t("Kalender"))}</span></a>' +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount" title="{e(t("Offene Posten: Geld oder Übergabe fehlt"))}"{"" if n_open else " hidden"}>{n_open}</span>') +
              view_link("pay", _payhist.I_PAY, t("Zahlungen")) +
              # Der Vorrat wohnt im Lager (Tab „Drucke & Vorrat“), hier nur ein Link dorthin

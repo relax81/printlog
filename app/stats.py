@@ -592,9 +592,15 @@ def heatmap(store: Store) -> str:
 # ---- Kalender -------------------------------------------------------------------
 
 def view_switch(view: str) -> str:
-    """Umschalter „Kalender | Drucker“ oben im Kalender."""
-    return (f'<span class="seg"><a href="calendar" class="{"on" if view != "printers" else ""}">{e(t("Kalender"))}</a>'
-            f'<a href="calendar?view=printers" class="{"on" if view == "printers" else ""}">{e(t("Drucker"))}</a></span>')
+    """Oben im Kalender: zurück zu den Ansichten der Druckliste und Umschalter „Monat | Drucker“."""
+    from .pages import I_GRID, I_MONTH, I_TABLE
+
+    back = ('<style>.calv a{display:inline-flex;align-items:center;gap:6px}@media (max-width:640px){.calv .t{display:none}}</style>'
+            f'<span class="seg vseg calv"><a href="./?view=table" title="{e(t("Tabelle"))}">{I_TABLE}<span class="t">{e(t("Tabelle"))}</span></a>'
+            f'<a href="./?view=gallery" title="{e(t("Galerie"))}">{I_GRID}<span class="t">{e(t("Galerie"))}</span></a>'
+            f'<a href="calendar" class="on" title="{e(t("Kalender"))}">{I_MONTH}<span class="t">{e(t("Kalender"))}</span></a></span>')
+    return back + (f'<span class="seg"><a href="calendar" class="{"on" if view != "printers" else ""}">{e(t("Monat"))}</a>'
+                   f'<a href="calendar?view=printers" class="{"on" if view == "printers" else ""}">{e(t("Drucker"))}</a></span>')
 
 
 def page_calendar(store: Store, month: str | None, view: str | None = None, rng: str | None = None,
