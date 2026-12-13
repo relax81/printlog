@@ -2,7 +2,9 @@
 
 * **Modell** = das Design (Name + gelernte Aliase), nicht die Platte. Platten werden zwischen Druckern
   neu zusammengestellt, deshalb zählt die Plattennummer nur wenig.
-* **Erkennung** nach Druckende (``recognize_pending``, im Sweeper) mit Punkten:
+* **Erkennung** im Sweeper (``recognize_pending``) mit Punkten. Laufende Drucke werden schon erkannt, wenn das Modell
+  sicher ist (≥85, ohne Gewicht); alles andere wartet aufs Druckende. Mit dem Modell erbt der Druck Projektlink,
+  -titel und Ordner vom letzten Druck des Modells (``inherit_links``). Punkte:
   Name gleich (auch Alias) +60, ähnlich +35, Cover-Bild sehr ähnlich +25, gleiche Druckdatei +10,
   gleiche Platte +5, Gramm pro Stück ±15 % +5. Stufen: ≥85 automatisch, 60–84 vorläufig mit Hinweis,
   35–59 nur Vorschlag, <35 neues Modell. Kritisch (zwei Modelle fast gleich gut) fragt immer.
@@ -200,8 +202,10 @@ def candidates(store: Store, job: dict[str, Any]) -> list[tuple[int, int, list[s
     return out[:4]
 
 
-def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False) -> str | None:
-    """Modell für einen fertigen Druck bestimmen. Gibt einen Hinweistext zurück, wenn nachgefragt wird."""
+def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False, sure_only: bool = False) -> str | None:
+    """Modell für einen fertigen Druck bestimmen. Gibt einen Hinweistext zurück, wenn nachgefragt wird.
+    ``sure_only`` (laufender Druck): nur ein sicheres Modell übernehmen, sonst nichts speichern außer dem Bild-Hash,
+    damit die Erkennung am Druckende mit Gewicht noch einmal läuft."""
     job = _job(store, job_id)
     if not job or job.get("kind") is not None:
         return None
@@ -211,7 +215,10 @@ def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False) 
         if h:
             fields["img_hash"] = job["img_hash"] = h
     if not normalize(job.get("task_name")):
-        store.update(job_id, model_state="none", **fields)
+        if not sure_only:
+            store.update(job_id, model_state="none", **fields)
+        elif fields:
+            store.update(job_id, **fields)
         return None
     cands = candidates(store, job)
     best = cands[0] if cands else None
@@ -225,6 +232,10 @@ def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False) 
         state, model_id = "tentative", best[0]
     elif best and best[1] >= SUGGEST:
         state = "suggest"
+    if sure_only and state != "auto":
+        if fields:
+            store.update(job_id, **fields)
+        return None
     if silent and state in ("tentative", "critical"):
         state, model_id = "auto", best[0]
     elif silent and state == "suggest":
@@ -241,6 +252,8 @@ def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False) 
         apply_design(store, model_id)
         if state == "auto" and not silent and job.get("quantity") is None:
             _prefill_qty(store, job_id, model_id)
+        if state == "auto":
+            inherit_links(store, job_id, model_id)
     if fields["model_hint"]:
         m = model(store, best[0]) if best else None
         hint = t("„{job}“ – Modell „{m}“? ({p} %)", job=job.get("task_name") or "?", m=(m or {}).get("name") or "?",
@@ -258,8 +271,58 @@ def _prefill_qty(store: Store, job_id: int, model_id: int) -> None:
         store.update(job_id, quantity=int(pp))
 
 
+def inherit_links(store: Store, job_id: int, model_id: int) -> None:
+    """Projektlink/-titel und Ordner vom letzten Druck des Modells übernehmen, wenn der Druck selbst keine hat."""
+    j = store._conn.execute("SELECT project_url, project_title, local_path FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if not j:
+        return
+    fields: dict[str, Any] = {}
+    if not j["project_url"] and not j["project_title"]:
+        r = store._conn.execute(
+            "SELECT project_url, project_title FROM jobs WHERE model_id = ? AND id <> ? AND kind IS NULL "
+            "AND (COALESCE(project_url, '') <> '' OR COALESCE(project_title, '') <> '') "
+            "ORDER BY start_ts DESC, id DESC LIMIT 1", (model_id, job_id)).fetchone()
+        if r:
+            fields.update(project_url=r["project_url"], project_title=r["project_title"])
+    if not j["local_path"]:
+        r = store._conn.execute(
+            "SELECT local_path FROM jobs WHERE model_id = ? AND id <> ? AND kind IS NULL AND COALESCE(local_path, '') <> '' "
+            "ORDER BY start_ts DESC, id DESC LIMIT 1", (model_id, job_id)).fetchone()
+        if r:
+            fields["local_path"] = r["local_path"]
+    if fields:
+        store.update(job_id, links_inherited=json.dumps(sorted(fields)), **fields)
+
+
+def drop_inherited(store: Store, job_id: int) -> None:
+    """Geerbte Links wieder entfernen (nach dem Trennen); von Hand geänderte bleiben."""
+    r = store._conn.execute("SELECT links_inherited FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    keys = [k for k in json.loads((r["links_inherited"] if r else None) or "[]")
+            if k in ("project_url", "project_title", "local_path")]
+    store.update(job_id, links_inherited=None, **{k: None for k in keys})
+
+
+def split_off(store: Store, job_id: int) -> int | None:
+    """„Nicht dieses Modell“: Druck vom Modell trennen, Name ↔ Modell nie wieder vorschlagen, geerbte Links weg,
+    eigenes Modell (für weitere Drucke mit diesem Namen)."""
+    job = _job(store, job_id)
+    if not job or not job.get("model_id"):
+        return None
+    old = job["model_id"]
+    if old_only(store, old, job_id):
+        return old
+    _reject(store, old, job)
+    drop_inherited(store, job_id)
+    mid = create_model(store, clean_name(job.get("task_name")))
+    store.update(job_id, model_id=mid, model_state="confirmed", model_hint=None, model_score=None)
+    for m in (old, mid):
+        apply_design(store, m)
+    return mid
+
+
 def recognize_pending(store: Store, image_dir: Path) -> list[str]:
-    """Alle fertigen Drucke ohne Modell. Beim ersten Lauf (vorhandene Historie) still, ohne Hinweise."""
+    """Alle fertigen Drucke ohne Modell, laufende nur bei sicherem Treffer. Beim ersten Lauf (vorhandene Historie)
+    still, ohne Hinweise."""
     silent = store.settings().get("models_ready") != "1"
     if not silent:
         recheck_hints(store)
@@ -276,6 +339,14 @@ def recognize_pending(store: Store, image_dir: Path) -> list[str]:
             continue
         if h:
             hints.append(h)
+    if not silent:
+        for r in store._conn.execute(
+                "SELECT id FROM jobs WHERE kind IS NULL AND state IN ('running', 'closing') AND model_state IS NULL "
+                "ORDER BY start_ts, id").fetchall():
+            try:
+                recognize(store, r["id"], image_dir, sure_only=True)
+            except Exception:  # noqa: BLE001
+                log.exception("Modell-Erkennung für laufenden Job %s fehlgeschlagen", r["id"])
     if silent:
         store.set_setting("models_ready", "1")
         if rows:
@@ -361,6 +432,7 @@ def assign(store: Store, job_id: int, model_id: int) -> None:
     unhide(store, model_id)
     _learn(store, model_id, job)
     _adopt_design(store, model_id, job)
+    inherit_links(store, job_id, model_id)
     _drop_if_empty(store, old, keep=model_id)
     for mid in {old, model_id} - {None}:
         apply_design(store, mid)
@@ -607,8 +679,14 @@ def chip(store: Store, job: dict[str, Any]) -> str:
         return ""
     c = STAGES.get(job.get("model_state") or "", "g")
     sc = f' <i>{job["model_score"]} %</i>' if job.get("model_score") and job.get("model_state") in ("auto", "tentative") else ""
+    cut = ""
+    if job.get("kind") is None and not old_only(store, m["id"], job["id"]):
+        cut = (f'<form method="post" action="api/jobs/{job["id"]}/model" class="mcut">'
+               f'<input type="hidden" name="do" value="split"><input type="hidden" name="back" value="job?id={job["id"]}">'
+               f'<button class="bdg" title="{e(t("Falsch erkannt: Druck von diesem Modell trennen, geerbte Links entfernen"))}">'
+               f'✕ {e(t("Nicht dieses Modell"))}</button></form>')
     return (f'<a class="bdg mchip {c}" href="models#m{m["id"]}" title="{e(t("Modell"))}">'
-            f'🧩 {e(m["name"])}{sc}</a>')
+            f'🧩 {e(m["name"])}{sc}</a>{cut}')
 
 
 def _why(codes: list[str]) -> str:
@@ -1110,6 +1188,7 @@ CSS = """
 .mdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--warn)}
 .mdot.o{background:#e8873a}.mdot.r{background:var(--bad)}.mdot.y{background:#e3b505}
 .mchip{text-decoration:none;color:var(--fg)}.mchip i{font-style:normal;color:var(--muted);font-size:12px;margin-left:2px}
+.mcut{display:contents}.mcut button{cursor:pointer;color:var(--muted);font:inherit}.mcut button:hover{color:var(--fg)}
 .mchip.y{border-color:#e3b505}.mchip.o{border-color:#e8873a}.mchip.r{border-color:var(--bad)}
 .mhint{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-left:5px solid #e3b505;border-radius:14px;padding:12px 16px;
  background:var(--card);margin-bottom:14px}
