@@ -45,7 +45,7 @@ def test_laufend_sicher_erkannt_und_links_geerbt() -> None:
     assert jb["project_url"] == "https://example.com/wolf" and jb["project_title"] == "Wolf decoration"
     assert jb["local_path"] == "D:\\wolf"
     # falsch erkannt → trennen: eigenes Modell, Links weg, Name nie wieder zu diesem Modell
-    new = mdl.split_off(store, b)
+    new = mdl.split_off(store, b)  # „✕ Nicht dieses Modell …“ → „Ja, trennen“
     jb = store.get(b)
     assert new and new != mid and jb["model_id"] == new and jb["model_state"] == "confirmed"
     assert not jb["project_url"] and not jb["project_title"] and not jb["local_path"]

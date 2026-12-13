@@ -128,7 +128,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   a rejected pair is never suggested again. A running print is already recognised when the match is certain (85+ points
   without the weight); otherwise recognition waits for the end. A print that gets a model automatically or by your answer
   takes over the project link, title and folder of the model's last print if it has none of its own. Recognised wrongly?
-  **✕ Not this model** next to the 🧩 model badge on the print page detaches it: the print gets its own model, inherited
+  Open the 🧩 model badge on the print page (▾) and choose **✕ Not this model …**; after a second confirmation it is detached: the print gets its own model, inherited
   links are removed and that name is never matched to the old model again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
   new prints with the old file name are still recognised), merge (pick the target in a searchable list) and remove aliases; design time is set per model with a switch
   **Once / Spread** (over N prints) and saves right away. On the first start the existing history is sorted into models silently, without questions.
@@ -878,7 +878,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Ein laufender Druck wird schon erkannt, wenn der Treffer
   sicher ist (ab 85 Punkten ohne Gewicht), sonst erst am Druckende. Bekommt ein Druck automatisch oder durch deine Antwort
   ein Modell, übernimmt er Projektlink, Titel und Ordner vom letzten Druck des Modells, wenn er selbst keine hat. Falsch
-  erkannt? **✕ Nicht dieses Modell** neben dem 🧩-Modellschild auf der Druckseite trennt ihn wieder: Der Druck bekommt ein
+  erkannt? Im 🧩-Modellschild auf der Druckseite (▾) **✕ Nicht dieses Modell …** wählen und noch einmal bestätigen, dann wird er wieder getrennt: Der Druck bekommt ein
   eigenes Modell, geerbte Links verschwinden, und dieser Name wird nie wieder dem alten Modell zugeordnet. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
   dort lassen sie sich umbenennen (der alte Name bleibt als Alias, neue Drucke mit
   dem alten Dateinamen werden weiter erkannt), zusammenlegen (Ziel in einer Liste mit Suchfeld wählen) und Aliase entfernen; die

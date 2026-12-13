@@ -679,14 +679,18 @@ def chip(store: Store, job: dict[str, Any]) -> str:
         return ""
     c = STAGES.get(job.get("model_state") or "", "g")
     sc = f' <i>{job["model_score"]} %</i>' if job.get("model_score") and job.get("model_state") in ("auto", "tentative") else ""
-    cut = ""
-    if job.get("kind") is None and not old_only(store, m["id"], job["id"]):
-        cut = (f'<form method="post" action="api/jobs/{job["id"]}/model" class="mcut">'
-               f'<input type="hidden" name="do" value="split"><input type="hidden" name="back" value="job?id={job["id"]}">'
-               f'<button class="bdg" title="{e(t("Falsch erkannt: Druck von diesem Modell trennen, geerbte Links entfernen"))}">'
-               f'✕ {e(t("Nicht dieses Modell"))}</button></form>')
-    return (f'<a class="bdg mchip {c}" href="models#m{m["id"]}" title="{e(t("Modell"))}">'
-            f'🧩 {e(m["name"])}{sc}</a>{cut}')
+    link = (f'<a class="bdg mchip {c}" href="models#m{m["id"]}" title="{e(t("Modell"))}">'
+            f'🧩 {e(m["name"])}{sc}</a>')
+    if job.get("kind") is not None or old_only(store, m["id"], job["id"]):
+        return link
+    # Menü wie beim Kunden: Modell öffnen | ✕ Nicht dieses Modell (mit zweitem Schritt zur Bestätigung)
+    return (f'<details class="mmenu"><summary class="bdg mchip {c}" title="{e(t("Modell"))}">🧩 {e(m["name"])}{sc}</summary>'
+            f'<div class="mmenuf"><a class="btn sm" href="models#m{m["id"]}">🧩 {e(t("Modell öffnen"))}</a>'
+            f'<details class="mcut"><summary class="btn sm">✕ {e(t("Nicht dieses Modell …"))}</summary>'
+            f'<form method="post" action="api/jobs/{job["id"]}/model" class="mcutf">'
+            f'<input type="hidden" name="do" value="split"><input type="hidden" name="back" value="job?id={job["id"]}">'
+            f'<small>{e(t("Wirklich trennen? Der Druck bekommt ein eigenes Modell, geerbte Links werden entfernt, und dieser Name wird „{m}“ nie wieder zugeordnet.", m=m["name"]))}</small>'
+            f'<button class="btn sm bad">✕ {e(t("Ja, trennen"))}</button></form></details></div></details>')
 
 
 def _why(codes: list[str]) -> str:
@@ -1188,7 +1192,13 @@ CSS = """
 .mdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--warn)}
 .mdot.o{background:#e8873a}.mdot.r{background:var(--bad)}.mdot.y{background:#e3b505}
 .mchip{text-decoration:none;color:var(--fg)}.mchip i{font-style:normal;color:var(--muted);font-size:12px;margin-left:2px}
-.mcut{display:contents}.mcut button{cursor:pointer;color:var(--muted);font:inherit}.mcut button:hover{color:var(--fg)}
+.mmenu{position:relative;display:inline-block}.mmenu>summary{list-style:none;cursor:pointer}.mmenu>summary::-webkit-details-marker{display:none}
+.mmenu>summary:after{content:"▾";color:var(--muted);font-size:11px;margin-left:4px}.mmenu>summary:hover{border-color:var(--accent)}
+.mmenuf{position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:min(300px,86vw);display:grid;gap:8px;padding:10px;border:1px solid var(--line);
+ border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.mmenuf .btn{width:100%;justify-content:flex-start;text-align:left}
+.mcut>summary{list-style:none;cursor:pointer}.mcut>summary::-webkit-details-marker{display:none}.mcut[open]>summary{display:none}
+@media(max-width:700px){.mmenu[open]{flex-basis:100%}.mmenu[open]>.mmenuf{position:static;margin-top:6px;width:auto}}
+.mcutf{display:grid;gap:8px}.mcutf small{font-size:12.5px;color:var(--muted);line-height:1.4}.mcutf .bad{color:var(--bad);border-color:var(--bad)}
 .mchip.y{border-color:#e3b505}.mchip.o{border-color:#e8873a}.mchip.r{border-color:var(--bad)}
 .mhint{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-left:5px solid #e3b505;border-radius:14px;padding:12px 16px;
  background:var(--card);margin-bottom:14px}
