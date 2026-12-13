@@ -3801,6 +3801,37 @@ def fmt_size(n: float | None) -> str:
     return ""
 
 
+def _migrate_card(store: Store) -> str:
+    """Umstellung „Projekte → Aufträge“: Vorschau, Umziehen per Klick, Rückgängig (app/migrate.py). Steht im großen
+    Einstellungen-Formular, deshalb Knöpfe mit formaction statt eigenem Formular."""
+    from . import migrate as _mg
+
+    cands = _mg.candidates(store)
+    done = _mg.count_done(store)
+    if _mg.active(store):
+        body = (f'<p>✓ {e(tn(done, "Umgestellt: {n} Auftrag ist aus einem Projekt entstanden.", "Umgestellt: {n} Aufträge sind aus Projekten entstanden."))} '
+                f'{e(t("Neue Projekte aus „Auswählen → Zusammenfassen“ werden gleich ein Auftrag."))}</p>'
+                f'<button class="btn" formaction="orders-migrate" formmethod="post" name="do" value="undo" '
+                f'data-q="{e(t("Umstellung zurücknehmen? Die Aufträge aus Projekten werden gelöscht, Projekte, Drucke und Zahlungen bleiben."))}" '
+                f'onclick="return confirm(this.dataset.q)">{e(t("Rückgängig machen"))}</button>')
+        if cands:
+            body += f'<p class="muted">{e(tn(len(cands), "{n} Projekt hat noch keinen Auftrag.", "{n} Projekte haben noch keinen Auftrag."))}</p>'
+    elif not cands:
+        body = f'<p class="muted">{e(t("Alle Projekte gehören schon zu einem Auftrag. Nichts zu tun."))}</p>'
+    else:
+        rows = "".join(
+            f'<tr><td><a href="job?id={c["id"]}&amp;raw=1">{e(c["title"])}</a> <small class="muted">{e(code_label(c["code"]))}</small></td>'
+            f'<td>{e(c["customer"] or (t("aufgeteilt") if c["split"] else t("ohne Kunde")))}</td>'
+            f'<td class="n">{e(tn(c["n"], "{n} Druck", "{n} Drucke"))}</td><td class="n">{e(tn(c["items"], "{n} Position", "{n} Positionen"))}</td>'
+            f'<td class="n">{e(tn(c["payments"], "{n} Zahlung", "{n} Zahlungen")) if c["payments"] else "–"}</td></tr>'
+            for c in cands[:200])
+        body = (f'<p>{e(t("Aus jedem Projekt ohne Auftrag wird ein Auftrag: gleicher Kunde, gleicher Titel, eine Position pro Modell, abgerechnet über das Projekt. Zahlungen, Übergaben, Fotos und Kosten bleiben, wo sie sind. Vorher legt printlog automatisch eine Sicherung an, und „Rückgängig“ nimmt die Umstellung wieder zurück."))}</p>'
+                f'<p><b>{e(tn(len(cands), "Vorschau: {n} Projekt wird ein Auftrag", "Vorschau: {n} Projekte werden Aufträge"))}</b></p>'
+                f'<div class="wrap"><table class="stack"><tbody>{rows}</tbody></table></div>'
+                f'<button class="btn primary" formaction="orders-migrate" formmethod="post" name="do" value="apply">{e(t("Jetzt umstellen"))}</button>')
+    return f'<h2>{t("Projekte → Aufträge")}</h2><div class="dcard" id="migrate">{body}</div>'
+
+
 def _data_pane(store: Store, names: dict[str, str], backup_html: str,
                safety: list[dict[str, Any]], msg: dict[str, str]) -> str:
     month_opts = opt("", t("Alle Monate"), None) + "".join(
@@ -3809,6 +3840,12 @@ def _data_pane(store: Store, names: dict[str, str], backup_html: str,
     banner = ""
     if msg.get("error"):
         banner = f'<div class="banner bad">⚠ {e(msg["error"])}</div>'
+    elif msg.get("migrated"):
+        banner = (f'<div class="banner">✓ {t("Projekte sind jetzt Aufträge.")} '
+                  + t("Der vorherige Stand liegt als {link} bereit.",
+                      link=f'<a href="safety/{e(msg["migrated"])}" download>{e(msg["migrated"])}</a>') + '</div>')
+    elif msg.get("unmigrated"):
+        banner = f'<div class="banner">✓ {e(tn(int(msg["unmigrated"]), "{n} Auftrag aus der Umstellung entfernt.", "{n} Aufträge aus der Umstellung entfernt."))}</div>'
     elif msg.get("restored") or msg.get("reset"):
         name = msg.get("restored") or msg.get("reset")
         text = t("Sicherung eingespielt.") if msg.get("restored") else t("printlog wurde zurückgesetzt.")
@@ -3816,7 +3853,7 @@ def _data_pane(store: Store, names: dict[str, str], backup_html: str,
                   + t("Der vorherige Stand liegt als {link} bereit.",
                       link=f'<a href="safety/{e(name)}" download>{e(name)}</a>') + '</div>')
     rows = "".join(
-        f'<tr><td data-l="{e(t("Anlass"))}">{t("vor dem Einspielen") if "vor-import" in s["name"] else t("vor dem Zurücksetzen")}</td>'
+        f'<tr><td data-l="{e(t("Anlass"))}">{t("vor dem Einspielen") if "vor-import" in s["name"] else t("vor der Umstellung") if "vor-umstellung" in s["name"] else t("vor dem Zurücksetzen")}</td>'
         f'<td data-l="{e(t("Erstellt"))}">{fmt_ts(s["ts"])}</td><td class="n" data-l="{e(t("Größe"))}">{fmt_size(s["size"])}</td>'
         f'<td><a class="btn sm" href="safety/{e(s["name"])}" download>⬇ ZIP</a></td>'
         f'<td><button type="submit" class="btn sm" form="safef" name="name" value="{e(s["name"])}">{t("Einspielen …")}</button></td></tr>'
@@ -3840,6 +3877,7 @@ def _data_pane(store: Store, names: dict[str, str], backup_html: str,
 <button type="submit" class="btn" form="impf">{t("Prüfen und Vorschau")} →</button></div>
 {safety_html}</div>
 {backup_html}
+{_migrate_card(store)}
 <h2>{t("Zurücksetzen")}</h2>
 <div class="dcard danger"><p>{t("Löscht alle Drucke samt Verlauf, wahlweise auch alle Einstellungen. Vorher legt printlog automatisch eine Sicherung an, die du herunterladen und wieder einspielen kannst.")}</p>
 <a class="btn danger" href="reset">{t("Zurücksetzen …")}</a></div>"""

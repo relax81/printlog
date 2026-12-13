@@ -46,6 +46,12 @@ STATS_N = 6      # Schätzung aus den letzten N guten Drucken eines Modells
 
 # ---- Lesen ------------------------------------------------------------------------
 
+def code_of(o: dict[str, Any]) -> str | None:
+    """PL-Nummer eines Auftrags: abgerechnet die seines Projekts/Drucks (Bons und Etiketten tragen sie), sonst die eigene."""
+    b = o.get("billed")
+    return (b.get("code") if b else None) or o.get("code")
+
+
 def order(store: Store, oid: int) -> dict[str, Any] | None:
     r = store._conn.execute(
         "SELECT o.*, c.name AS customer_name, c.margin_pct AS customer_margin, c.work_margin AS customer_work, "
@@ -456,9 +462,9 @@ def create_order(store: Store, customer_id: int | None, title: str | None = None
         agreed_price = None
     with store._lock, store._conn:
         cur = store._conn.execute(
-            "INSERT INTO orders (customer_id, title, due, agreed_price, note, gift, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO orders (customer_id, title, due, agreed_price, note, gift, created_at, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (customer_id, (title or "").strip()[:120] or None, _due(due), agreed_price, (note or "").strip() or None,
-             1 if gift else None, time.time()))
+             1 if gift else None, time.time(), store.new_code()))
         return int(cur.lastrowid)
 
 
@@ -1593,6 +1599,8 @@ def page_new(store: Store, customer_id: int | None = None) -> str:
 
 
 NEW_CSS = """
+.ocode{font-family:ui-monospace,monospace;font-size:12.5px;font-weight:700;padding:1px 7px;border:1px solid var(--line);border-radius:999px}
+.orepm a.btn{display:block;text-align:left}
 .nform{margin:8px 0 14px}.ngrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
 .ncol{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.ncard input,.ncard textarea,.ncard select{min-width:0;max-width:100%;box-sizing:border-box}.ncard{padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0}.n4{margin-top:16px}
 .ncard h3{display:flex;align-items:center;gap:10px;margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -1660,7 +1668,7 @@ def share_button(o: dict[str, Any]) -> str:
 
     oid = o["id"]
     billed = o.get("billed") if o.get("state") in ("billed", "archived") else None
-    ref = {"id": f"A{oid}", "task_name": o.get("title") or t("Auftrag"), "code": (billed or {}).get("code")}
+    ref = {"id": f"A{oid}", "task_name": o.get("title") or t("Auftrag"), "code": (billed or {}).get("code") or o.get("code")}
     extra = [report_item(f"export/order/{oid}.pdf", ref, t("Fotos, Platten, Drucke, Kosten, Links und QR-Codes"))]
     return _share_button(billed, extra, pdf=False)
 
@@ -1683,12 +1691,18 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     else:
         meta.append(e(t("ohne Kunde")))
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
+    oc = code_of(o)
+    if oc:  # PL-Nummer: Suche und QR-Codes finden den Auftrag darüber
+        meta.insert(0, f'<span class="ocode" title="{e(t("Auftrags-ID: tippe sie in die Suche, um den Auftrag wiederzufinden"))}">{e(code_label(oc))}</span>')
+    billed_row = o.get("billed") if st in ("billed", "archived") else None
+    raw_link = (f'<a class="btn lnk" href="job?id={billed_row["id"]}&amp;raw=1" title="{e(t("Projekt-/Druckseite mit Bearbeiten, Drucke hinzufügen und Auflösen"))}">'
+                f'📦 {e(t("Abrechnungszeile öffnen"))}</a>') if billed_row else ""
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
             f'{share_button(o)}'
             f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
             f'<details class="orep omore"><summary class="btn sm" title="{e(t("Mehr"))}" aria-label="{e(t("Mehr"))}">⋯</summary>'
-            f'<div class="orepm"><button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
+            f'<div class="orepm">{raw_link}<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
             f'<input type="hidden" name="do" value="delete"><button class="btn lnk danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div></details></span></div>'
             f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div></div>')
@@ -1934,6 +1948,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         kids = store.children([bid]).get(bid, []) if billed.get("kind") == "project" else []
         if billable(billed):
             deal = _deal_box(billed, store.handovers(bid), store.payments(bid), back=f"order?id={oid}")
+        elif billed.get("split"):  # aufgeteilt: jeder Anteil rechnet in der Aufteilung darüber selbst ab
+            deal = ""
         else:
             deal = (f'<div class="obox"><p class="muted" style="margin:0">{e(t("Hier gibt es nichts abzurechnen: ohne Kunde, Eigenbedarf oder Fehldruck."))} '
                     f'<a href="job?id={bid}">{e(t("Zur Druckseite"))}</a></p></div>')
