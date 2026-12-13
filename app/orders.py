@@ -142,6 +142,8 @@ def _state(store: Store, o: dict[str, Any]) -> str:
         bj = store.get(o["billed_job"])
         if bj:
             o["billed"] = bj
+            if bj.get("split") and not o.get("customer_id"):  # ganz in den Vorrat: kein Kundenanteil aus dem Aufteilen
+                o["to_stock"] = not any(x.get("share_kind") in ("split", "project") for x in store.shares([bj["id"]]).get(bj["id"], []))
             return "archived" if _settled(store, bj, o.get("customer_id")) else "billed"
     its = o["items"]
     if its and all(i["done"] >= i["qty"] for i in its):
@@ -889,9 +891,36 @@ def stock_plan(store: Store, o: dict[str, Any]) -> tuple[list[dict[str, Any]], l
     out: list[dict[str, Any]] = []
     notes: list[str] = []
     seen: set[int] = set()
+
+    def take(jobs: list[dict[str, Any]], need: int, spp: int, name: str, check: Any = None) -> None:
+        for j in jobs:
+            if need <= 0:
+                break
+            if j["id"] in seen or j.get("is_scrap") or (check and not check(j)):
+                continue
+            qty = int(j.get("quantity") or 1)
+            per = qty / spp
+            v = min(need, spp)
+            pieces = int(round(v * per))
+            if pieces <= 0:
+                continue
+            seen.add(j["id"])
+            need -= v
+            out.append({"job": j, "stock_pieces": min(pieces, qty), "order_pieces": max(qty - pieces, 0)})
+        if need > 0:
+            notes.append(t("„{p}“: {n} Satz für den Vorrat noch nicht gedruckt", p=name, n=need) if need == 1 else
+                         t("„{p}“: {n} Sätze für den Vorrat noch nicht gedruckt", p=name, n=need))
+
     for i in o["items"]:
         sm = i.get("pl")
         if not sm:
+            # Eine Platte (Kalkulation mit „davon Vorrat“, Freitext-Position): die neuesten fertigen Drucke der Position
+            row = None if i.get("model_id") else store._conn.execute(
+                "SELECT stock, spp FROM plate_info WHERE item_id = ? AND stock > 0 AND "
+                "(SELECT COUNT(*) FROM plate_info x WHERE x.item_id = plate_info.item_id) = 1", (i["id"],)).fetchone()
+            if row:
+                jobs = sorted((j for j in i["jobs"] if j["state"] == "done"), key=lambda j: -(j.get("start_ts") or 0))
+                take(jobs, int(row["stock"]), max(1, int(row["spp"] or 1)), i["label"])
             continue
         ctx = _parts.context(store, i.get("model_id"))
         for p in sm["plates"]:
@@ -902,27 +931,9 @@ def stock_plan(store: Store, o: dict[str, Any]) -> tuple[list[dict[str, Any]], l
             jobs = list(reversed(sm["grid"].get("extra_jobs", {}).get(nr) or []))
             jobs += sorted((c["job"] for (sn, pn), c in sm["grid"]["cells"].items() if pn == nr and c["state"] == "done" and c.get("job")),
                            key=lambda j: -(j.get("start_ts") or 0))
-            spp = max(1, p.get("spp") or 1)
-            for j in jobs:
-                if need <= 0:
-                    break
-                if j["id"] in seen or j.get("is_scrap"):
-                    continue
-                cols = [c for c in _parts.job_cols(j, ctx)[0]]
-                if cols and cols != [nr]:
-                    continue  # Druck mit Teilen mehrerer Platten: nicht automatisch aufteilen
-                qty = int(j.get("quantity") or 1)
-                per = qty / spp
-                v = min(need, spp)
-                pieces = int(round(v * per))
-                if pieces <= 0:
-                    continue
-                seen.add(j["id"])
-                need -= v
-                out.append({"job": j, "stock_pieces": min(pieces, qty), "order_pieces": max(qty - pieces, 0)})
-            if need > 0:
-                notes.append(t("„{p}“: {n} Satz für den Vorrat noch nicht gedruckt", p=p["name"], n=need) if need == 1 else
-                             t("„{p}“: {n} Sätze für den Vorrat noch nicht gedruckt", p=p["name"], n=need))
+            # Druck mit Teilen mehrerer Platten: nicht automatisch aufteilen
+            take(jobs, need, max(1, p.get("spp") or 1), p["name"],
+                 lambda j, nr=nr: not (cols := list(_parts.job_cols(j, ctx)[0])) or cols == [nr])
     return out, notes
 
 
@@ -944,8 +955,12 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
     jobs = [j for j in jobs if j["id"] not in planned]  # Vorrat-Drucke kommen nicht (ganz) ins Projekt
     ids = sorted({j["id"] for j in jobs})
     projects = {j.get("project_id") for j in jobs}
-    if not ids:
-        target: int | None = store.new_project(o.get("title") or t("Auftrag"))
+    # Alles in den Vorrat (ohne Kunde): die Drucke werden ein Projekt, das ganz im Vorrat liegt
+    all_stock = bool(plan) and not o.get("customer_id") and not any(x["order_pieces"] for x in plan) and all(j.get("is_scrap") for j in jobs)
+    if all_stock:
+        target: int | None = store.create_project(sorted(planned | set(ids)), name=o.get("title") or t("Auftrag"))
+    elif not ids:
+        target = store.new_project(o.get("title") or t("Auftrag"))
     elif len(ids) == 1 and not jobs[0].get("project_id") and not any(x["order_pieces"] for x in plan):
         target = ids[0]
     elif len(projects) == 1 and None not in projects:
@@ -967,6 +982,14 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
     with store._lock, store._conn:
         store._conn.execute("UPDATE payments SET job_id = ? WHERE order_id = ? AND job_id = 0", (target, oid))
     notes: list[str] = list(stock_notes)
+    if all_stock:
+        if not any(i.get("pl") for i in o["items"]):  # eine Platte: Vorrat in Stück statt Durchgängen
+            store.update(target, quantity=sum(int(x["job"].get("quantity") or 1) for x in plan))
+        err = store.set_split(target, [])
+        if err:
+            log.warning("Auftrag %s in den Vorrat: %s", oid, err)
+            notes.append(t("Nicht in den Vorrat gelegt: {e}", e=t(err)))
+        plan = []
     tgt = store.get(target) or {}
     for x in plan:  # „davon Vorrat“: Druck aufteilen, Rest gehört zum Projekt des Auftrags
         jid = x["job"]["id"]
@@ -1329,6 +1352,15 @@ def _status_chip(state: str) -> str:
     return f'<span class="ost {state}">{e(t(STATE_SHORT[state]))}</span>'
 
 
+def who_label(o: dict[str, Any]) -> str:
+    """Für wen: Kunde, „📦 Vorrat“ (ganz in den Vorrat abgerechnet), „aufgeteilt“ oder „ohne Kunde“."""
+    if o.get("customer_name"):
+        return str(o["customer_name"])
+    if o.get("to_stock"):
+        return t("📦 Vorrat")
+    return t("aufgeteilt") if (o.get("billed") or {}).get("split") else t("ohne Kunde")
+
+
 def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     pos = ""
     live = ""
@@ -1367,7 +1399,7 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
             bits.append(f'<b class="calc">{fmt_num(price, 2, "€")}</b>')
         foot += f'<div class="ofoot">{" · ".join(bits)}</div>'
     title = e(o.get("title") or "")
-    who = o.get("customer_name") or (t("aufgeteilt") if (o.get("billed") or {}).get("split") else t("ohne Kunde"))
+    who = who_label(o)
     return (f'<a class="ocard {o["state"]}" href="order?id={o["id"]}"><div class="oh"><b>{e(who)}</b>'
             f'<span class="sp"></span>{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}{pos}{foot}</a>')
 
@@ -1460,7 +1492,7 @@ def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> 
                      *(h for _, h, _ in links)]).casefold()
     return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}{nph}</span>'
             f'<span class="oatxt"><b>{e(o.get("title") or "–")}</b>'
-            f'<small>{when} · {e(o.get("customer_name") or (t("aufgeteilt") if (o.get("billed") or {}).get("split") else t("ohne Kunde")))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
+            f'<small>{when} · {e(who_label(o))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
             f'{_arch_link_html(o, links)}'
             f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
 
@@ -1691,10 +1723,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         meta.append(f'<a href="customer?id={o["customer_id"]}">{e(o.get("customer_name") or "")}</a>')
         if o.get("customer_margin"):
             meta.append(f'<span class="calc">{e(t("+{p} %", p=fmt_input(o["customer_margin"])))}</span>')
-    elif (o.get("billed") or {}).get("split"):
-        meta.append(e(t("aufgeteilt")))
     else:
-        meta.append(e(t("ohne Kunde")))
+        meta.append(e(who_label(o)))
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
     oc = code_of(o)
     if oc:  # PL-Nummer: Suche und QR-Codes finden den Auftrag darüber
