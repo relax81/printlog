@@ -1858,7 +1858,9 @@ DETAIL_CSS = SHARE_CSS + """
 .jact{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap;justify-content:flex-end}.jact .fdmark{color:var(--bad,#e5484d)}.jfd{margin:0}
 .jord{position:relative}.jord>summary{list-style:none;cursor:pointer}.jord>summary::-webkit-details-marker{display:none}
 .jordf{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(420px,90vw);display:grid;gap:8px;padding:12px;border:1px solid var(--line);
- border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}
+ border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}.jordg{display:grid;gap:8px}.jor{font-size:13px;border-top:1px solid var(--line);padding-top:8px}
+.jnew{display:inline}.jordf .jnew .btn{width:100%}
+@media(max-width:700px){.jtop{position:relative}.jord{position:static}.jordf{left:0;right:0;width:auto}}
 .jd .back{display:inline-flex;font-weight:600;padding:4px 0 10px;text-decoration:none}
 .jd h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .hero{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(280px,360px);gap:22px;align-items:start;

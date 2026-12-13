@@ -162,6 +162,7 @@ def _order_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
         sel = f'<option value="">{e(t("– kein Auftrag –"))}</option>' + "".join(
             f'<option value="{i["id"]}"{" selected" if i["id"] == pre else ""}>📋 {e(i["order"].get("title") or t("Auftrag"))} · '
             f'{e(i["order"].get("customer_name") or "")} · {e(i.get("model_name") or i.get("name") or "")}</option>' for i in cands)
+        sel += f'<option value="new">＋ {e(t("Neuer Auftrag aus diesem Druck"))}</option>'
         out += f'<select name="order_item" aria-label="{e(t("Auftrag"))}">{sel}</select>'
         if asked:
             out += _chip(t("passt zu mehreren"), "m")
@@ -174,8 +175,9 @@ def _order_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
         out += (f'<label class="ngp"><input type="checkbox" name="proj" value="1" checked> 📦 {e(t("zum Projekt „{p}“", p=p.get("task_name") or "–"))}</label>'
                 + (_chip(why, "m") if why else ""))
         warn = True
-    if not out:
-        out = f'<span class="muted">{e(t("– keiner –"))}</span>'
+    if not cands:
+        out += (f'<label class="ngp" title="{e(t("Legt einen Auftrag mit Name, Kunde, Projektlink und Platte dieses Drucks an und ordnet den Druck zu."))}">'
+                f'<input type="checkbox" name="order_item" value="new"> 📋 {e(t("Neuer Auftrag daraus"))}</label>')
     return out, warn
 
 
@@ -405,6 +407,7 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     job = store.get(job_id)
     if not job:
         return
+    new_order = False
     m = str(form.get("model") or "")
     if m == "new":
         mdl.make_new(store, job_id)
@@ -414,6 +417,8 @@ def apply(store: Store, job_id: int, form: Any) -> None:
         oi = str(form.get("order_item") or "")
         if oi.isdigit():
             od.answer(store, job_id, int(oi))
+        elif oi == "new":
+            new_order = True
         elif job.get("order_state") == "ask":
             od.answer(store, job_id, None)
     reprinted = False
@@ -441,6 +446,8 @@ def apply(store: Store, job_id: int, form: Any) -> None:
     if q.isdigit() and int(q) >= 1 and int(q) != (job.get("quantity") or 1):
         store.update(job_id, quantity=int(q))
         ex.refresh(store, job_id)
+    if new_order:  # nach Kunde und Stückzahl, damit der neue Auftrag beides übernimmt
+        od.from_job(store, job_id)
     src = str(form.get("copy_work") or "")
     if src.isdigit():
         ex.copy_from(store, job_id, int(src))

@@ -793,22 +793,56 @@ def target_select(store: Store, items: list[dict[str, Any]], job: dict[str, Any]
 
 
 def job_link_box(store: Store, job: dict[str, Any]) -> str:
-    """Druck-Details: „📋 Zu Auftrag …“ – offene Positionen (mit Platte) zum Zuordnen eines Drucks ohne Auftrag."""
+    """Druck-Details: „📋 Zu Auftrag …“ – neuer Auftrag aus diesem Druck oder offene Positionen (mit Platte) zum
+    Zuordnen eines Drucks ohne Auftrag. Ohne offene Aufträge nur der Knopf „📋 Neuer Auftrag“."""
     if job.get("kind") or job.get("order_item_id"):
         return ""
+    new_btn = (f'<form method="post" action="orders/from_job" class="jnew"><input type="hidden" name="job" value="{job["id"]}">'
+               f'<button class="btn sm{{cls}}" title="{e(t("Legt einen Auftrag mit Name, Kunde, Projektlink und Platte dieses Drucks an und ordnet den Druck zu."))}">'
+               f'{{label}}</button></form>')
     items = [{**i, "order": o} for o in all_orders(store) if o["state"] in ("open", "running", "done") for i in o["items"]]
     if not items:
-        return ""
+        return new_btn.replace("{cls}", "").replace("{label}", "📋 " + e(t("Neuer Auftrag")))
     good = matches(store, job, [i for i in items if i["order"]["state"] != "done"])
     if good:  # passende Positionen nach oben
         ids = {i["id"] for i in good}
         items = good + [i for i in items if i["id"] not in ids]
     sel = target_select(store, items, job, with_order=True)
-    return (f'<details class="jord"><summary class="btn sm">📋 {e(t("Zu Auftrag …"))}</summary>'
-            f'<form method="post" action="orders/answer" class="jordf"><input type="hidden" name="job" value="{job["id"]}">'
-            f'<input type="hidden" name="back" value="job?id={job["id"]}"><b>{e(t("Diesen Druck einem Auftrag zuordnen"))}</b>{sel}'
+    return (f'<details class="jord"><summary class="btn sm">📋 {e(t("Zu Auftrag …"))}</summary><div class="jordf">'
+            + new_btn.replace("{cls}", " primary").replace("{label}", "＋ " + e(t("Neuer Auftrag aus diesem Druck")))
+            + f'<span class="jor muted">{e(t("oder einem vorhandenen Auftrag zuordnen:"))}</span>'
+            f'<form method="post" action="orders/answer" class="jordg"><input type="hidden" name="job" value="{job["id"]}">'
+            f'<input type="hidden" name="back" value="job?id={job["id"]}">{sel}'
             f'<small class="muted">{e(t("Bei Positionen pro Platte gleich die Platte wählen. Der Druck bekommt den Kunden des Auftrags."))}</small>'
-            f'<button class="btn primary sm">{e(t("Zuordnen"))}</button></form></details>')
+            f'<button class="btn sm">{e(t("Zuordnen"))}</button></form></div></details>')
+
+
+def from_job(store: Store, job_id: int) -> int | None:
+    """„📋 Neuer Auftrag aus diesem Druck“ (laufend oder fertig): Auftrag mit einer Position anlegen – Modell bzw.
+    Name, Kunde, Projektlink und Slicer-Dateiname kommen vom Druck – und den Druck gleich zuordnen, bei Modellen mit
+    Platten auf die passende Platte. Weitere Platten derselben Datei landen danach von selbst im Auftrag."""
+    job = store.get(job_id)
+    if not job or job.get("kind") or job.get("order_item_id"):
+        return None
+    mid = job.get("model_id")
+    if mid and not store._conn.execute("SELECT 1 FROM models WHERE id = ?", (mid,)).fetchone():
+        mid = None
+    mname = store._conn.execute("SELECT name FROM models WHERE id = ?", (mid,)).fetchone()[0] if mid else None
+    name = (job.get("project_title") or mname or job.get("task_name") or t("Position")).strip()
+    oid = create_order(store, job.get("customer_id"), name, gift=bool(job.get("gift")))
+    qty = 1 if _plates.has_plates(store, mid) else int(job.get("quantity") or 1)
+    iid = add_item(store, oid, mid, job.get("task_name") or name, qty, url=clean_url(job.get("project_url")),
+                   per_plate=qty if qty > 1 else None)  # „4 Stück“ auf einer Platte = 1 Platte, nicht 4
+    if job.get("gcode_file"):
+        set_item(store, iid, slicer_file=job["gcode_file"])
+    o = order(store, oid)
+    item = next((i for i in (o or {}).get("items", []) if i["id"] == iid), None)
+    plate = guess_plate(store, item, job) if item else None
+    if not plate and item and item.get("pl") and str(job.get("gcode_plate") or "").isdigit():
+        nums = {p["plate"] for p in item["pl"]["plates"]}
+        plate = int(job["gcode_plate"]) if int(job["gcode_plate"]) in nums else None
+    link_to(store, job_id, iid, plate)
+    return oid
 
 
 def parse_target(v: Any) -> tuple[int | None, int | None]:
