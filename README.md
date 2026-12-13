@@ -431,7 +431,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Discreet mode blurs costs like everywhere else.
   The customer list stays compact: **Edit** opens the fields right in the row, **+ New customer** sits top right. A click on a customer's open amount opens **Pay for all** directly.
 - **Sharing** – a receipt-style PNG for the customer (WhatsApp etc.), an internal version with the full calculation,
-  and an A4 PDF cost sheet, in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
+  and the **📄 Report** as an A4 PDF (photos, prints, costs, prices with margins, payments and hand-overs; four variants as
+  pills, like on an order), in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
   and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
@@ -466,9 +467,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 |---|---|---|---|
 | <a href="docs/screenshots/en/phone-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-list.png"><img src="docs/screenshots/en/phone-list.png" alt="Phone: prints"></picture></a> | <a href="docs/screenshots/en/phone-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-detail.png"><img src="docs/screenshots/en/phone-detail.png" alt="Phone: print detail"></picture></a> | <a href="docs/screenshots/en/phone-open.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-open.png"><img src="docs/screenshots/en/phone-open.png" alt="Phone: open items"></picture></a> | <a href="docs/screenshots/en/phone-stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-stock.png"><img src="docs/screenshots/en/phone-stock.png" alt="Phone: stock"></picture></a> |
 
-| Receipt for the customer | Internal receipt with calculation | PDF cost sheet |
+| Receipt for the customer | Internal receipt with calculation | PDF report |
 |---|---|---|
-| <a href="docs/screenshots/en/receipt-customer.png"><img src="docs/screenshots/en/receipt-customer.png" alt="Receipt for the customer"></a> | <a href="docs/screenshots/en/receipt-internal.png"><img src="docs/screenshots/en/receipt-internal.png" alt="Internal receipt with calculation"></a> | <a href="docs/screenshots/en/cost-sheet.png"><img src="docs/screenshots/en/cost-sheet.png" alt="PDF cost sheet"></a> |
+| <a href="docs/screenshots/en/receipt-customer.png"><img src="docs/screenshots/en/receipt-customer.png" alt="Receipt for the customer"></a> | <a href="docs/screenshots/en/receipt-internal.png"><img src="docs/screenshots/en/receipt-internal.png" alt="Internal receipt with calculation"></a> | <a href="docs/screenshots/en/cost-sheet.png"><img src="docs/screenshots/en/cost-sheet.png" alt="PDF report"></a> |
 
 *All screenshots show made-up sample data from the built-in demo mode (see [Features](#features)). Light or dark images follow your GitHub theme. Click an image to enlarge it. To redo them, see [`docs/screenshots/capture.js`](docs/screenshots/capture.js).*
 
@@ -715,9 +716,9 @@ filament weight per slot is usually not available there. Support for other brand
   what is ready for a customer; both answer with `undo` for `POST /api/locations/undo`
 - `GET /export/loc/{XXXX}.png` (`size=s` narrow, `dl=1` download), `GET /export/lagerorte.pdf` (`ids=1,2`) – location labels
 - `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`; `?back=order?id=…` or `models…` returns there)
-- `GET /export/order/{id}.pdf` (`prices=0` without prices, `costs=raw` raw costs, `costs=both` both), `GET /export/model/{id}.pdf` – report for an order or a model
+- `GET /export/order/{id}.pdf`, `GET /export/job/{id}.pdf` (`prices=0` without prices, `costs=raw` raw costs, `costs=both` both, `status=0` without payments and hand-overs), `GET /export/model/{id}.pdf` – report for an order, a print/project or a model
 - `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash
-- `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `kosten.pdf`, `etikett.png` – share exports (customer receipt, internal receipt, PDF, label with QR code)
+- `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `etikett.png` – share exports (customer receipt, internal receipt, label with QR code); the old `kosten.pdf` redirects to the report
 - `POST /api/projects` (`ids=1,2,3`, `name`, `customer_id`, `quantity`; or `mode=add&into={id}`) – group prints into a project
 - `POST /api/projects/{id}/add` (`ids`), `POST /api/projects/{id}/dissolve`, `POST /api/jobs/{id}/unproject` – add, ungroup, remove one print
   (in `/api/jobs` a project is a row with `kind: "project"`; its prints carry `project_id`)
@@ -1181,7 +1182,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   aufgeteilten Drucken zählt nur der Anteil dieses Kunden. Im Diskret-Modus werden Kosten wie überall verschwommen.
   Die Kundenliste bleibt kompakt: **Bearbeiten** klappt die Felder direkt in der Zeile auf, **+ Neuer Kunde** steht oben rechts. Ein Klick auf den offenen Betrag eines Kunden öffnet direkt **Zahlung für alle**.
 - **Teilen** – ein PNG im Kassenbon-Stil für Kunden (WhatsApp usw.), eine interne Variante mit voller Kalkulation und
-  eine A4-PDF-Kostenaufstellung, jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
+  den **📄 Bericht** als A4-PDF (Fotos, Drucke, Kosten, Preise mit Margen, Zahlungen und Übergaben; vier Varianten als
+  Pillen wie am Auftrag), jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
   nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
@@ -1216,9 +1218,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 |---|---|---|---|
 | <a href="docs/screenshots/de/phone-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/phone-list.png"><img src="docs/screenshots/de/phone-list.png" alt="Handy: Drucke"></picture></a> | <a href="docs/screenshots/de/phone-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/phone-detail.png"><img src="docs/screenshots/de/phone-detail.png" alt="Handy: Druckdetails"></picture></a> | <a href="docs/screenshots/de/phone-open.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/phone-open.png"><img src="docs/screenshots/de/phone-open.png" alt="Handy: Offen"></picture></a> | <a href="docs/screenshots/de/phone-stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/phone-stock.png"><img src="docs/screenshots/de/phone-stock.png" alt="Handy: Vorrat"></picture></a> |
 
-| Bon für Kunden | Bon intern mit Kalkulation | PDF-Kostenaufstellung |
+| Bon für Kunden | Bon intern mit Kalkulation | PDF-Bericht |
 |---|---|---|
-| <a href="docs/screenshots/de/receipt-customer.png"><img src="docs/screenshots/de/receipt-customer.png" alt="Bon für Kunden"></a> | <a href="docs/screenshots/de/receipt-internal.png"><img src="docs/screenshots/de/receipt-internal.png" alt="Bon intern mit Kalkulation"></a> | <a href="docs/screenshots/de/cost-sheet.png"><img src="docs/screenshots/de/cost-sheet.png" alt="PDF-Kostenaufstellung"></a> |
+| <a href="docs/screenshots/de/receipt-customer.png"><img src="docs/screenshots/de/receipt-customer.png" alt="Bon für Kunden"></a> | <a href="docs/screenshots/de/receipt-internal.png"><img src="docs/screenshots/de/receipt-internal.png" alt="Bon intern mit Kalkulation"></a> | <a href="docs/screenshots/de/cost-sheet.png"><img src="docs/screenshots/de/cost-sheet.png" alt="PDF-Bericht"></a> |
 
 *Alle Bilder zeigen erfundene Beispieldaten aus dem eingebauten Demo-Modus (siehe [Funktionen](#funktionen)). Helle oder dunkle Bilder richten sich nach deinem GitHub-Design. Ein Klick vergrößert das Bild. Neu erstellen: [`docs/screenshots/capture.js`](docs/screenshots/capture.js).*
 
@@ -1477,6 +1479,6 @@ Sonderfälle:
 ### API
 
 Wie im [englischen Teil](#api). Die Export-Adressen heißen unabhängig von der Sprache `export/<id>/bon-kunde.png`,
-`bon-intern.png`, `kosten.pdf` und `etikett.png`.
+`bon-intern.png` und `etikett.png`, der Bericht `export/job/<id>.pdf` (das frühere `kosten.pdf` leitet dorthin um).
 
 printlog hat selbst keine Anmeldung. Nur im Heimnetz betreiben oder hinter einen Reverse Proxy mit Zugangsschutz stellen.

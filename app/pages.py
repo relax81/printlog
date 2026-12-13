@@ -2354,10 +2354,24 @@ def _deal_strip(job: dict[str, Any]) -> str:
             f'<a href="#ab" data-goto="ab" class="btn sm">{t("Abrechnung →")}</a></div>')
 
 
+def report_item(url: str, ref: dict[str, Any], desc: str) -> tuple[Any, ...]:
+    """Eintrag „📄 Bericht“ fürs Teilen-Menü mit vier Varianten als Pillen (Kosten inkl. Drucker, Roh, beides,
+    ohne Preise); die Wahl merkt sich SHARE_JS (localStorage pl_share_var)."""
+    from .export import file_name
+
+    variants = [  # [Schlüssel, Pille, Adresse, Dateiname, intern (im Diskret-Modus aus)]
+        ["full", t("inkl. Drucker"), url, file_name(ref, "bericht", "pdf"), 1],
+        ["raw", t("Roh"), url + "?costs=raw", file_name(ref, "bericht_roh", "pdf"), 1],
+        ["both", t("Beides"), url + "?costs=both", file_name(ref, "bericht_beides", "pdf"), 1],
+        ["noprice", t("Ohne Preise"), url + "?prices=0", file_name(ref, "bericht_ohne_preise", "pdf"), 0],
+    ]
+    return (t("📄 Bericht"), desc, url, file_name(ref, "bericht", "pdf"), "application/pdf", 0, variants)
+
+
 def _share_button(job: dict[str, Any] | None, extra: list[tuple[Any, ...]] | None = None, pdf: bool = True) -> str:
     """Knopf „Teilen“: Bon-Bild für Kunden, Bon intern, PDF, Etikett (Liste für SHARE_JS). ``extra`` hängt weitere
     Einträge an (Auftrag: Bericht-Varianten), ``job`` darf fehlen (Auftrag vor der Abrechnung: nur ``extra``),
-    ``pdf=False`` lässt das Kosten-PDF weg (der Auftrag hat dafür den Bericht)."""
+    ``pdf=False`` lässt den Bericht des Drucks weg (der Auftrag hängt seinen eigenen an)."""
     from .export import file_name
 
     items: list[tuple[Any, ...]] = []
@@ -2369,9 +2383,8 @@ def _share_button(job: dict[str, Any] | None, extra: list[tuple[Any, ...]] | Non
             (t("🧾 Bild intern"), t("zusätzlich Kosten, Margen und Gewinn"), f"export/{jid}/bon-intern.png",
              file_name(job, "intern", "png"), "image/png", 1),
         ]
-        if pdf:
-            items.append(("📄 PDF", t("volle Aufschlüsselung zum Ablegen"), f"export/{jid}/kosten.pdf",
-                          file_name(job, "kosten", "pdf"), "application/pdf", 1))
+        if pdf:  # ein PDF für alles: der Bericht (Fotos, Drucke, Kosten, Preise, Zahlungen) in seinen Varianten
+            items.append(report_item(f"export/job/{jid}.pdf", job, t("Fotos, Drucke, Kosten, Preise und Zahlungen")))
         items.append((t("🏷 Etikett"), t("nur Name, QR-Code und Projekt-ID, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
                       file_name(job, "etikett", "png"), "image/png", 0))
     items += extra or []

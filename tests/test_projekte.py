@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.db import Store  # noqa: E402
-from app.export import bon_png, collect, report_pdf  # noqa: E402
+from app.export import bon_png, collect  # noqa: E402
+from app.report import job_data, render  # noqa: E402
 from app.pages import FILTER_KEYS, _todo_view, amount_due, csv_rows, page_job, page_jobs  # noqa: E402
 
 
@@ -149,7 +150,7 @@ def test_seiten_und_export() -> None:
     data = collect(store, store.get(pid), img)
     assert data["project"] and [x["name"] for x in data["parts"]] == ["Teil A", "Teil B"]
     assert bon_png(data, "kunde")[:4] == b"\x89PNG" and bon_png(data, "intern")[:4] == b"\x89PNG"
-    assert report_pdf(data)[:4] == b"%PDF"
+    assert render(job_data(store, store.get(pid), img, "http://x/"))[:4] == b"%PDF"
 
 
 def test_hinzufuegen_auswahl_markiert_fehldrucke() -> None:

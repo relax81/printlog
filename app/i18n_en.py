@@ -2304,4 +2304,9 @@ EN: dict[str, str] = {
     'keiner Position zugeordnet': 'not assigned to an item',
     'Gilt für alles, was über diesen Auftrag abgerechnet wurde.': 'Applies to everything billed through this order.',
     'Die ⏱ Arbeit des Auftrags steckt schon darin.': 'The order’s ⏱ work is already included.',
+    'Fotos, Platten, Drucke, Kosten, Links und QR-Codes': 'Photos, plates, prints, costs, links and QR codes',
+    'Fotos, Drucke, Kosten, Preise und Zahlungen': 'Photos, prints, costs, prices and payments',
+    'Projektbericht': 'Project report',
+    'Druckbericht': 'Print report',
+    'Druck mit Fotos und Abrechnung': 'Print with photos and billing',
 }

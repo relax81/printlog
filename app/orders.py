@@ -1622,21 +1622,12 @@ NEW_JS = r"""
 def share_button(o: dict[str, Any]) -> str:
     """📤 Teilen am Auftrag: nach der Abrechnung Bon (Kunde/intern) und Etikett des abgerechneten Projekts bzw. Drucks,
     immer der Bericht in seinen Varianten. Gleiches Menü wie auf der Druck-/Projektseite (SHARE_JS)."""
-    from .export import file_name
-    from .pages import _share_button
+    from .pages import _share_button, report_item
 
     oid = o["id"]
     billed = o.get("billed") if o.get("state") in ("billed", "archived") else None
     ref = {"id": f"A{oid}", "task_name": o.get("title") or t("Auftrag"), "code": (billed or {}).get("code")}
-    pdf = "application/pdf"
-    url = f"export/order/{oid}.pdf"
-    variants = [  # [Schlüssel, Pille, Adresse, Dateiname, intern (im Diskret-Modus aus)]
-        ["full", t("inkl. Drucker"), url, file_name(ref, "bericht", "pdf"), 1],
-        ["raw", t("Roh"), url + "?costs=raw", file_name(ref, "bericht_roh", "pdf"), 1],
-        ["both", t("Beides"), url + "?costs=both", file_name(ref, "bericht_beides", "pdf"), 1],
-        ["noprice", t("Ohne Preise"), url + "?prices=0", file_name(ref, "bericht_ohne_preise", "pdf"), 0],
-    ]
-    extra = [(t("📄 Bericht"), t("Fotos, Platten, Drucke, Links und QR-Codes"), url, file_name(ref, "bericht", "pdf"), pdf, 0, variants)]
+    extra = [report_item(f"export/order/{oid}.pdf", ref, t("Fotos, Platten, Drucke, Kosten, Links und QR-Codes"))]
     return _share_button(billed, extra, pdf=False)
 
 

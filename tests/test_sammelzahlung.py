@@ -101,7 +101,9 @@ def test_rabatt_passt_so() -> None:
     data = export.collect(store, store.get(ids[2]), Path(tempfile.mkdtemp()))
     assert data["discount"] == 2.0 and data["before_discount"] == 3.0 and data["due"] == 1.0 and data["open"] == 0
     assert export.bon_png(data, "kunde")[:4] == b"\x89PNG"
-    assert export.report_pdf(data)[:4] == b"%PDF"
+    from app import report as _report
+    pdf = _report.render(_report.job_data(store, store.get(ids[2]), Path(tempfile.mkdtemp()), "http://x/"))
+    assert pdf[:4] == b"%PDF"
     # Rückgängig nimmt auch den Rabatt zurück
     bp.undo(store, r["payments"], r["credits"], r["discounts"])
     assert store.get(ids[2]).get("discount") is None

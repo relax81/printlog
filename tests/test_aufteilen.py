@@ -10,7 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.db import Store  # noqa: E402
-from app.export import bon_png, collect, report_pdf  # noqa: E402
+from app.export import bon_png, collect  # noqa: E402
+from app.report import job_data, render  # noqa: E402
 from app.pages import FILTER_KEYS, amount_due, csv_rows, page_job, page_jobs, results  # noqa: E402
 from tests.test_projekte import _job  # noqa: E402
 
@@ -132,7 +133,8 @@ def test_seiten_csv_und_export() -> None:
     assert "Anteil von" in page_job(store, store.get(sid), None)
     data = collect(store, store.get(sid), Path(tempfile.mkdtemp()))
     assert data["customer"] == "Andere" and data["qty"] == 4
-    assert bon_png(data, "kunde")[:4] == b"\x89PNG" and report_pdf(data)[:4] == b"%PDF"
+    assert bon_png(data, "kunde")[:4] == b"\x89PNG"
+    assert render(job_data(store, store.get(sid), Path(tempfile.mkdtemp()), "http://x/"))[:4] == b"%PDF"
 
 
 def test_stueck_an_projekt() -> None:
