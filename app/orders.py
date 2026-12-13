@@ -1597,6 +1597,27 @@ NEW_JS = r"""
 """
 
 
+def share_button(o: dict[str, Any]) -> str:
+    """📤 Teilen am Auftrag: nach der Abrechnung Bon (Kunde/intern) und Etikett des abgerechneten Projekts bzw. Drucks,
+    immer der Bericht in seinen Varianten. Gleiches Menü wie auf der Druck-/Projektseite (SHARE_JS)."""
+    from .export import file_name
+    from .pages import _share_button
+
+    oid = o["id"]
+    billed = o.get("billed") if o.get("state") in ("billed", "archived") else None
+    ref = {"id": f"A{oid}", "task_name": o.get("title") or t("Auftrag"), "code": (billed or {}).get("code")}
+    pdf = "application/pdf"
+    url = f"export/order/{oid}.pdf"
+    variants = [  # [Schlüssel, Pille, Adresse, Dateiname, intern (im Diskret-Modus aus)]
+        ["full", t("inkl. Drucker"), url, file_name(ref, "bericht", "pdf"), 1],
+        ["raw", t("Roh"), url + "?costs=raw", file_name(ref, "bericht_roh", "pdf"), 1],
+        ["both", t("Beides"), url + "?costs=both", file_name(ref, "bericht_beides", "pdf"), 1],
+        ["noprice", t("Ohne Preise"), url + "?prices=0", file_name(ref, "bericht_ohne_preise", "pdf"), 0],
+    ]
+    extra = [(t("📄 Bericht"), t("Fotos, Platten, Drucke, Links und QR-Codes"), url, file_name(ref, "bericht", "pdf"), pdf, 0, variants)]
+    return _share_button(billed, extra, pdf=False)
+
+
 def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False,
                q: str | None = None, pre: str | None = None, again: bool = False) -> str:
     from .ui import printer_names
@@ -1616,15 +1637,12 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     meta.append(e(t("angelegt {d}", d=fmt_date(o["created_at"], "date_s"))))
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
-            f'<button type="button" class="btn sm" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
-            f'<details class="orep"><summary class="btn sm" title="{e(t("Bericht zum Archivieren: Fotos, Platten, Drucke, Links und QR-Codes"))}">📄 {e(t("Bericht"))}</summary>'
-            f'<div class="orepm"><a href="export/order/{oid}.pdf" target="_blank" rel="noopener">{e(t("Kosten inkl. Drucker"))}</a>'
-            f'<a href="export/order/{oid}.pdf?costs=raw" target="_blank" rel="noopener" title="{e(t("Rohkosten: nur Filament + Strom"))}">{e(t("Nur Rohkosten"))}</a>'
-            f'<a href="export/order/{oid}.pdf?costs=both" target="_blank" rel="noopener">{e(t("Roh + inkl. Drucker"))}</a>'
-            f'<a href="export/order/{oid}.pdf?prices=0" target="_blank" rel="noopener">{e(t("Ohne Preise"))}</a></div></details>'
+            f'{share_button(o)}'
             f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
+            f'<details class="orep omore"><summary class="btn sm" title="{e(t("Mehr"))}" aria-label="{e(t("Mehr"))}">⋯</summary>'
+            f'<div class="orepm"><button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
-            f'<input type="hidden" name="do" value="delete"><button class="btn sm danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></span></div>'
+            f'<input type="hidden" name="do" value="delete"><button class="btn lnk danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div></details></span></div>'
             f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}</div></div></div>')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
@@ -1837,15 +1855,16 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     fin = f'<div id="fin">{fin}</div>'
     body = (f'{head}{edit}{note}{kp}{_gallery.order_box(store, o)}{work_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
-    from .pages import ACT_CSS, ACT_JS, BDG_CSS
+    from .pages import ACT_CSS, ACT_JS, BDG_CSS, SHARE_CSS, SHARE_JS
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
-                  ORDER_JS + _gallery.JS + REP_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
+                  f'<style>{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
+                  ORDER_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
 
 
 
 REP_JS = r"""
 document.addEventListener('click',ev=>document.querySelectorAll('details.orep[open]').forEach(d=>{if(!d.contains(ev.target))d.open=false}));
+document.addEventListener('click',ev=>{const m=ev.target.closest('.orepm');if(m&&ev.target.closest('a,button'))m.parentElement.open=false});
 """
 
 
@@ -2357,7 +2376,8 @@ CSS = """
 .orep{position:relative;display:inline-block}.orep>summary{list-style:none;cursor:pointer}.orep>summary::-webkit-details-marker{display:none}
 .orepm{position:absolute;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;
   flex-direction:column;gap:2px;z-index:20;min-width:150px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
-.orepm a{padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--fg);font-weight:600;font-size:14px;white-space:nowrap}.orepm a:hover{background:var(--bg)}
+.orepm a,.orepm .btn{padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--fg);font-weight:600;font-size:14px;white-space:nowrap}.orepm a:hover,.orepm .btn:hover{background:var(--bg)}
+.orepm .btn{border:0;background:none;text-align:left;width:100%;justify-content:flex-start;height:auto;min-height:0}.orepm form{margin:0}.orepm .btn.danger{color:var(--bad,#c0392b)}
 .omdl{text-decoration:none;font-weight:600;white-space:nowrap}
 .oph1{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 2px}.oph1 h2{margin:0}.oph1 .sp,.odh .sp,.ofin .sp,.obox h3 .sp,.coh .sp{flex:1}
 .ochips{display:flex;gap:6px;flex-wrap:wrap}.ochips a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;background:var(--card)}

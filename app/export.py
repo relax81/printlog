@@ -65,7 +65,9 @@ def _date(ts: float | None, kind: str = "date") -> str:
 
 
 # Dateinamen-Zusatz je Variante (Pfade der Export-URLs bleiben deutsch)
-SUFFIXES = {"kunde": N_("kunde"), "intern": N_("intern"), "kosten": N_("kosten"), "etikett": N_("etikett")}
+SUFFIXES = {"kunde": N_("kunde"), "intern": N_("intern"), "kosten": N_("kosten"), "etikett": N_("etikett"),
+            "bericht": N_("bericht"), "bericht_roh": N_("bericht_roh"), "bericht_beides": N_("bericht_beides"),
+            "bericht_ohne_preise": N_("bericht_ohne_preise")}
 
 
 def file_name(job: dict[str, Any], suffix: str, ext: str) -> str:

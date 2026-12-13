@@ -1841,17 +1841,24 @@ def _gallery_card(j: dict[str, Any], names: dict[str, str], photo: str | None,
 
 # ---- Druckdetails -------------------------------------------------------------
 
-DETAIL_CSS = """
+# Teilen-Menü (SHARE_JS): Druck-, Projekt- und Auftragsseite
+SHARE_CSS = """
+.actmenu.share button{display:grid;gap:1px}.actmenu.share small{font-weight:500;color:var(--muted);font-size:12px}
+.actmenu.share .chk{display:flex;align-items:center;gap:8px;padding:8px 6px 2px;font-size:13px;font-weight:600;cursor:pointer}
+.actmenu.share .chk input{width:18px;height:18px;margin:0}
+.actmenu.share .hint{padding:2px 6px;color:var(--muted);font-size:12px}
+.actmenu.share .vseg{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.actmenu.share .vp{flex:1;text-align:center;white-space:nowrap;padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12.5px;font-weight:600}
+.actmenu.share .vp.on{background:var(--accent);border-color:var(--accent);color:#fff}
+"""
+
+DETAIL_CSS = SHARE_CSS + """
 .jd{font-size:16px;line-height:1.45}
 .jtop{display:flex;justify-content:space-between;align-items:center;gap:10px}.jtop .jdel{margin:0}
 .jact{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap;justify-content:flex-end}.jact .fdmark{color:var(--bad,#e5484d)}.jfd{margin:0}
 .jord{position:relative}.jord>summary{list-style:none;cursor:pointer}.jord>summary::-webkit-details-marker{display:none}
 .jordf{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(420px,90vw);display:grid;gap:8px;padding:12px;border:1px solid var(--line);
  border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}
-.actmenu.share button{display:grid;gap:1px}.actmenu.share small{font-weight:500;color:var(--muted);font-size:12px}
-.actmenu.share .chk{display:flex;align-items:center;gap:8px;padding:8px 6px 2px;font-size:13px;font-weight:600;cursor:pointer}
-.actmenu.share .chk input{width:18px;height:18px;margin:0}
-.actmenu.share .hint{padding:2px 6px;color:var(--muted);font-size:12px}
 .jd .back{display:inline-flex;font-weight:600;padding:4px 0 10px;text-decoration:none}
 .jd h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .hero{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(280px,360px);gap:22px;align-items:start;
@@ -2339,22 +2346,30 @@ def _deal_strip(job: dict[str, Any]) -> str:
             f'<a href="#ab" data-goto="ab" class="btn sm">{t("Abrechnung →")}</a></div>')
 
 
-def _share_button(job: dict[str, Any]) -> str:
-    """Knopf „Teilen“: Bon-Bild für Kunden, Bon intern, PDF (Liste für SHARE_JS)."""
+def _share_button(job: dict[str, Any] | None, extra: list[tuple[Any, ...]] | None = None, pdf: bool = True) -> str:
+    """Knopf „Teilen“: Bon-Bild für Kunden, Bon intern, PDF, Etikett (Liste für SHARE_JS). ``extra`` hängt weitere
+    Einträge an (Auftrag: Bericht-Varianten), ``job`` darf fehlen (Auftrag vor der Abrechnung: nur ``extra``),
+    ``pdf=False`` lässt das Kosten-PDF weg (der Auftrag hat dafür den Bericht)."""
     from .export import file_name
 
-    jid = job["id"]
-    items = [
-        (t("🧾 Bild für Kunden"), t("Foto, Stückzahl, Preis, Zahlungsstand"), f"export/{jid}/bon-kunde.png",
-         file_name(job, "kunde", "png"), "image/png", 0),
-        (t("🧾 Bild intern"), t("zusätzlich Kosten, Margen und Gewinn"), f"export/{jid}/bon-intern.png",
-         file_name(job, "intern", "png"), "image/png", 1),
-        ("📄 PDF", t("volle Aufschlüsselung zum Ablegen"), f"export/{jid}/kosten.pdf",
-         file_name(job, "kosten", "pdf"), "application/pdf", 1),
-        (t("🏷 Etikett"), t("nur Name, QR-Code und Projekt-ID, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
-         file_name(job, "etikett", "png"), "image/png", 0),
-    ]
-    pos = ' data-pos="1"' if job.get("cost_extras") or _extras.work_total(job) else ""
+    items: list[tuple[Any, ...]] = []
+    if job:
+        jid = job["id"]
+        items = [
+            (t("🧾 Bild für Kunden"), t("Foto, Stückzahl, Preis, Zahlungsstand"), f"export/{jid}/bon-kunde.png",
+             file_name(job, "kunde", "png"), "image/png", 0),
+            (t("🧾 Bild intern"), t("zusätzlich Kosten, Margen und Gewinn"), f"export/{jid}/bon-intern.png",
+             file_name(job, "intern", "png"), "image/png", 1),
+        ]
+        if pdf:
+            items.append(("📄 PDF", t("volle Aufschlüsselung zum Ablegen"), f"export/{jid}/kosten.pdf",
+                          file_name(job, "kosten", "pdf"), "application/pdf", 1))
+        items.append((t("🏷 Etikett"), t("nur Name, QR-Code und Projekt-ID, zum Beilegen oder Aufkleben"), f"export/{jid}/etikett.png",
+                      file_name(job, "etikett", "png"), "image/png", 0))
+    items += extra or []
+    pos = ' data-pos="1"' if job and (job.get("cost_extras") or _extras.work_total(job)) else ""
+    if not job:  # ohne Bon gibt es keinen Zahlungsstand zum Mitdrucken
+        pos += ' data-nostatus="1"'
     return (f'<button type="button" class="btn sm" id="share"{pos} data-exports="{e(json.dumps(items))}" '
             f'title="{e(t("Als Bild oder PDF teilen bzw. speichern"))}">{t("📤 Teilen")}</button>')
 
@@ -2366,7 +2381,7 @@ SHARE_JS = """
  function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
    document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
  async function share(file){await navigator.share({files:[file],title:file.name})}
- async function run(x,it,st,ps){const [label,desc,u,name,type]=it;const qs=[st?'':'status=0',ps?'pos=1':''].filter(Boolean).join('&');const url=u+(qs?'?'+qs:'');x.disabled=true;x.querySelector('small').textContent=_t("wird erstellt …");
+ async function run(x,it,st,ps){const [label,desc,u,name,type]=it;const qs=[st?'':'status=0',ps?'pos=1':''].filter(Boolean).join('&');const url=u+(qs?(u.includes('?')?'&':'?')+qs:'');x.disabled=true;x.querySelector('small').textContent=_t("wird erstellt …");
    try{const r=await fetch(url);if(!r.ok)throw new Error(r.status);const blob=await r.blob();
      const file=new File([blob],name,{type});
      if(touch&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -2390,8 +2405,16 @@ SHARE_JS = """
      pl.onclick=e3=>e3.stopPropagation();pl.append(pb,document.createTextNode(' '+_t("Zubehör und Arbeit auf dem Kunden-Bon")))}
    items.forEach(it=>{if(it[5]&&priv)return;const x=document.createElement('button');x.type='button';
      const l=document.createElement('span');l.textContent=it[0];const s=document.createElement('small');s.textContent=it[1];
-     x.append(l,s);x.onclick=e2=>{e2.stopPropagation();run(x,it,cb.checked,pb&&pb.checked)};m.appendChild(x)});
-   m.appendChild(cl);if(pl)m.appendChild(pl);
+     x.append(l,s);
+     // Varianten (z. B. Bericht): Pillen im Eintrag, die gewählte merkt sich der Browser
+     let cur=null;const vs=(it[6]||[]).filter(v=>!(v[4]&&priv));
+     if(vs.length){let k='';try{k=localStorage.getItem('pl_share_var')||''}catch(_){}cur=vs.find(v=>v[0]===k)||vs[0];
+       const seg=document.createElement('span');seg.className='vseg';
+       vs.forEach(v=>{const p=document.createElement('span');p.className='vp'+(v===cur?' on':'');p.textContent=v[1];p.setAttribute('role','radio');
+         p.onclick=e3=>{e3.stopPropagation();cur=v;try{localStorage.setItem('pl_share_var',v[0])}catch(_){}
+           seg.querySelectorAll('.vp').forEach(q=>q.classList.toggle('on',q===p))};seg.appendChild(p)});x.appendChild(seg)}
+     x.onclick=e2=>{e2.stopPropagation();run(x,cur?[it[0],it[1],cur[2],cur[3],it[4]]:it,cb.checked,pb&&pb.checked)};m.appendChild(x)});
+   if(!b.dataset.nostatus)m.appendChild(cl);if(pl)m.appendChild(pl);
    if(priv){const n=document.createElement('small');n.className='hint';n.textContent=_t("Diskret-Modus: interne Varianten ausgeblendet");m.appendChild(n)}
    document.body.appendChild(m);const rc=b.getBoundingClientRect();
    m.style.top=(scrollY+rc.bottom+6)+'px';
@@ -2922,6 +2945,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
     tone = _STATUS_TONE.get(status.split()[0], "")
     badges = f'<span class="bdg st st-{tone}">{e(t(status))}</span>'
     badges += cust_chip(p, "bdg") + _split.split_button(p) + _storage.loc_chip(p)
+    badges += _orders.job_chip(store, p)  # Rückweg zum Auftrag, über den das Projekt abgerechnet wurde
     badges += f'<span class="bdg pjb">📦 {t("Projekt")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</span>'
     if p.get("code"):
         badges += (f'<button type="button" class="bdg pidb" data-copy="{e(code_label(p["code"]))}" '
