@@ -168,7 +168,7 @@ CSS = """
 :root[data-theme=dark]{--bg:#111315;--card:#1a1a19;--fg:#f0efec;--muted:#a3a29b;
 --line:#2c3036;--grid:#26292d;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24;--run:#60a5fa;--accent:#2dd4bf;
 --s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#9085e9;--s8:#e66767}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--fg);
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
 font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
 a{color:var(--accent)}h1{font-size:18px;margin:0}
 /* Eine Titelzeile für alle Listen-Seiten: Titel links, Hauptknopf rechts */
