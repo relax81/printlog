@@ -1,6 +1,6 @@
 {
- "number": 131,
- "commit": "d53619d",
- "date": 1797138660,
- "subject": "Make the ▾ on badge menus easier to see and consistent (#131)"
+ "number": 132,
+ "commit": "31cea2b",
+ "date": 1797139657,
+ "subject": "Orders from split projects: settle when all customer shares are done (#132)"
 }
