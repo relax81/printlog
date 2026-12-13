@@ -90,3 +90,21 @@ def test_auftrag_hat_pl_nummer() -> None:
     migrate.apply(store)
     mo = next(x for x in od.all_orders(store) if x.get("from_project"))
     assert od.code_of(mo) == store.get(pid)["code"]  # abgerechnet: Nummer des Projekts (Bons/Etiketten bleiben gültig)
+
+
+def test_aufgeteiltes_projekt_ohne_kunde_wird_erledigt() -> None:
+    """Auftrag aus einem aufgeteilten Projekt (ohne festen Kunden): erledigt, sobald alle Kundenanteile bezahlt und übergeben sind."""
+    store, tmp, pid, ids = _setup()
+    for pay in store.payments(pid):
+        store.delete_payment(pay["id"])
+    store.update(pid, quantity=6)
+    other = store.save_customer(None, "Andere", None, None, None)
+    assert store.set_split(pid, [{"customer_id": other, "qty": 2}]) is None  # Rest liegt im Vorrat
+    migrate.apply(store)
+    o = next(x for x in od.all_orders(store) if x.get("from_project"))
+    assert o["customer_id"] is None and o["state"] == "billed"
+    sh = [x for x in store.shares([pid])[pid] if x.get("customer_id") == other][0]
+    from app.pages import amount_due
+    store.add_payment(sh["id"], amount_due(store.get(sh["id"])) or 0)
+    store.add_handover(sh["id"], 2)
+    assert od.order(store, o["id"])["state"] == "archived"
