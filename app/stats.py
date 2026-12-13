@@ -591,7 +591,23 @@ def heatmap(store: Store) -> str:
 
 # ---- Kalender -------------------------------------------------------------------
 
-def page_calendar(store: Store, month: str | None) -> str:
+def view_switch(view: str) -> str:
+    """Umschalter „Kalender | Drucker“ oben im Kalender."""
+    return (f'<span class="seg"><a href="calendar" class="{"on" if view != "printers" else ""}">{e(t("Kalender"))}</a>'
+            f'<a href="calendar?view=printers" class="{"on" if view == "printers" else ""}">{e(t("Drucker"))}</a></span>')
+
+
+def page_calendar(store: Store, month: str | None, view: str | None = None, rng: str | None = None,
+                  day: str | None = None, live: dict[str, Any] | None = None) -> str:
+    if view == "printers":
+        from . import printplan
+
+        try:
+            d = date.fromisoformat(day) if day else None
+        except ValueError:
+            d = None
+        html, script = printplan.view(store, rng or "day", d, live, switch=view_switch(view))
+        return layout(t("Kalender"), "calendar", html, script)
     today = date.today()
     try:
         first = datetime.strptime(month, "%Y-%m").date() if month else today.replace(day=1)
@@ -638,7 +654,7 @@ def page_calendar(store: Store, month: str | None) -> str:
     next_m = (last + timedelta(days=1)).strftime("%Y-%m")
     month_jobs = [j for j in jobs if j["start_ts"] and datetime.fromtimestamp(j["start_ts"]).month == first.month]
     total = sum(j.get("cost_total") or 0 for j in month_jobs)
-    body = f"""<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+    body = f"""<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">{view_switch("month")}
 <a href="calendar?month={prev_m}">←</a><h2 style="margin:0">{t(MONTHS[first.month - 1])} {first.year}</h2>
 <a href="calendar?month={next_m}">→</a><a href="calendar" class="muted">{t("heute")}</a>
 <span class="muted">{tn(len(month_jobs), "{n} Druck", "{n} Drucke")} · <span class="calc">{fmt_num(total, 2, "€")}</span></span></div>

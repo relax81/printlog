@@ -701,7 +701,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.get("/calendar")
     async def calendar(request: web.Request) -> web.Response:
-        return _html(page_calendar(store, request.query.get("month")))
+        q = request.query
+        if q.get("view") == "printers":
+            from . import printplan
+
+            return _html(page_calendar(store, None, "printers", q.get("r"), q.get("d"), await printplan.live(ha_state, store)))
+        return _html(page_calendar(store, q.get("month")))
 
     @routes.get("/export.csv")
     async def export_csv(request: web.Request) -> web.Response:
