@@ -2435,4 +2435,7 @@ EN: dict[str, str] = {
     '{n} Auftrag wartet ohne Datum und ist nicht eingeplant.': '{n} order is waiting without a date and is not scheduled.',
     '{n} Aufträge warten ohne Datum und sind nicht eingeplant.': '{n} orders are waiting without a date and are not scheduled.',
     'Zu den Aufträgen': 'Go to orders',
+    'Code fürs Handy kopieren': 'Copy code for the phone',
+    'Handy (Samsung Internet): Code kopieren, ein Lesezeichen anlegen und als Adresse den Code einfügen. Dann auf der Modellseite im Browser das Lesezeichen antippen.': 'Phone (Samsung Internet): copy the code, add a bookmark and paste the code as its address. Then tap the bookmark on the model page in the browser.',
+    'Kopieren ging nicht': 'Copying failed',
 }
