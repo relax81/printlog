@@ -1193,7 +1193,7 @@ CSS = """
 .mdot.o{background:#e8873a}.mdot.r{background:var(--bad)}.mdot.y{background:#e3b505}
 .mchip{text-decoration:none;color:var(--fg)}.mchip i{font-style:normal;color:var(--muted);font-size:12px;margin-left:2px}
 .mmenu{position:relative;display:inline-block}.mmenu>summary{list-style:none;cursor:pointer}.mmenu>summary::-webkit-details-marker{display:none}
-.mmenu>summary:after{content:"▾";color:var(--muted);font-size:11px;margin-left:4px}.mmenu>summary:hover{border-color:var(--accent)}
+.mmenu>summary:after{content:"▾";color:var(--fg);opacity:.75;font-size:14px;line-height:1;margin-left:5px}.mmenu>summary:hover{border-color:var(--accent)}
 .mmenuf{position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:min(300px,86vw);display:grid;gap:8px;padding:10px;border:1px solid var(--line);
  border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.mmenuf .btn{width:100%;justify-content:flex-start;text-align:left}
 .mcut>summary{list-style:none;cursor:pointer}.mcut>summary::-webkit-details-marker{display:none}.mcut[open]>summary{display:none}
