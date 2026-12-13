@@ -1481,8 +1481,12 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     chips = (f'<a href="orders" class="{"" if cust else "on"}">{e(t("Alle Kunden"))}</a>'
              + (f'<a class="on" href="orders?c={customer_id}">{e(cust["name"])} ✕</a>' if cust else ""))
     from .ui import page_head
+    from . import ideas as _ideas
+
+    n_active = sum(1 for o in (all_orders(store) if customer_id else orders) if o["state"] != "archived")
     head = page_head(t("Aufträge"), f'<span class="ochips">{chips}</span><a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
-                     f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a>')
+                     f'<a class="btn primary" href="order?new=1{f"&c={customer_id}" if customer_id else ""}">＋ {e(t("Auftrag"))}</a>',
+                     mid=_ideas.seg(store, "orders", n_active)).replace("<h1>", '<h1 class="hx">', 1)
     if archive:
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
@@ -1495,7 +1499,7 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
         body = (f'{head}<p><a href="orders{f"?c={customer_id}" if customer_id else ""}">← {e(t("Zur Übersicht"))}</a></p>'
                 f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal drucken wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
                 f'<div class="oatools">{srch}</div><div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
-        return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', ARCH_JS)
+        return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}</style>{body}', ARCH_JS)
     cols = {"open": [], "running": [], "done": []}
     for o in orders:
         if o["state"] in ("open", "running"):
@@ -1523,7 +1527,7 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
                   f'{e(t(STATES[k]))}<i>{len(v)}</i></h3>{cards}{extra}</div>')
     intro = e(t("Ein Auftrag ist das, was ein Kunde bestellt hat, mit einer oder mehreren Positionen. Ordne Drucke zu, dann zählt printlog die Stück mit; sind alle gedruckt, geht es mit einem Tipp in die Abrechnung."))
     body = (f'{head}<p class="muted ointro">{intro}</p><div class="oseg">{seg}</div><div class="oboard">{board}</div>')
-    return layout(t("Aufträge"), "orders", f'<style>{CSS}</style>{body}', BOARD_JS)
+    return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}</style>{body}', BOARD_JS)
 
 
 def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> str:

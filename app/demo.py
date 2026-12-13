@@ -28,7 +28,7 @@ from aiohttp import web
 from . import printers as pcfg
 from .costing import compute
 from .db import Store
-from .demo_images import accessory_photo, cover, photo
+from .demo_images import accessory_photo, cover, idea_cover, photo
 from .i18n import resolve
 from .ui import DEMO
 
@@ -714,6 +714,65 @@ def _shared_parts(store: Store, cid: int, other: int, now: float, L: Any) -> Non
     iid = od.add_item(store, oid, b, None, 3)
     od.link(store, job(fig_b, b, 2, 1, now - 1 * day, red, img=4), iid)
 
+# Ideen: (DE, EN, Quelle, Form, Farben, Stück, Hintergrund oben/unten, Format, Kunden-Index, Tags DE/EN, Notiz DE/EN,
+#         Platten [(Minuten, Gramm, Material)] oder None = ohne Werte, Tage her)
+IDEAS: list[tuple[Any, ...]] = [
+    ("Gelenkdrache „Jade“", "Articulated dragon “Jade”", "makerworld", "dragon", ["#2f9e6b", "#f2c14e"], 1, (236, 244, 238), (206, 224, 212), (4, 3),
+     [6], (["Geschenk", "Kinder"], ["Gift", "Kids"]), ("Für den Neffen? In Grün/Gold", "For the nephew? Green/gold"), [(160, 58, "PLA"), (100, 38, "PLA")], 0),
+    ("Lampenschirm Wellen", "Wave lampshade", "makerworld", "lamp", ["#f4efe6"], 1, (48, 50, 58), (26, 27, 32), (3, 4),
+     [0], (["Deko"], ["Decor"]), ("Passt zum Voronoi – Größe fragen", "Goes with the Voronoi one – ask about size"), [(465, 210, "PLA")], 1),
+    ("Gridfinity Schubladen-Set", "Gridfinity drawer set", "makerworld", "box", ["#4b5563", "#f59e0b"], 4, (240, 240, 236), (214, 214, 206), (4, 3),
+     [1], (["Werkstatt"], ["Workshop"]), ("", ""), [(190, 80, "PLA"), (190, 80, "PLA"), (170, 80, "PETG")], 2),
+    ("Weihnachtssterne Anhänger", "Christmas star ornaments", "makerworld", "star", ["#facc15", "#fb923c"], 3, (36, 40, 70), (20, 22, 40), (4, 3),
+     [2, 4], (["Weihnachten", "Geschenk"], ["Christmas", "Gift"]), ("Mit Vereinsfarben?", "In club colours?"), [(90, 22, "PLA")], 3),
+    ("Spiralvase Low-Poly", "Low-poly spiral vase", "printables", "vase", ["#e9edf2"], 1, (242, 232, 226), (214, 196, 186), (3, 4),
+     [], (["Deko"], ["Decor"]), ("Vase-Modus testen", "Try vase mode"), [(170, 64, "PLA")], 4),
+    ("Planetengetriebe Demo", "Planetary gear demo", "printables", "gear", ["#e0773a", "#3a6fd8"], 1, (232, 238, 248), (200, 212, 232), (4, 3),
+     [], (["Technik"], ["Tech"]), ("", ""), None, 6),
+    ("Untersetzer-Set mit Stern", "Coaster set with star", "makerworld", "coaster", ["#0f766e", "#f5f5f4", "#f59e0b"], 4, (248, 236, 230), (226, 206, 196), (1, 1),
+     [3], (["Deko", "Geschenk"], ["Decor", "Gift"]), ("Mehrfarbig, 4 Stück pro Platte", "Multicolour, 4 per plate"), [(130, 52, "PLA")], 7),
+    ("Ausstechformen Sterne", "Star cookie cutters", "thingiverse", "cutter", ["#ec4899"], 2, (250, 240, 246), (232, 214, 226), (4, 3),
+     [4], (["Weihnachten"], ["Christmas"]), ("", ""), [(50, 18, "PLA")], 8),
+    ("Kräutertopf mit Untersetzer", "Herb pot with saucer", "makerworld", "pot", ["#c2703d", "#6b4f3a"], 1, (236, 242, 230), (206, 220, 196), (3, 4),
+     [], (["Garten"], ["Garden"]), ("Wasserdicht? PETG nehmen", "Watertight? Use PETG"), [(360, 150, "PETG")], 11),
+    ("Testboot", "Test boat", "printables", "boat", ["#e23d3d"], 1, (226, 240, 248), (188, 214, 232), (1, 1),
+     [5], (["Technik"], ["Tech"]), ("Für den H2S kalibrieren", "Calibrate the H2S"), [(65, 15, "PLA")], 13),
+    ("Schlüsselanhänger mit Namen", "Name keychains", "makerworld", "tag", ["#2563eb", "#ffffff"], 6, (232, 240, 252), (200, 216, 240), (4, 3),
+     [2], (["Geschenk"], ["Gift"]), ("Für alle 18 Spieler", "For all 18 players"), [(40, 9, "PLA")], 15),
+    ("Fidget-Würfel", "Fidget cube", "makerworld", "cube", ["#9333ea", "#f472b6"], 9, (242, 236, 250), (220, 208, 238), (1, 1),
+     [6], (["Kinder"], ["Kids"]), ("", ""), [(80, 24, "PLA")], 19),
+    ("Bilderrahmen Holzoptik", "Wood-look picture frame", "printables", "frame", ["#a16207"], 1, (244, 236, 220), (222, 206, 182), (3, 4),
+     [], (["Deko"], ["Decor"]), ("Holz-PLA bestellen", "Order wood PLA"), [(150, 58, "PLA")], 26),
+    ("Kabelhalter Schreibtisch", "Desk cable holder", "makerworld", "hook", ["#64748b"], 3, (238, 238, 240), (210, 210, 216), (4, 3),
+     [], (["Büro"], ["Office"]), ("", ""), [(55, 14, "PLA")], 30),
+]
+SOURCE_URL = {"makerworld": "https://makerworld.com/de/models/{n}", "printables": "https://www.printables.com/model/{n}",
+              "thingiverse": "https://www.thingiverse.com/thing:{n}"}
+
+
+def _ideas(store: Store, image_dir: Path, cust_ids: list[int], now: float, L: Any) -> None:
+    """Merkliste mit Bildern, Tags, Kunden und Werten (wie von MakerWorld gelesen); eine Idee schon als Auftrag."""
+    from . import ideas as _id
+
+    en = L(("de", "en")) == "en"
+    for k, (de, en_t, src, shape, cols, qty, top, bot, asp, custs, tags, note, plates, ago) in enumerate(IDEAS):
+        name = f"idea_{k + 1}.jpg"
+        idea_cover(image_dir / name, shape, cols, qty, k * 7 + 3, top, bot, asp)
+        url = SOURCE_URL[src].format(n=100200 + k * 37)
+        data = None
+        if plates:
+            data = {"title": L((de, en_t)), "url": url, "hint": "P1S", "compatible": ["P1S", "H2S"], "profile": "0.2mm, 3 walls, 15% infill",
+                    "plates": [{"name": "", "minutes": m, "on": True, "fil": [{"key": mt, "type": mt, "color": cols[0], "grams": g}]}
+                               for m, g, mt in plates]}
+            if src != "makerworld":
+                data = _id.manual_data(plates[0][0], plates[0][1], plates[0][2])
+        iid = _id.add(store, url, L((de, en_t)), name, data, L(note), tags[1] if en else tags[0], [cust_ids[c] for c in custs])
+        with store._lock, store._conn:  # noqa: SLF001 - Zeitpunkt vordatieren
+            store._conn.execute("UPDATE ideas SET created_at = ? WHERE id = ?", (now - ago * 86400 - k * 3600, iid))  # noqa: SLF001
+        if k == 2:  # Gridfinity: schon als Auftrag umgesetzt (liegt im Archiv)
+            _id.update(store, iid, state="order")
+
+
 def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> int:
     """Löscht die Demo-Datenbank und legt neue Beispieldaten an. Gibt die Zahl der Drucke zurück."""
     en = lang == "en"
@@ -1006,6 +1065,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
     _models(store, image_dir, L)
     _locations(store, L)
     _orders(store, cust_ids, pid, now, L)
+    _ideas(store, image_dir, cust_ids, now, L)
     _project_hint(store, pid, now)
     _fresh(store, now)
     _defect_hints(store, now)

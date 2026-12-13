@@ -244,6 +244,28 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT
 );
+-- Ideen: gemerkte Modelle (Link, Bild, Notiz, Tags, Kalkulation), siehe app/ideas.py
+CREATE TABLE IF NOT EXISTS ideas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    url         TEXT,
+    title       TEXT NOT NULL,
+    image       TEXT,                     -- Bild in images/
+    source      TEXT,                     -- MakerWorld, Printables … (aus dem Link)
+    note        TEXT,
+    tags        TEXT,                     -- JSON-Liste
+    calc        TEXT,                     -- Kalkulations-Eingaben (Platten mit Zeit und Gramm), wie im Kalkulieren-Dialog
+    state       TEXT NOT NULL DEFAULT 'open', -- open | order (Auftrag angelegt) | gone (verworfen)
+    order_id    INTEGER,
+    created_at  REAL NOT NULL,
+    updated_at  REAL
+);
+-- Kunden, die mit einer Idee liebäugeln
+CREATE TABLE IF NOT EXISTS idea_customers (
+    idea_id     INTEGER NOT NULL,
+    customer_id INTEGER NOT NULL,
+    pos         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (idea_id, customer_id)
+);
 """
 
 
@@ -2055,7 +2077,7 @@ class Store:
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
                       "orders", "order_items", "plate_info", "plate_cells", "plate_colors",
-                      "plate_layout")
+                      "plate_layout", "ideas", "idea_customers")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).
@@ -2083,6 +2105,7 @@ class Store:
         names |= {r[0] for r in c.execute("SELECT file FROM photos")}
         names |= {r[0] for r in c.execute("SELECT json_extract(data, '$.image') FROM trash") if r[0]}
         names |= {r[0] for r in c.execute("SELECT image FROM accessories WHERE image IS NOT NULL")}
+        names |= {r[0] for r in c.execute("SELECT image FROM ideas WHERE image IS NOT NULL")}
         logo = self.settings().get("bon_logo")
         return names | ({logo} if logo else set())
 

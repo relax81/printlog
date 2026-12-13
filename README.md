@@ -281,6 +281,14 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   (and the agreed price, if empty). Quicker still, when creating or **editing a free-text item**: under *Estimate and
   cost* paste a screenshot right there (Ctrl+V, drag & drop or 📋 *Paste screenshot*) or type time, grams and printer
   yourself; the cost per plate is calculated as you go and can be overwritten.
+- **Ideas** – a wish list for models you might print some day: on the *Orders* page switch to **💡 Ideas** and paste a
+  link (MakerWorld, Printables, Thingiverse, …). printlog fetches title, picture and – for MakerWorld – time and grams,
+  and every card shows **raw cost → full cost → price** (price uses the customer's margin, else Margin 1; hidden for
+  customers with *No billing*, or via *Hide price*). Optionally link customers who are **eyeing** an idea, add tags and a
+  note; filter by tag or customer, sort by customer, search. **→ Order** turns an idea into an order with the estimate,
+  archived ideas stay findable. The customer page shows a box *👀 Eyeing*. Adding from elsewhere: on Android, with
+  printlog installed as an app, **Share → printlog** from the MakerWorld app or browser; on desktop drag the
+  *💡 → printlog* bookmark button (in the add dialog) to the bookmarks bar.
 - **Slicer file** – the most precise source for an estimate: in the calculator (and under *Estimate and cost* of an item)
   choose 📄 *Slicer file* or drop the file onto it. Best is the sliced file from Bambu Studio or OrcaSlicer (**.gcode.3mf**,
   *File → Export*): per plate printlog reads print time, filaments (type, colour, grams per slot), the plate name, the
@@ -492,6 +500,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 | <a href="docs/screenshots/en/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/locations.png"><img src="docs/screenshots/en/locations.png" alt="Storage: locations for accessories and prints"></picture></a><br>**Storage: locations for accessories and prints** | <a href="docs/screenshots/en/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/location.png"><img src="docs/screenshots/en/location.png" alt="A location: everything stored there"></picture></a><br>**A location: everything stored there** |
 | <a href="docs/screenshots/en/accessory-item.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-item.png"><img src="docs/screenshots/en/accessory-item.png" alt="An accessory with photo, stock and fixed ID"></picture></a><br>**An accessory with photo, stock and fixed ID** | |
 | <a href="docs/screenshots/en/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/pay-all.png"><img src="docs/screenshots/en/pay-all.png" alt="Payment for all: one amount for several open items"></picture></a><br>**Payment for all: one amount for several open items** | <a href="docs/screenshots/en/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/calc.png"><img src="docs/screenshots/en/calc.png" alt="Calculate costs up front: MakerWorld link, printer comparison"></picture></a><br>**Calculate costs up front: MakerWorld link, printer comparison** |
+| <a href="docs/screenshots/en/ideas.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/ideas.png"><img src="docs/screenshots/en/ideas.png" alt="Ideas: wish list with raw cost, cost and price"></picture></a><br>**Ideas: wish list with raw cost, cost and price** | <a href="docs/screenshots/en/idea-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/idea-detail.png"><img src="docs/screenshots/en/idea-detail.png" alt="Idea details: customers eyeing it, tags, → Order"></picture></a><br>**Idea details: customers eyeing it, tags, → Order** |
 
 | Phone: prints | Phone: print detail | Phone: open items | Phone: stock |
 |---|---|---|---|
@@ -1054,6 +1063,15 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Noch schneller beim Anlegen oder **Bearbeiten einer Freitext-Position**: unter *Schätzung und Kosten* direkt einen
   Screenshot einfügen (Strg+V, hineinziehen oder 📋 *Screenshot einfügen*) oder Zeit, Gramm und Drucker selbst eintragen; die
   Kosten je Platte rechnen sich mit und lassen sich überschreiben.
+- **Ideen** – eine Merkliste für Modelle, die du vielleicht mal druckst: auf der Seite *Aufträge* auf **💡 Ideen**
+  umschalten und einen Link einfügen (MakerWorld, Printables, Thingiverse, …). printlog holt Titel, Bild und – bei
+  MakerWorld – Zeit und Gramm; jede Karte zeigt **Rohkosten → volle Kosten → Preis** (Preis mit der Marge des Kunden,
+  sonst Marge 1; ausgeblendet bei Kunden mit *Keine Abrechnung* oder per *Preis ausblenden*). Optional Kunden
+  verknüpfen, die mit einer Idee **liebäugeln**, dazu Tags und Notiz; filtern nach Tag oder Kunde, nach Kunde
+  sortieren, suchen. **→ Auftrag** macht aus der Idee einen Auftrag mit Schätzung, erledigte Ideen bleiben im Archiv.
+  Auf der Kundenseite steht ein Kasten *👀 Liebäugelt mit*. Von unterwegs: unter Android, mit printlog als App
+  installiert, **Teilen → printlog** aus der MakerWorld-App oder dem Browser; am PC den Lesezeichen-Knopf
+  *💡 → printlog* (im Merken-Dialog) in die Lesezeichenleiste ziehen.
 - **Slicer-Datei** – die genaueste Quelle für eine Schätzung: im Rechner (und unter *Schätzung und Kosten* einer Position)
   📄 *Slicer-Datei* wählen oder die Datei hineinziehen. Am besten die geslicte Datei aus Bambu Studio oder OrcaSlicer
   (**.gcode.3mf**, *Datei → Exportieren*): pro Platte liest printlog Druckzeit, Filamente (Typ, Farbe, Gramm pro Fach), den
@@ -1272,6 +1290,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 | <a href="docs/screenshots/de/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/locations.png"><img src="docs/screenshots/de/locations.png" alt="Lager: Lagerorte für Zubehör und Drucke"></picture></a><br>**Lager: Lagerorte für Zubehör und Drucke** | <a href="docs/screenshots/de/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/location.png"><img src="docs/screenshots/de/location.png" alt="Ein Lagerort: alles, was dort liegt"></picture></a><br>**Ein Lagerort: alles, was dort liegt** |
 | <a href="docs/screenshots/de/accessory-item.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-item.png"><img src="docs/screenshots/de/accessory-item.png" alt="Ein Zubehör mit Foto, Bestand und fester Kennung"></picture></a><br>**Ein Zubehör mit Foto, Bestand und fester Kennung** | |
 | <a href="docs/screenshots/de/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/pay-all.png"><img src="docs/screenshots/de/pay-all.png" alt="Zahlung für alle: ein Betrag für mehrere offene Posten"></picture></a><br>**Zahlung für alle: ein Betrag für mehrere offene Posten** | <a href="docs/screenshots/de/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/calc.png"><img src="docs/screenshots/de/calc.png" alt="Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich"></picture></a><br>**Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich** |
+| <a href="docs/screenshots/de/ideas.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/ideas.png"><img src="docs/screenshots/de/ideas.png" alt="Ideen: Merkliste mit Rohkosten, Kosten und Preis"></picture></a><br>**Ideen: Merkliste mit Rohkosten, Kosten und Preis** | <a href="docs/screenshots/de/idea-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/idea-detail.png"><img src="docs/screenshots/de/idea-detail.png" alt="Idee im Detail: wer liebäugelt, Tags, → Auftrag"></picture></a><br>**Idee im Detail: wer liebäugelt, Tags, → Auftrag** |
 
 | Handy: Drucke | Handy: Druckdetails | Handy: Offen | Handy: Vorrat |
 |---|---|---|---|
