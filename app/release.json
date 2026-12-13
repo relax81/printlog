@@ -1,6 +1,6 @@
 {
- "number": 138,
- "commit": "0d81b4a",
- "date": 1797196151,
- "subject": "Orders: private section, priority and waiting pause (#138)"
+ "number": 139,
+ "commit": "fadf444",
+ "date": 1797198016,
+ "subject": "Make printlog installable as an Android app for the share target (#139)"
 }
