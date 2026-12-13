@@ -1704,7 +1704,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
           f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em>{raw_line}</div>'
           f'{last_tile}</div>')
-    kp += cost_detail(store, o, est, price, price_sub, all_sets)
+    cdet = cost_detail(store, o, est, price, price_sub, all_sets)  # steht im Tab Abrechnung
 
     # Positionen
     prs = _calc_printers(store)
@@ -1831,7 +1831,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         pills = customer_badges(b)
         pills = f'<span class="obdg">{pills}</span>' if pills else ""
         fin = (f'<div class="ofin ok"><span class="ic">🧾</span><div>{e(t("Abgerechnet über"))} '
-               f'<a href="job?id={b["id"]}">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>.</div>{pills}'
+               f'<a href="job?id={b["id"]}">{e(b.get("task_name") or "")} · {e(code_label(b.get("code")))}</a>. '
+               f'<a href="#ab">{e(t("Zahlung und Übergabe"))} →</a></div>{pills}'
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="reopen"><button class="btn">{e(t("Wieder öffnen"))}</button></form></div>')
     elif st == "archived":
         fin = (f'<div class="ofin"><span class="ic">✓</span><div>{e(t("Als erledigt markiert."))}</div><span class="sp"></span>'
@@ -1854,11 +1855,65 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
     note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
     fin = f'<div id="fin">{fin}</div>'
-    body = (f'{head}{edit}{note}{kp}{_gallery.order_box(store, o)}{work_box(store, o)}{items}{jobs_box}{deposit_box(store, o, act)}{fin}{_custlist(store)}{_modellist(store)}')
-    from .pages import ACT_CSS, ACT_JS, BDG_CSS, SHARE_CSS, SHARE_JS
+    # Tab Abrechnung: nach „Zur Abrechnung“ dieselben Bausteine wie auf der Projekt-/Druckseite (Endpreis, Zahlung,
+    # Übergabe, Rabatt, Aufteilung), davor die Anzahlung; darunter immer „Kosten im Detail“.
+    from . import split as _split
+    from . import storage as _storage
+    from .pages import (ACT_CSS, ACT_JS, BDG_CSS, DETAIL_CSS, KPICK_CSS, KPICK_JS, SHARE_CSS, SHARE_JS, _deal_box,
+                        billable, customer_picker)
+    billed = o.get("billed") if st in ("billed", "archived") else None
+    extra_html = extra_js = extra_css = ""
+    if billed:
+        bid = billed["id"]
+        kids = store.children([bid]).get(bid, []) if billed.get("kind") == "project" else []
+        if billable(billed):
+            deal = _deal_box(billed, store.handovers(bid), store.payments(bid), back=f"order?id={oid}")
+        else:
+            deal = (f'<div class="obox"><p class="muted" style="margin:0">{e(t("Hier gibt es nichts abzurechnen: ohne Kunde, Eigenbedarf oder Fehldruck."))} '
+                    f'<a href="job?id={bid}">{e(t("Zur Druckseite"))}</a></p></div>')
+        if billed.get("split"):
+            _split.attach(store, [billed], {bid: kids})
+            deal = _split.split_box(store, billed, kids) + deal
+        ab = deal
+        extra_html = customer_picker(store.customers()) + _storage.picker_data(store) + _split.dialogs(store, billed, kids)
+        extra_css = KPICK_CSS + _split.SPLIT_CSS + _storage.LOC_CSS
+        extra_js = KPICK_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS + _split.SPLIT_JS
+    else:
+        ab = deposit_box(store, o, act) + (
+            f'<p class="muted ohint">{e(t("Endpreis, Zahlung und Übergabe gibt es hier, sobald du „Zur Abrechnung“ gewählt hast (Übersicht, unten)."))}</p>')
+    ab += cdet
+    n_ph = len(_gallery.photos(store, _gallery.order_jobs(store, o)))
+    tabs = (f'<div class="tabs otabs" role="tablist"><button type="button" data-tab="ov" class="on">{e(t("Übersicht"))}</button>'
+            f'<button type="button" data-tab="ab">{e(t("Abrechnung"))}</button>'
+            f'<button type="button" data-tab="zk">{e(t("Arbeit"))}</button>'
+            f'<button type="button" data-tab="ph">{e(t("Fotos ({n})", n=n_ph))}</button></div>')
+    panes = (f'<section class="pane on" data-pane="ov">{items}{jobs_box}{fin}</section>'
+             f'<section class="pane" data-pane="ab">{ab}</section>'
+             f'<section class="pane" data-pane="zk">{work_box(store, o)}</section>'
+             f'<section class="pane" data-pane="ph">{_gallery.order_box(store, o)}</section>')
+    body = f'{head}{edit}{note}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}'
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}</style>{body}{_calc.dialog(store)}',
-                  ORDER_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS + "bindAct(()=>location.reload());")
+                  f'<style>{DETAIL_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
+                  ORDER_JS + OTAB_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS
+                  + extra_js + "bindAct(()=>location.reload());")
+
+
+# Tabs der Auftragsseite: #ov/#ab/#zk/#ph wählt den Tab, ein anderer Anker (z. B. #od, #dep, #oph) öffnet den Tab,
+# in dem er steht, und springt hin.
+OTAB_JS = r"""
+(function(){const bs=document.querySelectorAll('.otabs button');if(!bs.length)return;
+ function tab(n){bs.forEach(b=>b.classList.toggle('on',b.dataset.tab===n));
+   document.querySelectorAll('.pane[data-pane]').forEach(p=>p.classList.toggle('on',p.dataset.pane===n))}
+ bs.forEach(b=>b.onclick=()=>{tab(b.dataset.tab);history.replaceState(null,'','#'+b.dataset.tab)});
+ function fromHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;
+   if([...bs].some(b=>b.dataset.tab===h)){tab(h);return}
+   let el=null;try{el=document.getElementById(h)}catch(_){}const p=el&&el.closest('.pane[data-pane]');
+   if(p){tab(p.dataset.pane);setTimeout(()=>el.scrollIntoView({block:'start'}),0)}}
+ fromHash();addEventListener('hashchange',fromHash);
+ document.addEventListener('click',ev=>{const a=ev.target.closest('a[href^="#"]');if(!a)return;const h=a.getAttribute('href').slice(1);
+   if([...bs].some(b=>b.dataset.tab===h)){ev.preventDefault();tab(h);history.replaceState(null,'','#'+h)}});
+})();
+"""
 
 
 

@@ -155,6 +155,15 @@ def _html(text: str) -> web.Response:
     return web.Response(text=text, content_type="text/html")
 
 
+def _back(request: web.Request, depth: int, fallback: str) -> str:
+    """Rücksprung nach einem Formular: ?back=order?id=N führt zur Auftragsseite (Tab Abrechnung), sonst ``fallback``.
+    ``depth`` = Anzahl „../“ vom aufgerufenen Pfad zur Wurzel."""
+    b = request.query.get("back") or ""
+    if re.fullmatch(r"order\?id=\d+", b):
+        return "../" * depth + b + "#ab"
+    return fallback
+
+
 def _job_id(request: web.Request) -> int:
     try:
         return int(request.match_info.get("job_id") or request.query.get("id") or "")
@@ -894,7 +903,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if request.query.get("redirect"):
             rd = request.query.get("redirect")
             tab = "#ab" if rd == "ab" else "#fd" if rd == "fd" else ("#ed" if mat_jump else "")
-            raise web.HTTPSeeOther(f"../../job?id={job_id}&saved=1{tab}")
+            raise web.HTTPSeeOther(_back(request, 2, f"../../job?id={job_id}&saved=1{tab}"))
         job = store.get(job_id) or job
         return web.json_response({"ok": True, "per_piece": _per_piece(job)})
 
@@ -942,7 +951,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 store.add_handover(job_id, qty, ts, str(form.get("note") or "").strip() or None)
                 zk.on_delivered(store, job_id)
         if request.query.get("redirect"):
-            raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab")
+            raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab"))
         job = store.get(job_id) or job
         return web.json_response({"ok": True, "delivered": job.get("delivered"), "quantity": job.get("quantity") or 1})
 
@@ -964,7 +973,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 store.add_payment(job_id, amount, _day_ts(str(form.get("date") or "")),
                                   str(form.get("note") or "").strip() or None)
         if request.query.get("redirect"):
-            raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab")
+            raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab"))
         return web.json_response({"ok": True})
 
     @routes.post("/api/jobs/{job_id:\\d+}/work")
@@ -1694,7 +1703,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     @routes.post("/api/payments/{pid:\\d+}/delete")
     async def api_payment_delete(request: web.Request) -> web.Response:
         job_id = store.delete_payment(int(request.match_info["pid"]))
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab" if job_id else "../../../")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab" if job_id else "../../../"))
 
     def _id_list(raw: Any) -> list[int]:
         return [int(x) for x in str(raw or "").split(",") if x.strip().isdigit()]
@@ -1739,12 +1748,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                                        str(form.get("note") or "").strip() or None)
         if job_id is None:
             raise web.HTTPNotFound()
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab"))
 
     @routes.post("/api/handovers/{hid:\\d+}/delete")
     async def api_handover_delete(request: web.Request) -> web.Response:
         job_id = store.delete_handover(int(request.match_info["hid"]))
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#ab" if job_id else "../../../")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab" if job_id else "../../../"))
 
     @routes.post("/api/jobs/{job_id:\\d+}/recompute")
     async def api_recompute(request: web.Request) -> web.Response:

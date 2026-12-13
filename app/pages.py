@@ -2092,8 +2092,9 @@ def _sec(key: str, title: str, summary: str, body: str, cls: str = "box") -> str
             f'<span class="ssum">{summary}</span></h3><div class="sb">{body}</div></div>')
 
 
-def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: list[dict[str, Any]]) -> str:
-    """Box „Preis, Zahlung & Übergabe“ auf der Detailseite (nur mit Kunde, der abgerechnet wird)."""
+def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: list[dict[str, Any]], back: str = "") -> str:
+    """Box „Preis, Zahlung & Übergabe“ auf der Detailseite (nur mit Kunde, der abgerechnet wird). ``back`` (z. B.
+    ``order?id=7``): nach dem Speichern dorthin zurück statt zur Druckseite (Tab Abrechnung des Auftrags)."""
     if not billable(job):
         return ""
     if no_charge(job):
@@ -2101,6 +2102,13 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                 f'<p class="muted" style="margin:0">{t("Fehldruck, wird nicht berechnet.")} '
                 f'<a href="#ov" data-goto="ov">{t("Ändern im Fehldruck-Kasten →")}</a></p></div></div>')
     jid = job["id"]
+    bq = f"back={quote(back)}" if back else ""
+
+    def go(url: str) -> str:
+        """Formularziel mit Rücksprung (``back``)."""
+        return url + ("&" if "?" in url else "?") + bq if bq else url
+
+    u_ab, u_pay, u_ho = go(f"api/jobs/{jid}?redirect=ab"), go(f"api/jobs/{jid}/pay?redirect=1"), go(f"api/jobs/{jid}/handover?redirect=1")
     n = job.get("quantity") or 1
     d = job.get("delivered") or 0
     due = amount_due(job)
@@ -2122,9 +2130,9 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                f'onclick="this.closest(\'.ho\').nextElementSibling.hidden^=1">✎</button>') if edit else ""
         row = (f'<div class="ho"><span class="hot">{fmt_date(ts, "date_s")} <small>{datetime.fromtimestamp(ts).strftime("%H:%M")}</small></span>'
                f'<b>{what}</b><span class="muted">{e(note or "")}</span>'
-               f'<span class="hob">{btn}<form method="post" action="{url}"><button class="del" title="{title}">×</button></form></span></div>')
+               f'<span class="hob">{btn}<form method="post" action="{go(url)}"><button class="del" title="{title}">×</button></form></span></div>')
         if edit:
-            row += (f'<form class="hof hoe" method="post" action="{edit}" hidden>'
+            row += (f'<form class="hof hoe" method="post" action="{go(edit)}" hidden>'
                     f'<label class="lf dtt">{t("Übergeben am")}<input name="when" type="datetime-local" required '
                     f'value="{datetime.fromtimestamp(ts).strftime("%Y-%m-%dT%H:%M")}"></label>'
                     f'<label class="lf nt">{t("Notiz")}<input name="note" value="{e(note or "")}" placeholder="{e(t("optional"))}"></label>'
@@ -2135,24 +2143,24 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                        for p in payments)
     ho_rows = "".join(entry(h["ts"], _pcs(h["qty"]), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"),
                             f'api/handovers/{h["id"]}/edit') for h in handovers)
-    price_form = (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab">'
+    price_form = (f'<form class="hof" method="post" action="{u_ab}">'
                   f'<label class="lf fp">{t("Endpreis €")}<input name="final_price" inputmode="decimal" value="{fmt_input(job.get("final_price"))}" '
                   f'placeholder="{fmt_input(round(suggest, 2)) if suggest is not None else ""}"></label>'
                   f'<button class="btn">{t("Speichern")}</button></form>')
     pay_form = pay_quick = ""
     if due is not None and rest >= 0.005:
         # Wie im Menü unter „Offen“: ein Tipp bucht den offenen Rest mit heutigem Datum, das Formular darunter ist für Teilbeträge
-        pay_quick = (f'<form class="hof payq" method="post" action="api/jobs/{jid}/pay?redirect=1"><input type="hidden" name="rest" value="1">'
+        pay_quick = (f'<form class="hof payq" method="post" action="{u_pay}"><input type="hidden" name="rest" value="1">'
                      f'<button class="btn primary">✓ {t("Alles bezahlt ({v})", v=fmt_num(rest, 2, "€"))}</button>'
                      f'<span class="muted">{t("mit heutigem Datum · Teilbetrag oder anderes Datum: Formular unten")}</span></form>')
-        pay_form = (f'<form class="hof" method="post" action="api/jobs/{jid}/pay?redirect=1">'
+        pay_form = (f'<form class="hof" method="post" action="{u_pay}">'
                     f'<label class="lf amt">{t("Betrag €")}<input name="amount" inputmode="decimal" value="{fmt_input(round(rest, 2))}"></label>'
                     f'<label class="lf dt">{t("Datum")}<input name="date" type="date" value="{today}"></label>'
                     f'<label class="lf nt">{t("Notiz")}<input name="note" placeholder="{e(t("optional"))}"></label>'
                     f'<button class="btn">{t("Zahlung eintragen")}</button></form>')
     ho_form = ""
     if job.get("state") == "done" and d < n:
-        ho_form = (f'<form class="hof" method="post" action="api/jobs/{jid}/handover?redirect=1">'
+        ho_form = (f'<form class="hof" method="post" action="{u_ho}">'
                    f'<label class="lf amt">{t("Stück")}<input name="qty" type="number" min="1" max="{n - d}" value="{n - d}" inputmode="numeric"></label>'
                    f'<label class="lf dtt">{t("Übergeben am")}<input name="date" type="datetime-local" '
                    f'value="{datetime.now().strftime("%Y-%m-%dT%H:%M")}"></label>'
@@ -2161,7 +2169,7 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
     pay_state = (t("bezahlt") if due is not None and rest < 0.005 else
                  t("{paid} bezahlt, {rest} offen", paid=fmt_num(paid, 2, '€'), rest=fmt_num(rest, 2, '€')) if due is not None
                  else t("Preis fehlt noch"))
-    gift_form = (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab"><input type="hidden" name="gift" value="{0 if job.get("gift") else 1}">'
+    gift_form = (f'<form class="hof" method="post" action="{u_ab}"><input type="hidden" name="gift" value="{0 if job.get("gift") else 1}">'
                  f'<button class="btn">{t("Doch berechnen") if job.get("gift") else t("🎁 Als verschenkt markieren")}</button>'
                  f'<span class="muted">{t("Zählt weiter in Kosten und Statistik.") if not job.get("gift") else ""}</span></form>')
     if job.get("gift"):
@@ -2178,7 +2186,7 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
         src = t("{src} {v} · {o} mehr bezahlt", src=short, v=fmt_num(due, 2, "€"), o=fmt_num(over, 2, "€"))
         pay_state = t("bezahlt, {v} mehr als der Preis", v=fmt_num(over, 2, "€"))
         if job.get("final_price") is None or abs(job["final_price"] - paid) >= 0.005:
-            price_form += (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab">'
+            price_form += (f'<form class="hof" method="post" action="{u_ab}">'
                            f'<input type="hidden" name="final_price" value="{fmt_input(round(paid, 2))}">'
                            f'<button class="btn">{t("{v} als Endpreis übernehmen", v=fmt_num(paid, 2, "€"))}</button>'
                            f'<span class="muted">{t("Dann zählt der Betrag als Preis statt als Trinkgeld.")}</span></form>')
@@ -2186,7 +2194,7 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
     if disc > 0.004 and not job.get("gift"):
         before = amount_due(job, raw=True) or 0
         src = t("{src} · −{v} Rabatt (statt {b})", src=src, v=fmt_num(min(disc, before), 2, "€"), b=fmt_num(before, 2, "€"))
-        price_form += (f'<form class="hof" method="post" action="api/jobs/{jid}?redirect=ab">'
+        price_form += (f'<form class="hof" method="post" action="{u_ab}">'
                        f'<input type="hidden" name="discount" value="0">'
                        f'<span class="muted">{t("Einmaliger Rabatt {v}", v=fmt_num(min(disc, before), 2, "€"))}</span>'
                        f'<button class="btn">{t("Rabatt entfernen")}</button></form>')
