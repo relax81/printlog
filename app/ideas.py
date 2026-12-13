@@ -590,7 +590,10 @@ def _dialogs(store: Store) -> str:
             f'<button class="btn" name="do" value="order">{e(t("Merken + Auftrag"))}</button><span class="sp"></span>'
             f'<button type="button" class="btn iclose">{e(t("Abbrechen"))}</button></div>'
             f'<p class="ihint ibm">{e(t("Am PC: diesen Knopf in die Lesezeichenleiste ziehen, dann auf einer Modellseite anklicken:"))}'
-            f'<a class="bm" href="#">💡 → printlog</a></p></div></form></dialog>')
+            f'<a class="bm" href="#">💡 → printlog</a>'
+            f'<button type="button" class="btn sm bmcopy">📋 {e(t("Code fürs Handy kopieren"))}</button></p>'
+            f'<p class="ihint">{e(t("Handy (Samsung Internet): Code kopieren, ein Lesezeichen anlegen und als Adresse den Code einfügen. Dann auf der Modellseite im Browser das Lesezeichen antippen."))}</p>'
+            f'</div></form></dialog>')
     return detail + addd
 
 
@@ -638,7 +641,11 @@ JS = r"""
         plates:(mi.plates||[]).slice(0,30).map(p=>({name:p.name,prediction:p.prediction,filaments:F(p.filaments)}))}}}]})}}catch(e){}
     location.href=__B__+'?url='+encodeURIComponent(location.href)+'&t='+encodeURIComponent(m('og:title')||document.title)+'&img='+encodeURIComponent(m('og:image'))+'&d='+encodeURIComponent(d)};
   bm.href='javascript:('+bmf.toString().replace('__B__',JSON.stringify(base)).replace(/\n\s*/g,'')+')()';
-  bm.title=_t("In die Lesezeichenleiste ziehen, nicht anklicken.");bm.onclick=ev=>ev.preventDefault()}
+  bm.title=_t("In die Lesezeichenleiste ziehen, nicht anklicken.");bm.onclick=ev=>ev.preventDefault();
+  const bc=add.querySelector('.bmcopy');if(bc)bc.onclick=async()=>{let ok=false;
+    try{await navigator.clipboard.writeText(bm.href);ok=true}catch(_){}
+    if(!ok){const ta=document.createElement('textarea');ta.value=bm.href;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(_){}ta.remove()}
+    bc.textContent=ok?'✓ '+_t("Kopiert"):_t("Kopieren ging nicht")}}
  const q=new URLSearchParams(location.search);
  if(q.get('add')!==null)openAdd(q.get('add'),q.get('t')||'');
  const oid=q.get('open');if(oid){const c=document.querySelector(`.ic[data-j*='"id": ${+oid},']`);if(c)open(c)}
