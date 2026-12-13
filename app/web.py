@@ -155,12 +155,12 @@ def _html(text: str) -> web.Response:
     return web.Response(text=text, content_type="text/html")
 
 
-def _back(request: web.Request, depth: int, fallback: str) -> str:
-    """Rücksprung nach einem Formular: ?back=order?id=N führt zur Auftragsseite (Tab Abrechnung), sonst ``fallback``.
+def _back(request: web.Request, depth: int, fallback: str, anchor: str = "ab") -> str:
+    """Rücksprung nach einem Formular: ?back=order?id=N führt zur Auftragsseite (Tab ``anchor``), sonst ``fallback``.
     ``depth`` = Anzahl „../“ vom aufgerufenen Pfad zur Wurzel."""
     b = request.query.get("back") or ""
     if re.fullmatch(r"order\?id=\d+", b):
-        return "../" * depth + b + "#ab"
+        return "../" * depth + b + "#" + anchor
     return fallback
 
 
@@ -1000,7 +1000,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             val = (job.get(fld) or 0) + delta if delta is not None else parse_num(form.get("value"))
             store.update(job_id, **{fld: None if not val or val <= 0 else round(val, 2)})
         zk.refresh(store, job_id)
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#zk")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#zk", "zk"))
 
     @routes.post("/api/jobs/{job_id:\\d+}/model")
     async def api_model(request: web.Request) -> web.Response:
@@ -1688,7 +1688,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             zk.set_extra_qty(store, int(str(form["extra"])), qty)
         elif str(form.get("copy") or "").isdigit():
             zk.copy_from(store, job_id, int(str(form["copy"])))
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#zk")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#zk", "zk"))
 
     @routes.post("/api/jobs/{job_id:\\d+}/mounted")
     async def api_mounted(request: web.Request) -> web.Response:
@@ -1698,7 +1698,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         form = await request.post()
         raw = str(form.get("mounted") or "0")
         zk.set_mounted(store, job_id, int(raw) if raw.isdigit() else 0)
-        raise web.HTTPSeeOther(f"../../../job?id={job_id}#zk")
+        raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#zk", "zk"))
 
     @routes.post("/api/payments/{pid:\\d+}/delete")
     async def api_payment_delete(request: web.Request) -> web.Response:

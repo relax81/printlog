@@ -248,9 +248,22 @@ def price_label(o: dict[str, Any], est: dict[str, Any]) -> str:
 
 # ---- Kosten im Detail (aufklappbar unter den Kennzahlen) ---------------------------------
 
+def attach_billed(store: Store, o: dict[str, Any]) -> None:
+    """Nach „Zur Abrechnung“: Drucke, die nur im abgerechneten Projekt stecken (z. B. dort per „Druck hinzufügen“),
+    als ``o["extra_jobs"]`` anhängen, damit Auftrag und Projekt dieselben Drucke und Kosten zeigen."""
+    b = o.get("billed") if o.get("state") in ("billed", "archived") else None
+    if not b or b.get("kind") != "project":
+        o["extra_jobs"] = []
+        return
+    linked = {j["id"] for i in o["items"] for j in i["jobs"]}
+    o["extra_jobs"] = [k for k in store.children([b["id"]]).get(b["id"], []) if k["id"] not in linked]
+
+
 def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
-    """Tatsächliche Kosten aller zugeordneten Drucke, nach Art aufgeteilt (wie das Kosten-Popup der Druckliste)."""
-    js = [j for i in o["items"] for j in i["jobs"]]
+    """Tatsächliche Kosten aller zugeordneten Drucke, nach Art aufgeteilt (wie das Kosten-Popup der Druckliste).
+    Nach der Abrechnung über ein Projekt zählen auch dessen übrige Drucke und sein eigenes Zubehör/seine eigene Arbeit
+    (dorthin wandert die ⏱ Arbeit des Auftrags) – so stimmen Auftrag und Projekt überein."""
+    js = [j for i in o["items"] for j in i["jobs"]] + list(o.get("extra_jobs") or [])
     s = {"kwh": 0.0, "grams": 0.0, "power": 0.0, "filament": 0.0, "printer": 0.0, "extras": 0.0, "work": 0.0,
          "fail": 0.0, "n_fail": 0, "n": len(js), "has_kwh": False}
     for j in js:
@@ -271,9 +284,18 @@ def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
         elif partial(j):
             s["fail"] += full * min(max(j.get("fail_share") or 0, 0), 1)
             s["n_fail"] += 1
-    s["own"] = own_work(o)["cost_done"]
+    b = o.get("billed") if o.get("state") in ("billed", "archived") else None
+    proj_extras = 0.0
+    if b and b.get("kind") == "project":
+        proj_extras = b.get("cost_extras") or 0.0
+        s["own"] = b.get("cost_work") or 0.0
+    elif o.get("work_moved"):
+        s["own"] = 0.0  # steckt schon in der Arbeit des abgerechneten Drucks
+    else:
+        s["own"] = own_work(o)["cost_done"]
+    s["extras"] += proj_extras
     s["work"] += s["own"]
-    s["base"] = sum((j.get("cost_total") or 0) for j in js)
+    s["base"] = sum((j.get("cost_total") or 0) for j in js) + proj_extras
     s["total"] = s["base"] + s["work"]
     s["raw"] = s["power"] + s["filament"]
     return s
@@ -1627,6 +1649,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     act = f"orders/{oid}"
     est = estimate(o)
     st = o["state"]
+    attach_billed(store, o)
     meta = []
     if o.get("customer_id"):
         meta.append(f'<a href="customer?id={o["customer_id"]}">{e(o.get("customer_name") or "")}</a>')
@@ -1699,10 +1722,14 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         if not o.get("customer_margin") and ac["n"]:
             raw_line = f'<em class="rkl rk" title="{e(raw_sub)}">{e(t("Rohkosten {v}, ohne Drucker", v=fmt_num(raw_tot, 2, "€")))}</em>'
     # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
-    done_sub = f'{pct:.0f} %' + (f' · {tn(est["n_jobs"], "{n} Druck", "{n} Drucke")} · {fmt_hours(est["hours"])}' if est["n_jobs"] else "")
+    xj = o["extra_jobs"]
+    n_jobs = est["n_jobs"] + len(xj)
+    from .pages import print_hours
+    hours = est["hours"] + print_hours(xj) if xj else est["hours"]
+    done_sub = f'{pct:.0f} %' + (f' · {tn(n_jobs, "{n} Druck", "{n} Drucke")} · {fmt_hours(hours)}' if n_jobs else "")
     kp = (f'<div class="okp"><div><small>{e(t("Sätze") if all_sets else t("Stück"))}</small><b>{est["done"]} / {est["qty"]}</b><em>{e(done_sub)}</em></div>'
           f'<div><small>{e(t("Noch zu drucken"))}</small><b>{rest}</b><em>{e(rest_sub)}</em></div>'
-          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(est["spent"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em>{raw_line}</div>'
+          f'<div class="calc"><small>{e(t("Kosten bisher"))}</small><b>{fmt_num(ac["total"], 2, "€")}</b><em>{e(t("Druck, Zubehör, Arbeit"))}</em>{raw_line}</div>'
           f'{last_tile}</div>')
     cdet = cost_detail(store, o, est, price, price_sub, all_sets)  # steht im Tab Abrechnung
 
@@ -1795,6 +1822,15 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                    f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}'
                    f'<form method="post" action="{act}"><input type="hidden" name="do" value="unlink"><input type="hidden" name="job" value="{j["id"]}">'
                    f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
+    for j in o["extra_jobs"]:  # nur im abgerechneten Projekt, keiner Position zugeordnet
+        stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
+               f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j.get("is_scrap") else
+               f'<span class="ost done">{e(t("fertig"))}</span>')
+        jl += (f'<div class="ojl ox"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
+               f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))} · '
+               f'{e(t("keiner Position zugeordnet"))}</small></span>'
+               f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
+               f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}<span></span></div>')
     jl_any = bool(jl)
     if not jl:
         jl = f'<p class="muted">{e(t("Noch keine Drucke zugeordnet."))}</p>'
@@ -1822,6 +1858,11 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                     f'<span class="sp"></span>{link_btn}</h3></div>')
     else:
         jobs_box = f'<div class="obox" id="od"><h3>{e(t("Zugeordnete Drucke"))}<span class="sp"></span>{link_btn}</h3>{jl}{cand}</div>'
+    # Zeitleiste wie auf der Projektseite: je Drucker eine Spur, zeigt, was parallel lief
+    from .pages import _timeline
+    all_jobs = [j for i in o["items"] for j in i["jobs"]] + o["extra_jobs"]
+    if len(all_jobs) > 1:
+        jobs_box += _timeline(all_jobs, names)
 
     # Abschluss
     if st in ("billed", "archived") and o.get("billed"):
@@ -1859,7 +1900,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     # Übergabe, Rabatt, Aufteilung), davor die Anzahlung; darunter immer „Kosten im Detail“.
     from . import split as _split
     from . import storage as _storage
-    from .pages import (ACT_CSS, ACT_JS, BDG_CSS, DETAIL_CSS, KPICK_CSS, KPICK_JS, SHARE_CSS, SHARE_JS, _deal_box,
+    from .pages import (ACT_CSS, ACT_JS, BDG_CSS, DETAIL_CSS, PROJ_CSS, KPICK_CSS, KPICK_JS, SHARE_CSS, SHARE_JS, _deal_box,
                         billable, customer_picker)
     billed = o.get("billed") if st in ("billed", "archived") else None
     extra_html = extra_js = extra_css = ""
@@ -1885,15 +1926,24 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     n_ph = len(_gallery.photos(store, _gallery.order_jobs(store, o)))
     tabs = (f'<div class="tabs otabs" role="tablist"><button type="button" data-tab="ov" class="on">{e(t("Übersicht"))}</button>'
             f'<button type="button" data-tab="ab">{e(t("Abrechnung"))}</button>'
-            f'<button type="button" data-tab="zk">{e(t("Arbeit"))}</button>'
+            f'<button type="button" data-tab="zk">{e(t("Arbeit & Zubehör") if billed else t("Arbeit"))}</button>'
             f'<button type="button" data-tab="ph">{e(t("Fotos ({n})", n=n_ph))}</button></div>')
+    if billed:  # Arbeit & Zubehör des abgerechneten Projekts/Drucks gleich hier pflegen, Speichern führt zurück
+        bq = "?back=" + quote(f"order?id={oid}", safe="")
+        zk = re.sub(r'action="(api/jobs/\d+/(?:work|extras|mounted))"', lambda m: f'action="{m.group(1)}{bq}"',
+                    _extras.box(store, billed) + _extras.picker(store, billed))
+        zk += (f'<p class="muted ohint">{e(t("Gilt für alles, was über diesen Auftrag abgerechnet wurde."))} '
+               f'{e(t("Die ⏱ Arbeit des Auftrags steckt schon darin."))}</p>' if o.get("work_moved") else "")
+        extra_js += _extras.box_js(billed)
+    else:
+        zk = work_box(store, o)
     panes = (f'<section class="pane on" data-pane="ov">{items}{jobs_box}{fin}</section>'
              f'<section class="pane" data-pane="ab">{ab}</section>'
-             f'<section class="pane" data-pane="zk">{work_box(store, o)}</section>'
+             f'<section class="pane" data-pane="zk">{zk}</section>'
              f'<section class="pane" data-pane="ph">{_gallery.order_box(store, o)}</section>')
     body = f'{head}{edit}{note}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}'
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{DETAIL_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
+                  f'<style>{DETAIL_CSS}{PROJ_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
                   ORDER_JS + OTAB_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS
                   + extra_js + "bindAct(()=>location.reload());")
 
