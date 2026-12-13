@@ -718,7 +718,7 @@ KPICK_CSS = """
 .kchip.sug .kc{padding:2px 6px 2px 11px;overflow:hidden;text-overflow:ellipsis}.kchip.sug i{font-style:normal;color:var(--muted);font-weight:600;margin-left:3px}
 .kchip.sug .kok{background:var(--accent);color:var(--bg);border-radius:999px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin:1px 2px 1px 0}
 .kchip.sug .kok:hover{filter:brightness(1.12)}
-.kset{cursor:pointer}.kset:after{content:"▾";color:var(--muted);font-size:11px;margin-left:2px}.kset:hover{border-color:var(--accent)}
+.kset{cursor:pointer}.kset:after{content:"▾";color:var(--fg);opacity:.75;font-size:14px;line-height:1;margin-left:5px}.kset:hover{border-color:var(--accent)}
 .kc.act,.kchip:has(.kc.act){outline:2px solid var(--accent);outline-offset:2px}
 .selmode .kc,.selmode .kok{pointer-events:none}
 #selbar .kbtn{font-weight:700;color:var(--accent);border-color:var(--accent)}#selbar .kbtn:disabled{opacity:.4}#selbar .bs{display:none}

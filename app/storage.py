@@ -271,7 +271,7 @@ LOC_CSS = """
  background:color-mix(in srgb,var(--fg) 5%,transparent);font-weight:700;max-width:100%;vertical-align:middle}
 .lcx .lcl{padding:2px 6px 2px 11px;color:var(--fg);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lcx .lcl:hover{color:var(--accent);text-decoration:underline}
-.lcx .lcm{cursor:pointer;padding:2px 10px 2px 7px;border-left:1px solid var(--line);color:var(--muted);display:inline-flex;align-items:center;font-size:12px}
+.lcx .lcm{cursor:pointer;padding:2px 10px 2px 7px;border-left:1px solid var(--line);color:var(--fg);opacity:.75;display:inline-flex;align-items:center;font-size:14px;line-height:1}.lcx .lcm:hover{opacity:1}
 .lcx .lcm:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .lcx:hover{border-color:var(--accent)}
 img.aph{object-fit:cover!important;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
