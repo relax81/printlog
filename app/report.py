@@ -343,7 +343,7 @@ def job_data(store: Store, job: dict[str, Any], image_dir: Path, base: str, pric
                 "cost": c["cost"], "raw": (job.get("cost") or 0) + (job.get("cost_filament") or 0)}
     code = code_label(job.get("code")) or ""
     app_url = _qr.link(base, code) if code else f"{base}job?id={job['id']}"
-    return {"kind": t("Projektbericht") if project else t("Druckbericht"), "ref": code or t("Nr. {id}", id=job["id"]),
+    return {"kind": t("Auftragsbericht") if project else t("Druckbericht"), "ref": code or t("Nr. {id}", id=job["id"]),
             "date": fmt_date(job.get("start_ts") or datetime.now().timestamp(), "date"),
             "title": job.get("task_name") or t("Druck"), "meta": " · ".join(meta),
             "photos": _photo_paths(store, [job["id"]] + [k["id"] for k in kids], image_dir, [j.get("image") for j in js]),

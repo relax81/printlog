@@ -595,7 +595,7 @@ def bon_png(data: dict[str, Any], variant: str) -> bytes:
     b.center(job.get("task_name") or t("Druck"), _font("sans-b", 44), spacing=10, max_lines=3)
     if data["project"]:
         b.gap(2)
-        b.center(t("Projekt aus {n} Drucken", n=len(data["parts"])), f_small, MUTED, max_lines=1)
+        b.center(t("Auftrag aus {n} Drucken", n=len(data["parts"])), f_small, MUTED, max_lines=1)
     if job.get("project_title") and job["project_title"] != job.get("task_name"):
         b.gap(2)
         b.center(job["project_title"], f_small, MUTED, max_lines=2)
@@ -756,7 +756,7 @@ def _bon_intern(b: _Bon, data: dict[str, Any]) -> None:
     qty = data["qty"]
     b.gap(10)
     if data["project"]:
-        b.section(t("Projekt"))
+        b.section(t("Auftrag"))
         b.row(t("Drucker"), data["printer"])
         b.row(t("Start"), _date(job.get("start_ts"), "ts"))
         b.row(t("Druckzeit"), fmt_hours(data["hours"] or 0))

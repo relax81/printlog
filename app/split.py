@@ -125,8 +125,8 @@ def split_chips(j: dict[str, Any], compact: bool = False) -> str:
     """Kunden-Chips eines aufgeteilten Drucks für Liste und Karten: „● Tom 2 · ● Anna 4 · 📦 Vorrat 4“."""
     chips = "".join(f'<span class="shc" title="{e(t("Aufteilung ansehen"))}"><i style="background:{color(n)}"></i>'
                     f'{e(n)} <b>{fmt_input(q)}</b></span>' for n, _, q in _groups(j))
-    chips += "".join(f'<span class="shc" title="{e(t("Im Projekt „{name}“", name=s.get("project_name") or ""))}">📦 '
-                     f'{e(s.get("project_name") or t("Projekt"))} <b>{fmt_input(s.get("quantity"))}</b></span>'
+    chips += "".join(f'<span class="shc" title="{e(t("Im Auftrag „{name}“", name=s.get("project_name") or ""))}">📦 '
+                     f'{e(s.get("project_name") or t("Auftrag"))} <b>{fmt_input(s.get("quantity"))}</b></span>'
                      for s in j.get("_shares") or [] if s.get("share_kind") == "project")
     parts = sum(1 for s in j.get("_shares") or [] if s.get("customer_id") and s.get("share_part"))
     if parts:
@@ -339,7 +339,7 @@ def stock_button(store: Store, p: dict[str, Any]) -> str:
     if not items:
         return ""
     raw = json.dumps({"project": p["id"], "title": p.get("task_name") or "", "items": items}, ensure_ascii=False).replace("</", "<\\/")
-    return (f'<button type="button" class="btn spfrom" title="{e(t("Stück aus dem Vorrat eines aufgeteilten Drucks ins Projekt übernehmen"))}">'
+    return (f'<button type="button" class="btn spfrom" title="{e(t("Stück aus dem Vorrat eines aufgeteilten Drucks in den Auftrag übernehmen"))}">'
             f'📦 {t("＋ Aus Vorrat")}</button><script type="application/json" id="spstock">{raw}</script>')
 
 
@@ -350,7 +350,7 @@ def split_config(store: Store, j: dict[str, Any]) -> dict[str, Any]:
     busy = store.busy_ids([s["id"] for s in shares])
     for s in shares:
         if s.get("share_kind") == "project":
-            rows.append({"sid": s["id"], "pid": s.get("project_id"), "name": s.get("project_name") or t("Projekt"),
+            rows.append({"sid": s["id"], "pid": s.get("project_id"), "name": s.get("project_name") or t("Auftrag"),
                          "qty": s.get("quantity") or 1, "min": 1, "locked": False})
         elif s.get("customer_id") and not s.get("share_part") and s.get("share_kind") != "out":
             due = 0.0 if s.get("gift") else amount_due(s)
@@ -401,12 +401,12 @@ def split_box(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | None
         what = unit_word(j, q) if not s.get("share_part") else f'{fmt_input(q)}× {e(names.get(s["share_part"], "?"))}'
         when = (f'<small>{t("aus dem Vorrat")} · {fmt_date(s["start_ts"], "date_s")}</small>' if s.get("share_kind") == "stock" else "")
         if s.get("share_kind") == "project":
-            pn = s.get("project_name") or t("Projekt")
+            pn = s.get("project_name") or t("Auftrag")
             who = (f'<span class="av" style="background:{color(pn)}">📦</span><span class="nm"><b>{e(pn)}</b>'
-                   f'<small>{t("im Projekt")} · {e(code_label(s.get("project_code")))}</small></span>')
-            price = f'<b>–</b><small>{t("über das Projekt")}</small>'
+                   f'<small>{t("im Auftrag")} · {e(code_label(s.get("project_code")))}</small></span>')
+            price = f'<b>–</b><small>{t("über den Auftrag")}</small>'
             state = ""
-            link = f'<a class="btn sm" href="job?id={s["project_id"]}">{t("Zum Projekt →")}</a>'
+            link = f'<a class="btn sm" href="job?id={s["project_id"]}">{t("Zum Auftrag →")}</a>'
         elif s.get("customer_id"):
             who = (f'<span class="av" style="background:{color(s.get("customer_name"))}">{e(initials(s.get("customer_name")))}</span>'
                    f'<span class="nm"><b>{e(s.get("customer_name") or "?")}</b>{when}</span>')
@@ -436,8 +436,8 @@ def split_box(store: Store, j: dict[str, Any], kids: list[dict[str, Any]] | None
                 f'<div class="st">{give}</div><div class="l"></div></div>')
     hd = (f'<div class="spr h"><div>{t("An")}</div><div class="q">{t("Sätze") if j.get("kind") == "project" else t("Stück")}</div>'
           f'<div class="c calc">{t("Kosten")}</div><div class="p">{t("Preis")}</div><div class="st">{t("Zahlung · Übergabe")}</div><div></div></div>')
-    note = t("Jeder Kunde hat seinen eigenen Preis, eigene Zahlungen und Übergaben. Stück für ein Projekt zählen dort mit "
-             "(anteilige Kosten), abgerechnet wird über das Projekt. Was übrig bleibt, liegt im Vorrat.")
+    note = t("Jeder Kunde hat seinen eigenen Preis, eigene Zahlungen und Übergaben. Stück für einen Auftrag zählen dort mit "
+             "(anteilige Kosten), abgerechnet wird über den Auftrag. Was übrig bleibt, liegt im Vorrat.")
     return (f'<div class="box spbox">{head}{split_bar(j, "spbar big")}{warn}<div class="sptab">{hd}{"".join(rows)}</div>'
             f'<p class="muted spnote">{note}</p></div>')
 
@@ -488,8 +488,8 @@ def page_share(store: Store, s: dict[str, Any], saved: str | None) -> str:
             f'<div class="kp"><span>{t("🧵 Filament")}</span><b>{fmt_num(s.get("filament_g"), 1, "g")}</b><small>{t("anteilig")}</small></div>')
     if s.get("project_id"):
         pj = store.get(s["project_id"]) or {}
-        deal = (f'<div class="box"><p style="margin:0">{t("Diese Stück gehören zum Projekt „{name}“. Preis, Zahlung und Übergabe laufen über das Projekt.", name=e(pj.get("task_name") or ""))} '
-                f'<a href="job?id={s["project_id"]}">{t("Zum Projekt →")}</a></p></div>')
+        deal = (f'<div class="box"><p style="margin:0">{t("Diese Stück gehören zum Auftrag „{name}“. Preis, Zahlung und Übergabe laufen über den Auftrag.", name=e(pj.get("task_name") or ""))} '
+                f'<a href="job?id={s["project_id"]}">{t("Zum Auftrag →")}</a></p></div>')
     elif billable(s):
         deal = _deal_box(s, store.handovers(s["id"]), store.payments(s["id"]))
     else:
@@ -664,11 +664,11 @@ SPLIT_JS = r"""
    sD.append(el('h3',null,_t("„{name}“ aufteilen").replace('{name}',S.title)));
    sD.append(el('p','sub',(project?_t("{n} Sätze"):_t("{n} Stück")).replace('{n}',S.total)+(S.unit!=null?' · '+eur(S.unit)+' '+(project?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'')));
    const list=el('div');sD.append(list);const add=el('button','add','👤 '+_t("＋ Kunde hinzufügen"));add.type='button';sD.append(add);
-   const padd=el('button','add','📦 '+_t("＋ Projekt hinzufügen"));padd.type='button';padd.hidden=!S.projects;sD.append(padd);
-   const pf=el('div','pform');pf.hidden=true;const psel=el('select');const pnew=el('input');pnew.placeholder=_t("Name des neuen Projekts");pnew.maxLength=120;pnew.hidden=true;
+   const padd=el('button','add','📦 '+_t("＋ Auftrag hinzufügen"));padd.type='button';padd.hidden=!S.projects;sD.append(padd);
+   const pf=el('div','pform');pf.hidden=true;const psel=el('select');const pnew=el('input');pnew.placeholder=_t("Name des neuen Auftrags");pnew.maxLength=120;pnew.hidden=true;
    const pok=el('button','btn sm primary',_t("Hinzufügen"));pok.type='button';pf.append(psel,pnew,pok);sD.append(pf);
    (S.projects||[]).forEach(p=>{const o=el('option',null,[p.code,p.name,p.customer].filter(Boolean).join(' · '));o.value=p.id;psel.append(o)});
-   {const o=el('option',null,_t("＋ Neues Projekt …"));o.value='new';psel.append(o)}
+   {const o=el('option',null,_t("＋ Neuer Auftrag …"));o.value='new';psel.append(o)}
    psel.onchange=()=>{pnew.hidden=psel.value!=='new';if(!pnew.hidden)pnew.focus()};
    padd.onclick=()=>{pf.hidden=!pf.hidden;psel.onchange()};
    pok.onclick=()=>{if(psel.value==='new'){const n=pnew.value.trim();if(!n){pnew.focus();return}rows.push({sid:null,pid:null,newProject:n,name:n,qty:1,min:1})}
@@ -687,13 +687,13 @@ SPLIT_JS = r"""
    function rest(){return S.total-S.fixed-rows.reduce((a,r)=>a+r.qty,0)}
    function upd(){const v=rest();vq.textContent=v;vpr.textContent='';if(S.unit!=null){vpr.append(document.createTextNode(eur(Math.max(v,0)*S.unit)),el('small',null,_t("Kosten")))}
      vrow.classList.toggle('bad',v<0);save.disabled=v<0;err.textContent=v<0?_t("Mehr vergeben als vorhanden."):'';
-     rows.forEach(r=>{if(r.prEl&&isP(r)){r.prEl.textContent='';r.prEl.append(document.createTextNode(S.unit!=null?eur(S.unit*r.qty):'–'),el('small',null,_t("Kosten ins Projekt")))}
+     rows.forEach(r=>{if(r.prEl&&isP(r)){r.prEl.textContent='';r.prEl.append(document.createTextNode(S.unit!=null?eur(S.unit*r.qty):'–'),el('small',null,_t("Kosten in den Auftrag")))}
        else if(r.prEl){r.prEl.textContent='';const fx=r.sid&&r.fixed;
          r.prEl.append(document.createTextNode(eur(fx?r.price:price(r))),el('small',null,r.sid?r.src:_t("Vorschlag")))}
        if(r.st)r.st.set(r.qty+Math.max(v,0))})}
    function draw(){list.textContent='';rows.forEach((r,i)=>{const row=el('div','row');const nm=el('span','nm');nm.append(el('b',null,r.name));
        const m=r.cid!=null?S.margins[String(r.cid)]:null;
-       nm.append(el('small',null,isP(r)?(r.newProject?_t("neues Projekt"):_t("Projekt")):r.cid==null?_t("neuer Kunde"):(r.from?r.from+' · ':'')+(m?'+'+m+' % '+_t("Kundenmarge"):_t("ohne Marge"))));
+       nm.append(el('small',null,isP(r)?(r.newProject?_t("neuer Auftrag"):_t("Auftrag")):r.cid==null?_t("neuer Kunde"):(r.from?r.from+' · ':'')+(m?'+'+m+' % '+_t("Kundenmarge"):_t("ohne Marge"))));
        r.st=stepper(r.qty,r.min||1,null,v=>{r.qty=v;upd()});r.prEl=el('span','spp');
        const x=el('button','x','✕');x.type='button';x.title=r.locked?_t("Hat schon Zahlungen oder Übergaben"):_t("Entfernen");
        x.onclick=()=>{if(r.locked&&!confirm(_t("{n} hat hier schon Zahlungen oder Übergaben. Beim Entfernen werden sie gelöscht und die Stück gehen zurück in den Vorrat. Trotzdem entfernen?").replace('{n}',r.name)))return;
@@ -725,10 +725,10 @@ SPLIT_JS = r"""
    gD.append(el('h3',null,_t("„{name}“ aus dem Vorrat").replace('{name}',G.title)));
    const sub=el('p','sub');gD.append(sub);
    const sw=el('div','who');const bCust=el('button','btn on','👤 '+_t("Kunde wählen …")),bOut=el('button','btn','↘ '+_t("Ohne Kunde ausbuchen"));
-   const bProj=el('button','btn','📦 '+_t("In ein Projekt …"));bCust.type=bOut.type=bProj.type='button';
+   const bProj=el('button','btn','📦 '+_t("In einen Auftrag …"));bCust.type=bOut.type=bProj.type='button';
    sw.append(bCust);if(PJ.length)sw.append(bProj);sw.append(bOut);gD.append(sw);
-   let pjId=null;const pfind=finder(PJ,p=>p.name,p=>[p.code,p.customer].filter(Boolean).join(' · '),_t("Projekt suchen …"),p=>{pjId=p.id;calc()},null,'📦');
-   const lpj=el('div','f');lpj.append(el('span',null,_t("Projekt")),pfind);lpj.hidden=true;gD.append(lpj);
+   let pjId=null;const pfind=finder(PJ,p=>p.name,p=>[p.code,p.customer].filter(Boolean).join(' · '),_t("Auftrag suchen …"),p=>{pjId=p.id;calc()},null,'📦');
+   const lpj=el('div','f');lpj.append(el('span',null,_t("Auftrag")),pfind);lpj.hidden=true;gD.append(lpj);
    const reason=el('select');[_t("selbst verwendet"),_t("kaputt"),_t("verloren"),_t("Sonstiges")].forEach((r,i)=>{const o=el('option',null,r);o.value=['selbst verwendet','kaputt','verloren','Sonstiges'][i];reason.append(o)});
    const lr=el('label','f',_t("Grund"));lr.append(reason);lr.hidden=true;gD.append(lr);
    let sel=null;if(G.items.length>1){sel=el('select');G.items.forEach((it,i)=>{const o=el('option',null,it.label+' ('+_t("{n} da").replace('{n}',it.max)+')');o.value=i;sel.append(o)});
@@ -745,8 +745,8 @@ SPLIT_JS = r"""
    function suggest(){if(item.unit==null)return null;const m=who&&who.id!=null?(G.margins[String(who.id)]||0):0;
      if(G.mode==='first'&&item.first!=null)return item.first*qty;return withMargin(item.unit,item.uwork,m,!(who&&who.id!=null&&G.wm[String(who.id)]===false))*qty}
    function calc(){sub.textContent=_t("{n} da").replace('{n}',item.max)+(item.unit!=null?' · '+eur(item.unit)+' '+(item.part?_t("Kosten pro Teil"):G.sets?_t("Kosten pro Satz"):_t("Kosten pro Stück")):'');
-     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;gk.hidden=true;go.textContent=_t("Ins Projekt");go.disabled=!pjId;
-       sub.textContent+=' · '+_t("Kosten ins Projekt")+': '+eur(item.unit!=null?item.unit*qty:null);return}
+     const s=suggest();lpj.hidden=!pj;if(pj){lp.hidden=true;ck.hidden=true;gk.hidden=true;go.textContent=_t("In den Auftrag");go.disabled=!pjId;
+       sub.textContent+=' · '+_t("Kosten in den Auftrag")+': '+eur(item.unit!=null?item.unit*qty:null);return}
      if(out){lp.hidden=true}else{lp.hidden=false;
        if(G.mode==='cost'){pin.placeholder=s!=null?s.toFixed(2).replace('.',','):'';if(!touched)pin.value='';ph.textContent=_t("leer = Kosten + Kundenmarge")}
        else{if(!touched)pin.value=s!=null?s.toFixed(2).replace('.',','):'';ph.textContent=G.mode==='first'&&item.first!=null?_t("wie beim ersten Kunden"):_t("Vorschlag, änderbar")}}
@@ -775,18 +775,18 @@ SPLIT_JS = r"""
  let fBg,fD;
  function openFrom(){const F=JSON.parse(document.getElementById('spstock')?.textContent||'null');if(!F||!F.items.length)return;
    if(!fBg)[fBg,fD]=shell();fD.textContent='';let pick=F.items.length===1?F.items[0]:null,qty=1;
-   fD.append(el('h3',null,_t("Aus dem Vorrat ins Projekt")));
-   fD.append(el('p','sub',_t("Stück aus einem aufgeteilten Druck zählen im Projekt mit (anteilige Kosten), der Vorrat wird kleiner.")));
-   const list=finder(F.items,it=>it.title,it=>[it.code,it.date,it.have?_t("schon {n} im Projekt").replace('{n}',it.have):''].filter(Boolean).join(' · '),
+   fD.append(el('h3',null,_t("Aus dem Vorrat in den Auftrag")));
+   fD.append(el('p','sub',_t("Stück aus einem aufgeteilten Druck zählen im Auftrag mit (anteilige Kosten), der Vorrat wird kleiner.")));
+   const list=finder(F.items,it=>it.title,it=>[it.code,it.date,it.have?_t("schon {n} im Auftrag").replace('{n}',it.have):''].filter(Boolean).join(' · '),
      _t("Druck suchen …"),it=>{pick=it;qty=1;st.querySelector('input').value=1;st.set(it.max);calc()},it=>it.image?'images/'+it.image:null,'🖨');
    list.extra=(it,r)=>{const q=el('span','spp');q.append(document.createTextNode(_t("{n} Stück").replace('{n}',it.max)),el('small',null,_t("im Vorrat")));r.append(q)};
    fD.append(list);
    const ln=el('div','ln');const lq=el('label','f',_t("Anzahl"));const st=stepper(1,1,pick?pick.max:1,v=>{qty=v;calc()});lq.append(st);
    const cost=el('div','f pc');ln.append(lq,cost);fD.append(ln);
    const err=el('p','err');fD.append(err);
-   const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("Ins Projekt übernehmen"));cancel.type=go.type='button';
+   const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("In den Auftrag übernehmen"));cancel.type=go.type='button';
    ft.append(el('span','sp'),cancel,go);fD.append(ft);
-   function calc(){cost.textContent='';cost.append(el('small',null,_t("Kosten ins Projekt")),el('b',null,pick&&pick.unit!=null?eur(pick.unit*qty):'–'));
+   function calc(){cost.textContent='';cost.append(el('small',null,_t("Kosten in den Auftrag")),el('b',null,pick&&pick.unit!=null?eur(pick.unit*qty):'–'));
      go.disabled=!pick;ln.hidden=!pick}
    if(pick)list.pick(pick);else list.draw();
    cancel.onclick=()=>fBg.hidden=true;
@@ -799,7 +799,7 @@ SPLIT_JS = r"""
  function openAdd(){const A=JSON.parse(document.getElementById('spcands')?.textContent||'null');if(!A||!A.items.length)return;
    if(!aBg)[aBg,aD]=shell();aD.textContent='';let pick=null;
    aD.append(el('h3',null,_t("Druck hinzufügen")));
-   aD.append(el('p','sub',_t("Drucke ohne Projekt, passende Kunden und zeitlich nahe zuerst. Fehldrucke sind rot markiert.")));
+   aD.append(el('p','sub',_t("Drucke ohne Auftrag, passende Kunden und zeitlich nahe zuerst. Fehldrucke sind rot markiert.")));
    const ft=el('div','ft');const cancel=el('button','btn',_t("Abbrechen")),go=el('button','btn primary',_t("＋ Hinzufügen"));cancel.type=go.type='button';
    const list=finder(A.items,it=>it.title,it=>[it.code,it.printer,it.date].filter(Boolean).join(' · '),
      _t("Druck suchen …"),it=>{pick=it;go.disabled=false},it=>it.image?'images/'+it.image:null,'🖨');

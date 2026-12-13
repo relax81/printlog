@@ -87,7 +87,7 @@ def test_statistik_zaehlt_drucke_nicht_projekt() -> None:
     assert after["n"] == before["n"] == 2
     assert round(after["cost_total"], 2) == round(before["cost_total"], 2) == 5.0
     rows = csv_rows(store, {})
-    assert len(rows) == 3 and "Gehört zu Projekt" in rows[0]
+    assert len(rows) == 3 and "Gehört zu Auftrag" in rows[0]
 
 
 def test_hinzufuegen_zusammenlegen_loesen_aufloesen() -> None:
@@ -141,7 +141,7 @@ def test_seiten_und_export() -> None:
     b = _job(store, kundin, "Teil B", printer="p1s")
     pid = store.create_project([a, b], name="Werkstatt")
     html = page_job(store, store.get(pid), None)
-    assert "Drucke im Projekt" in html and "Teil A" in html and "Teil B" in html
+    assert "Drucke im Auftrag" in html and "Teil A" in html and "Teil B" in html
     html = page_job(store, store.get(a), None)
     assert "Teil von" in html and "Werkstatt" in html
     html = page_jobs(store, {k: None for k in FILTER_KEYS}, True)

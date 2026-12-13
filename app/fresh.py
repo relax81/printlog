@@ -156,27 +156,40 @@ def _order_field(store: Store, job: dict[str, Any]) -> tuple[str, bool]:
     asked = job.get("order_state") == "ask"
     cand_ids = json.loads(job.get("order_cands") or "[]") if asked else [i["id"] for i in od.matches(store, job, list(items.values()))]
     cands = [items[c] for c in cand_ids if c in items]
+    # Vorschlag aus einem abgerechneten Auftrag (früher „Zum Projekt?“): dieselbe Auswahl wie offene Aufträge
+    pid = int(job["proj_hint"]) if str(job.get("proj_hint") or "").isdigit() else None
+    p = store.get(pid) if pid else None
+    proj = ""
+    why = ""
+    if p and p.get("kind") == "project":
+        m = ph.match(store, job, only=pid)
+        why = {"model": t("gleiches Modell"), "learned": t("lag schon zusammen"), "sibling": t("gleicher Anfang")}.get(m[1] if m else "", "")
+        r = store._conn.execute("SELECT title FROM orders WHERE billed_job = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        name = (r["title"] if r and r["title"] else None) or p.get("task_name") or t("Auftrag")
+        cust = ""
+        if p.get("customer_id"):
+            c = store._conn.execute("SELECT name FROM customers WHERE id = ?", (p["customer_id"],)).fetchone()
+            cust = c["name"] if c else ""
+        proj = f'📋 {name}' + (f' · {cust}' if cust else "") + f' · {t("abgerechnet")}'
     out, warn = "", False
-    if cands:
-        pre = cands[0]["id"] if asked or len(cands) == 1 else ""
-        sel = f'<option value="">{e(t("– kein Auftrag –"))}</option>' + "".join(
+    if cands or proj:
+        pre = "proj" if proj and not asked else (cands[0]["id"] if cands and (asked or len(cands) == 1) else "")
+        sel = f'<option value="">{e(t("– kein Auftrag –"))}</option>'
+        if proj:
+            sel += f'<option value="proj"{" selected" if pre == "proj" else ""}>{e(proj)}</option>'
+        sel += "".join(
             f'<option value="{i["id"]}"{" selected" if i["id"] == pre else ""}>📋 {e(i["order"].get("title") or t("Auftrag"))} · '
             f'{e(i["order"].get("customer_name") or "")} · {e(i.get("model_name") or i.get("name") or "")}</option>' for i in cands)
         sel += f'<option value="new">＋ {e(t("Neuer Auftrag aus diesem Druck"))}</option>'
         out += f'<select name="order_item" aria-label="{e(t("Auftrag"))}">{sel}</select>'
-        if asked:
+        if asked or (proj and cands):
             out += _chip(t("passt zu mehreren"), "m")
             warn = True
-    pid = int(job["proj_hint"]) if str(job.get("proj_hint") or "").isdigit() else None
-    p = store.get(pid) if pid else None
-    if p and p.get("kind") == "project":
-        m = ph.match(store, job, only=pid)
-        why = {"model": t("gleiches Modell"), "learned": t("lag schon zusammen"), "sibling": t("gleicher Anfang")}.get(m[1] if m else "", "")
-        out += (f'<label class="ngp"><input type="checkbox" name="proj" value="1" checked> 📦 {e(t("zum Projekt „{p}“", p=p.get("task_name") or "–"))}</label>'
-                + (_chip(why, "m") if why else ""))
-        warn = True
-    if not cands:
-        out += (f'<label class="ngp" title="{e(t("Legt einen Auftrag mit Name, Kunde, Projektlink und Platte dieses Drucks an und ordnet den Druck zu."))}">'
+        if proj:
+            out += _chip(why, "m") if why else ""
+            warn = True
+    else:
+        out += (f'<label class="ngp" title="{e(t("Legt einen Auftrag mit Name, Kunde, Modell-Link und Platte dieses Drucks an und ordnet den Druck zu."))}">'
                 f'<input type="checkbox" name="order_item" value="new"> 📋 {e(t("Neuer Auftrag daraus"))}</label>')
     return out, warn
 
@@ -378,11 +391,11 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     img = f'<img src="images/{e(job["image"])}" alt="" loading="lazy">' if job.get("image") else '<span class="ph"></span>'
     nm = f'<b>{e(title)}</b>' + (f'<small>📄 {e(job.get("task_name") or "")}</small>' if sub else "")
     if job.get("is_scrap"):  # abgebrochen/Fehldruck: Ursache statt Stückzahl, Arbeit und Lagerort
-        fields = (_defect_field(job) + _field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
+        fields = (_defect_field(job) + _field(t("Modell"), model_html, mw) + _field(t("Auftrag"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")))
     else:
         fields = (_reprint_field(store, job) + _parts_field(store, job)
-                  + _field(t("Modell"), model_html, mw) + _field(t("Auftrag / Projekt"), order_html, ow)
+                  + _field(t("Modell"), model_html, mw) + _field(t("Auftrag"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
                   + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty)) + _field(t("Lagerort"), loc_html))
     skip = f'<a class="btn" href="hints?n={pos + 1}#neu">{e(t("Später"))}</a>' if back.startswith("hints") else ""
@@ -419,7 +432,7 @@ def apply(store: Store, job_id: int, form: Any) -> None:
             od.answer(store, job_id, int(oi))
         elif oi == "new":
             new_order = True
-        elif job.get("order_state") == "ask":
+        elif job.get("order_state") == "ask" and oi != "proj":
             od.answer(store, job_id, None)
     reprinted = False
     rp = str(form.get("reprint") or "")
@@ -433,7 +446,7 @@ def apply(store: Store, job_id: int, form: Any) -> None:
             reprinted = dh.answer_reprint(store, job_id, True, charge,
                                           parse_num(form.get("reprint_pct")) if charge == "pct" else None) is not None
     if str(job.get("proj_hint") or "").isdigit():  # Nachdruck liegt schon im Projekt des Fehldrucks
-        ph.answer(store, job_id, add=not reprinted and str(form.get("proj") or "") == "1")
+        ph.answer(store, job_id, add=not reprinted and (str(form.get("proj") or "") == "1" or str(form.get("order_item") or "") == "proj"))
     if str(form.get("parts_set") or "") == "1":
         _apply_parts(store, job_id, form)
     name = str(form.get("customer") or "").strip()

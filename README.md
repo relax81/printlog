@@ -38,9 +38,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 
 - **Automatic log** of every print: start, end, duration, status (finished / failed / incomplete), task name, printer,
   cover image, filament per AMS slot with colour, and kWh.
-- **Find anything again** – live search over name, material, customer, notes and project links; filters for printer,
+- **Find anything again** – live search over name, material, customer, notes and model links; filters for printer,
   month, status, material, customer and payment as compact chips (an active filter shows its value and an ✕ to remove it);
-  table or gallery, optionally grouped by day. Newest first by default; a project counts with its latest print, so it
+  table or gallery, optionally grouped by day. Newest first by default; an order counts with its latest print, so it
   moves to the top as soon as you print something for it again (even if an older print from stock was added). A small
   "Sorted:" line below the tiles switches to oldest first, most expensive first or name A–Z, and the browser remembers it.
   The tiles above the list follow the filters, including **Open**: what is still to be paid for the filtered prints
@@ -50,7 +50,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   Customers with **No billing** and failed prints that are not charged are left out; gifted prints only show up until they are handed over.
   The counter on the tab, the **Open** tile and the tiles in the view all count the same open items ("44 of 47 items" with money, "26 of 47 items" to hand over).
   On a print's **Billing** tab, **✓ Fully paid** books the open rest dated today, like the menu under **Open**; the form below is for partial amounts or another date.
-- **One payment for several items** – when a customer pays one lump sum for several prints or projects, **💶 Payment for all**
+- **One payment for several items** – when a customer pays one lump sum for several prints or orders, **💶 Payment for all**
   (in the customer's header under **Open**, on the customer page and in the **Open** tile when the list is filtered to one customer) or **💶 Payment** in the multi-select bar opens a window
   with all open items of that customer. Tick what the money is for, enter the amount (it starts with the open total) and see right
   away what each item gets: *oldest first* or *proportional*. Too little leaves the rest open; too much goes as a tip to the newest
@@ -71,10 +71,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   the phone and on the print page). Tap it, pick a customer, done: no Edit tab, no Save button, and an *Undo* for ten seconds.
   The picker has a search, the three most recent customers and a suggestion: if you printed the same model for someone
   before, the chip already reads *Tom ? ✓* and the ✓ alone assigns it. For many prints at once use *Select → 👤 Assign customer*
-  (e.g. together with the filter *Customer: none*). **＋ New customer** creates one with just a name. On a project the customer
-  applies to the whole project.
+  (e.g. together with the filter *Customer: none*). **＋ New customer** creates one with just a name. In an order the customer
+  applies to all its prints.
 - **Your own details** – photos (camera upload, auto-resized; on the print's overview, no extra tab), notes (editable right in the overview), filament notes (e.g. the exact colour name),
-  MakerWorld / Printables links with their title, a local folder path, and a short project ID per print (e.g. `PL-7K3Q`).
+  MakerWorld / Printables links with their title, a local folder path, and a short PL number per print (e.g. `PL-7K3Q`).
 - **Multi-colour prints without grams per tray** – some printers/AMS units (e.g. an AMS reported with ID 32) only give
   Home Assistant the total weight. printlog then takes the trays the print used from `…_task_name` (`ams_mapping`) and
   estimates the grams per tray from the spool levels before and after the print (shown with ≈, about ±5 g). This runs
@@ -101,25 +101,27 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   known part (e.g. *Badge & Flag*), you enter what was on it (suggested from the name or the slicer objects); the field in
   the order then stays open until the failed piece is reprinted. For a print without an order you enter the parts yourself (suggested from
   the slicer file's objects or from the name, e.g. *…_Badge & Flag*); then the share goes by count.
-- **Projects** – things made of many parts are often printed on several printers at once. Select the prints
-  (*Select → 📦 Make project*), give the project a name, a customer and the number of finished items, and the list shows it as
-  one row with the summed costs and a ▾ to fold out the single prints. The project gets its own ID, its own page with all prints,
-  a timeline per printer (short prints that are too narrow for their name get a number and a legend below) and photos, and it is billed as a whole: price, payments, hand-overs, receipt and PDF run through the
-  project. Failed prints in it that are not charged do not count towards the price. The single prints keep their details and
-  can be removed from the project again; *Ungroup* turns everything back into single prints. Statistics keep counting prints.
-  **＋ Add print** on the project page opens a searchable list of prints without a project (same customer and closest in time
-  first); failed prints carry a red **⚠ Failed print** pill with their cause, so they are not added by mistake.
+- **Group prints into an order** – things made of many parts are often printed on several printers at once. Select the prints
+  (*Select → 📦 Make order*), give it a name, a customer and the number of finished items, and printlog creates an order that is
+  already printed. The list shows it as one row with the summed costs and a ▾ to fold out the single prints; the order page has
+  all prints, a timeline per printer (short prints that are too narrow for their name get a number and a legend below) and
+  photos, and it is billed as a whole: price, payments, hand-overs, receipt and PDF run through the order. Failed prints in it
+  that are not charged do not count towards the price. The single prints keep their details and can be removed from the order
+  again; *Ungroup* (under *⋯ → Open billing row*) turns everything back into single prints. Statistics keep counting prints.
+  **＋ Add print** opens a searchable list of prints without an order (same customer and closest in time first); failed prints
+  carry a red **⚠ Failed print** pill with their cause, so they are not added by mistake. Internally a billed order keeps a
+  billing row (formerly called *project*); the interface only says *order*.
 - **Split pieces between customers and stock** – printed 10 clips, 2 go to Tom, 4 to Anna and 4 stay on the shelf?
   **✂ Split** on the print page shares the quantity between customers; whatever is left over is your **stock**. The list keeps
   one row with chips like *Tom 2 · Anna 4 · 📦 Stock 4*, and each customer gets their own share with its own price
   (cost per piece incl. accessories and work + their margin, or a final price), payments, hand-overs and receipt, so **Open** shows exactly what each one
   still owes. Stock lives under **Storage → Prints & stock** (the **Stock ↗** button in the print list jumps there): it lists everything on the shelf with its value at cost; **Give …** hands pieces to
   a customer later (the price suggestion is configurable under *Settings → Margins*) or writes them off without a customer
-  (used myself, broken, lost). Projects are split in **sets** (the project's quantity), and single parts of a set can be given
-  away on their own, e.g. just one head of a figure kit. Pieces can also go into a **project** (an existing one or a new one
-  named right in the split window), e.g. 4 of 10 clips for the workshop wall: their share of the cost then counts in the project.
-  Later pieces from stock go the same way: **Give …** → *Into a project …*, or **＋ From stock** below the prints of a project,
-  which lists every split print with pieces left and takes the chosen number into the project.
+  (used myself, broken, lost). Orders of several prints are split in **sets** (the order's quantity), and single parts of a set can be given
+  away on their own, e.g. just one head of a figure kit. Pieces can also go into an **order** (an existing one or a new one
+  named right in the split window), e.g. 4 of 10 clips for the workshop wall: their share of the cost then counts in the order.
+  Later pieces from stock go the same way: **Give …** → *Into an order …*, or **＋ From stock** below the prints of an order,
+  which lists every split print with pieces left and takes the chosen number into the order.
 - **Models** – a model is a design you print more than once, on whatever printer or plate. When a print finishes,
   printlog assigns it to a model by points: same name (or a learned alias) +60, similar name +35, very similar cover
   image +25, same print file +10, same plate +5, weight per piece within ±15 % +5. From 85 points it assigns the model
@@ -127,7 +129,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   If two models fit almost equally well, it always asks. Your answers are remembered: a confirmed name becomes an alias,
   a rejected pair is never suggested again. A running print is already recognised when the match is certain (85+ points
   without the weight); otherwise recognition waits for the end. A print that gets a model automatically or by your answer
-  takes over the project link, title and folder of the model's last print if it has none of its own. Recognised wrongly?
+  takes over the model link, title and folder of the model's last print if it has none of its own. Recognised wrongly?
   Open the 🧩 model badge on the print page (▾) and choose **✕ Not this model …**; after a second confirmation it is detached: the print gets its own model, inherited
   links are removed and that name is never matched to the old model again. The **Models** page (top menu) lists every model with its prints and lets you rename (the old name stays as an alias, so
   new prints with the old file name are still recognised), merge (pick the target in a searchable list) and remove aliases; design time is set per model with a switch
@@ -139,23 +141,21 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   knows them, so printing one again puts it back in the list by itself. Models without any prints (e.g. after deleting a
   test print) are not listed.
 - **Photos, model link and report** – an order page has a **📷 Photos** box with every photo of its prints (take one or
-  pick from the gallery right there). Photos always belong to a print or project, so the same photos show on the order, on
-  the model (small strip in its row on the **Models** page, with *＋ Photo*), in the gallery and in the billed project.
+  pick from the gallery right there). Photos always belong to a print, so the same photos show on the order, on
+  the model (small strip in its row on the **Models** page, with *＋ Photo*) and in the gallery.
   An item that has a model links to it (*🧩 Model*), and a model shows its orders (*📋 Order: …*). Models are still created
   by themselves when a print finishes: a sliced file with several plates becomes one model with its parts, a part printed
   with its own file name becomes its own model. **📄 Report** (order: costs incl. printer, raw costs only – filament and electricity –, both side by side, or without prices; model) creates a PDF for your
-  archive: photos, QR codes for the project link (MakerWorld, Printables …) and for printlog, key figures, a table of the
+  archive: photos, QR codes for the model link (MakerWorld, Printables …) and for printlog, key figures, a table of the
   plates/parts with average time, grams and cost and, below each part, its prints (date, PL number, failed ones in red), and
   the note. The printlog QR code opens wherever printlog is reachable (*Address for QR codes* in the settings).
 - **Share an order** – the order page has the same **📤 Share** button as a print: once billed it offers the customer and
-  internal receipt image and the label of the billed project, and always the report; pills below it switch between its four variants, the last choice is
-  remembered (on a phone via the share sheet, otherwise as a download). *Print again* and *Delete* sit behind **⋯**. A billed project shows a
-  **📋 order** chip that leads back to its order.
+  internal receipt image and the label once it is billed, and always the report; pills below it switch between its four variants, the last choice is
+  remembered (on a phone via the share sheet, otherwise as a download). *Print again* and *Delete* sit behind **⋯**.
 - **Order page tabs** – an order has the tabs *Overview* (items, assigned prints, billing step), *Billing*, *Work* and
-  *Photos*. Before billing, *Billing* holds the deposit; afterwards the same final price, payment, handover and split boxes as
-  the project, and saving there brings you back to the order. *Costs in detail* lives in *Billing* too.
-  After billing, the order shows the same prints and costs as its project (prints added to the project count too, with a
-  timeline), and *Work & accessories* of the project can be edited right on the order.
+  *Photos*. Before billing, *Billing* holds the deposit; afterwards final price, payment, handover and split, and saving there
+  brings you back to the order. *Costs in detail* lives in *Billing* too.
+  After billing, prints added later count too (with a timeline), and *Work & accessories* is edited right on the order.
 - **Projects → orders** – *Settings → Data & backup → Projects → orders* turns every project without an order into an
   order (same customer and title, one item per model, billed through the project). It shows a preview first, makes a safety
   backup when you click *Switch now*, and *Undo* removes those orders again; payments, hand-overs, photos and costs are not
@@ -164,13 +164,13 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   so search and QR codes find it.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
-  Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
+  Each item can carry a **model link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
   For free text you can enter an optional estimate (plates per set, pieces per plate, print time per plate) right away;
   ✏️ next to an item edits these later. The link is copied to the prints assigned to the item.
   **New order** is laid out in three cards: *1 What gets printed?* with the sources as large tiles right on the page
   (slicer file, screenshot, MakerWorld link, by hand – drop a file or paste a screenshot onto it, *Keep file* next to it),
   after which the per-plate table appears there; *2 For whom and by when?*; *3 Price* with the calculated price to take
-  over in one click and a **🎁 Gift** tick: the order has no price, never counts as open, and *To billing* marks the project
+  over in one click and a **🎁 Gift** tick: the order has no price, never counts as open, and *To billing* marks the order
   as given away (costs stay in the statistics). The tick is also under ✏️ *Edit* of an order.
   The **Orders** page is a board *Open / In progress / Done · to bill* (tabs on the phone). Assign prints to an item and
   printlog counts the pieces (failed prints do not count), shows a running print live, sets the order's customer on the
@@ -188,31 +188,29 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   and plates. A print of a single part keeps the item's name and plates: a free-text item with several plates only takes
   over a model from a print of its own slicer file or a model of the same name.
   Started printing before setting up the order? *📋 To order …* → **＋ New order from this print** (also while it is
-  still running) creates an order with one item from the print – model or name, customer, project link and slicer file –
+  still running) creates an order with one item from the print – model or name, customer, model link and slicer file –
   and assigns the print right away, on its plate if the model has several. Without open orders the button reads
-  *📋 New order*; the *Just printed* card has the same choice under *Order / project*.
+  *📋 New order*; the *Just printed* card has the same choice under *Order*.
   Below the figures, **Cost details** (folded, hidden in discreet mode) lists what the assigned prints cost so far:
   electricity, filament, printer (depreciation + maintenance), accessories and work, how much went into failed prints and
   the raw costs (filament + electricity, plus accessories and per set or piece, if raw costs are shown), next to the prices
   with margin, the estimate for the whole order and the profit (against the estimated costs while not everything is printed).
   **⏱ Labour** below it holds work for the whole order: preparation once, post-processing per set/piece or once, at the
   hourly rate from the settings. It counts in *costs so far*, the price and the cost details (instead of the labour guessed
-  from earlier prints of the model), *To billing* adds it to the project's *Labour & accessories* box, and *Print again* copies it.
-  **To billing** groups the prints into a project (a single print stays single) and the agreed price becomes its final price;
-  the project's quantity is the sum of the items, and the project page links back to the order. Payment and hand-over then
+  from earlier prints of the model), *To billing* moves it into the order's *Labour & accessories* tab, and *Print again* copies it.
+  **To billing** groups the prints (a single print stays single) and the agreed price becomes the final price;
+  the quantity is the sum of the items. Payment and hand-over then
   work as usual, with the same 💶/📦 pills on the order page as in the print list, and once both are done the order moves to the archive. Until then the order's prints are not listed one by
   one under **Open**: the customer gets one order row (agreed or estimated price, how much is printed) with
-  **💶 Deposit** (folded on the order page until something is paid), which is recorded on the order and moved to the project at **To billing**. **Print again** on the
+  **💶 Deposit** (folded on the order page until something is paid), which counts as the first payment at **To billing**. **Print again** on the
   Models and customer pages suggests the customer, the last quantity and an open order of that customer.
   **↻ Print again** on an order (and on every row of the searchable archive) turns an old order into a template: a new order
   with the same items, quantities, plates, estimates and links; you only pick the customer and title. Prints, payments,
   due date and agreed price start fresh. *New order* links to the archive via *Repeat an old order*.
-  Archive rows also show the order's project links (MakerWorld, Printables …) as small 🔗 pills, so you can quickly look up
+  Archive rows also show the order's model links (MakerWorld, Printables …) as small 🔗 pills, so you can quickly look up
   what it was; one link shows its domain, several show the item name.
   Each row shows the order's own photos first (📷 count), then the model pictures; **☰ List / ▦ Tiles** switches
   to a gallery with large photos, and the choice is remembered.
-  **↻ Print set again** on a project page creates a new order for the project's customer with one item per part
-  (per model, or free text for prints without a model), 1 piece each and the project link – adjust quantities afterwards.
   **Automatic:** when a print starts that matches an open item (same model by name, file and plate, or the same name for a
   free-text item), printlog assigns it, fills in the pieces per plate from the model's last good print and marks it
   *automatic*. If several orders match, the 🔔 bell asks which one (due first is suggested), or *no order* for stock and own
@@ -273,7 +271,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   are *not needed* in the last sets. **＋ Stock** at a plate covers printing more than the order
   needs: *sets per print* (e.g. 3 heads on one plate) and *of which stock* – those sets are not charged (shown separately
   as stock cost). On *To billing* printlog splits the newest prints of that plate: the stock part goes into stock, the
-  rest into the order's project (this works with a single plate too). An order without a customer that goes entirely
+  rest into the order (this works with a single plate too). An order without a customer that goes entirely
   into stock becomes one stock entry in *Storage* (counted in pieces for a single plate), is archived right away and shows
   *📦 Stock* instead of a customer. With one plate you enter the *pieces on the plate* instead. Work and accessories per
   set and a margin (general or a customer's) give the total price and the price per set; every field has a short
@@ -300,7 +298,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   **More questions** about prints that were already reviewed or are still running, and accessories to restock. A question
   about a print that is still waiting as a card is not counted twice.
 - **Just printed** – a card per finished print with
-  everything that is still open, pre-filled: model (recognised or the bell's suggestion), order or project, customer (from
+  everything that is still open, pre-filled: model (recognised or the bell's suggestion), order (open or already billed), customer (from
   the order, or whoever this model is usually printed for), quantity, work & accessories like last time, and storage location.
   Buttons **⏱ Labour**, **🔗 Accessories** and **✎ Item** add prep/post-processing time, accessories from the inventory or a one-off
   item right on the card; **✓ Looks good, apply all** saves them together with everything else.
@@ -311,23 +309,24 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   it is and what happens to the failed print; for an order print from a new file it asks which parts are on the plate; for an
   unsure model it shows the suggested model's image with coloured chips. Only prints that finish after the update are asked about.
 - **More questions** – questions about prints that are no longer waiting as a card (reviewed, ✕ *Not needed* or still
-  running): which order or project a print belongs to, whether it is the
+  running): which order a print belongs to, whether it is the
   reprint of a failed print, what caused a failed print and whether it is the same design as a known model. Each of these cards shows the print on the left and the suggestion on the
   right, each with its preview image; the words in which the names differ are highlighted, and coloured chips say whether
   name, image and weight per piece match (green), are unsure (orange) or differ (red). One tap answers (*Yes, same model* /
   *Other model …*); **✕ Fine, own model** keeps the print as its own model and never suggests that pair again. Names with
   the same start but a different suffix (e.g. `…Figure_hat` and `…Figure_body`) count as different parts, not as the same
-  model. **Add to project?** – once you have grouped prints into a project, printlog suggests adding another finished print
-  to it if it was printed within a week of the project and is the same model, a part that was in a project with one of its
-  models before, or has the same start of its name: *＋ Add to project* or *✕ Doesn't belong*. **Reprint?** – if a finished
+  model. **Belongs to order?** – printlog also suggests adding a finished print to an already billed order if it was printed within a
+  week of it and is the same model, a part that was in an order with one of its models before, or has the same start of its
+  name: *＋ Add to order* or *✕ Doesn't belong*. On the *Just printed* card this is no extra question: the billed order
+  simply appears pre-selected in the same order choice as open orders. **Reprint?** – if a finished
   print is the same model (or name) as a failed print from the week before and not for a different customer, the bell asks
   *Is this the reprint of PL-XXXX?* and, for a customer you bill, right away what happens to the failed print: *Don't charge*,
   *Partly* (in %) or *Charge in full*; *✕ Not a reprint* drops the question. A yes links the reprint, takes over the customer
-  and puts it into the failed print's project. **Failed print: cause missing** – failed prints without a cause show the causes
+  and puts it into the failed print's order. **Failed print: cause missing** – failed prints without a cause show the causes
   as buttons in the bell (*Other* jumps to the note), plus *Not a failed print* and *✕ Don't know*; older ones are linked to the
   print list. Both only apply to prints finished after the update. On the **Models** page models
-  that were printed together in a project are bundled under a **project card** (pictures, parts, prints, customer). It folds
-  open to show the single parts, and **↻ Print set again** creates an order with one item per part. With a search or filter
+  that were printed together in an order are bundled under an **order card** (pictures, parts, prints, customer). It folds
+  open to show the single parts, and **↻ Print again** opens the same dialog as on the order. With a search or filter
   the card opens and shows only the matching parts. Accessories to restock are listed on the page but do not count
   in the bell. The list shows a coloured dot on prints with an open model question and the print page a banner. Optionally
   printlog also sends a Home Assistant notification (*Settings → Automation*).
@@ -416,7 +415,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
     how often something was given from stock in the last 90 days and the oldest piece. Search by name, PL ID, customer or
     location, filter by **Available / For customers / Handed over** and by location. Each row shows how many are
     **available** (free, not reserved: after splitting, the rest in stock; without a customer or with “No billing”, the
-    whole quantity) and how many are still waiting for customers; **Give …** hands stock to a customer, into a project or
+    whole quantity) and how many are still waiting for customers; **Give …** hands stock to a customer, into an order or
     writes it off – also for prints without a customer that were never split (they are split quietly on the first give). Giving to a customer can be marked 🎁 *as a gift* (not charged). Prints for customers carry the same **💶 payment / 📦 hand-over** pills as the print list (tap for the menu; split prints show a summary that opens the split, order prints link to the order).
     The **Stock ↗** button in the print list opens this tab, already filtered to *Available*.
   - *Locations* (box, shelf, drawer …) work like customers: type a new one in the picker, pick it again later. A location
@@ -461,7 +460,7 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   and the **📄 Report** as an A4 PDF (photos, prints, costs, prices with margins, payments and hand-overs; four variants as
   pills, like on an order), in the language of the interface. The internal receipt ends with a real **QR code**: scanning it
   opens the print in printlog (via `go?q=PL-XXXX`, so only where printlog is reachable). **Label** exports just name, QR code
-  and project ID as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
+  and PL number as a compact black-and-white PNG for small labels, to enclose or stick on a bag.
 - **Discreet mode** – one click blurs all internal figures when a customer is watching.
 - **Phone menu** – on a phone the top menu shows Prints, Orders, Customers and Storage; Statistics, Calendar, Models and Settings are under **More**. The print list's tiles sit in one swipeable row there, so the first prints show up on the first screen.
 - **Same layout everywhere** – every list page starts with the same title row (title left, main button right); detail pages (print, order, customer) put *← back* on the left and small buttons on the right.
@@ -478,14 +477,14 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 | <a href="docs/screenshots/en/print-billing.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/print-billing.png"><img src="docs/screenshots/en/print-billing.png" alt="Billing: final price, payments, hand-overs"></picture></a><br>**Billing: final price, payments, hand-overs** | <a href="docs/screenshots/en/statistics.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/statistics.png"><img src="docs/screenshots/en/statistics.png" alt="Statistics"></picture></a><br>**Statistics** |
 | <a href="docs/screenshots/en/calendar.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/calendar.png"><img src="docs/screenshots/en/calendar.png" alt="Calendar"></picture></a><br>**Calendar** | <a href="docs/screenshots/en/customers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/customers.png"><img src="docs/screenshots/en/customers.png" alt="Customers"></picture></a><br>**Customers** |
 | <a href="docs/screenshots/en/failed-print.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/failed-print.png"><img src="docs/screenshots/en/failed-print.png" alt="Failed print: cause, charge and reprint"></picture></a><br>**Failed print: cause, charge and reprint** | <a href="docs/screenshots/en/failed-print-stats.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/failed-print-stats.png"><img src="docs/screenshots/en/failed-print-stats.png" alt="Failed prints by cause and what they cost"></picture></a><br>**Failed prints by cause and what they cost** |
-| <a href="docs/screenshots/en/project-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/project-list.png"><img src="docs/screenshots/en/project-list.png" alt="Project: one row, prints folded out"></picture></a><br>**Project: one row, prints folded out** | <a href="docs/screenshots/en/project-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/project-detail.png"><img src="docs/screenshots/en/project-detail.png" alt="Project page with prints and timeline"></picture></a><br>**Project page with prints and timeline** |
+| <a href="docs/screenshots/en/project-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/project-list.png"><img src="docs/screenshots/en/project-list.png" alt="Order: one row, prints folded out"></picture></a><br>**Order: one row, prints folded out** | <a href="docs/screenshots/en/project-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/project-detail.png"><img src="docs/screenshots/en/project-detail.png" alt="Order prints with timeline"></picture></a><br>**Order prints with timeline** |
 | <a href="docs/screenshots/en/assign-customer.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/assign-customer.png"><img src="docs/screenshots/en/assign-customer.png" alt="Assign a customer: chip in the list with a suggestion"></picture></a><br>**Assign a customer: chip in the list with a suggestion** | <a href="docs/screenshots/en/split-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/split-list.png"><img src="docs/screenshots/en/split-list.png" alt="Split print: one row, one chip per customer and stock"></picture></a><br>**Split print: one row, one chip per customer and stock** |
 | <a href="docs/screenshots/en/split-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/split-detail.png"><img src="docs/screenshots/en/split-detail.png" alt="Split: each customer with price, payment and hand-over, rest in stock"></picture></a><br>**Split: each customer with price, payment and hand-over, rest in stock** | <a href="docs/screenshots/en/split-dialog.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/split-dialog.png"><img src="docs/screenshots/en/split-dialog.png" alt="Split window: pieces per customer, stock is calculated"></picture></a><br>**Split window: pieces per customer, stock is calculated** |
 | <a href="docs/screenshots/en/stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/stock.png"><img src="docs/screenshots/en/stock.png" alt="Storage: prints & stock with value and Give"></picture></a><br>**Storage: prints & stock with value and Give** | <a href="docs/screenshots/en/work-accessories.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/work-accessories.png"><img src="docs/screenshots/en/work-accessories.png" alt="Labour & accessories on the print page"></picture></a><br>**Labour & accessories on the print page** |
 | <a href="docs/screenshots/en/accessory-picker.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-picker.png"><img src="docs/screenshots/en/accessory-picker.png" alt="Pick accessories from the inventory"></picture></a><br>**Pick accessories from the inventory** | <a href="docs/screenshots/en/accessory-inventory.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-inventory.png"><img src="docs/screenshots/en/accessory-inventory.png" alt="Storage: accessory inventory with location and buy link"></picture></a><br>**Storage: accessory inventory with location and buy link** |
 | <a href="docs/screenshots/en/orders.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/orders.png"><img src="docs/screenshots/en/orders.png" alt="Orders: open, in progress, done"></picture></a><br>**Orders: open, in progress, done** | <a href="docs/screenshots/en/order-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-detail.png"><img src="docs/screenshots/en/order-detail.png" alt="An order: items, assigned prints, billing"></picture></a><br>**An order: items, assigned prints, billing** |
 | <a href="docs/screenshots/en/order-plates.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-plates.png"><img src="docs/screenshots/en/order-plates.png" alt="Plates per set: choice group, from stock"></picture></a><br>**Plates per set: choice group, from stock** | <a href="docs/screenshots/en/order-shared.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-shared.png"><img src="docs/screenshots/en/order-shared.png" alt="Shared part: suggestion from stock with colour check"></picture></a><br>**Shared part: suggestion from stock with colour check** |
-| <a href="docs/screenshots/en/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/hints.png"><img src="docs/screenshots/en/hints.png" alt="To do: every new print with all its questions on one card"></picture></a><br>**To do: every new print with all its questions on one card** | <a href="docs/screenshots/en/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/models.png"><img src="docs/screenshots/en/models.png" alt="Models: project card with parts, favourites, design time"></picture></a><br>**Models: project card with parts, favourites, design time** |
+| <a href="docs/screenshots/en/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/hints.png"><img src="docs/screenshots/en/hints.png" alt="To do: every new print with all its questions on one card"></picture></a><br>**To do: every new print with all its questions on one card** | <a href="docs/screenshots/en/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/models.png"><img src="docs/screenshots/en/models.png" alt="Models: order card with parts, favourites, design time"></picture></a><br>**Models: order card with parts, favourites, design time** |
 | <a href="docs/screenshots/en/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/locations.png"><img src="docs/screenshots/en/locations.png" alt="Storage: locations for accessories and prints"></picture></a><br>**Storage: locations for accessories and prints** | <a href="docs/screenshots/en/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/location.png"><img src="docs/screenshots/en/location.png" alt="A location: everything stored there"></picture></a><br>**A location: everything stored there** |
 | <a href="docs/screenshots/en/accessory-item.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/accessory-item.png"><img src="docs/screenshots/en/accessory-item.png" alt="An accessory with photo, stock and fixed ID"></picture></a><br>**An accessory with photo, stock and fixed ID** | |
 | <a href="docs/screenshots/en/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/pay-all.png"><img src="docs/screenshots/en/pay-all.png" alt="Payment for all: one amount for several open items"></picture></a><br>**Payment for all: one amount for several open items** | <a href="docs/screenshots/en/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/calc.png"><img src="docs/screenshots/en/calc.png" alt="Calculate costs up front: MakerWorld link, printer comparison"></picture></a><br>**Calculate costs up front: MakerWorld link, printer comparison** |
@@ -791,9 +790,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 
 - **Automatisches Protokoll** jedes Drucks: Start, Ende, Dauer, Status (fertig / abgebrochen / unvollständig),
   Auftragsname, Drucker, Vorschaubild, Filament pro AMS-Fach mit Farbe und kWh.
-- **Alles wiederfinden** – Live-Suche über Name, Material, Kunde, Notizen und Projektlinks; Filter nach Drucker, Monat,
+- **Alles wiederfinden** – Live-Suche über Name, Material, Kunde, Notizen und Modell-Links; Filter nach Drucker, Monat,
   Status, Material, Kunde und Zahlung als schmale Chips (ein aktiver Filter zeigt seinen Wert und ein ✕ zum Entfernen);
-  Tabelle oder Galerie, wahlweise nach Tagen gruppiert. Neueste stehen oben; ein Projekt zählt dabei mit seinem letzten
+  Tabelle oder Galerie, wahlweise nach Tagen gruppiert. Neueste stehen oben; ein Auftrag zählt dabei mit seinem letzten
   Druck und rutscht nach oben, sobald wieder etwas dafür gedruckt wird (auch wenn ein älterer Druck aus dem Vorrat
   dazukam). Die kleine Zeile „Sortiert:“ unter den Kacheln stellt auf Älteste, Teuerste oder Name A–Z um, der Browser
   merkt sich die Wahl. Die Kacheln über der Liste folgen den Filtern, auch **Offen**: was für die gefilterten Drucke
@@ -803,7 +802,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   direkt einzutragen. Kunden mit **Keine Abrechnung** und Fehldrucke, die nicht berechnet werden, fehlen; verschenkte Drucke stehen nur bis zur Übergabe darin.
   Zähler am Reiter, Kachel **Offen** und die Kacheln in der Ansicht zählen dieselben offenen Posten („44 von 47 Posten“ mit Geld, „26 von 47 Posten“ zu übergeben).
   Im Tab **Abrechnung** eines Drucks bucht **✓ Alles bezahlt** den offenen Rest mit heutigem Datum, wie das Menü unter **Offen**; das Formular darunter ist für Teilbeträge oder ein anderes Datum.
-- **Eine Zahlung für mehrere Posten** – zahlt ein Kunde einen Pauschalbetrag für mehrere Drucke oder Projekte, öffnet
+- **Eine Zahlung für mehrere Posten** – zahlt ein Kunde einen Pauschalbetrag für mehrere Drucke oder Aufträge, öffnet
   **💶 Zahlung für alle** (im Kundenkopf unter **Offen**, auf der Kundenseite und in der Kachel **Offen**, wenn die Liste auf einen Kunden gefiltert ist) oder **💶 Zahlung** in der Mehrfachauswahl
   ein Fenster mit allen offenen Posten des Kunden. Anhaken, wofür das Geld ist, Betrag eingeben (vorbelegt mit der offenen Summe)
   und sofort sehen, was jeder Posten bekommt: *Älteste zuerst* oder *Nach Anteil*. Zu wenig lässt den Rest offen; zu viel geht als
@@ -825,9 +824,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   *Rückgängig*. Die Auswahl hat eine Suche, die drei zuletzt genutzten Kunden und einen Vorschlag: Hast du das gleiche Modell
   schon für jemanden gedruckt, steht im Chip gleich *Tom ? ✓*, und das ✓ allein ordnet zu. Für viele Drucke auf einmal gibt es
   *Auswählen → 👤 Kunde zuweisen* (z. B. mit dem Filter *Kunde: ohne Kunde*). **＋ Neuer Kunde** legt einen Kunden nur mit Namen an.
-  Bei einem Projekt gilt der Kunde fürs ganze Projekt.
+  In einem Auftrag gilt der Kunde für alle seine Drucke.
 - **Eigene Angaben** – Fotos (direkt mit der Kamera, automatisch verkleinert; in der Übersicht des Drucks, kein eigener Tab), Notizen (direkt in der Übersicht änderbar), Filament-Notizen (z. B. der
-  genaue Farbname), MakerWorld-/Printables-Links mit Titel, ein lokaler Ordner und eine kurze Projekt-ID pro Druck (z. B. `PL-7K3Q`).
+  genaue Farbname), MakerWorld-/Printables-Links mit Titel, ein lokaler Ordner und eine kurze PL-Nummer pro Druck (z. B. `PL-7K3Q`).
 - **Mehrfarbige Drucke ohne Gramm pro Fach** – manche Drucker/AMS-Einheiten (z. B. ein AMS mit der Kennung 32) melden
   Home Assistant nur die Gesamtmenge. printlog holt dann die benutzten Fächer aus `…_task_name` (`ams_mapping`) und
   schätzt die Gramm pro Fach aus den Restmengen der Spulen vor und nach dem Druck (mit ≈ markiert, etwa ±5 g). Das läuft
@@ -857,27 +856,29 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   bis das misslungene Stück nachgedruckt ist. Bei einem Druck ohne
   Auftrag trägst du die Teile selbst ein (Vorschlag aus den Objekten der Slicer-Datei oder aus dem Namen, z. B.
   *…_Brustschild & Fahne*); der Anteil geht dann nach Anzahl.
-- **Projekte** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke auswählen
-  (*Auswählen → 📦 Projekt bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und die Liste zeigt das Projekt als eine
-  Zeile mit den summierten Kosten und einem ▾, das die einzelnen Drucke aufklappt. Das Projekt bekommt eine eigene ID, eine
-  eigene Seite mit allen Drucken, einer Zeitleiste pro Drucker (kurze Drucke, in die der Name nicht passt, bekommen eine Nummer und eine Legende darunter) und Fotos und wird als Ganzes abgerechnet: Preis, Zahlungen,
-  Übergaben, Bon und PDF laufen über das Projekt. Fehldrucke darin, die nicht berechnet werden, zählen nicht zum Preis. Die
-  einzelnen Drucke behalten ihre Details und lassen sich wieder aus dem Projekt lösen; *Auflösen* macht alles wieder zu
-  Einzeldrucken. Die Statistik zählt weiter die Drucke. **＋ Druck hinzufügen** auf der Projektseite öffnet eine durchsuchbare
-  Liste der Drucke ohne Projekt (gleicher Kunde und zeitlich nah zuerst); Fehldrucke tragen eine rote Pille
-  **⚠ Fehldruck** mit Ursache, damit man sie nicht versehentlich dazunimmt.
+- **Drucke zu einem Auftrag zusammenfassen** – Dinge aus vielen Teilen laufen oft auf mehreren Druckern gleichzeitig. Drucke
+  auswählen (*Auswählen → 📦 Auftrag bilden*), Name, Kunde und Zahl der fertigen Objekte angeben, und printlog legt einen schon
+  gedruckten Auftrag an. Die Liste zeigt ihn als eine Zeile mit den summierten Kosten und einem ▾, das die einzelnen Drucke
+  aufklappt; die Auftragsseite hat alle Drucke, eine Zeitleiste pro Drucker (kurze Drucke, in die der Name nicht passt,
+  bekommen eine Nummer und eine Legende darunter) und Fotos, abgerechnet wird als Ganzes: Preis, Zahlungen, Übergaben, Bon und
+  PDF laufen über den Auftrag. Fehldrucke darin, die nicht berechnet werden, zählen nicht zum Preis. Die einzelnen Drucke
+  behalten ihre Details und lassen sich wieder aus dem Auftrag lösen; *Auflösen* (unter *⋯ → Abrechnungszeile öffnen*) macht
+  alles wieder zu Einzeldrucken. Die Statistik zählt weiter die Drucke. **＋ Druck hinzufügen** öffnet eine durchsuchbare Liste
+  der Drucke ohne Auftrag (gleicher Kunde und zeitlich nah zuerst); Fehldrucke tragen eine rote Pille **⚠ Fehldruck** mit
+  Ursache, damit man sie nicht versehentlich dazunimmt. Intern behält ein abgerechneter Auftrag eine Abrechnungszeile
+  (früher *Projekt* genannt); die Oberfläche spricht nur noch vom *Auftrag*.
 - **Stückzahl auf Kunden und Vorrat aufteilen** – 10 Clips gedruckt, 2 gehen an Tom, 4 an Anna und 4 bleiben im Regal?
   **✂ Aufteilen** auf der Druckseite verteilt die Stückzahl auf mehrere Kunden; was übrig bleibt, ist dein **Vorrat**. Die Liste
   behält eine Zeile mit Chips wie *Tom 2 · Anna 4 · 📦 Vorrat 4*, und jeder Kunde bekommt einen eigenen Anteil mit eigenem Preis
   (Kosten pro Stück inkl. Zubehör und Arbeit + seine Marge oder ein Endpreis), eigenen Zahlungen, Übergaben und eigenem Bon. **Offen** zeigt so genau,
   was jeder noch zahlen oder abholen muss. Der Vorrat wohnt unter **Lager → Drucke & Vorrat** (der Knopf **Vorrat ↗** in der Druckliste springt dorthin) und listet alles im Regal mit seinem Wert zu
   Selbstkosten; **Abgeben …** gibt später Stück an einen Kunden (der Preisvorschlag ist unter *Einstellungen → Margen*
-  einstellbar) oder bucht sie ohne Kunde aus (selbst verwendet, kaputt, verloren). Projekte werden in **Sätzen** aufgeteilt
-  (die Stückzahl des Projekts), und einzelne Teile eines Satzes lassen sich extra abgeben, z. B. nur ein Kopf eines Figuren-Bausatzes.
-  Stück lassen sich auch einem **Projekt** zuteilen (einem bestehenden oder einem neuen, direkt im Fenster benannt), z. B. 4 von
-  10 Clips für die Werkstatt-Wand: ihr Anteil an den Kosten zählt dann im Projekt. Später geht das auch aus dem Vorrat:
-  **Abgeben …** → *In ein Projekt …* oder **＋ Aus Vorrat** unter den Drucken eines Projekts, das alle aufgeteilten Drucke mit
-  Restbestand zeigt und die gewählte Anzahl ins Projekt übernimmt.
+  einstellbar) oder bucht sie ohne Kunde aus (selbst verwendet, kaputt, verloren). Aufträge aus mehreren Drucken werden in **Sätzen**
+  aufgeteilt (die Stückzahl des Auftrags), und einzelne Teile eines Satzes lassen sich extra abgeben, z. B. nur ein Kopf eines Figuren-Bausatzes.
+  Stück lassen sich auch einem **Auftrag** zuteilen (einem bestehenden oder einem neuen, direkt im Fenster benannt), z. B. 4 von
+  10 Clips für die Werkstatt-Wand: ihr Anteil an den Kosten zählt dann im Auftrag. Später geht das auch aus dem Vorrat:
+  **Abgeben …** → *In einen Auftrag …* oder **＋ Aus Vorrat** unter den Drucken eines Auftrags, das alle aufgeteilten Drucke mit
+  Restbestand zeigt und die gewählte Anzahl in den Auftrag übernimmt.
 - **Modelle** – ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. Ist ein
   Druck fertig, ordnet printlog ihn per Punkten einem Modell zu: gleicher Name (oder gelernter Alias) +60, ähnlicher Name
   +35, sehr ähnliches Vorschaubild +25, gleiche Druckdatei +10, gleiche Platte +5, Gewicht pro Stück ±15 % +5. Ab 85 Punkten
@@ -885,7 +886,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   neues Modell an. Passen zwei Modelle fast gleich gut, fragt es immer. Deine Antworten merkt es sich: ein bestätigter Name
   wird Alias, ein abgelehntes Paar wird nie wieder vorgeschlagen. Ein laufender Druck wird schon erkannt, wenn der Treffer
   sicher ist (ab 85 Punkten ohne Gewicht), sonst erst am Druckende. Bekommt ein Druck automatisch oder durch deine Antwort
-  ein Modell, übernimmt er Projektlink, Titel und Ordner vom letzten Druck des Modells, wenn er selbst keine hat. Falsch
+  ein Modell, übernimmt er Modell-Link, Titel und Ordner vom letzten Druck des Modells, wenn er selbst keine hat. Falsch
   erkannt? Im 🧩-Modellschild auf der Druckseite (▾) **✕ Nicht dieses Modell …** wählen und noch einmal bestätigen, dann wird er wieder getrennt: Der Druck bekommt ein
   eigenes Modell, geerbte Links verschwinden, und dieser Name wird nie wieder dem alten Modell zugeordnet. Die Seite **Modelle** (Menü oben) zeigt alle Modelle mit ihren Drucken;
   dort lassen sie sich umbenennen (der alte Name bleibt als Alias, neue Drucke mit
@@ -899,24 +900,21 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Drucke und Kosten bleiben, und die Erkennung kennt sie weiter – druckst du eins wieder, steht es von selbst wieder in der
   Liste. Modelle ganz ohne Drucke (z. B. nach dem Löschen eines Testdrucks) stehen nicht in der Liste.
 - **Fotos, Modell-Link und Bericht** – die Auftragsseite hat einen Kasten **📷 Fotos** mit allen Fotos ihrer Drucke
-  (Foto direkt aufnehmen oder aus der Galerie). Fotos hängen immer an einem Druck bzw. Projekt, deshalb erscheinen dieselben
-  Fotos am Auftrag, am Modell (kleine Leiste in seiner Zeile auf der Seite **Modelle**, mit *＋ Foto*), in der Galerie und
-  im abgerechneten Projekt. Eine Position mit Modell verlinkt darauf (*🧩 Modell*), ein Modell zeigt seine Aufträge
+  (Foto direkt aufnehmen oder aus der Galerie). Fotos hängen immer an einem Druck, deshalb erscheinen dieselben
+  Fotos am Auftrag, am Modell (kleine Leiste in seiner Zeile auf der Seite **Modelle**, mit *＋ Foto*) und in der Galerie. Eine Position mit Modell verlinkt darauf (*🧩 Modell*), ein Modell zeigt seine Aufträge
   (*📋 Auftrag: …*). Modelle entstehen weiter von selbst, sobald ein Druck fertig ist: eine Slicer-Datei mit mehreren
   Platten wird ein Modell mit ihren Teilen, ein Teil mit eigenem Dateinamen ein eigenes Modell. **📄 Bericht** (Auftrag: Kosten
-  inkl. Drucker, nur Rohkosten – Filament und Strom –, beides nebeneinander oder ohne Preise; Modell) erstellt ein PDF zum Archivieren: Fotos, QR-Codes zum Projektlink (MakerWorld, Printables …)
+  inkl. Drucker, nur Rohkosten – Filament und Strom –, beides nebeneinander oder ohne Preise; Modell) erstellt ein PDF zum Archivieren: Fotos, QR-Codes zum Modell-Link (MakerWorld, Printables …)
   und zu printlog, Kennzahlen, eine Tabelle der Platten/Teile mit Ø Zeit, Gramm und Kosten und unter jedem Teil seine
   Drucke (Datum, PL-Nummer, Fehldrucke rot) sowie die Notiz. Der printlog-QR-Code öffnet überall dort, wo printlog
   erreichbar ist (*Adresse für QR-Codes* in den Einstellungen).
 - **Auftrag teilen** – die Auftragsseite hat denselben Knopf **📤 Teilen** wie ein Druck: nach der Abrechnung mit Bon für
-  Kunden, Bon intern und Etikett des abgerechneten Projekts, immer mit dem Bericht; Pillen darunter wechseln zwischen seinen vier Varianten, die letzte Wahl
-  bleibt gemerkt (am Handy über das Teilen-Menü, sonst als Download). *Nochmal drucken* und *Löschen* liegen hinter **⋯**. Ein abgerechnetes Projekt
-  zeigt einen Chip **📋 Auftrag**, der zurück zu seinem Auftrag führt.
+  Kunden, Bon intern und Etikett (sobald abgerechnet), immer mit dem Bericht; Pillen darunter wechseln zwischen seinen vier Varianten, die letzte Wahl
+  bleibt gemerkt (am Handy über das Teilen-Menü, sonst als Download). *Nochmal drucken* und *Löschen* liegen hinter **⋯**.
 - **Tabs am Auftrag** – ein Auftrag hat die Tabs *Übersicht* (Positionen, zugeordnete Drucke, Abrechnen), *Abrechnung*,
-  *Arbeit* und *Fotos*. Vor der Abrechnung steht unter *Abrechnung* die Anzahlung, danach dieselben Kästen für Endpreis,
-  Zahlung, Übergabe und Aufteilung wie am Projekt; nach dem Speichern bleibst du auf dem Auftrag. *Kosten im Detail* liegt ebenfalls dort.
-  Nach der Abrechnung zeigt der Auftrag dieselben Drucke und Kosten wie sein Projekt (auch dort hinzugefügte Drucke, mit
-  Zeitleiste), und *Arbeit & Zubehör* des Projekts lässt sich direkt am Auftrag bearbeiten.
+  *Arbeit* und *Fotos*. Vor der Abrechnung steht unter *Abrechnung* die Anzahlung, danach Endpreis,
+  Zahlung, Übergabe und Aufteilung; nach dem Speichern bleibst du auf dem Auftrag. *Kosten im Detail* liegt ebenfalls dort.
+  Nach der Abrechnung zählen auch später hinzugefügte Drucke mit (mit Zeitleiste), und *Arbeit & Zubehör* bearbeitest du direkt am Auftrag.
 - **Projekte → Aufträge** – *Einstellungen → Daten & Backup → Projekte → Aufträge* macht aus jedem Projekt ohne Auftrag
   einen Auftrag (gleicher Kunde und Titel, eine Position pro Modell, abgerechnet über das Projekt). Erst kommt eine Vorschau,
   beim Klick auf *Jetzt umstellen* legt printlog eine Sicherung an, und *Rückgängig machen* entfernt diese Aufträge wieder;
@@ -925,14 +923,14 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   jeder Auftrag hat eine eigene **PL-Nummer** (abgerechnet: die des Projekts), die Suche und QR-Codes finden.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
-  **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
+  **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Modell-Link** (MakerWorld, Printables …)
   haben; lässt du die Position leer, wird der Seitentitel ihr Name. Für Freitext trägst du gleich beim Anlegen optional eine
   Schätzung ein (Platten pro Satz, Stück pro Platte, Druckzeit je Platte); ✏️ neben der Position ändert das später. Der Link
   wandert an die Drucke, die der Position zugeordnet werden. **Neuer Auftrag** besteht aus drei Karten: *1 Was wird
   gedruckt?* mit den Quellen als große Kacheln direkt auf der Seite (Slicer-Datei, Screenshot, MakerWorld-Link, von Hand –
   Datei hineinziehen oder Screenshot einfügen, daneben *Datei behalten*), danach steht dort die Tabelle pro Platte; *2 Für
   wen und bis wann?*; *3 Preis* mit dem kalkulierten Preis zum Übernehmen per Klick und dem Häkchen **🎁 Geschenk**: Der
-  Auftrag hat keinen Preis, zählt nirgends als offen, und *Zur Abrechnung* markiert das Projekt als verschenkt (Kosten
+  Auftrag hat keinen Preis, zählt nirgends als offen, und *Zur Abrechnung* markiert den Auftrag als verschenkt (Kosten
   bleiben in der Statistik). Das Häkchen gibt es auch unter ✏️ *Bearbeiten* eines Auftrags. Die Seite **Aufträge** ist ein Board *Offen / In Arbeit / Fertig · abrechnen* (am Handy
   als Reiter). Ordnest du Drucke einer Position zu, zählt printlog die Stück mit (Fehldrucke zählen nicht), zeigt einen
   laufenden Druck live, trägt den Kunden des Auftrags am Druck ein und schätzt aus den letzten Drucken des Modells, was noch
@@ -949,9 +947,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   für die Suche; auf der Seite eines Drucks gibt es *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und Platten. Ein
   einzeln gedrucktes Teil ändert Name und Platten der Position nicht: Eine Freitext-Position mit mehreren Platten übernimmt
   Druck schon gestartet, bevor der Auftrag angelegt war? *📋 Zu Auftrag …* → **＋ Neuer Auftrag aus diesem Druck** (auch
-  während er noch läuft) legt einen Auftrag mit einer Position aus dem Druck an – Modell bzw. Name, Kunde, Projektlink und
+  während er noch läuft) legt einen Auftrag mit einer Position aus dem Druck an – Modell bzw. Name, Kunde, Modell-Link und
   Slicer-Datei – und ordnet den Druck gleich zu, bei Modellen mit mehreren Platten auf seine Platte. Ohne offene Aufträge
-  heißt der Knopf *📋 Neuer Auftrag*; die Karte *Neu gedruckt* bietet dasselbe unter *Auftrag / Projekt*.
+  heißt der Knopf *📋 Neuer Auftrag*; die Karte *Neu gedruckt* bietet dasselbe unter *Auftrag*.
   Unter den Kennzahlen zeigt **Kosten im Detail** (eingeklappt, im Diskret-Modus ausgeblendet), was die zugeordneten
   Drucke bisher gekostet haben: Strom, Filament, Drucker (Abschreibung + Wartung), Zubehör und Arbeit, was davon auf
   Fehldrucke entfällt und die Rohkosten (Filament + Strom, mit Zubehör und pro Satz bzw. Stück, wenn Rohkosten angezeigt
@@ -959,25 +957,22 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   ist, gegen die geschätzten Selbstkosten).
   Darunter nimmt **⏱ Arbeit** Arbeit für den ganzen Auftrag auf: Vorbereitung einmalig, Nachbearbeitung pro Satz/Stück
   oder einmalig, zum Stundensatz aus den Einstellungen. Sie zählt in *Kosten bisher*, im Preis und in Kosten im Detail
-  (statt der aus früheren Drucken des Modells geschätzten Arbeit), *Zur Abrechnung* übernimmt sie in den Kasten *Arbeit &
-  Zubehör* des Projekts, *Nochmal drucken* kopiert sie mit.
-  ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zum Projekt zusammen (ein
-  einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl des Projekts ist die Summe der
-  Positionen und die Projektseite verweist auf den Auftrag. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
+  (statt der aus früheren Drucken des Modells geschätzten Arbeit), nach *Zur Abrechnung* steht sie im Tab *Arbeit &
+  Zubehör*, *Nochmal drucken* kopiert sie mit.
+  ein Modell nur von einem Druck ihrer eigenen Slicer-Datei oder einem Modell gleichen Namens. **Zur Abrechnung** fasst die Drucke zusammen (ein
+  einzelner Druck bleibt einzeln), der vereinbarte Preis wird Endpreis, die Stückzahl ist die Summe der
+  Positionen. Zahlung und Übergabe laufen dann wie gewohnt, mit denselben 💶/📦-Pillen auf der Auftragsseite wie in der Druckliste, danach wandert der
   Auftrag ins Archiv. Bis dahin stehen die Drucke eines Auftrags unter **Offen** nicht einzeln da: Der Kunde bekommt eine
-  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung** (auf der Auftragsseite eingeklappt, bis etwas angezahlt ist); die Anzahlung steht am
-  Auftrag und wird bei **Zur Abrechnung** auf das Projekt gebucht. **Nochmal drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
+  Auftragszeile (vereinbarter oder geschätzter Preis, wie viel gedruckt ist) mit **💶 Anzahlung** (auf der Auftragsseite eingeklappt, bis etwas angezahlt ist); die Anzahlung zählt
+  bei **Zur Abrechnung** als erste Zahlung. **Nochmal drucken** auf der Modell- und der Kundenseite schlägt Kunde, letzte Stückzahl und
   einen offenen Auftrag dieses Kunden vor.
   **↻ Nochmal drucken** am Auftrag (und in jeder Zeile des durchsuchbaren Archivs) macht einen alten Auftrag zur Vorlage: neuer
   Auftrag mit denselben Positionen, Stückzahlen, Platten, Schätzungen und Links; du wählst nur Kunde und Titel. Drucke,
   Zahlungen, Termin und vereinbarter Preis fangen neu an. *Neuer Auftrag* führt über *Alten Auftrag wiederholen* ins Archiv.
-  Im Archiv stehen außerdem die Projektlinks des Auftrags (MakerWorld, Printables …) als kleine 🔗-Pillen, so siehst du
+  Im Archiv stehen außerdem die Modell-Links des Auftrags (MakerWorld, Printables …) als kleine 🔗-Pillen, so siehst du
   schnell nach, was es war; ein Link zeigt die Domain, mehrere zeigen den Positionsnamen.
   Jede Zeile zeigt zuerst die eigenen Fotos des Auftrags (📷 Anzahl), dann die Modellbilder; **☰ Liste / ▦ Kacheln**
   schaltet auf eine Galerie mit großen Fotos um, die Auswahl bleibt gespeichert.
-  **↻ Set nochmal drucken** auf einer Projektseite legt einen neuen Auftrag für den Kunden des Projekts an, mit einer
-  Position pro Teil (pro Modell, bei Drucken ohne Modell als Freitext), je 1 Stück und mit dem Projektlink – Stückzahlen
-  passt du danach an.
   **Automatik:** Startet ein Druck, der zu einer offenen Position passt (gleiches Modell über Name, Datei und Platte, bei
   Freitext der gleiche Name), ordnet printlog ihn zu, trägt die Stück pro Platte vom letzten guten Druck des Modells ein und
   markiert ihn als *automatisch*. Passen mehrere Aufträge, fragt die 🔔 Glocke, welcher (der zuerst fällige ist vorgeschlagen),
@@ -1044,7 +1039,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   bei *Noch zu drucken* mit; seltener gedruckte Platten sind in den letzten Sätzen *nicht nötig*. **＋ Vorrat** an einer Platte deckt ab, dass du mehr druckst, als
   der Auftrag braucht: *Sätze je Druck* (z. B. 3 Köpfe auf einer Platte) und *davon Vorrat* – diese Sätze werden nicht
   berechnet (Vorrat-Kosten stehen getrennt). Bei *Zur Abrechnung* teilt printlog die neuesten Drucke dieser Platte auf:
-  der Vorrat-Anteil kommt in den Vorrat, der Rest ins Projekt des Auftrags (auch bei nur einer Platte). Ein Auftrag
+  der Vorrat-Anteil kommt in den Vorrat, der Rest in den Auftrag (auch bei nur einer Platte). Ein Auftrag
   ohne Kunde, der ganz in den Vorrat geht, wird ein Eintrag im *Lager* (bei einer Platte in Stück), landet gleich im Archiv
   und zeigt *📦 Vorrat* statt eines Kunden. Bei einer Platte trägst du
   stattdessen die *Stück auf der Platte* ein. Arbeit und Zubehör pro Satz und die Marge (allgemein oder die eines Kunden)
@@ -1073,7 +1068,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Fragen** zu Drucken, die schon durchgesehen sind oder gerade laufen, und Zubehör zum Nachkaufen. Eine Frage zu einem Druck,
   der noch als Karte wartet, zählt nicht doppelt.
 - **Neu gedruckt** – pro fertigem Druck eine Karte
-  mit allem, was noch offen ist, vorbelegt: Modell (erkannt oder der Vorschlag der Glocke), Auftrag oder Projekt, Kunde (vom
+  mit allem, was noch offen ist, vorbelegt: Modell (erkannt oder der Vorschlag der Glocke), Auftrag (offen oder schon abgerechnet), Kunde (vom
   Auftrag oder der, für den das Modell meist gedruckt wird), Stückzahl, Arbeit & Zubehör wie beim letzten Mal und Lagerort.
   Mit **⏱ Arbeit**, **🔗 Zubehör** und **✎ Posten** lassen sich Vorbereitung/Nachbearbeitung, Zubehör aus dem Inventar oder ein
   einmaliger Posten direkt auf der Karte eintragen; **✓ Passt, alles übernehmen** speichert sie mit. Die
@@ -1085,24 +1080,25 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   auf der Platte sind; bei einem unsicheren Modell zeigt sie das Bild des Vorschlags mit farbigen Chips. Gefragt wird nur für
   Drucke, die nach dem Update fertig werden.
 - **Weitere Fragen** – Fragen zu Drucken, die nicht mehr als Karte warten (durchgesehen, ✕ *Nicht nötig* oder noch am
-  Drucken): zu welchem Auftrag oder Projekt ein Druck gehört, ob er der Nachdruck
+  Drucken): zu welchem Auftrag ein Druck gehört, ob er der Nachdruck
   eines Fehldrucks ist, was die Ursache eines Fehldrucks war und ob er dasselbe Design wie ein bekanntes Modell ist. Jede dieser Karten zeigt links den Druck und rechts den Vorschlag,
   jeweils mit Vorschaubild; die Wörter, in denen sich die Namen unterscheiden, sind markiert, und farbige Chips sagen, ob Name,
   Bild und Gewicht pro Stück passen (grün), unsicher sind (orange) oder abweichen (rot). Ein Tipp beantwortet sie (*Ja, gleiches
   Modell* / *Anderes Modell …*); **✕ Passt so, eigenes Modell** behält den Druck als eigenes Modell und schlägt dieses Paar nie
   wieder vor. Namen mit gleichem Anfang, aber anderem Zusatz (z. B. `…Figur_hat` und `…Figur_Korpus`) gelten als verschiedene
-  Teile, nicht als dasselbe Modell. **Zum Projekt?** – hast du Drucke einmal zu einem Projekt zusammengefasst, schlägt printlog
-  vor, einen weiteren fertigen Druck dazuzunehmen, wenn er innerhalb einer Woche gedruckt wurde und dasselbe Modell ist, schon
-  einmal mit einem Modell des Projekts im selben Projekt lag oder gleich anfängt: *＋ Zum Projekt* oder *✕ Gehört nicht dazu*.
+  Teile, nicht als dasselbe Modell. **Zu Auftrag?** – printlog schlägt auch vor, einen fertigen Druck zu einem schon abgerechneten Auftrag dazuzunehmen, wenn er
+  innerhalb einer Woche gedruckt wurde und dasselbe Modell ist, schon einmal mit einem seiner Modelle im selben Auftrag lag
+  oder gleich anfängt: *＋ Zu Auftrag* oder *✕ Gehört nicht dazu*. In der Karte *Neu gedruckt* ist das keine eigene Frage
+  mehr: Der abgerechnete Auftrag steht vorausgewählt in derselben Auftragsauswahl wie die offenen.
   **Nachdruck?** – ist ein fertiger Druck dasselbe Modell (bzw. heißt gleich) wie ein Fehldruck aus der Woche davor und nicht
   für einen anderen Kunden, fragt die Glocke *Ist das der Nachdruck von PL-XXXX?* und bei einem Kunden mit Abrechnung gleich,
   was aus dem Fehldruck wird: *Nicht berechnen*, *Anteilig* (in %) oder *Voll berechnen*; *✕ Kein Nachdruck* verwirft die
-  Frage. Ein Ja verknüpft den Nachdruck, übernimmt den Kunden und legt ihn ins Projekt des Fehldrucks. **Fehldruck: Ursache
+  Frage. Ein Ja verknüpft den Nachdruck, übernimmt den Kunden und legt ihn in den Auftrag des Fehldrucks. **Fehldruck: Ursache
   fehlt** – Fehldrucke ohne Ursache stehen mit den Ursachen als Knöpfe in der Glocke (*Sonstiges* springt zur Notiz), dazu
   *Kein Fehldruck* und *✕ Weiß nicht*; ältere sind mit der Druckliste verlinkt. Beides gilt für Drucke ab dem Update.
-  Auf der Seite **Modelle** stehen Modelle, die zusammen in einem Projekt gedruckt wurden, gebündelt unter einer
-  **Projektkarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **↻ Set nochmal drucken** legt
-  einen Auftrag mit einer Position pro Teil an. Bei Suche oder Filter klappt die Karte auf und zeigt nur die passenden Teile. Zubehör zum Nachkaufen
+  Auf der Seite **Modelle** stehen Modelle, die zusammen in einem Auftrag gedruckt wurden, gebündelt unter einer
+  **Auftragskarte** (Bilder, Teile, Drucke, Kunde). Aufgeklappt zeigt sie die einzelnen Teile, **↻ Nochmal drucken** öffnet
+  denselben Dialog wie am Auftrag. Bei Suche oder Filter klappt die Karte auf und zeigt nur die passenden Teile. Zubehör zum Nachkaufen
   steht weiter auf der Seite, zählt aber nicht in der Glocke mit. Die Liste zeigt bei Drucken mit offener Modellfrage einen
   farbigen Punkt, die Druckseite ein Banner. Optional schickt printlog zusätzlich eine Home-Assistant-Nachricht
   (*Einstellungen → Automatik*).
@@ -1194,7 +1190,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
     nach Name, PL-ID, Kunde oder Lagerort, Filter **Verfügbar / Für Kunden / Übergeben** und nach Lagerort. Jede Zeile
     zeigt, wie viel **verfügbar** ist (frei, nicht reserviert: nach dem Aufteilen der Rest im Vorrat, ohne Kunde oder mit
     „Keine Abrechnung“ die ganze Stückzahl) und wie viel noch für Kunden wartet; **Abgeben …** gibt Vorrat an einen Kunden,
-    in ein Projekt oder bucht ihn aus – auch bei Drucken ohne Kunde, die nie aufgeteilt wurden (dann wird beim Abgeben
+    in einen Auftrag oder bucht ihn aus – auch bei Drucken ohne Kunde, die nie aufgeteilt wurden (dann wird beim Abgeben
     still aufgeteilt). Beim Abgeben an einen Kunden lässt es sich mit 🎁 *als Geschenk* verschenken (wird nicht berechnet). Drucke für Kunden tragen dieselben Pillen **💶 Zahlung / 📦 Übergabe** wie in der Druckliste (antippen öffnet das Menü; aufgeteilte Drucke zeigen eine Zusammenfassung, die zur Aufteilung führt, Auftragsdrucke verweisen auf den Auftrag). Der Knopf **Vorrat ↗** in der Druckliste öffnet diesen Tab, gleich gefiltert auf *Verfügbar*.
   - *Lagerorte* (Kiste, Regal, Schublade …) funktionieren wie Kunden: im Auswahlfenster neu eintippen, später wieder auswählen.
     In einem Lagerort liegen Zubehör und fertige Drucke, z. B. übrige Stücke aus dem Vorrat. Zuweisen über den Chip
@@ -1240,7 +1236,7 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   den **📄 Bericht** als A4-PDF (Fotos, Drucke, Kosten, Preise mit Margen, Zahlungen und Übergaben; vier Varianten als
   Pillen wie am Auftrag), jeweils in der Sprache der Oberfläche. Der interne Bon endet mit einem echten **QR-Code**:
   Scannen öffnet den Druck in printlog (über `go?q=PL-XXXX`, also nur dort, wo printlog erreichbar ist). **Etikett** exportiert
-  nur Name, QR-Code und Projekt-ID als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
+  nur Name, QR-Code und PL-Nummer als kompaktes Schwarz-Weiß-PNG für kleine Etiketten, zum Beilegen oder Aufkleben aufs Tütchen.
 - **Diskret-Modus** – ein Klick verwischt alle internen Werte, wenn ein Kunde mitschaut.
 - **Handy-Menü** – am Handy zeigt das Menü oben Drucke, Aufträge, Kunden und Lager; Statistik, Kalender, Modelle und Einstellungen liegen unter **Mehr**. Die Kacheln der Druckliste stehen dort in einer Zeile zum Wischen, so sind die ersten Drucke gleich auf dem ersten Bildschirm.
 - **Überall gleicher Aufbau** – jede Listen-Seite beginnt mit derselben Titelzeile (Titel links, Hauptknopf rechts); Detailseiten (Druck, Auftrag, Kunde) haben *← zurück* links und kleine Knöpfe rechts.
@@ -1257,14 +1253,14 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 | <a href="docs/screenshots/de/print-billing.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/print-billing.png"><img src="docs/screenshots/de/print-billing.png" alt="Abrechnung: Endpreis, Zahlungen, Übergaben"></picture></a><br>**Abrechnung: Endpreis, Zahlungen, Übergaben** | <a href="docs/screenshots/de/statistics.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/statistics.png"><img src="docs/screenshots/de/statistics.png" alt="Statistik"></picture></a><br>**Statistik** |
 | <a href="docs/screenshots/de/calendar.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/calendar.png"><img src="docs/screenshots/de/calendar.png" alt="Kalender"></picture></a><br>**Kalender** | <a href="docs/screenshots/de/customers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/customers.png"><img src="docs/screenshots/de/customers.png" alt="Kunden"></picture></a><br>**Kunden** |
 | <a href="docs/screenshots/de/failed-print.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/failed-print.png"><img src="docs/screenshots/de/failed-print.png" alt="Fehldruck: Ursache, Berechnung und Nachdruck"></picture></a><br>**Fehldruck: Ursache, Berechnung und Nachdruck** | <a href="docs/screenshots/de/failed-print-stats.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/failed-print-stats.png"><img src="docs/screenshots/de/failed-print-stats.png" alt="Fehldrucke nach Ursache und was sie kosten"></picture></a><br>**Fehldrucke nach Ursache und was sie kosten** |
-| <a href="docs/screenshots/de/project-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/project-list.png"><img src="docs/screenshots/de/project-list.png" alt="Projekt: eine Zeile, Drucke aufgeklappt"></picture></a><br>**Projekt: eine Zeile, Drucke aufgeklappt** | <a href="docs/screenshots/de/project-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/project-detail.png"><img src="docs/screenshots/de/project-detail.png" alt="Projektseite mit Drucken und Zeitleiste"></picture></a><br>**Projektseite mit Drucken und Zeitleiste** |
+| <a href="docs/screenshots/de/project-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/project-list.png"><img src="docs/screenshots/de/project-list.png" alt="Auftrag: eine Zeile, Drucke aufgeklappt"></picture></a><br>**Auftrag: eine Zeile, Drucke aufgeklappt** | <a href="docs/screenshots/de/project-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/project-detail.png"><img src="docs/screenshots/de/project-detail.png" alt="Drucke des Auftrags mit Zeitleiste"></picture></a><br>**Drucke des Auftrags mit Zeitleiste** |
 | <a href="docs/screenshots/de/assign-customer.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/assign-customer.png"><img src="docs/screenshots/de/assign-customer.png" alt="Kunde zuordnen: Chip in der Liste mit Vorschlag"></picture></a><br>**Kunde zuordnen: Chip in der Liste mit Vorschlag** | <a href="docs/screenshots/de/split-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/split-list.png"><img src="docs/screenshots/de/split-list.png" alt="Aufgeteilter Druck: eine Zeile, ein Chip pro Kunde und Vorrat"></picture></a><br>**Aufgeteilter Druck: eine Zeile, ein Chip pro Kunde und Vorrat** |
 | <a href="docs/screenshots/de/split-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/split-detail.png"><img src="docs/screenshots/de/split-detail.png" alt="Aufteilung: jeder Kunde mit Preis, Zahlung und Übergabe, Rest im Vorrat"></picture></a><br>**Aufteilung: jeder Kunde mit Preis, Zahlung und Übergabe, Rest im Vorrat** | <a href="docs/screenshots/de/split-dialog.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/split-dialog.png"><img src="docs/screenshots/de/split-dialog.png" alt="Fenster Aufteilen: Stück pro Kunde, der Vorrat rechnet sich aus"></picture></a><br>**Fenster „Aufteilen“: Stück pro Kunde, der Vorrat rechnet sich aus** |
 | <a href="docs/screenshots/de/stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/stock.png"><img src="docs/screenshots/de/stock.png" alt="Lager: Drucke & Vorrat mit Wert und Abgeben"></picture></a><br>**Lager: Drucke & Vorrat mit Wert und Abgeben** | <a href="docs/screenshots/de/work-accessories.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/work-accessories.png"><img src="docs/screenshots/de/work-accessories.png" alt="Arbeit &amp; Zubehör in der Übersicht"></picture></a><br>**Arbeit & Zubehör in der Übersicht** |
 | <a href="docs/screenshots/de/accessory-picker.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-picker.png"><img src="docs/screenshots/de/accessory-picker.png" alt="Zubehör aus dem Inventar wählen"></picture></a><br>**Zubehör aus dem Inventar wählen** | <a href="docs/screenshots/de/accessory-inventory.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-inventory.png"><img src="docs/screenshots/de/accessory-inventory.png" alt="Lager: Zubehör-Inventar mit Lagerort und Kauflink"></picture></a><br>**Lager: Zubehör-Inventar mit Lagerort und Kauflink** |
 | <a href="docs/screenshots/de/orders.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/orders.png"><img src="docs/screenshots/de/orders.png" alt="Aufträge: offen, in Arbeit, fertig"></picture></a><br>**Aufträge: offen, in Arbeit, fertig** | <a href="docs/screenshots/de/order-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-detail.png"><img src="docs/screenshots/de/order-detail.png" alt="Ein Auftrag: Positionen, Drucke, Abrechnung"></picture></a><br>**Ein Auftrag: Positionen, Drucke, Abrechnung** |
 | <a href="docs/screenshots/de/order-plates.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-plates.png"><img src="docs/screenshots/de/order-plates.png" alt="Platten pro Satz: Auswahl, aus Vorrat"></picture></a><br>**Platten pro Satz: Auswahl, aus Vorrat** | <a href="docs/screenshots/de/order-shared.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/order-shared.png"><img src="docs/screenshots/de/order-shared.png" alt="Gemeinsames Teil: Vorschlag aus Vorrat mit Farbabgleich"></picture></a><br>**Gemeinsames Teil: Vorschlag aus Vorrat mit Farbabgleich** |
-| <a href="docs/screenshots/de/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/hints.png"><img src="docs/screenshots/de/hints.png" alt="Zu erledigen: jeder neue Druck mit allen Fragen auf einer Karte"></picture></a><br>**Zu erledigen: jeder neue Druck mit allen Fragen auf einer Karte** | <a href="docs/screenshots/de/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/models.png"><img src="docs/screenshots/de/models.png" alt="Modelle: Projektkarte mit Teilen, Favoriten, Designzeit"></picture></a><br>**Modelle: Projektkarte mit Teilen, Favoriten, Designzeit** |
+| <a href="docs/screenshots/de/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/hints.png"><img src="docs/screenshots/de/hints.png" alt="Zu erledigen: jeder neue Druck mit allen Fragen auf einer Karte"></picture></a><br>**Zu erledigen: jeder neue Druck mit allen Fragen auf einer Karte** | <a href="docs/screenshots/de/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/models.png"><img src="docs/screenshots/de/models.png" alt="Modelle: Auftragskarte mit Teilen, Favoriten, Designzeit"></picture></a><br>**Modelle: Auftragskarte mit Teilen, Favoriten, Designzeit** |
 | <a href="docs/screenshots/de/locations.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/locations.png"><img src="docs/screenshots/de/locations.png" alt="Lager: Lagerorte für Zubehör und Drucke"></picture></a><br>**Lager: Lagerorte für Zubehör und Drucke** | <a href="docs/screenshots/de/location.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/location.png"><img src="docs/screenshots/de/location.png" alt="Ein Lagerort: alles, was dort liegt"></picture></a><br>**Ein Lagerort: alles, was dort liegt** |
 | <a href="docs/screenshots/de/accessory-item.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/accessory-item.png"><img src="docs/screenshots/de/accessory-item.png" alt="Ein Zubehör mit Foto, Bestand und fester Kennung"></picture></a><br>**Ein Zubehör mit Foto, Bestand und fester Kennung** | |
 | <a href="docs/screenshots/de/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/pay-all.png"><img src="docs/screenshots/de/pay-all.png" alt="Zahlung für alle: ein Betrag für mehrere offene Posten"></picture></a><br>**Zahlung für alle: ein Betrag für mehrere offene Posten** | <a href="docs/screenshots/de/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/de-dark/calc.png"><img src="docs/screenshots/de/calc.png" alt="Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich"></picture></a><br>**Kosten vorab kalkulieren: MakerWorld-Link, Druckervergleich** |
@@ -1492,17 +1488,17 @@ Sonderfälle:
 - **Fehldruck**: Kasten oben in der Übersicht mit Ursache als Kacheln, Umschalter Nichts / Anteilig / Voll (anteilig in %
   oder €), Notiz (direkt im Kasten bearbeitbar, bei „Sonstiges“ ohne Notiz gleich offen), Fotos und Nachdruck. „Kundenwunsch geändert“ zählt nicht gegen die Erfolgsquote. In der Liste filtert
   „Status“ nach Fehldrucken und nach Ursache.
-- **Projekt**: in der Mehrfachauswahl „📦 Projekt bilden“ (neues Projekt oder zu einem bestehenden hinzufügen; ausgewählte
-  Projekte werden zusammengelegt). Ein Projekt hat genau einen Kunden, der für alle seine Drucke gilt. Kosten sind die Summe
+- **Abrechnungszeile (intern „Projekt“, in der Oberfläche „Auftrag“)**: in der Mehrfachauswahl „📦 Auftrag bilden“ (neuer
+  Auftrag oder zu einem bestehenden hinzufügen; ausgewählte werden zusammengelegt). Ein Projekt hat genau einen Kunden, der für alle seine Drucke gilt. Kosten sind die Summe
   der Drucke; der Preisvorschlag lässt unberechnete Fehldrucke weg, anteilig berechnete zählen anteilig. Zahlungen der Drucke
   wandern beim Zusammenfassen ins Projekt, beim Auflösen an den ersten Druck. Ein Nachdruck zu einem Fehldruck im Projekt
   kommt automatisch mit hinein. Die Druckseite zeigt den Anteil am Projekt, Kunde und Abrechnung ändert man am Projekt.
-  Statistik, Kalender und Kundenzählung zählen nur die Drucke, nie das Projekt; die CSV hat eine Spalte „Gehört zu Projekt“.
+  Statistik, Kalender und Kundenzählung zählen nur die Drucke, nie das Projekt; die CSV hat eine Spalte „Gehört zu Auftrag“.
   „＋ Druck hinzufügen“ auf der Projektseite ist eine Suchliste (bis 300 Drucke, Suche findet auch „Fehldruck“ und die
   Ursache), Fehldrucke mit roter Pille. Auch die Nachdruck-Auswahl im Fehldruck-Kasten markiert spätere Fehldrucke mit „⚠“.
 - **Aufteilen & Vorrat**: „✂ Aufteilen“ im Kopf eines Drucks mit mehr als einem Stück (bei Projekten immer). Im Fenster pro Kunde
   die Stückzahl (−/+), „＋ Kunde hinzufügen“ nutzt die Schnellauswahl, der Vorrat rechnet sich live aus. Jeder Anteil ist ein
-  eigener Eintrag mit anteiligen Kosten, eigener Projekt-ID, Preis, Zahlungen, Übergaben und Bon; „Abrechnung →“ öffnet ihn.
+  eigener Eintrag mit anteiligen Kosten, eigener PL-Nummer, Preis, Zahlungen, Übergaben und Bon; „Abrechnung →“ öffnet ihn.
   Beim ersten Aufteilen bekommt der Anteil des bisherigen Kunden dessen Zahlungen, Übergaben und Endpreis (anteilig).
   „Aufteilung aufheben“ macht alles rückgängig. Ausbuchungen ohne Kunde lassen sich mit × zurück in den Vorrat legen.
   Bei Projekten zählt ein Satz alle Drucke einmal (Stück des Drucks ÷ Sätze); wird ein Einzelteil abgegeben, zeigt der Vorrat
@@ -1515,7 +1511,7 @@ Sonderfälle:
   taucht nichts unter „Verschenkt“ auf; der Kunde steht unter „Kunden“ mit dem Schild „Keine Abrechnung“ statt offener Beträge.
 - **Teilen** („📤 Teilen“): Bild für Kunden, Bild intern, PDF, Etikett. Am Handy über das Teilen-Menü des Systems, am PC als Download.
   Das Häkchen „Bezahlt/Übergeben mit drauf“ lässt den Zahlungsstand weg. Im Diskret-Modus nur das Kundenbild.
-- **Projekt-ID** wie `PL-7K3Q` auf Liste, Detailseite, Bon, PDF und im Dateinamen; Enter auf einer ID in der Suche öffnet den Druck.
+- **PL-Nummer** wie `PL-7K3Q` auf Liste, Detailseite, Bon, PDF und im Dateinamen; Enter auf einer ID in der Suche öffnet den Druck.
 - **Diskret-Modus** (Auge oben rechts): verwischt Kosten, Margen und Statistik; Endpreis bzw. Kundenpreis und Zahlungsstatus bleiben sichtbar.
 - **Eigene Fotos** werden gedreht (EXIF) und auf höchstens 2560 px verkleinert.
 - **Layout**: Seiten höchstens 1440 px breit, Formulare (Einstellungen, Bearbeiten, Papierkorb) 960 px. Eingabefelder sind
