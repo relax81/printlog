@@ -1,6 +1,6 @@
 {
- "number": 128,
- "commit": "fd1eb7c",
- "date": 1797136163,
- "subject": "Recognize running prints early, inherit links from the model, allow detaching a wrong model (#128)"
+ "number": 129,
+ "commit": "d792fbc",
+ "date": 1797136729,
+ "subject": "Move \"Not this model\" into a menu on the model badge with a confirmation step (#129)"
 }
