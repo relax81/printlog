@@ -143,6 +143,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   archive: photos, QR codes for the project link (MakerWorld, Printables …) and for printlog, key figures, a table of the
   plates/parts with average time, grams and cost and, below each part, its prints (date, PL number, failed ones in red), and
   the note. The printlog QR code opens wherever printlog is reachable (*Address for QR codes* in the settings).
+- **Share an order** – the order page has the same **📤 Share** button as a print: once billed it offers the customer and
+  internal receipt image and the label of the billed project, and always the report in its four variants (on a phone via
+  the share sheet, otherwise as a download). *Print again* and *Delete* sit behind **⋯**. A billed project shows a
+  **📋 order** chip that leads back to its order.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -867,6 +871,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   und zu printlog, Kennzahlen, eine Tabelle der Platten/Teile mit Ø Zeit, Gramm und Kosten und unter jedem Teil seine
   Drucke (Datum, PL-Nummer, Fehldrucke rot) sowie die Notiz. Der printlog-QR-Code öffnet überall dort, wo printlog
   erreichbar ist (*Adresse für QR-Codes* in den Einstellungen).
+- **Auftrag teilen** – die Auftragsseite hat denselben Knopf **📤 Teilen** wie ein Druck: nach der Abrechnung mit Bon für
+  Kunden, Bon intern und Etikett des abgerechneten Projekts, immer mit dem Bericht in seinen vier Varianten (am Handy über
+  das Teilen-Menü, sonst als Download). *Nochmal drucken* und *Löschen* liegen hinter **⋯**. Ein abgerechnetes Projekt
+  zeigt einen Chip **📋 Auftrag**, der zurück zu seinem Auftrag führt.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)
