@@ -1,6 +1,6 @@
 {
- "number": 127,
- "commit": "ba76b27",
- "date": 1797135037,
- "subject": "Create an order from a running or finished print (#127)"
+ "number": 128,
+ "commit": "fd1eb7c",
+ "date": 1797136163,
+ "subject": "Recognize running prints early, inherit links from the model, allow detaching a wrong model (#128)"
 }
