@@ -41,7 +41,7 @@ from . import storage as lg
 from .costing import compute, guess_type, parse_materials, recompute_all
 from .db import Store, code_label
 from .defects import DEFECTS, partial
-from .export import bon_logo, bon_png, collect, file_name, label_png, receipt_png, report_pdf
+from .export import bon_logo, bon_png, collect, file_name, label_png, receipt_png
 from .i18n import LANG, LANGS, is_en, resolve, t
 from .media import save_logo, clean_local_path, fetch_title, shrink_photo, title_from_url
 from .pages import (
@@ -348,9 +348,24 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPNotFound(text=t("Auftrag nicht gefunden"))
         base = _qr.base_url(store.settings(), request)
         d = _report.order_data(store, o, image_dir, base, prices=request.query.get("prices") != "0",
-                               raw=request.query.get("costs") == "raw", both=request.query.get("costs") == "both")
+                               raw=request.query.get("costs") == "raw", both=request.query.get("costs") == "both",
+                               status=request.query.get("status") != "0")
         body = await in_thread(_report.render, d, bon_logo(store, image_dir))
         return _pdf_response(request, body, d["file"])
+
+    @routes.get("/export/job/{jid:\\d+}.pdf")
+    async def export_job_report(request: web.Request) -> web.Response:
+        """Bericht eines Drucks oder Projekts als PDF (gleiche Vorlage wie beim Auftrag, mit Kosten, Preisen, Zahlungen);
+        ?prices=0 ohne Preise, ?costs=raw|both, ?status=0 ohne Zahlungen und Übergaben."""
+        job = store.get(int(request.match_info["jid"]))
+        if not job:
+            raise web.HTTPNotFound(text=t("Druck nicht gefunden"))
+        base = _qr.base_url(store.settings(), request)
+        d = _report.job_data(store, job, image_dir, base, prices=request.query.get("prices") != "0",
+                             raw=request.query.get("costs") == "raw", both=request.query.get("costs") == "both",
+                             status=request.query.get("status") != "0")
+        body = await in_thread(_report.render, d, bon_logo(store, image_dir))
+        return _pdf_response(request, body, file_name(job, "bericht", "pdf"))
 
     @routes.get("/export/model/{mid:\\d+}.pdf")
     async def export_model_report(request: web.Request) -> web.Response:
@@ -391,9 +406,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 data["qr_url"] = url
             body = await in_thread(bon_png, data, variant)
             ctype, name = "image/png", file_name(job, variant, "png")
-        elif kind == "kosten.pdf":
-            body = await in_thread(report_pdf, data)
-            ctype, name = "application/pdf", file_name(job, "kosten", "pdf")
+        elif kind == "kosten.pdf":  # früheres Kosten-PDF: steckt jetzt im Bericht
+            q = "&".join(f"{k}={v}" for k, v in request.query.items() if k in ("status", "dl"))
+            raise web.HTTPFound(f"../job/{job['id']}.pdf" + (f"?{q}" if q else ""))
         else:
             raise web.HTTPNotFound()
         disp = "attachment" if request.query.get("dl") else "inline"

@@ -1,9 +1,11 @@
-"""Bericht als PDF zum Archivieren – für einen Auftrag oder ein Modell, mit derselben Vorlage.
+"""Bericht als PDF zum Archivieren – für einen Auftrag, einen Druck/ein Projekt oder ein Modell, mit derselben Vorlage.
 
 Inhalt: Kopf (Titel, Kunde, Datum), bis zu drei Fotos (dieselben wie auf Auftrags- und Modellseite, siehe
 app/gallery.py), QR-Codes zum Projektlink (MakerWorld, Printables …) und zu printlog, Kennzahlen, eine Tabelle der
 Platten/Teile mit echten Werten (Ø pro Druck) und darunter klein den Drucken je Platte (Datum, PL-Nummer, Fehldrucke rot),
-Notiz. Preise und Kosten lassen sich weglassen (``prices=False``). Der printlog-QR öffnet nur dort, wo printlog
+Notiz. Mit Preisen kommen darunter Kosten (Strom, Filament, Drucker, Zubehör, Arbeit), Preise mit Margen, Endpreis und
+Rabatt sowie Zahlungen und Übergaben – das frühere Kosten-PDF steckt damit hier drin. Preise und Kosten lassen sich
+weglassen (``prices=False``), Zahlungen und Übergaben mit ``status=False``. Der printlog-QR öffnet nur dort, wo printlog
 erreichbar ist (Einstellung „Adresse für QR-Codes“).
 """
 
@@ -76,7 +78,7 @@ def _colors(j: dict[str, Any] | None) -> list[str]:
 
 
 def order_data(store: Store, o: dict[str, Any], image_dir: Path, base: str, prices: bool = True,
-               raw: bool = False, both: bool = False) -> dict[str, Any]:
+               raw: bool = False, both: bool = False, status: bool = True) -> dict[str, Any]:
     """``raw``: Kosten als Rohkosten (Filament + Strom) statt Selbstkosten inkl. Drucker (wie der Umschalter an den Platten);
     ``both``: beide Beträge nebeneinander."""
     from . import calc as _calc
@@ -155,6 +157,15 @@ def order_data(store: Store, o: dict[str, Any], image_dir: Path, base: str, pric
         price = amount_due(o["billed"])
     if o.get("gift"):
         price = None
+    secs: list[dict[str, Any]] = []
+    if prices:  # nach der Abrechnung die Abrechnung des Projekts/Drucks, vorher Kosten und Margen der Drucke
+        b = o.get("billed") if o.get("state") in ("billed", "archived") else None
+        if b:
+            from .export import collect
+            bk = store.children([b["id"]]).get(b["id"], []) if b.get("kind") == "project" else []
+            secs = money_sections(store, collect(store, b, image_dir, status=status), bk)
+        else:
+            secs = order_sections(store, o, a)
     meta = [o.get("customer_name") or t("ohne Kunde")]
     if any(i.get("pl") for i in o["items"]):
         meta.append(tn(est["qty"], "{n} Satz", "{n} Sätze"))
@@ -184,7 +195,163 @@ def order_data(store: Store, o: dict[str, Any], image_dir: Path, base: str, pric
             "links": _links([i.get("url") for i in o["items"]] + [j.get("project_url") for j in all_jobs],
                             [i["label"] for i in o["items"]], f"{base}order?id={o['id']}", t("Auftrag mit allen Drucken und Fotos")),
             "tiles": tiles, "rows": rows, "sums": sums, "prices": prices, "money": money if prices else [], "note": o.get("note") or "",
-            "file": f"printlog_{_slug(o.get('title') or 'auftrag')}.pdf"}
+            "sections": secs, "file": f"printlog_{_slug(o.get('title') or 'auftrag')}.pdf"}
+
+
+# ---- Geld-Abschnitte (Kosten, Preise, Zahlungen, Übergaben) --------------------------------
+# Jede Zeile: (Posten, Grundlage, Betrag, Stil) mit Stil "" | "sum" | "bad" | "acc".
+
+def _eur(v: float | None) -> str:
+    return fmt_num(v, 2, "€") if v is not None else "–"
+
+
+def money_sections(store: Store, c: dict[str, Any], kids: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Abschnitte aus ``export.collect`` eines Drucks/Projekts (bzw. des abgerechneten Projekts eines Auftrags)."""
+    job = c["job"]
+    kids = kids or []
+    qty = c["qty"]
+    out: list[dict[str, Any]] = []
+    # Kosten
+    extras = (job.get("cost_extras") or 0) + sum(k.get("cost_extras") or 0 for k in kids)
+    rows = [(t("Strom"), fmt_num(job.get("kwh"), 3, "kWh") if job.get("kwh") is not None else t("kein Zählerstand"), _eur(job.get("cost")), ""),
+            (t("Filament"), fmt_num(c["grams"], 1, "g") if c["grams"] is not None else "", _eur(job.get("cost_filament")), ""),
+            (t("Drucker"), t("Abschreibung + Wartung"), _eur(job.get("cost_printer")), "")]
+    if extras > 0.004:
+        names = ", ".join(n for n, _ in c["extras"][:6])
+        rows.append((t("Zubehör"), names or t("Ringe, Magnete, Posten …"), _eur(extras), ""))
+    for name, sub, v in c["work_rows"]:
+        rows.append((name, sub, _eur(v), ""))
+    per = t("{v} pro Stück bei {q} Stück", v=_eur(c["cost"] / qty), q=qty) if qty > 1 and c["cost"] is not None else ""
+    rows.append((t("Selbstkosten"), per, _eur(c["cost"]), "sum"))
+    raw = (job.get("cost") or 0) + (job.get("cost_filament") or 0)
+    rows.append((t("Rohkosten"), t("nur Filament + Strom"), _eur(raw), ""))
+    if c["pbase"] is not None and job.get("cost_total") is not None and abs(c["pbase"] - job["cost_total"]) > 0.004:
+        rows.append((t("Basis für Preise"), t("ohne unberechnete Fehldrucke"), _eur(c["pbase"]), ""))
+    out.append({"title": t("Kosten"), "rows": rows})
+    # Preise
+    rows = []
+    for pr in c["prices"]:
+        sub = f'+{fmt_num(pr["pct"], 0)} %' + (" · " + t("inkl. Arbeit") if pr["work"] and c["work"] else "")
+        rows.append((pr["name"], sub, _eur(pr["price"]), ""))
+    if job.get("final_price") is not None:
+        rows.append((t("Endpreis"), t("fest vereinbart"), _eur(job["final_price"]), ""))
+    if c["discount"]:
+        rows.append((t("Rabatt"), t("einmalig"), "−" + _eur(c["discount"]), ""))
+    if c["gift"]:
+        rows.append((t("Geschenkt"), t("Wert {v}", v=_eur(c["due_calc"])), _eur(0), "sum"))
+    elif c["nobill"]:
+        rows.append((t("Keine Abrechnung"), t("Eigenbedarf"), "–", "sum"))
+    elif c["due"] is not None:
+        rows.append((t("Zu zahlen"), c["due_src"], _eur(c["due"]), "sum"))
+    if c["profit"] is not None:
+        pct = t("{p} % auf die Kosten", p=fmt_num(c["profit"] / c["cost"] * 100, 0)) if c["cost"] else ""
+        rows.append((t("Gewinn"), pct, _eur(c["profit"]), "acc" if c["profit"] >= 0 else "bad"))
+    if rows:
+        out.append({"title": t("Preise"), "rows": rows})
+    # Zahlungen und Übergaben (nur mit Zahlungsstand)
+    if c["payable"]:
+        rows = [(fmt_date(p["ts"], "date"), p.get("note") or "", _eur(p["amount"]), "") for p in c["payments"]]
+        if not rows:
+            rows.append(("–", t("noch keine Zahlung"), "", ""))
+        rows.append((t("Bezahlt"), t("von {v}", v=_eur(c["due"])), _eur(c["paid"]), "sum"))
+        if c["open"] > 0.004:
+            rows.append((t("Offen"), "", _eur(c["open"]), "bad"))
+        out.append({"title": t("Zahlungen"), "rows": rows})
+    if c["show_handover"]:
+        rows = [(fmt_date(h["ts"], "date"), h.get("note") or "", t("{q} Stk.", q=h["qty"]), "") for h in c["handovers"]]
+        if not rows:
+            rows.append(("–", t("noch nichts übergeben"), "", ""))
+        d = c["delivered"]
+        rows.append((t("Übergeben"), t("alles übergeben") if d >= qty else t("noch {k} offen", k=qty - d),
+                     t("{d} von {n}", d=d, n=qty), "sum"))
+        out.append({"title": t("Übergaben"), "rows": rows})
+    return out
+
+
+def order_sections(store: Store, o: dict[str, Any], a: dict[str, Any]) -> list[dict[str, Any]]:
+    """Vor der Abrechnung: Kosten aus den zugeordneten Drucken (wie „Kosten im Detail“) und Preise mit den Margen."""
+    from . import extras as _extras
+    from .pages import margins
+
+    out: list[dict[str, Any]] = []
+    if a["n"]:
+        rows = [(t("Strom"), fmt_num(a["kwh"], 3, "kWh") if a["has_kwh"] else t("kein Zählerstand"), _eur(a["power"]), ""),
+                (t("Filament"), fmt_num(a["grams"], 1, "g"), _eur(a["filament"]), ""),
+                (t("Drucker"), t("Abschreibung + Wartung"), _eur(a["printer"]), "")]
+        if a["extras"] > 0.004:
+            rows.append((t("Zubehör"), t("Ringe, Magnete, Posten …"), _eur(a["extras"]), ""))
+        if a["work"] > 0.004:
+            rows.append((t("Arbeit"), t("Arbeit und Design zum Stundensatz"), _eur(a["work"]), ""))
+        rows.append((t("Selbstkosten"), "", _eur(a["total"]), "sum"))
+        rows.append((t("Rohkosten"), t("nur Filament + Strom"), _eur(a["raw"]), ""))
+        out.append({"title": t("Kosten"), "rows": rows})
+        if not (o.get("customer_nobill") and not o.get("gift")):
+            if o.get("customer_margin"):
+                mg = [(t("Kundenmarge"), o["customer_margin"], bool(o.get("customer_work")))]
+            else:
+                mg = [(m[0], m[1], m.work) for m in margins(store)]
+            rows = [(name, f'+{fmt_num(pct, 0)} % · ' + t("auf die Kosten bisher"), _eur(_extras.sell_price(a["base"], a["work"], pct, wo)), "")
+                    for name, pct, wo in mg]
+            if o.get("agreed_price") is not None:
+                rows.append((t("Vereinbarter Preis"), "", _eur(o["agreed_price"]), "sum"))
+            if rows:
+                out.append({"title": t("Preise"), "rows": rows})
+    return out
+
+
+# ---- Daten: Druck oder Projekt ----------------------------------------------------------
+
+def job_data(store: Store, job: dict[str, Any], image_dir: Path, base: str, prices: bool = True,
+             raw: bool = False, both: bool = False, status: bool = True) -> dict[str, Any]:
+    """Bericht eines einzelnen Drucks oder eines Projekts: dieselbe Vorlage wie beim Auftrag, die Drucke als Zeilen."""
+    from .export import collect
+
+    names = printer_names(store)
+    project = job.get("kind") == "project"
+    kids = store.children([job["id"]]).get(job["id"], []) if project else []
+    js = kids or [job]
+    money = ["raw", "cost"] if both else ["raw"] if raw else ["cost"]
+    rows = []
+    for j in js:
+        bad = bool(j.get("is_scrap"))
+        st = (t("läuft") if j.get("state") != "done" else t("Fehldruck") if bad else
+              t("teilweise") if partial(j) else t("fertig"))
+        rows.append({"nr": "", "name": j.get("task_name") or t("Druck"), "group": "",
+                     "printers": [names.get(j["printer"], j.get("printer_name") or j["printer"])] if j.get("printer") else [],
+                     "colors": _colors(j), "min": _dur_min(j), "g": _grams(j), "cost": _full_cost(j), "raw": _raw_cost(j),
+                     "est": False, "state": st, "ok": j.get("state") == "done" and not bad and not partial(j),
+                     "prints": [_job_ref(j)], "thumb": image_dir / j["image"] if j.get("image") else None})
+    c = collect(store, job, image_dir, status=status)
+    hours = sum((_dur_min(j) or 0) for j in js) / 60
+    n_fail = sum(1 for j in js if j.get("is_scrap") or partial(j))
+    tiles = [(t("Drucke"), str(len(js)) + (" · " + tn(n_fail, "{n} Fehldruck", "{n} Fehldrucke") if n_fail else "")),
+             (t("Druckzeit"), fmt_hours(hours) if hours else "–"),
+             (t("Filament"), fmt_num(c["grams"], 0, "g") if c["grams"] else "–")]
+    if prices:
+        pv = "🎁" if c["gift"] else _eur(c["due"])
+        r_ = (job.get("cost") or 0) + (job.get("cost_filament") or 0)
+        if both:
+            tiles += [(t("Rohkosten · Kosten"), f'{_eur(r_)} · {_eur(c["cost"])}'), (t("Preis"), pv)]
+        else:
+            tiles.append((t("Rohkosten · Preis") if raw else t("Kosten · Preis"), f'{_eur(r_) if raw else _eur(c["cost"])} · {pv}'))
+    meta = [c["customer"] or t("ohne Kunde"), tn(c["qty"], "{n} Stück", "{n} Stück")]
+    if job.get("start_ts"):
+        meta.append(fmt_date(job.get("end_ts") or job["start_ts"], "date"))
+    sums = None
+    if len(js) > 1:
+        sums = {"label": tn(len(js), "Gesamt ({n} Druck)", "Gesamt ({n} Drucke)"), "min": hours * 60, "g": c["grams"],
+                "cost": c["cost"], "raw": (job.get("cost") or 0) + (job.get("cost_filament") or 0)}
+    code = code_label(job.get("code")) or ""
+    app_url = _qr.link(base, code) if code else f"{base}job?id={job['id']}"
+    return {"kind": t("Projektbericht") if project else t("Druckbericht"), "ref": code or t("Nr. {id}", id=job["id"]),
+            "date": fmt_date(job.get("start_ts") or datetime.now().timestamp(), "date"),
+            "title": job.get("task_name") or t("Druck"), "meta": " · ".join(meta),
+            "photos": _photo_paths(store, [job["id"]] + [k["id"] for k in kids], image_dir, [j.get("image") for j in js]),
+            "links": _links([job.get("project_url")] + [k.get("project_url") for k in kids],
+                            [job.get("project_title") or job.get("task_name") or ""], app_url, t("Druck mit Fotos und Abrechnung")),
+            "tiles": tiles, "rows": rows, "sums": sums, "prices": prices, "money": money if prices else [],
+            "sections": money_sections(store, c, kids) if prices else [], "note": job.get("job_note") or "",
+            "row_title": t("Drucke"), "avg": False, "file": f"printlog_{_slug(job.get('task_name') or 'druck')}.pdf"}
 
 
 # ---- Daten: Modell ----------------------------------------------------------------------
@@ -301,7 +468,7 @@ def render(d: dict[str, Any], logo: Path | None = None) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     from xml.sax.saxutils import escape
 
     from .export import _pdf_fonts
@@ -421,10 +588,15 @@ def render(d: dict[str, Any], logo: Path | None = None) -> bytes:
 
     # Platten / Teile mit den Drucken darunter
     money = d.get("money") or []  # Spalten: Rohkosten und/oder Kosten inkl. Drucker
-    story.append(P(t("Platten / Teile"), h))
+    story.append(P(d.get("row_title") or t("Platten / Teile"), h))
     thumbs = any(r.get("thumb") and Path(r["thumb"]).is_file() for r in d["rows"])
-    mlab = {"raw": t("Ø Rohkosten"), "cost": t("Ø Kosten")}
-    hdr = ["", t("Teil"), t("Drucker"), t("Ø Zeit"), t("Ø Gramm")] + [mlab[k] for k in money] + [t("Stand")]
+    avg = d.get("avg", True)  # Auftrag/Modell: Ø pro Druck je Platte; Druck/Projekt: eine Zeile je Druck
+    if avg:
+        mlab = {"raw": t("Ø Rohkosten"), "cost": t("Ø Kosten")}
+        hdr = ["", t("Teil"), t("Drucker"), t("Ø Zeit"), t("Ø Gramm")] + [mlab[k] for k in money] + [t("Stand")]
+    else:
+        mlab = {"raw": t("Rohkosten"), "cost": t("Kosten")}
+        hdr = ["", t("Druck"), t("Drucker"), t("Zeit"), t("Gramm")] + [mlab[k] for k in money] + [t("Stand")]
     widths = ([12 * mm, None, 26 * mm if len(money) < 2 else 22 * mm, 17 * mm, 17 * mm]
               + [(24 if k == "raw" else 19) * mm for k in money] + [20 * mm if len(money) < 2 else 17 * mm])
     fixed = sum(w for w in widths if w)
@@ -474,10 +646,26 @@ def render(d: dict[str, Any], logo: Path | None = None) -> bytes:
     tbl = Table(data, colWidths=widths, repeatRows=1)
     tbl.setStyle(TableStyle(styles))
     story.append(tbl)
-    if d.get("sums"):
+    if d.get("sums") and avg:
         story.append(P(t("Ø = Durchschnitt pro Druck dieser Platte. Gesamt = alle Drucke zusammen, auch Fehldrucke."), small))
     if "raw" in money:
         story.append(P(t("Rohkosten = nur Filament und Strom, ohne Druckerkosten, Zubehör und Arbeit."), small))
+
+    # Kosten, Preise, Zahlungen, Übergaben (früher eigenes Kosten-PDF)
+    for sec in d.get("sections") or []:
+        rows_ = []
+        sst = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+               ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
+        for k, (a_, b_, v_, st_) in enumerate(sec["rows"]):
+            col = "#c0392b" if st_ == "bad" else "#2c7a4b" if st_ == "acc" else "#24211d"
+            lab = f'<b>{escape(str(a_))}</b>' if st_ else escape(str(a_))
+            rows_.append([Paragraph(f'<font color="{col}">{lab}</font>', body), P(b_, mut),
+                          Paragraph(f'<font color="{col}">{"<b>" if st_ else ""}{escape(str(v_))}{"</b>" if st_ else ""}</font>', right)])
+            sst.append(("LINEABOVE", (0, k), (-1, k), 0.9 if st_ == "sum" else 0.4, ink if st_ == "sum" else line) if k else
+                       ("LINEABOVE", (0, k), (-1, k), 0, colors.white))
+        tb = Table(rows_, colWidths=[44 * mm, W - 74 * mm, 30 * mm])
+        tb.setStyle(TableStyle(sst))
+        story.append(KeepTogether([P(sec["title"], h), tb]))
 
     if d.get("note"):
         story.append(P(t("Notiz"), h))

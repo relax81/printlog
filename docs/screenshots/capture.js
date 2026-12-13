@@ -162,9 +162,12 @@ const hdr = { 'Accept-Language': lang };
     await q.screenshot({ path: `${out}/${n}.png` });
   }
   // receipts
-  for (const k of ['bon-kunde.png', 'bon-intern.png', 'kosten.pdf']) {
+  for (const k of ['bon-kunde.png', 'bon-intern.png']) {
     const r = await ctx.request.get(base + `export/${job}/${k}`, { headers: hdr });
     require('fs').writeFileSync(`${out}/raw-${k}`, await r.body());
   }
+  // PDF = Bericht des Drucks (früher eigenes Kosten-PDF)
+  const rp = await ctx.request.get(base + `export/job/${job}.pdf`, { headers: hdr });
+  require('fs').writeFileSync(`${out}/raw-kosten.pdf`, await rp.body());
   await b.close();
 })();
