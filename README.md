@@ -292,6 +292,9 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   kept files that never make it into an order are removed after a day. They live under `/data/slicer` and are not part of
   the ZIP backup. The item remembers the file name, so prints of that file are matched to it even if the print job is named
   differently.
+  While such a print is **running**, its page shows the estimate for its plate instead of empty tiles: total, power,
+  filament and printer cost plus the sale prices, each marked with **≈** and a dashed frame, calculated with the printer
+  it actually runs on. When the print ends, the real costs replace it.
 - **To do** – one place for everything printlog wants to know from you. The 🔔 bell at the top and the bar above the print
   list (*N to do · new prints · more questions*) show the same number and open the same page: on top one **Just printed**
   card per new print with *all* questions about it (including *Reprint?* and *What is on this plate?*), below that
@@ -1063,6 +1066,9 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Auftrag übernommen werden, verschwinden nach einem Tag. Sie liegen unter `/data/slicer` und sind nicht Teil der
   ZIP-Sicherung. Die Position merkt sich den Dateinamen, Drucke dieser Datei werden ihr also auch dann zugeordnet, wenn der
   Druckauftrag anders heißt.
+  Solange so ein Druck **läuft**, zeigt seine Seite statt leerer Kacheln die Schätzung für seine Platte: Gesamtkosten,
+  Strom, Filament und Drucker sowie die Verkaufspreise, jeweils mit **≈** und gestricheltem Rahmen, gerechnet mit dem
+  Drucker, auf dem er wirklich läuft. Am Druckende stehen dort die echten Kosten.
 - **Zu erledigen** – ein Ort für alles, was printlog von dir wissen will. Die 🔔 Glocke oben und die Leiste über der Druckliste
   (*N zu erledigen · neue Drucke · weitere Fragen*) zeigen dieselbe Zahl und öffnen dieselbe Seite: oben pro neuem Druck eine
   Karte **Neu gedruckt** mit *allen* Fragen zu ihm (auch *Nachdruck?* und *Was ist auf dieser Platte?*), darunter **Weitere
