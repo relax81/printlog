@@ -177,6 +177,10 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   tap, plus *Assign an existing print …* for the search; a print's page has *📋 To order …* with the open orders, items
   and plates. A print of a single part keeps the item's name and plates: a free-text item with several plates only takes
   over a model from a print of its own slicer file or a model of the same name.
+  Started printing before setting up the order? *📋 To order …* → **＋ New order from this print** (also while it is
+  still running) creates an order with one item from the print – model or name, customer, project link and slicer file –
+  and assigns the print right away, on its plate if the model has several. Without open orders the button reads
+  *📋 New order*; the *Just printed* card has the same choice under *Order / project*.
   Below the figures, **Cost details** (folded, hidden in discreet mode) lists what the assigned prints cost so far:
   electricity, filament, printer (depreciation + maintenance), accessories and work, how much went into failed prints and
   the raw costs (filament + electricity, plus accessories and per set or piece, if raw costs are shown), next to the prices
@@ -922,6 +926,10 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   Drucke ohne Auftrag (zuerst die, deren Name zur Platte passt) zum direkten Antippen, dazu *Vorhandenen Druck zuordnen …*
   für die Suche; auf der Seite eines Drucks gibt es *📋 Zu Auftrag …* mit offenen Aufträgen, Positionen und Platten. Ein
   einzeln gedrucktes Teil ändert Name und Platten der Position nicht: Eine Freitext-Position mit mehreren Platten übernimmt
+  Druck schon gestartet, bevor der Auftrag angelegt war? *📋 Zu Auftrag …* → **＋ Neuer Auftrag aus diesem Druck** (auch
+  während er noch läuft) legt einen Auftrag mit einer Position aus dem Druck an – Modell bzw. Name, Kunde, Projektlink und
+  Slicer-Datei – und ordnet den Druck gleich zu, bei Modellen mit mehreren Platten auf seine Platte. Ohne offene Aufträge
+  heißt der Knopf *📋 Neuer Auftrag*; die Karte *Neu gedruckt* bietet dasselbe unter *Auftrag / Projekt*.
   Unter den Kennzahlen zeigt **Kosten im Detail** (eingeklappt, im Diskret-Modus ausgeblendet), was die zugeordneten
   Drucke bisher gekostet haben: Strom, Filament, Drucker (Abschreibung + Wartung), Zubehör und Arbeit, was davon auf
   Fehldrucke entfällt und die Rohkosten (Filament + Strom, mit Zubehör und pro Satz bzw. Stück, wenn Rohkosten angezeigt

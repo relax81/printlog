@@ -1426,6 +1426,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             _form_calc(iid, form)
         raise web.HTTPSeeOther(f"order?id={oid}")
 
+    @routes.post("/orders/from_job")
+    async def order_from_job(request: web.Request) -> web.Response:
+        """„📋 Neuer Auftrag aus diesem Druck“ (Druckseite): Auftrag anlegen, Druck zuordnen, Auftrag öffnen."""
+        form = await request.post()
+        job = str(form.get("job") or "")
+        if not job.isdigit() or not store.get(int(job)):
+            raise web.HTTPBadRequest()
+        oid = od.from_job(store, int(job))
+        raise web.HTTPSeeOther(f"../order?id={oid}" if oid else f"../job?id={job}")
+
     @routes.post("/orders/answer")
     async def order_answer(request: web.Request) -> web.Response:
         """Antwort auf „Für welchen Auftrag?“ (Glocke): item = Position, leer = kein Auftrag."""
