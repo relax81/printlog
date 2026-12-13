@@ -1,6 +1,6 @@
 {
- "number": 141,
- "commit": "c1089b2",
- "date": 1797199523,
- "subject": "Revert text-size-adjust: Samsung Internet shrinks the layout width instead (#141)"
+ "number": 142,
+ "commit": "7b6dfb0",
+ "date": 1797202095,
+ "subject": "Ideas bookmarklet sends page data; fill existing idea by URL (#142)"
 }
