@@ -150,6 +150,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
 - **Order page tabs** – an order has the tabs *Overview* (items, assigned prints, billing step), *Billing*, *Work* and
   *Photos*. Before billing, *Billing* holds the deposit; afterwards the same final price, payment, handover and split boxes as
   the project, and saving there brings you back to the order. *Costs in detail* lives in *Billing* too.
+  After billing, the order shows the same prints and costs as its project (prints added to the project count too, with a
+  timeline), and *Work & accessories* of the project can be edited right on the order.
 - **Orders** – what a customer ordered, from the request to the bill. An order has a customer, a title, an optional due
   date and an **agreed price**, a note, and one or more items: a known model or **free text** for something you have never printed.
   Each item can carry a **project link** (MakerWorld, Printables …); leave the item empty and the page title becomes its name.
@@ -881,6 +883,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
 - **Tabs am Auftrag** – ein Auftrag hat die Tabs *Übersicht* (Positionen, zugeordnete Drucke, Abrechnen), *Abrechnung*,
   *Arbeit* und *Fotos*. Vor der Abrechnung steht unter *Abrechnung* die Anzahlung, danach dieselben Kästen für Endpreis,
   Zahlung, Übergabe und Aufteilung wie am Projekt; nach dem Speichern bleibst du auf dem Auftrag. *Kosten im Detail* liegt ebenfalls dort.
+  Nach der Abrechnung zeigt der Auftrag dieselben Drucke und Kosten wie sein Projekt (auch dort hinzugefügte Drucke, mit
+  Zeitleiste), und *Arbeit & Zubehör* des Projekts lässt sich direkt am Auftrag bearbeiten.
 - **Aufträge** – was ein Kunde bestellt hat, von der Anfrage bis zur Abrechnung. Ein Auftrag hat Kunde, Titel, optional
   „bis“ (Datum), einen **vereinbarten Preis**, eine Notiz sowie eine oder mehrere Positionen: ein bekanntes Modell oder
   **Freitext** für etwas, das du noch nie gedruckt hast. Jede Position kann einen **Projektlink** (MakerWorld, Printables …)

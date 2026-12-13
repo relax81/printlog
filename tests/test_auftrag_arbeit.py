@@ -61,7 +61,9 @@ def test_einmalig_und_abrechnen_uebergibt_ans_projekt() -> None:
     assert round(p["cost_work"], 2) == 20.0
     o = od.order(store, oid)
     assert o["work_moved"] == 1
-    assert "Beim Abrechnen übernommen" in od.page_order(store, o)
+    page = od.page_order(store, o)  # Tab „Arbeit & Zubehör“ zeigt jetzt den Kasten des Projekts, Speichern führt zurück
+    assert "Arbeit des Auftrags steckt schon darin" in page
+    assert f'action="api/jobs/{target}/work?back=order%3Fid%3D{oid}"' in page
     # wieder öffnen und erneut abrechnen: nicht doppelt
     od.reopen(store, oid)
     od.bill(store, oid)

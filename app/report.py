@@ -144,6 +144,7 @@ def order_data(store: Store, o: dict[str, Any], image_dir: Path, base: str, pric
                          "cost": st["cost"] if good else i.get("est_cost"), "raw": sr["cost"] if good else None, "est": not good,
                          "state": f"{i['done']} / {i['qty']}", "ok": i["done"] >= i["qty"],
                          "prints": [_job_ref(j) for j in js], "thumb": image_dir / i["image"] if i.get("image") else None})
+    od.attach_billed(store, o)
     a = od.actual_costs(o)
     all_jobs = [j for i in o["items"] for j in i.get("jobs") or []]
     n_fail = sum(1 for j in all_jobs if j.get("is_scrap") or partial(j))

@@ -51,3 +51,25 @@ def test_back_nur_auftraege() -> None:
     assert web._back(_Req("order?id=7"), 3, "x") == "../../../order?id=7#ab"
     assert web._back(_Req("https://evil.example/"), 3, "x") == "x"
     assert web._back(_Req("order?id=7&a=1"), 2, "y") == "y"
+
+
+def test_kosten_und_drucke_wie_im_projekt() -> None:
+    """Ein Druck, der nur im abgerechneten Projekt steckt, und eigenes Projekt-Zubehör zählen am Auftrag mit."""
+    import time
+
+    store, oid = _setup()
+    target, _ = od.bill(store, oid)
+    extra = store.insert(printer="h2s", task_name="Kabelclip", state="done", status="fertig", start_ts=time.time() - 600,
+                         end_ts=time.time() - 60, cost_total=0.5, filament_g=5.0, quantity=1, created_at=time.time())
+    store.update(extra, project_id=target)
+    store.update(target, cost_extras=1.0)
+    store.refresh_project(target)
+    o = od.order(store, oid)
+    od.attach_billed(store, o)
+    assert [j["id"] for j in o["extra_jobs"]] == [extra]
+    a = od.actual_costs(o)
+    assert round(a["base"], 4) == round(store.get(target)["cost_total"], 4)  # 2 + 2 + 0,5 + 1 Zubehör
+    page = od.page_order(store, od.order(store, oid))
+    assert "Kabelclip" in page and "keiner Position zugeordnet" in page
+    assert 'class="tl"' in page  # Zeitleiste
+    assert "5,50 €" in page  # Kosten bisher = Projekt

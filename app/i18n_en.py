@@ -2301,4 +2301,7 @@ EN: dict[str, str] = {
     'Zahlung und Übergabe': 'Payment and handover',
     'Hier gibt es nichts abzurechnen: ohne Kunde, Eigenbedarf oder Fehldruck.': 'Nothing to bill here: no customer, own use or failed print.',
     'Endpreis, Zahlung und Übergabe gibt es hier, sobald du „Zur Abrechnung“ gewählt hast (Übersicht, unten).': 'Final price, payment and handover appear here once you choose “To billing” (Overview, at the bottom).',
+    'keiner Position zugeordnet': 'not assigned to an item',
+    'Gilt für alles, was über diesen Auftrag abgerechnet wurde.': 'Applies to everything billed through this order.',
+    'Die ⏱ Arbeit des Auftrags steckt schon darin.': 'The order’s ⏱ work is already included.',
 }
