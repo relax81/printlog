@@ -35,7 +35,7 @@ STOCK_SOURCES: list[Callable[[Store], dict[Key, float]]] = []
 
 # Grobe Farbnamen, wenn kein Filamentname bekannt ist (nach Helligkeit/Sättigung/Farbton)
 COLOR_WORDS = (N_("Weiß"), N_("Hellgrau"), N_("Grau"), N_("Dunkelgrau"), N_("Schwarz"), N_("Rot"), N_("Dunkelrot"),
-               N_("Rosa"), N_("Orange"), N_("Braun"), N_("Beige"), N_("Gelb"), N_("Grün"), N_("Dunkelgrün"), N_("Türkis"),
+               N_("Rosa"), N_("Orange"), N_("Braun"), N_("Beige"), N_("Gelb"), N_("Grün"), N_("Dunkelgrün"), N_("Türkis"), N_("Petrol"),
                N_("Blau"), N_("Dunkelblau"), N_("Lila"))
 
 
@@ -75,7 +75,7 @@ def color_word(col: str) -> str:
     if h < 165:
         return "Dunkelgrün" if v < 0.45 else "Grün"
     if h < 200:
-        return "Türkis"
+        return "Petrol" if v < 0.55 else "Türkis"
     if h < 255:
         return "Dunkelblau" if v < 0.45 else "Blau"
     if h < 290:
@@ -192,8 +192,29 @@ def _job_fil(job_materials: Any) -> list[dict[str, Any]]:
         return []
 
 
+def _merge_similar(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ähnliche Töne (gleiches Material + gleiches Farbwort, z. B. zwei Weiß) zu einer Zeile. Spulen = Summe je Ton,
+    weil zwei verschiedene Töne trotzdem zwei Spulen sind; Farbe der Zeile = der meistgebrauchte Ton."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for x in rows:
+        groups.setdefault((x["type"], color_word(x["color"]) if x["color"] else ""), []).append(x)
+    out = []
+    for g in groups.values():
+        if len(g) == 1:
+            out.append({**g[0], "shades": [(g[0]["color"], g[0]["total"])], "parts": [g[0]]})
+            continue
+        g = sorted(g, key=lambda y: -y["total"])
+        m = {**g[0], "src": [s for y in g for s in y["src"]], "shades": [(y["color"], y["total"]) for y in g], "parts": g,
+             "parallel": max(y["parallel"] for y in g), "spools": sum(y["spools"] for y in g if y["soon"] > 0)}
+        for k in ("soon", "later", "ideas", "total", "n_ideas"):
+            m[k] = sum(y[k] for y in g)
+        m["stock"] = None if all(y["stock"] is None for y in g) else sum(y["stock"] or 0 for y in g)
+        out.append(m)
+    return out
+
+
 def estimate(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True,
-             now: float | None = None) -> dict[str, Any]:
+             now: float | None = None, similar: bool = True) -> dict[str, Any]:
     from . import ideas as _ideas
     from . import printplan as _pp
 
@@ -253,6 +274,7 @@ def estimate(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with
         x["total"] = need
         x["stock"] = have.get(k) if have is not None else None
         out.append(x)
+    out = _merge_similar(out) if similar else [{**x, "shades": [(x["color"], x["total"])], "parts": [x]} for x in out]
     out.sort(key=lambda x: (-x["soon"], -x["later"], -x["ideas"]))
     return {"rows": out, "days": days, "parallel": parallel, "ideas": with_ideas, "stock": have is not None,
             "missing": d.get("missing", 0), "paused": d.get("paused", 0), "no_fil": no_fil,
@@ -286,12 +308,17 @@ CSS = """
 .fnt details[open]{border-color:color-mix(in srgb,var(--fc,var(--accent)) 55%,var(--line))}
 .fnt summary{display:grid;grid-template-columns:40px minmax(130px,210px) 1fr 124px;gap:6px 16px;align-items:center;padding:12px 16px;list-style:none;cursor:pointer}
 .fnt summary::-webkit-details-marker{display:none}
-.fnsw{width:36px;height:36px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 18%,transparent),0 1px 3px rgba(0,0,0,.18)}
+.fnsw{width:36px;height:36px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 22%,transparent),0 1px 3px rgba(0,0,0,.18)}
 .fnsw:before{content:"";position:absolute;inset:4px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 2px,rgba(0,0,0,.07) 2px 3px)}
 .fnsw:after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 20%,transparent)}
 .fnn{min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .fnn b{font-size:16px}.fnn small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fnm{min-width:0}
+.fntones{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;padding-bottom:8px;margin-bottom:4px;border-bottom:1px dashed var(--line)}
+.fntone{display:grid!important;grid-template-columns:22px minmax(120px,260px) 1fr auto;gap:10px;align-items:center}
+.fntone small{color:var(--muted)}.fntone .fnsp{justify-self:end;grid-row:1;grid-column:4}.fntn{white-space:nowrap}.fntone .v{color:var(--muted)}.fntone .v b{color:var(--fg)}
+.fnsw.sm{width:20px;height:20px}.fnsw.sm:before{inset:2px}.fnsw.sm:after{inset:7px}
+.fndot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:2px;vertical-align:-1px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .fntrack{display:flex;height:12px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
 .fnseg{display:block;height:100%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
 .fnseg.l{opacity:.45}
@@ -299,7 +326,7 @@ CSS = """
 .fnlbl{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:5px;font-size:13px;color:var(--muted)}
 .fnlbl b{color:var(--fg)}.fnlbl .lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
 .fnsp{display:flex;align-items:center;gap:3px;justify-content:flex-end;min-width:72px}
-.fnsp .sp{width:16px;height:16px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 22%,transparent)}
+.fnsp .sp{width:16px;height:16px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 28%,transparent)}
 .fnsp .sp:after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--card)}
 .fnsp em{font-style:normal;font-weight:700;font-size:13px;margin-left:3px}
 .fnsp .par{white-space:nowrap;margin-left:6px;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px;color:var(--warn,#b86e00);
@@ -314,7 +341,8 @@ CSS = """
 @media (max-width:700px){
  .fnt summary{grid-template-columns:36px 1fr auto;padding:10px 12px;gap:8px 12px}
  .fnm{grid-column:1/-1}.fnt summary>.fnsp{grid-row:1;grid-column:3;min-width:0}.fnsw{width:32px;height:32px}.fnsw:after{inset:11px}
- .fnsrc div{display:grid;grid-template-columns:48px 1fr;gap:0 8px}.fnsrc .w{grid-column:2}.fnsrc .g{min-width:0}
+ .fnsrc div{display:grid;grid-template-columns:48px 1fr;gap:0 8px}
+ .fntone{grid-template-columns:22px 1fr auto!important}.fntone .v{grid-column:2/-1}.fntone .fnsp{grid-column:3}.fnsrc .w{grid-column:2}.fnsrc .g{min-width:0}
  .fnhero .big{font-size:26px}.fnsrc{margin:0 12px 10px}}
 """
 
@@ -337,17 +365,17 @@ def _spool_icons(col: str, n: int) -> str:
     return one * min(n, 4) + (f"<em>×{n}</em>" if n > 4 else "")
 
 
-def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True) -> str:
+def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True, similar: bool = True) -> str:
     from . import ideas as _ideas
     from .plates import known_colors
     from .ui import layout, page_head
 
     days = days if days in HORIZONS else DEFAULT_DAYS
-    r = estimate(store, days, parallel, with_ideas)
+    r = estimate(store, days, parallel, with_ideas, similar=similar)
     fname = dict(known_colors(store))
 
     def q(**kw: Any) -> str:
-        v = {"d": days, "par": int(parallel), "ideas": int(with_ideas), **kw}
+        v = {"d": days, "par": int(parallel), "ideas": int(with_ideas), "sim": int(similar), **kw}
         return "filament?" + "&".join(f"{k}={x}" for k, x in v.items())
 
     def toggle(on: bool, key: str, label: str, tip: str = "") -> str:  # wie „Vorjahr“ in der Statistik
@@ -357,6 +385,7 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
     chips = "".join(f'<a href="{q(d=n)}" class="{"on" if n == days else ""}">{e(t("{n} Tage", n=n))}</a>' for n in HORIZONS)
     bar = (f'<div class="fnbar"><span class="chips">{chips}</span>'
            + toggle(parallel, "par", t("Spulen pro Drucker"), t("Gleichzeitig auf mehreren Druckern = mehrere Spulen"))
+           + toggle(similar, "sim", t("Ähnliche Töne zusammen"), t("z. B. zwei leicht verschiedene Weiß in einer Zeile"))
            + toggle(with_ideas, "ideas", t("Ideen zeigen")) + '</div>')
 
     def info(x: dict[str, Any]) -> tuple[str, str]:
@@ -387,8 +416,10 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         label, sub = info(x)
         bg = f"background:{e(col)}" if col else ""
         sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{bg}"></span>'
-        segs = "".join(f'<span class="fnseg {k}{"" if col else " fnnc"}" style="width:{x[f] / mx * 100:.2f}%;{bg}"></span>'
-                       for f, k in (("soon", "s"), ("later", "l"), ("ideas", "i")) if x[f] > 0)
+        parts = x.get("parts") or [x]
+        segs = "".join(f'<span class="fnseg {k}{"" if y["color"] else " fnnc"}" style="width:{y[f] / mx * 100:.2f}%;'
+                       f'{"background:" + e(y["color"]) if y["color"] else ""}" title="{e(y["color"] or "")} · {e(fmt_num(y[f], 0, "g"))}"></span>'
+                       for f, k in (("soon", "s"), ("later", "l"), ("ideas", "i")) for y in parts if y[f] > 0)
         lbl = []
         if x["soon"] > 0:
             lbl.append(f'<span><i class="lg" style="{bg}"></i><b>{_gfmt(x["soon"])}</b> {e(t("in {n} Tagen", n=days))}</span>')
@@ -401,7 +432,8 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         if x["soon"] > 0:
             tip = t("{n} Drucker gleichzeitig laut Zeitstrahl", n=x["parallel"]) if x["parallel"] > 1 else t("Je angefangenes kg eine Spule")
             par = f'<span class="par">⇉ {x["parallel"]}</span>' if x["parallel"] > 1 else ""
-            spools = f'<span class="fnsp" title="{e(tip)}">{_spool_icons(col, x["spools"])}{par}</span>'
+            icons = "".join(_spool_icons(y["color"], y["spools"]) for y in parts if y["soon"] > 0) if len(parts) > 1 else _spool_icons(col, x["spools"])
+            spools = f'<span class="fnsp" title="{e(tip)}">{icons}{par}</span>'
         else:
             spools = '<span class="fnsp"></span>'
         src = sorted(x["src"], key=lambda y: (0 if y.get("soon") else 1 if "oid" in y else 2, y.get("s") or 0))
@@ -415,11 +447,31 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
                              f'<span class="w">{when}</span>')
         if len(src) > 12:
             lines.append(f'<span class="w">{e(t("… und {n} weitere", n=len(src) - 12))}</span>')
+        if len(parts) > 1:
+            tone = []
+            for y in parts:
+                nm = fname.get(y["color"]) or ""
+                vals = " · ".join(v for v in (
+                    f'<b>{_gfmt(y["soon"])}</b> {e(t("in {n} Tagen", n=days))}' if y["soon"] > 0 else "",
+                    f'{_gfmt(y["later"])} {e(t("danach"))}' if y["later"] > 0 else "",
+                    f'💡 {_gfmt(y["ideas"])}' if y["ideas"] > 0 else "") if v)
+                spl = _spool_icons(y["color"], y["spools"]) if y["soon"] > 0 else ""
+                tone.append(f'<div class="fntone"><span class="fnsw sm" style="background:{e(y["color"])}"></span>'
+                            f'<span><b>{e(nm or color_name(y["color"]))}</b> <small>{e(y["color"])}</small></span>'
+                            f'<span class="v">{vals}</span><span class="fnsp">{spl}</span></div>')
+            lines = [f'<div class="fntones">{"".join(tone)}</div>'] + lines
         fc = f' style="--fc:{e(col)}"' if col else ""
+        sh = x.get("shades") or []
+        if len(sh) > 1:
+            dots = "".join(f'<i class="fndot" style="background:{e(c)}" title="{e(c)} · {e(fmt_num(g, 0, "g"))}"></i>' if c else ""
+                           for c, g in sh[:6])
+            subh = (f"<small>{e(sub)}</small>" if sub else "") + f'<small class="fntn">{dots} {e(t("{n} Töne", n=len(sh)))}</small>'
+        else:
+            subh = f"<small>{e(sub)}</small>" if sub else ""
         return (f'<details class="{"fnidea" if idea_row else ""}"{fc}><summary>{sw}<span class="fnn"><b>{e(label)}</b>'
-                f'{f"<small>{e(sub)}</small>" if sub else ""}</span>'
+                f'{subh}</span>'
                 f'<span class="fnm"><span class="fntrack">{segs}</span><span class="fnlbl">{"".join(lbl)}</span></span>{spools}</summary>'
-                f'<div class="fnsrc">{"".join(f"<div>{ln}</div>" for ln in lines)}</div></details>')
+                f'<div class="fnsrc">{"".join(ln if ln.startswith("<div class=") else f"<div>{ln}</div>" for ln in lines)}</div></details>')
 
     parts = []
     if planned:
