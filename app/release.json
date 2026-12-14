@@ -1,6 +1,6 @@
 {
- "number": 151,
- "commit": "42f389c",
- "date": 1797266438,
- "subject": "Shorten README and refresh screenshots (#151)"
+ "number": 152,
+ "commit": "c26a7bb",
+ "date": 1797268045,
+ "subject": "Orders → Filament: estimate filament needed per colour (#152)"
 }
