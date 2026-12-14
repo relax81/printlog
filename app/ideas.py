@@ -83,6 +83,9 @@ def data_from_page(url: str, design_json: str | None) -> tuple[str | None, dict[
         return None, None
     if not isinstance(design, dict):
         return None, None
+    mid = re.search(r"/models/(\d+)", url)
+    if design.get("id") is not None and mid and str(design.get("id")) != mid.group(1):
+        return None, None  # Daten einer vorher geöffneten Seite (MakerWorld wechselt Seiten ohne Neuladen)
     page = json.dumps({"props": {"pageProps": {"design": design}}}).replace("</", "<\\/")
     mw = _calc.parse_makerworld(f'<script id="__NEXT_DATA__" type="application/json">{page}</script>', url)
     if not mw:
@@ -628,16 +631,23 @@ def _dialogs(store: Store) -> str:
 # Ohne force lädt das Skript das Bild im Browser selbst (imgdata, data:-URL), weil MakerWorlds Bildserver
 # Abrufe von printlog oft sperrt; null, bis das Bild da ist (höchstens 8 s). Kein // im Code (wird zu einer Zeile zusammengezogen) und keine einfachen Anführungszeichen (steckt in '…' im JS).
 EXTRACT_JS = r"""function(force){var q=function(s){return document.querySelector(s)},m=function(p){return (q("meta[property=\""+p+"\"]")||{}).content||""};
-var d="",nd=q("#__NEXT_DATA__"),mw=/(^|\.)makerworld\.com$/.test(location.hostname);
-try{var n=JSON.parse(nd.textContent).props.pageProps.design,is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
+var d="",nd=q("#__NEXT_DATA__"),mw=/(^|\.)makerworld\.com$/.test(location.hostname),t=m("og:title")||document.title||"";
+var mid=(location.pathname.match(/models\/(\d+)/)||[])[1],N=window.__plnd||(window.__plnd={});
+var fits=function(x){return !!x&&(x.id!=null&&mid?String(x.id)===mid:!(t&&x.title&&t.indexOf(x.title)<0))};
+try{var n=JSON.parse(nd.textContent).props.pageProps.design;
+if(mw&&!fits(n)){n=null;if(N.u!==location.href){N.u=location.href;N.n=null;N.done=false;N.at=Date.now();
+try{fetch(location.href,{credentials:"include"}).then(function(r){return r.text()}).then(function(h){var x=h.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+var y=x?JSON.parse(x[1]).props.pageProps.design:null;N.n=fits(y)?y:null;N.done=true}).catch(function(){N.done=true})}catch(e){N.done=true}}
+if(!N.done&&!force&&Date.now()-N.at<8000)return null;n=N.n}
+var is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
 var i=is.find(function(x){return String(x.id)===w})||is.find(function(x){return x.isDefault})||is[0];
 var F=function(a){return (a||[]).slice(0,16).map(function(f){return {type:f.type,name:f.name,usedG:f.usedG,grams:f.grams,color:f.color}})};
 var P=function(x){return x?{devProductName:x.devProductName}:null};
-if(i){var mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({title:n.title,instances:[{id:i.id,title:i.title,isDefault:true,prediction:i.prediction,weight:i.weight,
+if(i){var mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({id:n.id,title:n.title,instances:[{id:i.id,title:i.title,isDefault:true,prediction:i.prediction,weight:i.weight,
 instanceFilaments:F(i.instanceFilaments),extention:{modelInfo:{compatibility:P(mi.compatibility),otherCompatibility:(mi.otherCompatibility||[]).slice(0,12).map(P),
 plates:(mi.plates||[]).slice(0,30).map(function(p){return {name:p.name,prediction:p.prediction,filaments:F(p.filaments)}})}}}]})}}catch(e){}
-var t=m("og:title")||document.title||"",img=m("og:image");
-if(!img){try{img=JSON.parse(nd.textContent).props.pageProps.design.coverUrl||""}catch(e){}}
+var img=m("og:image");
+if(!img){try{var c=JSON.parse(nd.textContent).props.pageProps.design;if(fits(c))img=c.coverUrl||""}catch(e){}}
 if(!force){if(document.readyState==="loading")return null;if(mw&&!d)return null;if(!mw&&!t&&!img)return null}
 var S=window.__plimg||(window.__plimg={});
 if(!force&&img&&S.u!==img){S.u=img;S.d="";S.done=false;S.at=Date.now();

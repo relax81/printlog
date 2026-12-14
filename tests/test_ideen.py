@@ -256,3 +256,12 @@ def test_lesezeichen_post_mit_bild() -> None:
     st, loc = asyncio.run(run())
     iid = int(loc.rsplit("=", 1)[1])
     assert st == 303 and (idx.get(s, iid) or {}).get("image")
+
+
+def test_veraltete_seitendaten_werden_ignoriert() -> None:
+    import json as _json
+
+    design = {"id": 1, "title": "Elefant", "instances": [{"id": 5, "isDefault": True, "prediction": 600,
+                                                          "instanceFilaments": [{"type": "PLA", "usedG": 9}]}]}
+    assert idx.data_from_page("https://makerworld.com/de/models/2-gta", _json.dumps(design)) == (None, None)
+    assert idx.data_from_page("https://makerworld.com/de/models/1-elefant", _json.dumps(design))[0] == "Elefant"
