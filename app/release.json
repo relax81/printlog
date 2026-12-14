@@ -1,6 +1,6 @@
 {
- "number": 144,
- "commit": "acbb949",
- "date": 1797207811,
- "subject": "Android share app for ideas + stable share API (#144)"
+ "number": 145,
+ "commit": "382c10f",
+ "date": 1797210558,
+ "subject": "Ideas: share app sends the preview image loaded in the browser (#145)"
 }
