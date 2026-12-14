@@ -1,6 +1,6 @@
 {
- "number": 148,
- "commit": "3854448",
- "date": 1797212517,
- "subject": "Ideas dialogs: Save is the primary button on the right (#148)"
+ "number": 149,
+ "commit": "6308ea0",
+ "date": 1797214248,
+ "subject": "Ideas: ignore stale page data after MakerWorld client-side navigation (#149)"
 }
