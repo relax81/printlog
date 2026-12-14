@@ -447,6 +447,8 @@ dialog.idlg{width:min(900px,96vw);max-height:94vh;padding:0;border:1px solid var
 dialog.idlg::backdrop{background:#0008}
 .idlg form{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);margin:0}
 .idlg [hidden]{display:none!important}
+.iurl{display:flex;gap:6px;align-items:center}.iurl input{flex:1;min-width:0}.iurl input[readonly]{opacity:.65;cursor:default}
+.iurl .iopen{white-space:nowrap;font-weight:700}
 .idlg .pic{position:relative;background:var(--bg);min-height:260px;display:flex;flex-direction:column;justify-content:center}.idlg .pic img{display:block;width:100%;height:auto;max-height:80vh;object-fit:contain}
 .idlg .pic .noimg{position:absolute;inset:0;display:grid;place-items:center;font-size:60px;opacity:.4}
 .idlg .pic label{position:absolute;right:10px;top:10px}
@@ -592,7 +594,9 @@ def _dialogs(store: Store) -> str:
               f'<div class="pic"><img alt="" hidden><div class="noimg">💡</div><span class="isrc" hidden></span>'
               f'<label class="btn sm file" title="{e(t("Eigenes Bild hochladen"))}">📷<input type="file" name="image" accept="image/*"></label></div>'
               f'<div class="side"><input name="title" aria-label="{e(t("Titel"))}" required>'
-              f'<div><input name="url" type="url" placeholder="https://makerworld.com/…" aria-label="{e(t("Link"))}"><div class="ihint iinfo"></div></div>'
+              f'<div><div class="iurl"><input name="url" type="url" placeholder="https://makerworld.com/…" aria-label="{e(t("Link"))}">'
+              f'<button type="button" class="btn sm iedit" title="{e(t("Link ändern"))}" aria-label="{e(t("Link ändern"))}">✎</button>'
+              f'<a class="btn sm iopen" target="_blank" rel="noopener"></a></div><div class="ihint iinfo"></div></div>'
               f'<div class="icosts"></div>{man}{cbox}{tags}{note}'
               f'<div class="ibtns"><button class="btn primary ito2" name="do" value="order">→ {e(t("Auftrag anlegen"))}</button>'
               f'<button class="btn" name="do" value="save">{e(t("Speichern"))}</button><a class="btn icalc">🧮 {e(t("Kalkulieren"))}</a>'
@@ -670,7 +674,8 @@ JS = r"""
   if(i>=0)have.splice(i,1);else have.push(b.dataset.t);inp.value=have.join(', ')})}
  [dlg,add].forEach(d=>{d.querySelectorAll('.iclose').forEach(b=>b.onclick=()=>d.close());bgClose(d,()=>d.close());tagQuick(d)});
  function open(card){const j=JSON.parse(card.dataset.j),f=dlg.querySelector('form');f.action='ideas/'+j.id;
-  f.title.value=j.title;f.url.value=j.url;f.note.value=j.note;f.tags.value=j.tags.join(', ');
+  f.title.value=j.title;f.url.value=j.url;f.url.readOnly=!!j.url;f.querySelector('.iedit').hidden=!j.url;
+  const op=f.querySelector('.iopen');op.hidden=!j.url;op.href=j.url||'#';op.textContent='↗ '+_t("{s} öffnen").replace('{s}',j.src||_t("Seite"));f.note.value=j.note;f.tags.value=j.tags.join(', ');
   f.minutes.value=j.min?hm(j.min):'';f.grams.value=j.g?String(Math.round(j.g)):'';
   f.querySelector('.iman').hidden=j.auto;
   const im=f.querySelector('.pic img');im.hidden=!j.img;im.src=j.img||'';f.querySelector('.pic .noimg').hidden=!!j.img;
@@ -686,6 +691,7 @@ JS = r"""
     f.innerHTML='<input name="do" value="order">';document.body.appendChild(f);f.submit();return}open(c)});
   c.addEventListener('keydown',ev=>{if(ev.key==='Enter')open(c)})});
  dlg.querySelector('.idel').onclick=ev=>{if(!confirm(_t("Idee endgültig löschen?")))ev.preventDefault()};
+ dlg.querySelector('.iedit').onclick=()=>{const u=dlg.querySelector('form').url;u.readOnly=false;u.focus();u.select()};
  function openAdd(u,ttl){const f=add.querySelector('form');f.reset();f.url.value=u||'';f.title.value=ttl||'';custBox(f,[]);add.showModal();(u?f.querySelector('button.primary'):f.url).focus()}
  document.querySelectorAll('.iaddb').forEach(b=>b.onclick=ev=>{ev.preventDefault();openAdd()});
  const bm=add.querySelector('a.bm');if(bm){const base=new URL('ideas/page',location.href).href;
