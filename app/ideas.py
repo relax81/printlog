@@ -637,7 +637,7 @@ if(!img){try{img=JSON.parse(nd.textContent).props.pageProps.design.coverUrl||""}
 if(!force){if(document.readyState==="loading")return null;if(mw&&!d)return null;if(!mw&&!t&&!img)return null}
 var S=window.__plimg||(window.__plimg={});
 if(!force&&img&&S.u!==img){S.u=img;S.d="";S.done=false;S.at=Date.now();
-try{fetch(img).then(function(r){return r.ok?r.blob():null}).then(function(b){if(!b||b.size>8e6||!/^image\//.test(b.type)){S.done=true;return}
+try{fetch(img).then(function(r){return r.ok?r.blob():null}).then(function(b){if(!b||b.size>12e6||!/^image\//.test(b.type)){S.done=true;return}
 var f=new FileReader();f.onload=function(){S.d=f.result;S.done=true};f.onerror=function(){S.done=true};f.readAsDataURL(b)}).catch(function(){S.done=true})}catch(e){S.done=true}}
 if(!force&&img&&!S.done&&Date.now()-S.at<8000)return null;
 return {url:location.href,t:t,img:img,d:d,imgdata:force?"":(S.d||"")}}"""
