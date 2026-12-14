@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">printlog</string>
+    <string name="share_label">printlog idea</string>
+    <string name="settings_title">printlog share</string>
+    <string name="settings_intro">Share a model page (e.g. MakerWorld) with \"printlog idea\". The app reads the page like a browser and adds it to your printlog ideas.\n\nprintlog address (as you open it in the browser):</string>
+    <string name="save_test">Save and test</string>
+    <string name="testing">Testing…</string>
+    <string name="connected">✓ Connected to printlog %1$s</string>
+    <string name="not_printlog">This address answers, but it is not a printlog with the share interface (update printlog?).</string>
+    <string name="unreachable">printlog not reachable: %1$s</string>
+    <string name="reading">Reading model page…</string>
+    <string name="sending">Sending to printlog…</string>
+    <string name="link_only">Send link only</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Retry</string>
+    <string name="settings">Settings</string>
+    <string name="no_address">Please set the printlog address first.</string>
+    <string name="open_printlog">Open printlog</string>
+</resources>
