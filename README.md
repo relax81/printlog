@@ -41,7 +41,8 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Your own details** – photos from the phone camera, notes, MakerWorld / Printables links, a local folder link, a short
   PL number per print (`PL-7K3Q`). Wrong filament or 0 g reported? Correct it under *Edit*.
 - **Models** – prints of the same design are grouped automatically (name, cover image, print file, plate, weight);
-  unsure matches are asked, not guessed. Rename, merge, favourite, hide; design time per model.
+  unsure matches are asked, not guessed. Rename (✏️), merge, favourite, hide; design time per model. Click a model's
+  name for its own page with photos, plates, all prints, orders and links.
 - **Failed prints** – cause, what the customer pays (nothing / a share / full), reprint link, and partial failures when
   only one part of a plate went wrong.
 - **To do** (🔔) – one page with a *Just printed* card per new print (model, order, customer, quantity, labour and
@@ -314,8 +315,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Eigene Angaben** – Fotos von der Handykamera, Notizen, MakerWorld-/Printables-Links, ein lokaler Ordner-Link und eine
   kurze PL-Nummer pro Druck (`PL-7K3Q`). Falsches Filament oder 0 g gemeldet? Unter *Bearbeiten* korrigieren.
 - **Modelle** – Drucke desselben Designs werden automatisch zusammengefasst (Name, Vorschaubild, Druckdatei, Platte,
-  Gewicht); bei Unsicherheit fragt printlog nach, statt zu raten. Umbenennen, zusammenlegen, Favoriten, ausblenden;
-  Designzeit pro Modell.
+  Gewicht); bei Unsicherheit fragt printlog nach, statt zu raten. Umbenennen (✏️), zusammenlegen, Favoriten, ausblenden;
+  Designzeit pro Modell. Klick auf den Namen öffnet die Modellseite mit Fotos, Platten, allen Drucken, Aufträgen und Links.
 - **Fehldrucke** – Ursache, was der Kunde zahlt (nichts / anteilig / voll), Nachdruck verknüpfen, und Teil-Fehldrucke,
   wenn nur ein Teil auf der Platte misslungen ist.
 - **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck (Modell, Auftrag, Kunde, Stückzahl,
