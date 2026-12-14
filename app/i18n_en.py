@@ -2438,4 +2438,6 @@ EN: dict[str, str] = {
     'Code fürs Handy kopieren': 'Copy code for the phone',
     'Handy (Samsung Internet): Code kopieren, ein Lesezeichen anlegen und als Adresse den Code einfügen. Dann auf der Modellseite im Browser das Lesezeichen antippen.': 'Phone (Samsung Internet): copy the code, add a bookmark and paste the code as its address. Then tap the bookmark on the model page in the browser.',
     'Kopieren ging nicht': 'Copying failed',
+    'Link ändern': 'Change link',
+    '{s} öffnen': 'Open on {s}',
 }
