@@ -366,7 +366,37 @@ def costs(store: Store, idea: dict[str, Any], prm: dict[str, Any] | None = None)
     q = _calc.quote(store, {**d, "margin": mk}, prm)
     m = next((x for x in prm["margins"] if x["key"] == mk), None)
     return {"minutes": q["minutes"], "grams": q["grams"], "plates": q["n_plates"], "raw": q["raw"], "cost": q["cost"],
-            "price": q["price"] if m else None, "margin": m["label"] if m else None, "no_price": q["no_price"]}
+            "price": q["price"] if m else None, "margin": m["label"] if m else None, "no_price": q["no_price"],
+            "fil": filaments(d)}
+
+
+def filaments(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """Filamente des Profils, über die Platten zusammengezählt nach Material + Farbe, die größten zuerst."""
+    acc: dict[tuple[str, str], dict[str, Any]] = {}
+    for p in _calc.on_plates(d):
+        for f in p.get("fil") or []:
+            if not isinstance(f, dict):
+                continue
+            g = float(f.get("grams") or 0)
+            tp = str(f.get("type") or f.get("key") or "").strip()
+            col = str(f.get("color") or "").upper()
+            if g <= 0 or not (tp or col):
+                continue
+            x = acc.setdefault((tp, col), {"type": tp, "color": col or None, "grams": 0.0})
+            x["grams"] += g
+    return sorted(acc.values(), key=lambda x: -x["grams"])
+
+
+def _swatch(col: str | None) -> str:
+    return f'<i class="isw" style="background:{e(col)}"></i>' if col and re.fullmatch(r"#[0-9A-F]{6}", col) else ""
+
+
+def fil_chips(c: dict[str, Any] | None) -> str:
+    fl = (c or {}).get("fil") or []
+    if not fl:
+        return ""
+    return "".join(f'<span class="ifil">{_swatch(x["color"])}{e(x["type"] or "")} <b>{e(fmt_num(x["grams"], 0, "g"))}</b></span>'
+                   for x in fl[:12])
 
 
 # ---- Auftrag -----------------------------------------------------------------------
@@ -460,6 +490,9 @@ dialog.idlg::backdrop{background:#0008}
 .idlg .side input[name=title]{font-size:18px;font-weight:700}
 .idlg label.l{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
 .idlg textarea{width:100%;box-sizing:border-box;min-height:58px;resize:vertical}
+.ifils{display:flex;flex-wrap:wrap;gap:4px;margin:1px 0 3px}.ifil{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:12px;color:var(--fg)}
+.ifil b{font-weight:700}.isw{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid rgba(127,127,127,.5);vertical-align:-1px}
+.idots{display:inline-flex;gap:2px;margin-left:4px;vertical-align:-1px}.idots .isw{width:9px;height:9px}
 .ival{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13.5px;font-variant-numeric:tabular-nums}.ival span{color:var(--muted)}
 .ival .p b{color:var(--accent)}
 .iman{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.iman input{width:90px}
@@ -518,7 +551,10 @@ def meta_line(c: dict[str, Any] | None) -> str:
         bits.append(fmt_num(c["grams"], 0, "g"))
     if c["plates"] > 1:
         bits.append(tn(c["plates"], "{n} Platte", "{n} Platten"))
-    return f'<div class="imeta">{" · ".join(e(b) for b in bits)}</div>' if bits else ""
+    dots = "".join(_swatch(x["color"]) for x in (c.get("fil") or [])[:10])
+    if not bits:
+        return ""
+    return f'<div class="imeta">{" · ".join(e(b) for b in bits)}{f" <span class=idots>{dots}</span>" if dots else ""}</div>'
 
 
 def _data_attr(it: dict[str, Any], c: dict[str, Any] | None) -> str:
@@ -562,11 +598,14 @@ def cost_detail(c: dict[str, Any] | None, show_price: bool = True) -> str:
     rows = [(t("Druckzeit"), ("≈ " + fmt_hours(c["minutes"] / 60) if c["minutes"] else "–")
              + (" · " + tn(c["plates"], "{n} Platte", "{n} Platten") if c["plates"] > 1 else ""), ""),
             (t("Filament"), "≈ " + fmt_num(c["grams"], 0, "g") if c["grams"] else "–", ""),
+            ("", "", "fil"),
             (t("Rohkosten"), "≈ " + _eur(c["raw"]), ""),
             (t("Kosten"), "≈ " + _eur(c["cost"]), "")]
     if show_price and c.get("price") is not None:
         rows.append((t("Preis"), f'≈ {_eur(c["price"])}', "p"))
-    out = "".join(f'<span>{e(a)}</span><b class="{cls}">{e(b)}</b>' for a, b, cls in rows)
+    fc = fil_chips(c) if len(c.get("fil") or []) > 1 or any(x.get("color") for x in c.get("fil") or []) else ""
+    out = "".join((f'<span></span><span class="ifils">{fc}</span>' if fc else "") if cls == "fil"
+                  else f'<span>{e(a)}</span><b class="{cls}">{e(b)}</b>' for a, b, cls in rows)
     if show_price and c.get("margin"):
         out += f'<span></span><small class="ihint">{e(t("mit Marge {m}", m=c["margin"]))}</small>'
     if c.get("no_price"):
