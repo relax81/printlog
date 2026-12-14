@@ -2482,4 +2482,8 @@ EN: dict[str, str] = {
     'in Ideen': 'in ideas',
     'Aus Aufträgen': 'From orders',
     'Nur in Ideen': 'Only in ideas',
+    'Ähnliche Töne zusammen': 'Merge similar shades',
+    'z. B. zwei leicht verschiedene Weiß in einer Zeile': 'e.g. two slightly different whites in one row',
+    '{n} Töne': '{n} shades',
+    'Petrol': 'Teal',
 }

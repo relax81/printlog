@@ -63,7 +63,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   Add ideas with the bookmark button or the [Android share app](android/README.md).
 - **Filament** – rough estimate of the filament needed per colour for the next days (open orders as planned on the
   printer timeline, ideas separately), including how many spools you need when several printers print the same colour
-  at once. Stock is not connected yet; `app/filneed.py` has a `STOCK_SOURCES` hook for it.
+  at once. Similar shades (e.g. two whites) share a row and open up per shade. Stock is not connected yet; `app/filneed.py` has a `STOCK_SOURCES` hook for it.
 
 **Costs, customers and money**
 
@@ -338,7 +338,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Auftrag. Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
 - **Filament** – grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht wird (offene Aufträge so
   eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind, wenn mehrere Drucker
-  gleichzeitig dieselbe Farbe drucken. Bestand ist noch nicht angebunden; `app/filneed.py` hat dafür `STOCK_SOURCES`.
+  gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und lassen sich
+  pro Ton aufklappen. Bestand ist noch nicht angebunden; `app/filneed.py` hat dafür `STOCK_SOURCES`.
 
 **Kosten, Kunden und Geld**
 

@@ -95,3 +95,16 @@ def test_bestand_spalte_erst_mit_quelle() -> None:
         assert "Bestand" in fn.page(store)
     finally:
         fn.STOCK_SOURCES.clear()
+
+
+def test_aehnliche_toene_zusammen() -> None:
+    store, _ = _setup()
+    _ideas.add(store, "https://makerworld.com/x/2", "Schneemann",
+               data={"plates": [{"name": "", "minutes": 30, "fil": [{"type": "PLA", "color": "#F4EEE6", "grams": 40}]}]})
+    r = fn.estimate(store, 7, True, True, NOW)
+    white = [x for x in r["rows"] if x["type"] == "PLA" and fn.color_word(x["color"]) == "Weiß"]
+    assert len(white) == 1 and white[0]["soon"] == 80 and white[0]["ideas"] == 40
+    assert [c for c, _g in white[0]["shades"]] == ["#FFFFFF", "#F4EEE6"]
+    assert "2 Töne" in fn.page(store)
+    sep = fn.estimate(store, 7, True, True, NOW, similar=False)
+    assert sum(1 for x in sep["rows"] if fn.color_word(x["color"]) == "Weiß") == 2

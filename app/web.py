@@ -1457,7 +1457,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
         q = request.query
         d = q.get("d")
-        return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0"))
+        return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
+                                q.get("sim") != "0"))
 
     @routes.get("/ideas/share")
     async def ideas_share(request: web.Request) -> web.Response:
