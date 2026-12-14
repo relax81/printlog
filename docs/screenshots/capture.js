@@ -74,7 +74,7 @@ const hdr = { 'Accept-Language': lang };
     // Aufteilen: Zeile in der Liste, Kasten „Aufteilung“, Fenster „Aufteilen“, Vorrat im Lager (aufgeteilte Drucke der Demo)
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.goto(base + 'storage?tab=drucke&f=free'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
-    const href = await p.$eval('.lgp .r:has(.spgive) .nm a', a => a.getAttribute('href').split('#')[0]);
+    const href = await p.$eval('.lgp .r a[href*="#split"]', a => a.getAttribute('href').split('#')[0]);
     await p.screenshot({ path: `${out}/stock.png` });
     await p.goto(base); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
     const row = await p.evaluate(h => { const el = document.querySelector(`.jr[data-href="${h}"]`); const b = el.getBoundingClientRect();
@@ -157,6 +157,16 @@ const hdr = { 'Accept-Language': lang };
   await shot('ideas', 'ideas', { h: 1000 });
   await p.click('.ic:has(.ik) .im'); await p.waitForTimeout(500);
   await p.screenshot({ path: `${out}/idea-detail.png` });
+  // Drucker-Zeitstrahl (Kalender → Drucker), Woche
+  await shot('printer-timeline', 'calendar?view=printers&r=week', { h: 760 });
+  // Neuer Auftrag: drei Karten mit den Quellen als Kacheln
+  await shot('order-new', 'order?new=1', { h: 900 });
+  // Lagerort-QR: Modus „Was nimmst du raus?“
+  await p.goto(base + 'storage?tab=orte'); await p.waitForLoadState('networkidle');
+  const sloc = await p.$eval('.locc', a => a.getAttribute('href'));
+  await shot('take-out', sloc + (sloc.includes('?') ? '&' : '?') + 'scan=1', { h: 900 });
+  // Statistik: wohin das Geld geht (Treppe in der Übersicht)
+  await shot('stats-money', 'stats#geld', { h: 900 });
   // phone
   const ph = await b.newContext({ ...devices['iPhone 13'], locale: lang === 'de' ? 'de-DE' : lang, colorScheme: scheme, extraHTTPHeaders: hdr });
   await ph.addInitScript(init);

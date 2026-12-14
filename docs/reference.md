@@ -1,0 +1,95 @@
+# printlog – reference
+
+Technical details for people who want to feed printlog from their own automation or use its HTTP API.
+The overview, installation and configuration are in the [README](../README.md).
+
+*Deutsch: Diese Referenz gibt es nur auf Englisch; Feldnamen und Adressen sind in beiden Sprachen dieselben. Die
+Export-Adressen heißen unabhängig von der Sprache `export/<id>/bon-kunde.png`, `bon-intern.png` und `etikett.png`.*
+
+## The printlog event
+
+If you want to feed printlog from something other than the blueprint, fire an event of type `printlog` with these fields:
+
+| Field | Phases | Meaning |
+|---|---|---|
+| `phase` | all | `start`, `stop` or `final` |
+| `printer` | all | Short key of the printer |
+| `status` | stop | `finish` or `failed` |
+| `energy_kwh` | all | Current meter reading in kWh (empty without plug) |
+| `price` | stop, final | Price per kWh (empty = printlog reads `PRICE_ENTITY`) |
+| `task_name`, `printer_name`, `printer_start_time`, `progress`, `weight_g` | start, stop | Job details |
+| `materials` | start, stop | JSON list `[{slot, name, type, color, grams}]` |
+| `gcode_plate`, `gcode_file` | start, stop | `…_gcode_filename` (plate number) and `…_gcode_file_downloaded` (print file), used to recognise models |
+| `bed_type`, `bed_temp` | start, stop | Build plate (`…_print_bed_type`, e.g. `textured_plate`) and target bed temperature (`…_bed_target_temperature`), for the power statistics |
+| `image_entity` | start, stop | Image entity of the cover picture |
+| `status_entity`, `energy_entity`, `prefix`, `ams`, `ext` | start, stop | Entities printlog stores in its printer settings |
+
+`final` is sent after the cool-down; its meter reading is used for the kWh. Without `final` within 20 minutes,
+printlog closes the print with the reading from `stop`.
+
+Pauses of any length are fine: the blueprint sends `start` again when the print resumes, and printlog uses
+`printer_start_time` to recognise it as the same print (no new row). If `stop` arrives without a `start`, printlog takes
+the meter reading at `printer_start_time` from the HA history, so the print still gets its kWh (rows from the last
+7 days that missed this are repaired on the next connection to HA).
+
+## What happens per print
+
+| Phase | When | What printlog does |
+|---|---|---|
+| `start` | Status changes to `running` (also after a pause, not from offline) | Create the row, remember the meter reading, fetch the cover image |
+| `stop` | Status changes from `running`/`pause`/`prepare` to `finish`/`failed` | Finished or failed, remember meter reading and progress |
+| `final` | Power below standby (cool-down over, max. 5 min) + 70 s | kWh = end − start, cost = kWh × price |
+
+Special cases:
+
+- **Container off or connection lost** (redeploy, restart): after every connect printlog reads the history of the print
+  status and meter sensors (since the last connection, max. 7 days) and replays missed `start`/`stop` by the same rules as
+  the automation. Events already recorded are not created twice, prints in the trash are not brought back.
+- **No `final` within 20 min**: the print is closed with the reading from `stop`.
+- **Pauses** of any length (inserting magnets, checking the plate, a short error while preparing): the blueprint sends
+  `start` again when the print resumes; printlog recognises the same print by `printer_start_time` and adds no new row.
+- **New start without an end before** (different start time): the old row becomes *incomplete*.
+- **End without a start**: printlog creates the row at the end and takes the meter reading at the printer's start time
+  from the HA history. Only if that fails too, it stays *incomplete* without kWh; such rows of the last 7 days are
+  repaired on the next connection.
+- **Plug offline or meter reset**: no kWh, a hint on the row; with a fixed wattage the energy is estimated.
+- **Failed prints** get their own row *failed*, filament only up to the point of the failure.
+
+## HTTP API
+
+- `GET /health` – 200 when connected to Home Assistant, otherwise 503
+- `GET /api/jobs` – prints as JSON (filters as in the UI, e.g. `?printer=x1c&month=2026-11`, plus `limit`, `offset`)
+- `GET /api/summary` – totals overall and per printer
+- `GET /api/version` – running version (`version`, PR `number`, `commit`, `date`, `subject`, `built`)
+- `GET /export.csv` – CSV export (filters as in the UI, e.g. `?month=2026-11&printer=x1c`)
+- `GET /backup.zip` – full backup as ZIP
+- `POST /api/jobs/{id}` – update task_name, customer_id, quantity, job_note
+- `POST /api/customers/assign` (`ids=1,2,3`, `customer_id` or empty for none, or `new_name`) – set the customer of several prints;
+  answers with the previous customer per print (`prev`) for undo; a print in a project changes the project
+- `POST /api/locations/assign` (`ids=1,2,3` or `acc={id}`, `location_id` or empty for none, or `new_name`) – set the
+  storage location of prints or of one accessory; answers with `prev` for undo
+- `GET /loc?c=XXXX`, `GET /item?c=XXXX` – page of a location (L-XXXX) or an accessory (A-XXXX) at a fixed address; `GET /loc?id={id}`
+  redirects to the fixed address of a location
+- `POST /storage/item/photos` (multipart: `id`, `photo`, or `remove=1`) – set or remove the photo of an accessory
+- `GET /loc?c=XXXX&scan=1` – a location in the mode *What are you taking out?*; `GET /go?q=L-XXXX&s=1` (the label's QR code)
+  redirects there
+- `POST /api/locations/{id}/take` (JSON: `customer_id` or `new_name` or none, `how` = `paid`/`open`/`gift`, `handed`,
+  `amount`, `items` [{`id`, `qty`, `price`}], `acc` [{`id`, `qty`}]) – give stock away or book it out and take accessories
+  from stock; `POST /api/locations/{id}/pickup` (JSON: `customer_id`, `how`, `amount`, `items` [{`id`, `qty`}]) – hand over
+  what is ready for a customer; both answer with `undo` for `POST /api/locations/undo`
+- `GET /export/loc/{XXXX}.png` (`size=s` narrow, `dl=1` download), `GET /export/lagerorte.pdf` (`ids=1,2`) – location labels
+- `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`; `?back=order?id=…` or `models…` returns there)
+- `GET /export/order/{id}.pdf`, `GET /export/job/{id}.pdf` (`prices=0` without prices, `costs=raw` raw costs, `costs=both` both, `status=0` without payments and hand-overs), `GET /export/model/{id}.pdf` – report for an order, a print/project or a model
+- `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash
+- `GET /export/{id}/bon-kunde.png`, `bon-intern.png`, `etikett.png` – share exports (customer receipt, internal receipt, label with QR code); the old `kosten.pdf` redirects to the report
+- `POST /api/projects` (`ids=1,2,3`, `name`, `customer_id`, `quantity`; or `mode=add&into={id}`) – group prints into a project
+- `POST /api/projects/{id}/add` (`ids`), `POST /api/projects/{id}/dissolve`, `POST /api/jobs/{id}/unproject` – add, ungroup, remove one print
+  (in `/api/jobs` a project is a row with `kind: "project"`; its prints carry `project_id`)
+- `POST /api/calc/ocr` (image as request body) – read a screenshot (Bambu Studio slicing result or MakerWorld profile);
+  `POST /api/calc/link` (JSON `{"url": …}`) – print profiles of a MakerWorld model page; `POST /api/calc/quote` (JSON with
+  `plates`, `sets`, `pieces`, `printer`, `margin` …) – costs per printer and price, as used by the calculator
+- `GET /api/share/v1`, `GET /api/share/v1/extract.js`, `POST /api/share/v1` (`url`, `text`, `t`, `img`, `d`) – stable
+  interface of the Android share app: connection test, the page-reading script (also used by the bookmark button), and
+  saving an idea; answers `{"open": "ideas?open=…"}`, the page the app opens next
+
+There is no authentication in printlog itself. Keep it on your local network or put it behind a reverse proxy with access control.
