@@ -297,7 +297,8 @@ in a **light and a dark** colour scheme (Settings → View → Colour scheme, or
   *Insecure origins treated as secure*), **Share → printlog** from the MakerWorld app or browser; on desktop drag the
   *💡 → printlog* bookmark button (in the add dialog) to the bookmarks bar; it sends title, picture and
   print data straight from the open page, so it also works when MakerWorld blocks printlog's own request (clicking it
-  again on the same model fills in what an idea is missing).
+  again on the same model fills in what an idea is missing). Best on Android: the small **share app** in
+  [`android/`](android/README.md) – share a model page with *printlog idea* and it arrives with picture and print data.
 - **Slicer file** – the most precise source for an estimate: in the calculator (and under *Estimate and cost* of an item)
   choose 📄 *Slicer file* or drop the file onto it. Best is the sliced file from Bambu Studio or OrcaSlicer (**.gcode.3mf**,
   *File → Export*): per plate printlog reads print time, filaments (type, colour, grams per slot), the plate name, the
@@ -633,6 +634,7 @@ Open **Settings**:
   setup (`printlog-einrichten.cmd`) that registers a `printlog-open:` link handler for the current user. Folders open in Explorer;
   3D files (3MF, STL, STEP, OBJ) open in their default app only if they lie inside a project folder chosen on the PC during setup,
   everything else is just highlighted in Explorer. A link never starts programs or scripts.
+- **Android share app** for ideas: see [`android/README.md`](android/README.md).
 
 ### Configuration
 
@@ -774,6 +776,9 @@ filament weight per slot is usually not available there. Support for other brand
 - `POST /api/calc/ocr` (image as request body) – read a screenshot (Bambu Studio slicing result or MakerWorld profile);
   `POST /api/calc/link` (JSON `{"url": …}`) – print profiles of a MakerWorld model page; `POST /api/calc/quote` (JSON with
   `plates`, `sets`, `pieces`, `printer`, `margin` …) – costs per printer and price, as used by the calculator
+- `GET /api/share/v1`, `GET /api/share/v1/extract.js`, `POST /api/share/v1` (`url`, `text`, `t`, `img`, `d`) – stable
+  interface of the Android share app: connection test, the page-reading script (also used by the bookmark button), and
+  saving an idea; answers `{"open": "ideas?open=…"}`, the page the app opens next
 
 There is no authentication in printlog itself. Keep it on your local network or put it behind a reverse proxy with access control.
 
@@ -1090,7 +1095,8 @@ in **hell und dunkel** (Einstellungen → Ansicht → Farbschema, oder automatis
   eintragen), **Teilen → printlog** aus der MakerWorld-App oder dem Browser; am PC den Lesezeichen-Knopf
   *💡 → printlog* (im Merken-Dialog) in die Lesezeichenleiste ziehen; er schickt Titel, Bild und Druckdaten direkt
   aus der geöffneten Seite mit und klappt deshalb auch, wenn MakerWorld den Abruf durch printlog blockiert (nochmal
-  auf demselben Modell anklicken ergänzt, was einer Idee fehlt).
+  auf demselben Modell anklicken ergänzt, was einer Idee fehlt). Am bequemsten unter Android: die kleine **Teilen-App**
+  in [`android/`](android/README.md) – Modellseite mit *printlog Idee* teilen, sie kommt mit Bild und Druckdaten an.
 - **Slicer-Datei** – die genaueste Quelle für eine Schätzung: im Rechner (und unter *Schätzung und Kosten* einer Position)
   📄 *Slicer-Datei* wählen oder die Datei hineinziehen. Am besten die geslicte Datei aus Bambu Studio oder OrcaSlicer
   (**.gcode.3mf**, *Datei → Exportieren*): pro Platte liest printlog Druckzeit, Filamente (Typ, Farbe, Gramm pro Fach), den
@@ -1425,6 +1431,7 @@ Unter **Einstellungen**:
   gibt es eine Einrichtung per Doppelklick (`printlog-einrichten.cmd`), die den Link-Typ `printlog-open:` für den eigenen Benutzer einträgt.
   Ordner öffnen sich im Explorer. 3D-Dateien (3MF, STL, STEP, OBJ) öffnen sich im Standardprogramm, aber nur innerhalb des
   Projektordners, den man bei der Einrichtung am PC wählt; alles andere wird nur im Explorer markiert. Programme oder Skripte startet ein Link nie.
+- **Android-Teilen-App** für Ideen: siehe [`android/README.md`](android/README.md).
 
 ### Konfiguration
 

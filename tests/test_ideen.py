@@ -141,3 +141,51 @@ def test_daten_vom_lesezeichen() -> None:
     s = _store()
     i = idx.add(s, "https://makerworld.com/de/models/9", "Opossum")
     assert idx.by_url(s, "https://makerworld.com/de/models/9") == i and idx.by_url(s, "https://x.y/") is None
+
+
+def test_android_schnittstelle() -> None:
+    """Stabile Schnittstelle für die Android-App: Skript holen, Daten schicken, Seite zum Öffnen bekommen."""
+    import asyncio
+    import json as _json
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.web import setup_routes
+
+    s = _store()
+    tmp = Path(tempfile.mkdtemp())
+    design = {"title": "Opossum", "instances": [
+        {"id": 1, "isDefault": True, "prediction": 3600, "extention": {"modelInfo": {
+            "plates": [{"name": "P1", "prediction": 3600, "filaments": [{"type": "PLA", "usedG": 20}]}]}}}]}
+
+    async def run() -> tuple:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, s, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            info = await (await c.get("/api/share/v1")).json()
+            r = await c.get("/api/share/v1/extract.js")
+            js = await r.text()
+            p1 = await (await c.post("/api/share/v1", data={"url": "https://makerworld.com/de/models/9", "t": "x",
+                                                            "d": _json.dumps(design)})).json()
+            p2 = await (await c.post("/api/share/v1", data={"url": "https://makerworld.com/de/models/9", "t": "x"})).json()
+            p3 = await (await c.post("/api/share/v1", data={"text": "Nur ein Text"})).json()
+            return info, r.headers.get("Content-Type", ""), js, p1, p2, p3
+
+    info, ct, js, p1, p2, p3 = asyncio.run(run())
+    assert info["share"] == 1 and "javascript" in ct
+    assert js.startswith("(function(force)") and js.endswith(")(false)") and "__NEXT_DATA__" in js
+    assert p1["open"] == f"ideas?open={p1['id']}" and p2["id"] == p1["id"]  # gleicher Link → dieselbe Idee
+    assert (idx.get(s, p1["id"]) or {}).get("title") == "Opossum"
+    assert p3["open"].startswith("ideas?add=")
+
+
+def test_lesezeichen_nutzt_gleiches_skript() -> None:
+    import json as _json
+
+    html = idx.page(_store())
+    assert "__BMF__" not in html and _json.dumps(idx._BOOKMARKLET) in html
+    assert idx._one_line(idx.EXTRACT_JS) in idx._BOOKMARKLET and idx._one_line(idx.EXTRACT_JS) in idx.extract_script()

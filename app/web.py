@@ -1461,19 +1461,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             title = ""
         raise web.HTTPSeeOther("../ideas?" + urlencode({"add": url, "t": title[:200]}))
 
-    @routes.get("/ideas/page")
-    async def ideas_from_page(request: web.Request) -> web.Response:
-        """Ziel des Lesezeichens: Daten kommen aus der geöffneten Modellseite. Gleicher Link → offene Idee ergänzen."""
-        q = request.query
-        url = od.clean_url(q.get("url")) or ""
-        if not url:
-            raise web.HTTPSeeOther("../ideas?add=")
-        title, data = _ideas.data_from_page(url, q.get("d"))
+    async def _idea_from_page(request: web.Request, url: str, t_in: Any, img_url: Any, d: Any) -> int:
+        """Idee aus Daten der geöffneten Modellseite (Lesezeichen/App). Gleicher Link → offene Idee ergänzen."""
+        title, data = _ideas.data_from_page(url, d)
         if not title:
             from .media import _SUFFIX
 
-            title = _SUFFIX.sub("", str(q.get("t") or "")).strip()[:200] or None
-        img_url = str(q.get("img") or "")
+            title = _SUFFIX.sub("", str(t_in or "")).strip()[:200] or None
+        img_url = str(img_url or "")
         img = None
         session = request.config_dict.get("session")
         if img_url.startswith(("http://", "https://")) and not demo:
@@ -1492,7 +1487,41 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             _ideas.update(store, iid, **upd)
         else:
             iid = _ideas.add(store, url, title or url, img, data)
+        return iid
+
+    @routes.get("/ideas/page")
+    async def ideas_from_page(request: web.Request) -> web.Response:
+        """Ziel des Lesezeichens: Daten kommen aus der geöffneten Modellseite."""
+        q = request.query
+        url = od.clean_url(q.get("url")) or ""
+        if not url:
+            raise web.HTTPSeeOther("../ideas?add=")
+        iid = await _idea_from_page(request, url, q.get("t"), q.get("img"), q.get("d"))
         raise web.HTTPSeeOther(f"../ideas?open={iid}")
+
+    # Stabile Schnittstelle für die Android-App (android/). Die App bleibt dumm: Sie holt das Ausleseskript von hier,
+    # schickt das Ergebnis zurück und öffnet die Seite, die printlog nennt. Änderungen passieren nur hier, nicht in der App.
+    @routes.get("/api/share/v1")
+    async def share_info(request: web.Request) -> web.Response:
+        return web.json_response({"app": "printlog", "share": 1, "version": version.label()})
+
+    @routes.get("/api/share/v1/extract.js")
+    async def share_extract(request: web.Request) -> web.Response:
+        return web.Response(text=_ideas.extract_script(), content_type="application/javascript",
+                            headers={"Cache-Control": "no-store"})
+
+    @routes.post("/api/share/v1")
+    async def share_post(request: web.Request) -> web.Response:
+        """Felder: url (Seite nach dem Laden), text (geteilter Text), t, img, d (wie das Lesezeichen).
+        Antwort: {"open": "<Pfad relativ zur printlog-Adresse>"}."""
+        form = await request.post()
+        text = str(form.get("text") or "")
+        url = od.clean_url(form.get("url")) or _ideas.url_in(text) or ""
+        if not url:
+            title = text.strip()[:200]
+            return web.json_response({"open": "ideas?" + urlencode({"add": "", "t": title})})
+        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"))
+        return web.json_response({"id": iid, "open": f"ideas?open={iid}"})
 
     @routes.post("/ideas/add")
     async def ideas_add(request: web.Request) -> web.Response:

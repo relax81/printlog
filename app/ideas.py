@@ -597,6 +597,38 @@ def _dialogs(store: Store) -> str:
     return detail + addd
 
 
+# Liest eine geöffnete Modellseite aus: {url, t, img, d}. Gemeinsam genutzt vom Lesezeichen (force=true) und von der
+# Android-App, die das Skript zur Laufzeit unter /api/share/v1/extract.js holt und wiederholt ausführt, bis es kein
+# null mehr liefert (null = Seite noch nicht fertig, z. B. Prüfseite). So muss nur printlog angepasst werden, nie die App.
+# Kein // im Code (wird zu einer Zeile zusammengezogen) und keine einfachen Anführungszeichen (steckt in '…' im JS).
+EXTRACT_JS = r"""function(force){var q=function(s){return document.querySelector(s)},m=function(p){return (q("meta[property=\""+p+"\"]")||{}).content||""};
+var d="",nd=q("#__NEXT_DATA__"),mw=/(^|\.)makerworld\.com$/.test(location.hostname);
+try{var n=JSON.parse(nd.textContent).props.pageProps.design,is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
+var i=is.find(function(x){return String(x.id)===w})||is.find(function(x){return x.isDefault})||is[0];
+var F=function(a){return (a||[]).slice(0,16).map(function(f){return {type:f.type,name:f.name,usedG:f.usedG,grams:f.grams,color:f.color}})};
+var P=function(x){return x?{devProductName:x.devProductName}:null};
+if(i){var mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({title:n.title,instances:[{id:i.id,title:i.title,isDefault:true,prediction:i.prediction,weight:i.weight,
+instanceFilaments:F(i.instanceFilaments),extention:{modelInfo:{compatibility:P(mi.compatibility),otherCompatibility:(mi.otherCompatibility||[]).slice(0,12).map(P),
+plates:(mi.plates||[]).slice(0,30).map(function(p){return {name:p.name,prediction:p.prediction,filaments:F(p.filaments)}})}}}]})}}catch(e){}
+var t=m("og:title")||document.title||"",img=m("og:image");
+if(!force){if(document.readyState==="loading")return null;if(mw&&!d)return null;if(!mw&&!t&&!img)return null}
+return {url:location.href,t:t,img:img,d:d}}"""
+
+
+
+def _one_line(code: str) -> str:
+    return re.sub(r"\n\s*", "", code)
+
+
+def extract_script() -> str:
+    """Für die Android-App: ein Ausdruck, der {url, t, img, d} liefert oder null, solange die Seite nicht fertig ist."""
+    return "(" + _one_line(EXTRACT_JS) + ")(false)"
+
+
+_BOOKMARKLET = ("(function(){var r=(" + _one_line(EXTRACT_JS) + ")(true);location.href=__B__+\"?url=\"+encodeURIComponent(r.url)"
+                "+\"&t=\"+encodeURIComponent(r.t)+\"&img=\"+encodeURIComponent(r.img)+\"&d=\"+encodeURIComponent(r.d)})()")
+
+
 JS = r"""
 (()=>{const dlg=document.getElementById('idlg'),add=document.getElementById('iadd');if(!dlg)return;
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -631,16 +663,10 @@ JS = r"""
  const bm=add.querySelector('a.bm');if(bm){const base=new URL('ideas/page',location.href).href;
   // Läuft auf der Modellseite: schickt Link, Titel, Bild und (MakerWorld) das gewählte Druckprofil mit,
   // damit printlog die Seite nicht selbst abrufen muss (MakerWorld blockiert Server-Abrufe oft).
-  const bmf=()=>{const q=s=>document.querySelector(s),m=p=>(q('meta[property="'+p+'"]')||{}).content||'';let d='';
-    try{const n=JSON.parse(q('#__NEXT_DATA__').textContent).props.pageProps.design,is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
-      const i=is.find(x=>String(x.id)===w)||is.find(x=>x.isDefault)||is[0];
-      const F=a=>(a||[]).slice(0,16).map(f=>({type:f.type,name:f.name,usedG:f.usedG,grams:f.grams,color:f.color}));
-      const P=x=>x?{devProductName:x.devProductName}:null;
-      if(i){const mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({title:n.title,instances:[{id:i.id,title:i.title,isDefault:true,prediction:i.prediction,weight:i.weight,
-        instanceFilaments:F(i.instanceFilaments),extention:{modelInfo:{compatibility:P(mi.compatibility),otherCompatibility:(mi.otherCompatibility||[]).slice(0,12).map(P),
-        plates:(mi.plates||[]).slice(0,30).map(p=>({name:p.name,prediction:p.prediction,filaments:F(p.filaments)}))}}}]})}}catch(e){}
-    location.href=__B__+'?url='+encodeURIComponent(location.href)+'&t='+encodeURIComponent(m('og:title')||document.title)+'&img='+encodeURIComponent(m('og:image'))+'&d='+encodeURIComponent(d)};
-  bm.href='javascript:('+bmf.toString().replace('__B__',JSON.stringify(base)).replace(/\n\s*/g,'')+')()';
+  // Gleiche Auslese wie die Android-App (EXTRACT_JS): Link, Titel, Bild und (MakerWorld) das gewählte Druckprofil,
+  // damit printlog die Seite nicht selbst abrufen muss (MakerWorld blockiert Server-Abrufe oft).
+  const bmf=__BMF__;
+  bm.href='javascript:'+bmf.replace('__B__',JSON.stringify(base));
   bm.title=_t("In die Lesezeichenleiste ziehen, nicht anklicken.");bm.onclick=ev=>ev.preventDefault();
   const bc=add.querySelector('.bmcopy');if(bc)bc.onclick=async()=>{let ok=false;
     try{await navigator.clipboard.writeText(bm.href);ok=true}catch(_){}
@@ -720,7 +746,7 @@ def page(store: Store, tag: str | None = None, customer_id: int | None = None, s
     body = f'{head}{tools}{grid}{foot}<button type="button" class="ifab iaddb" aria-label="{e(t("Idee merken"))}">＋</button>{_dialogs(store)}'
     from .i18n import js
 
-    return layout(t("Ideen"), "orders", f'<style>{CSS}</style>{body}', js(JS))
+    return layout(t("Ideen"), "orders", f'<style>{CSS}</style>{body}', js(JS.replace("__BMF__", json.dumps(_BOOKMARKLET))))
 
 
 def customer_box(store: Store, customer_id: int) -> str:

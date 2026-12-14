@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_label">printlog Idee</string>
+    <string name="settings_title">printlog Teilen</string>
+    <string name="settings_intro">Eine Modellseite (z. B. MakerWorld) mit „printlog Idee“ teilen. Die App liest die Seite wie ein Browser und legt sie als Idee in printlog an.\n\nprintlog-Adresse (wie du sie im Browser öffnest):</string>
+    <string name="save_test">Speichern und testen</string>
+    <string name="testing">Teste…</string>
+    <string name="connected">✓ Verbunden mit printlog %1$s</string>
+    <string name="not_printlog">Unter dieser Adresse antwortet etwas, aber kein printlog mit Teilen-Schnittstelle (printlog aktualisieren?).</string>
+    <string name="unreachable">printlog nicht erreichbar: %1$s</string>
+    <string name="reading">Lese Modellseite…</string>
+    <string name="sending">Schicke an printlog…</string>
+    <string name="link_only">Nur Link senden</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="retry">Nochmal</string>
+    <string name="settings">Einstellungen</string>
+    <string name="no_address">Bitte zuerst die printlog-Adresse einstellen.</string>
+    <string name="open_printlog">printlog öffnen</string>
+</resources>
