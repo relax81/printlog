@@ -278,13 +278,34 @@ async def read_link(session: Any, url: str, demo: bool = False) -> dict[str, Any
     return out
 
 
-async def fetch_image(session: Any, url: str, image_dir: Path, name: str) -> str | None:
+def image_from_data_url(data_url: Any, image_dir: Path, name: str) -> str | None:
+    """Bild, das die App/das Skript schon im Browser geladen hat (``data:image/…;base64,…``). Dateiname oder None."""
+    import base64
+    import binascii
+
+    m = re.match(r"data:image/[\w.+-]+;base64,(.+)", str(data_url or ""), re.S)
+    if not m:
+        return None
+    try:
+        raw = base64.b64decode(m.group(1), validate=False)
+    except (binascii.Error, ValueError):
+        return None
+    if not raw or len(raw) > MAX_IMAGE:
+        return None
+    return save_image(raw, image_dir, name)
+
+
+async def fetch_image(session: Any, url: str, image_dir: Path, name: str, referer: str | None = None) -> str | None:
     """Vorschaubild laden und verkleinert als ``name``.jpg/.png ablegen. Dateiname oder None."""
     if session is None or not url:
         return None
+    headers = {"User-Agent": _calc._UA, "Accept": "image/webp,image/png,image/jpeg,image/*;q=0.8"}
+    if referer:
+        headers["Referer"] = referer
     try:
-        async with session.get(url, timeout=_calc._timeout(), headers={"User-Agent": _calc._UA}) as resp:
+        async with session.get(url, timeout=_calc._timeout(), headers=headers) as resp:
             if resp.status != 200 or not str(resp.headers.get("Content-Type", "")).startswith("image/"):
+                log.info("Idee: Bild nicht ladbar (HTTP %s, %s)", resp.status, resp.headers.get("Content-Type", ""))
                 return None
             data = await resp.content.read(MAX_IMAGE + 1)
     except Exception as err:  # noqa: BLE001
@@ -600,7 +621,8 @@ def _dialogs(store: Store) -> str:
 # Liest eine geöffnete Modellseite aus: {url, t, img, d}. Gemeinsam genutzt vom Lesezeichen (force=true) und von der
 # Android-App, die das Skript zur Laufzeit unter /api/share/v1/extract.js holt und wiederholt ausführt, bis es kein
 # null mehr liefert (null = Seite noch nicht fertig, z. B. Prüfseite). So muss nur printlog angepasst werden, nie die App.
-# Kein // im Code (wird zu einer Zeile zusammengezogen) und keine einfachen Anführungszeichen (steckt in '…' im JS).
+# Ohne force lädt das Skript das Bild im Browser selbst (imgdata, data:-URL), weil MakerWorlds Bildserver
+# Abrufe von printlog oft sperrt; null, bis das Bild da ist (höchstens 8 s). Kein // im Code (wird zu einer Zeile zusammengezogen) und keine einfachen Anführungszeichen (steckt in '…' im JS).
 EXTRACT_JS = r"""function(force){var q=function(s){return document.querySelector(s)},m=function(p){return (q("meta[property=\""+p+"\"]")||{}).content||""};
 var d="",nd=q("#__NEXT_DATA__"),mw=/(^|\.)makerworld\.com$/.test(location.hostname);
 try{var n=JSON.parse(nd.textContent).props.pageProps.design,is=n.instances||[],w=(location.hash.match(/profileId-(\d+)/)||[])[1];
@@ -611,8 +633,14 @@ if(i){var mi=(i.extention||{}).modelInfo||{};d=JSON.stringify({title:n.title,ins
 instanceFilaments:F(i.instanceFilaments),extention:{modelInfo:{compatibility:P(mi.compatibility),otherCompatibility:(mi.otherCompatibility||[]).slice(0,12).map(P),
 plates:(mi.plates||[]).slice(0,30).map(function(p){return {name:p.name,prediction:p.prediction,filaments:F(p.filaments)}})}}}]})}}catch(e){}
 var t=m("og:title")||document.title||"",img=m("og:image");
+if(!img){try{img=JSON.parse(nd.textContent).props.pageProps.design.coverUrl||""}catch(e){}}
 if(!force){if(document.readyState==="loading")return null;if(mw&&!d)return null;if(!mw&&!t&&!img)return null}
-return {url:location.href,t:t,img:img,d:d}}"""
+var S=window.__plimg||(window.__plimg={});
+if(!force&&img&&S.u!==img){S.u=img;S.d="";S.done=false;S.at=Date.now();
+try{fetch(img).then(function(r){return r.ok?r.blob():null}).then(function(b){if(!b||b.size>8e6||!/^image\//.test(b.type)){S.done=true;return}
+var f=new FileReader();f.onload=function(){S.d=f.result;S.done=true};f.onerror=function(){S.done=true};f.readAsDataURL(b)}).catch(function(){S.done=true})}catch(e){S.done=true}}
+if(!force&&img&&!S.done&&Date.now()-S.at<8000)return null;
+return {url:location.href,t:t,img:img,d:d,imgdata:force?"":(S.d||"")}}"""
 
 
 

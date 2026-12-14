@@ -1461,7 +1461,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             title = ""
         raise web.HTTPSeeOther("../ideas?" + urlencode({"add": url, "t": title[:200]}))
 
-    async def _idea_from_page(request: web.Request, url: str, t_in: Any, img_url: Any, d: Any) -> int:
+    async def _idea_from_page(request: web.Request, url: str, t_in: Any, img_url: Any, d: Any, img_data: Any = None) -> int:
         """Idee aus Daten der geöffneten Modellseite (Lesezeichen/App). Gleicher Link → offene Idee ergänzen."""
         title, data = _ideas.data_from_page(url, d)
         if not title:
@@ -1470,9 +1470,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             title = _SUFFIX.sub("", str(t_in or "")).strip()[:200] or None
         img_url = str(img_url or "")
         img = None
+        if img_data and not demo:  # vom Browser schon geladen (App): Bildserver sperrt printlog oft
+            img = await in_thread(_ideas.image_from_data_url, img_data, image_dir, f"idea-{secrets.token_hex(6)}")
         session = request.config_dict.get("session")
-        if img_url.startswith(("http://", "https://")) and not demo:
-            img = await _ideas.fetch_image(session, img_url, image_dir, f"idea-{secrets.token_hex(6)}")
+        if not img and img_url.startswith(("http://", "https://")) and not demo:
+            img = await _ideas.fetch_image(session, img_url, image_dir, f"idea-{secrets.token_hex(6)}", url)
         if not data and not img:  # nichts mitgeschickt (andere Seite): wie bisher selbst lesen
             info = await _idea_link(request, url)
             title, data, img = title or info.get("title"), info.get("data"), info.get("image")
@@ -1512,7 +1514,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.post("/api/share/v1")
     async def share_post(request: web.Request) -> web.Response:
-        """Felder: url (Seite nach dem Laden), text (geteilter Text), t, img, d (wie das Lesezeichen).
+        """Felder: url (Seite nach dem Laden), text (geteilter Text), t, img, d (wie das Lesezeichen), imgdata (Bild als data:-URL).
         Antwort: {"open": "<Pfad relativ zur printlog-Adresse>"}."""
         form = await request.post()
         text = str(form.get("text") or "")
@@ -1520,7 +1522,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not url:
             title = text.strip()[:200]
             return web.json_response({"open": "ideas?" + urlencode({"add": "", "t": title})})
-        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"))
+        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"), form.get("imgdata"))
         return web.json_response({"id": iid, "open": f"ideas?open={iid}"})
 
     @routes.post("/ideas/add")
