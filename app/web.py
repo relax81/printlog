@@ -1451,6 +1451,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return _html(_ideas.page(store, q.get("tag") or None, int(cid) if cid and cid.isdigit() else None,
                                  "cust" if q.get("sort") == "cust" else "new", bool(q.get("archiv")), q.get("m") != "0"))
 
+    @routes.get("/filament")
+    async def filament_page(request: web.Request) -> web.Response:
+        from . import filneed as _fn
+
+        q = request.query
+        d = q.get("d")
+        return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0"))
+
     @routes.get("/ideas/share")
     async def ideas_share(request: web.Request) -> web.Response:
         """Ziel von „Teilen → printlog“ (Android, installierte App): Link aus url/text holen, Merken-Dialog öffnen."""

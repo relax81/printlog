@@ -61,6 +61,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   idle printers and plates that would miss the due date.
 - **Ideas** – a wish list of models with picture, raw cost, cost and price, linked customers and one tap to make an order.
   Add ideas with the bookmark button or the [Android share app](android/README.md).
+- **Filament** – rough estimate of the filament needed per colour for the next days (open orders as planned on the
+  printer timeline, ideas separately), including how many spools you need when several printers print the same colour
+  at once. Stock is not connected yet; `app/filneed.py` has a `STOCK_SOURCES` hook for it.
 
 **Costs, customers and money**
 
@@ -333,6 +336,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.
 - **Ideen** – eine Merkliste von Modellen mit Bild, Rohkosten, Kosten und Preis, verknüpften Kunden und einem Tipp zum
   Auftrag. Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
+- **Filament** – grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht wird (offene Aufträge so
+  eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind, wenn mehrere Drucker
+  gleichzeitig dieselbe Farbe drucken. Bestand ist noch nicht angebunden; `app/filneed.py` hat dafür `STOCK_SOURCES`.
 
 **Kosten, Kunden und Geld**
 

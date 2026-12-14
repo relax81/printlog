@@ -139,10 +139,15 @@ def _plan_order(o: dict[str, Any]) -> tuple[Any, ...]:
     return (od.prio_rank(o), o.get("due") is None, o.get("due") or "", bool(o.get("private")))
 
 
-def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, float], int]:
+def _plan_items(store: Store, skipped: list[dict[str, Any]] | None = None,
+                with_fil: bool = False) -> tuple[list[dict[str, Any]], int, dict[int, float], int]:
     """Offene Platten aus offenen Aufträgen in Reihenfolge (siehe oben). Dazu: Anzahl ohne Zeitschätzung und
     geschätzte Minuten der laufenden Auftragsdrucke (Druck-ID → Minuten). Pausierte Aufträge ohne Datum fehlen
-    (Anzahl als viertes Ergebnis), mit Datum tragen sie „nb“ = frühester Start."""
+    (Anzahl als viertes Ergebnis), mit Datum tragen sie „nb“ = frühester Start.
+
+    ``skipped`` sammelt, was nicht eingeplant wird (ohne Zeitschätzung, ⏸️ ohne Datum); ``with_fil`` hängt an jede
+    Platte das geschätzte Filament (``fil``, siehe filneed) – beides für Aufträge → Filament."""
+    from . import filneed as _fn
     from . import orders as od
 
     out: list[dict[str, Any]] = []
@@ -150,14 +155,21 @@ def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, floa
     paused = 0
     job_min: dict[int, float] = {}
     todo_orders = sorted((o for o in od.all_orders(store) if o["state"] in ("open", "running")), key=_plan_order)
+    def fil(i: dict[str, Any], plate: dict[str, Any] | None) -> list[dict[str, Any]]:
+        return _fn.plate_fil(store, i, plate) if with_fil else []
+
     for o in todo_orders:
         nb = None
+        hold = False
         if o.get("paused"):
             nb = _deadline(o.get("pause_until")) if o.get("pause_until") else None
             if nb is None:
                 paused += 1
-                continue
-            nb -= 86400  # ab Beginn dieses Tages
+                if skipped is None:
+                    continue
+                hold = True
+            else:
+                nb -= 86400  # ab Beginn dieses Tages
         base = {"oid": o["id"], "order": o.get("title") or t("Auftrag"), "due": o.get("due"), "prio": od.prio_rank(o),
                 "nb": nb, "wait": o.get("pause_reason") if nb else None}
         for i in o["items"]:
@@ -175,11 +187,14 @@ def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, floa
                     last = sorted((c["job"] for (_s, q), c in cells.items() if q == p and c.get("job")),
                                   key=lambda j: j.get("start_ts") or 0, reverse=True)
                     printer = pp.get("est_printer") or (last[0].get("printer") if last else None)
-                    if not m:
-                        missing += 1
+                    entry = {**base, "name": pp["name"], "item": i["label"], "min": m, "printer": printer,
+                             "set": s or None, "fil": fil(i, pp)}
+                    if hold or not m:
+                        missing += 0 if hold else 1
+                        if skipped is not None:
+                            skipped.append(entry)
                         continue
-                    out.append({**base, "name": pp["name"], "item": i["label"], "min": m, "printer": printer,
-                                "set": s or None})
+                    out.append(entry)
                 continue
             s = i.get("stats") or {}
             per = int(s.get("per_plate") or i.get("per_plate") or 1)
@@ -190,13 +205,16 @@ def _plan_items(store: Store) -> tuple[list[dict[str, Any]], int, dict[int, floa
                 job_min.update({j["id"]: m for j in i["running"]})
             if not n:
                 continue
-            if not m:
-                missing += n
-                continue
             printer = next((j["printer"] for j in i["jobs"] if j.get("printer")), None)
-            for k in range(n):
-                out.append({**base, "name": i["label"] + (f" ({k + 1}/{n})" if n > 1 else ""), "item": i["label"],
-                            "min": m, "printer": printer, "set": None})
+            f1 = fil(i, None)
+            ents = [{**base, "name": i["label"] + (f" ({k + 1}/{n})" if n > 1 else ""), "item": i["label"],
+                     "min": m, "printer": printer, "set": None, "fil": f1} for k in range(n)]
+            if hold or not m:
+                missing += 0 if hold else n
+                if skipped is not None:
+                    skipped += ents
+                continue
+            out += ents
     return out, missing, job_min, paused
 
 
@@ -209,8 +227,10 @@ def _deadline(due: Any) -> float | None:
 
 
 def build(store: Store, t0: float, t1: float, now: float | None = None,
-          live_vals: dict[str, dict[str, Any]] | None = None, plan: bool = True) -> dict[str, Any]:
-    """Zeilen pro Drucker mit Balken (done/cancel/defect/run/plan), Auslastung und Hinweisen."""
+          live_vals: dict[str, dict[str, Any]] | None = None, plan: bool = True, with_fil: bool = False) -> dict[str, Any]:
+    """Zeilen pro Drucker mit Balken (done/cancel/defect/run/plan), Auslastung und Hinweisen.
+
+    ``with_fil``: geplante Balken tragen ``fil``, dazu ``unplanned`` = Platten, die nicht eingeplant sind."""
     from .ui import printer_colors, printer_names
     from . import printers as pcfg
 
@@ -225,7 +245,8 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
             keys.append(j["printer"])
     if not keys:
         keys = [k for k in names][:8]
-    plans, missing, item_min, n_paused = _plan_items(store)
+    unplanned: list[dict[str, Any]] = []
+    plans, missing, item_min, n_paused = _plan_items(store, unplanned if with_fil else None, with_fil)
 
     rows: dict[str, dict[str, Any]] = {k: {"key": k, "name": names.get(k, k), "color": colors.get(k, "var(--s1)"),
                                            "bars": [], "run": None, "last_end": None, "busy": 0.0, "waiting": 0}
@@ -262,12 +283,14 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
     count = {k: 0 for k in keys}
     for p in [p for p in plans if not p.get("nb")] + [p for p in plans if p.get("nb")]:  # Wartende füllen nicht vor
         if not keys:  # noch kein Drucker bekannt
-            break
+            unplanned.append(p)
+            continue
         k = p["printer"] if p["printer"] in rows else None
         auto = k is None
         if auto:
             k = min(keys, key=lambda x: (free[x], keys.index(x)))
         if count[k] >= MAX_PLAN:
+            unplanned.append(p)
             continue
         start = free[k] + (GAP_S if free[k] > now else 0)
         if p.get("nb"):
@@ -281,7 +304,7 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
             rows[k]["bars"].append({"kind": "plan", "s": start, "e": end, "name": p["name"], "item": p["item"],
                                     "order": p["order"], "oid": p["oid"], "auto": auto, "due": p.get("due"),
                                     "late": bool(dl and end > dl), "min": p["min"], "prio": p.get("prio", 1),
-                                    "wait": p.get("wait"), "nb": p.get("nb")})
+                                    "wait": p.get("wait"), "nb": p.get("nb"), "fil": p.get("fil") or []})
 
     # Auslastung im sichtbaren Zeitraum (nur Vergangenheit)
     past_end = min(t1, now)
@@ -302,7 +325,7 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
         steps.append((ts, n))
     total = sum(r["busy"] for r in rows.values())
     return {"rows": list(rows.values()), "t0": t0, "t1": t1, "now": now, "steps": steps, "missing": missing,
-            "paused": n_paused,
+            "paused": n_paused, "unplanned": unplanned,
             "pct": total / span / max(len(rows), 1) * 100 if past_end > t0 else None,
             "running": sum(1 for r in rows.values() if r["run"])}
 
