@@ -265,3 +265,13 @@ def test_veraltete_seitendaten_werden_ignoriert() -> None:
                                                           "instanceFilaments": [{"type": "PLA", "usedG": 9}]}]}
     assert idx.data_from_page("https://makerworld.com/de/models/2-gta", _json.dumps(design)) == (None, None)
     assert idx.data_from_page("https://makerworld.com/de/models/1-elefant", _json.dumps(design))[0] == "Elefant"
+
+
+def test_filamente_nach_farbe() -> None:
+    d = {"plates": [{"on": True, "fil": [{"type": "PLA", "color": "#000000", "grams": 100}, {"type": "PLA", "color": "#FF00AA", "grams": 10}]},
+                    {"on": True, "fil": [{"type": "PLA", "color": "#000000", "grams": 28}]},
+                    {"on": False, "fil": [{"type": "PETG", "color": "#FFFFFF", "grams": 99}]}]}
+    fl = idx.filaments(d)
+    assert [(x["color"], x["grams"]) for x in fl] == [("#000000", 128), ("#FF00AA", 10)]
+    html = idx.fil_chips({"fil": fl})
+    assert "128 g" in html and "#FF00AA" in html
