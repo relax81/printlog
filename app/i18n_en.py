@@ -2477,4 +2477,9 @@ EN: dict[str, str] = {
     'Filamentbedarf': 'Filament needed',
     'Hellgrau': 'Light grey',
     'Dunkelgrau': 'Dark grey',
+    'Spulen pro Drucker': 'Spools per printer',
+    'in den nächsten {n} Tagen': 'in the next {n} days',
+    'in Ideen': 'in ideas',
+    'Aus Aufträgen': 'From orders',
+    'Nur in Ideen': 'Only in ideas',
 }

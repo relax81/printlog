@@ -262,31 +262,60 @@ def estimate(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with
 # ---- Seite ------------------------------------------------------------------
 
 CSS = """
-.fnbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0 14px}
-.fnbar .chips{display:inline-flex;gap:6px;flex-wrap:wrap}
-.fnbar .chips a{padding:5px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px}
-.fnbar .chips a.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:var(--fg);border-color:transparent}
-.fnbar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--muted);cursor:pointer}
-.fnsum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.fnsum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:120px}
-.fnsum b{display:block;font-size:20px}.fnsum small{color:var(--muted)}
-.fnt{display:flex;flex-direction:column;gap:6px}
-.fnt details{background:var(--card);border:1px solid var(--line);border-radius:12px}
-.fnt summary,.fnh{display:grid;grid-template-columns:minmax(150px,2fr) repeat(var(--fncols),minmax(64px,1fr));gap:8px;align-items:center;padding:9px 14px;list-style:none;cursor:pointer}
+.fnbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0 16px}
+.fnbar .chips{display:flex;gap:6px;flex-wrap:wrap}
+.fnbar .chips a{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;
+ background:var(--card);color:var(--fg);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.fnbar .chips a.on{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.fntg{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);text-decoration:none;white-space:nowrap}
+.fntg i{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;transition:.15s;flex:0 0 auto}
+.fntg i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:.15s}
+.fntg.on i{background:var(--accent)}.fntg.on i::after{left:14px}.fntg.on{color:var(--fg)}
+.fnhero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:18px}
+.fnhero .top{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+.fnhero .big{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.fnhero .big small{font-size:14px;font-weight:600;color:var(--muted);margin-left:8px;letter-spacing:0}
+.fnhero .kv{color:var(--muted);font-size:14px}.fnhero .kv b{color:var(--fg);font-size:16px;margin-left:4px}
+.fnband{display:flex;height:22px;border-radius:999px;overflow:hidden;margin-top:14px;background:var(--line);gap:2px}
+.fnband span{display:block;min-width:4px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+.fnband span:first-child{border-radius:999px 0 0 999px}.fnband span:last-child{border-radius:0 999px 999px 0}
+.fnband span.fnnc,.fnsw.fnnc,.fnseg.fnnc{background:repeating-linear-gradient(45deg,var(--line) 0 4px,var(--card) 4px 8px)!important}
+.fnsec{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 2px 8px}
+.fnt{display:flex;flex-direction:column;gap:8px}
+.fnt details{background:var(--card);border:1px solid var(--line);border-radius:14px;transition:border-color .15s}
+.fnt details[open]{border-color:color-mix(in srgb,var(--fc,var(--accent)) 55%,var(--line))}
+.fnt summary{display:grid;grid-template-columns:40px minmax(130px,210px) 1fr 124px;gap:6px 16px;align-items:center;padding:12px 16px;list-style:none;cursor:pointer}
 .fnt summary::-webkit-details-marker{display:none}
-.fnh{cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-bottom:0}
-.fnh>span:not(:first-child),.fnt summary>span:not(:first-child){text-align:right}
-.fnc{display:flex;gap:9px;align-items:center;min-width:0}
-.fnc i{width:20px;height:20px;border-radius:50%;flex:0 0 auto;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent)}
-.fnc i.nc{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)}
-.fnc>span{min-width:0;display:flex;flex-direction:column;line-height:1.2}.fnc small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fnsp{font-weight:700}.fnsp.warn{color:var(--warn,#e8a23a)}
-.fnz{color:var(--muted)}
-.fnsrc{padding:0 14px 10px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
-.fnsrc a{color:inherit}
-.fnnote{color:var(--muted);font-size:13px;margin-top:14px}
-@media (max-width:700px){.fnt summary,.fnh{grid-template-columns:minmax(110px,2fr) repeat(var(--fncols),minmax(48px,1fr));padding:8px 10px;font-size:14px}
- .fnh{font-size:11px}}
+.fnsw{width:36px;height:36px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 18%,transparent),0 1px 3px rgba(0,0,0,.18)}
+.fnsw:before{content:"";position:absolute;inset:4px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 2px,rgba(0,0,0,.07) 2px 3px)}
+.fnsw:after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 20%,transparent)}
+.fnn{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.fnn b{font-size:16px}.fnn small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnm{min-width:0}
+.fntrack{display:flex;height:12px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
+.fnseg{display:block;height:100%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+.fnseg.l{opacity:.45}
+.fnseg.i{background-image:repeating-linear-gradient(135deg,transparent 0 4px,color-mix(in srgb,var(--card) 70%,transparent) 4px 7px)!important;opacity:.7}
+.fnlbl{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:5px;font-size:13px;color:var(--muted)}
+.fnlbl b{color:var(--fg)}.fnlbl .lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
+.fnsp{display:flex;align-items:center;gap:3px;justify-content:flex-end;min-width:72px}
+.fnsp .sp{width:16px;height:16px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 22%,transparent)}
+.fnsp .sp:after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--card)}
+.fnsp em{font-style:normal;font-weight:700;font-size:13px;margin-left:3px}
+.fnsp .par{white-space:nowrap;margin-left:6px;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px;color:var(--warn,#b86e00);
+ background:color-mix(in srgb,var(--warn,#e8a23a) 16%,transparent)}
+.fnst{font-size:13px;color:var(--muted);text-align:right}
+.fnsrc{margin:0 16px 12px;padding-top:10px;border-top:1px dashed var(--line);font-size:13px;display:flex;flex-direction:column;gap:5px}
+.fnsrc div{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.fnsrc a{color:var(--fg);font-weight:600}.fnsrc .g{font-weight:700;min-width:52px;text-align:right}
+.fnsrc .w{color:var(--muted)}
+.fnidea summary{padding:9px 16px}.fnidea .fnsw{width:28px;height:28px}.fnidea .fnsw:after{inset:9px}
+.fnnote{color:var(--muted);font-size:13px;margin-top:16px;line-height:1.5}
+@media (max-width:700px){
+ .fnt summary{grid-template-columns:36px 1fr auto;padding:10px 12px;gap:8px 12px}
+ .fnm{grid-column:1/-1}.fnt summary>.fnsp{grid-row:1;grid-column:3;min-width:0}.fnsw{width:32px;height:32px}.fnsw:after{inset:11px}
+ .fnsrc div{display:grid;grid-template-columns:48px 1fr;gap:0 8px}.fnsrc .w{grid-column:2}.fnsrc .g{min-width:0}
+ .fnhero .big{font-size:26px}.fnsrc{margin:0 12px 10px}}
 """
 
 
@@ -302,6 +331,12 @@ def _when(ts: float | None) -> str:
     return fmt_date(ts, "ts") if ts else t("ohne Zeitplan")
 
 
+def _spool_icons(col: str, n: int) -> str:
+    st = f' style="background:{e(col)}"' if col else ' class="sp fnnc"'
+    one = f'<i class="sp"{st}></i>' if col else f'<i{st}></i>'
+    return one * min(n, 4) + (f"<em>×{n}</em>" if n > 4 else "")
+
+
 def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True) -> str:
     from . import ideas as _ideas
     from .plates import known_colors
@@ -315,47 +350,83 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         v = {"d": days, "par": int(parallel), "ideas": int(with_ideas), **kw}
         return "filament?" + "&".join(f"{k}={x}" for k, x in v.items())
 
+    def toggle(on: bool, key: str, label: str, tip: str = "") -> str:  # wie „Vorjahr“ in der Statistik
+        return (f'<a class="fntg{" on" if on else ""}" href="{q(**{key: 0 if on else 1})}" role="switch" title="{e(tip)}" '
+                f'aria-checked="{"true" if on else "false"}"><i></i>{e(label)}</a>')
+
     chips = "".join(f'<a href="{q(d=n)}" class="{"on" if n == days else ""}">{e(t("{n} Tage", n=n))}</a>' for n in HORIZONS)
     bar = (f'<div class="fnbar"><span class="chips">{chips}</span>'
-           f'<label><input type="checkbox" {"checked" if parallel else ""} onchange="location.href=this.checked?\'{q(par=1)}\':\'{q(par=0)}\'">'
-           f'{e(t("Gleichzeitig auf mehreren Druckern = mehrere Spulen"))}</label>'
-           f'<label><input type="checkbox" {"checked" if with_ideas else ""} onchange="location.href=this.checked?\'{q(ideas=1)}\':\'{q(ideas=0)}\'">'
-           f'{e(t("Ideen zeigen"))}</label></div>')
-    s = r["sum"]
-    tiles = (f'<div class="fnsum"><div><small>{e(t("Nächste {n} Tage", n=days))}</small><b>{_gfmt(s["soon"])}</b></div>'
-             f'<div><small>{e(t("Danach"))}</small><b>{_gfmt(s["later"])}</b></div>'
-             + (f'<div><small>{e(t("Ideen"))}</small><b>{_gfmt(s["ideas"])}</b></div>' if with_ideas else "") + '</div>')
-    cols = [t("Nächste {n} Tage", n=days), t("Danach")] + ([t("Ideen")] if with_ideas else []) + \
-           ([t("Bestand")] if r["stock"] else []) + [t("Spulen")]
-    head = '<div class="fnh"><span>' + e(t("Farbe")) + "</span>" + "".join(f"<span>{e(c)}</span>" for c in cols) + "</div>"
-    items = []
-    for x in r["rows"]:
+           + toggle(parallel, "par", t("Spulen pro Drucker"), t("Gleichzeitig auf mehreren Druckern = mehrere Spulen"))
+           + toggle(with_ideas, "ideas", t("Ideen zeigen")) + '</div>')
+
+    def info(x: dict[str, Any]) -> tuple[str, str]:
         col = x["color"]
-        label = color_name(col)
         nm = (fname.get(col) or "") if col else ""  # Filamentname früherer Drucke, z. B. „PLA Bambu PLA Basic“
         sub = nm.split(" ", 1)[1] if x["type"] and nm.upper().startswith(x["type"] + " ") else nm
-        sub = " · ".join(v for v in (x["type"], sub) if v)
-        sw = f'<i style="background:{e(col)}"></i>' if col else '<i class="nc"></i>'
-        cells = [_gfmt(x["soon"]), _gfmt(x["later"])] + ([_gfmt(x["ideas"])] if with_ideas else [])
+        return color_name(col), " · ".join(v for v in (x["type"], sub) if v)
+
+    s = r["sum"]
+    planned = [x for x in r["rows"] if x["soon"] + x["later"] > 0]
+    only_ideas = [x for x in r["rows"] if x["soon"] + x["later"] <= 0]
+    band_key = "soon" if s["soon"] > 0 else "later"
+    band = "".join(f'<span class="{"" if x["color"] else "fnnc"}" style="flex:{x[band_key]:.1f};'
+                   f'{"background:" + x["color"] if x["color"] else ""}" title="{e(info(x)[0])} · {e(fmt_num(x[band_key], 0, "g"))}"></span>'
+                   for x in sorted(planned, key=lambda y: -y[band_key]) if x[band_key] > 0)
+    n_sp = sum(x["spools"] for x in planned if x["soon"] > 0)
+    hero = (f'<div class="fnhero"><div class="top"><span class="big">{_gfmt(s["soon"])}<small>{e(t("in den nächsten {n} Tagen", n=days))}</small></span>'
+            f'<span class="kv">{e(t("Farben"))}<b>{sum(1 for x in planned if x["soon"] > 0)}</b></span>'
+            f'<span class="kv">{e(t("Spulen"))}<b>{n_sp}</b></span>'
+            f'<span class="kv">{e(t("Danach"))}<b>{_gfmt(s["later"])}</b></span>'
+            + (f'<span class="kv">💡 {e(t("Ideen"))}<b>{_gfmt(s["ideas"])}</b></span>' if with_ideas else "")
+            + f'</div>{f"<div class=fnband>{band}</div>" if band else ""}</div>')
+
+    mx = max([x["soon"] + x["later"] + (x["ideas"] if with_ideas else 0) for x in r["rows"]] or [1.0]) or 1.0
+
+    def row(x: dict[str, Any], idea_row: bool = False) -> str:
+        col = x["color"]
+        label, sub = info(x)
+        bg = f"background:{e(col)}" if col else ""
+        sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{bg}"></span>'
+        segs = "".join(f'<span class="fnseg {k}{"" if col else " fnnc"}" style="width:{x[f] / mx * 100:.2f}%;{bg}"></span>'
+                       for f, k in (("soon", "s"), ("later", "l"), ("ideas", "i")) if x[f] > 0)
+        lbl = []
+        if x["soon"] > 0:
+            lbl.append(f'<span><i class="lg" style="{bg}"></i><b>{_gfmt(x["soon"])}</b> {e(t("in {n} Tagen", n=days))}</span>')
+        if x["later"] > 0:
+            lbl.append(f'<span><i class="lg" style="{bg};opacity:.45"></i>{_gfmt(x["later"])} {e(t("danach"))}</span>')
+        if x["ideas"] > 0:
+            lbl.append(f'<span>💡 {_gfmt(x["ideas"])} {e(t("in Ideen"))}</span>')
         if r["stock"]:
-            cells.append(_gfmt(x["stock"] or 0))
-        tip = t("{n} Drucker gleichzeitig laut Zeitstrahl", n=x["parallel"]) if x["parallel"] > 1 else t("Je angefangenes kg eine Spule")
-        cells.append(f'<span class="fnsp{" warn" if x["parallel"] > 1 else ""}" title="{e(tip)}">{x["spools"]}'
-                     f'{" ⇉" if x["parallel"] > 1 else ""}</span>' if x["soon"] > 0 else '<span class="fnz">–</span>')
+            lbl.append(f'<span>📦 {e(t("Bestand"))} <b>{_gfmt(x["stock"] or 0)}</b></span>')
+        if x["soon"] > 0:
+            tip = t("{n} Drucker gleichzeitig laut Zeitstrahl", n=x["parallel"]) if x["parallel"] > 1 else t("Je angefangenes kg eine Spule")
+            par = f'<span class="par">⇉ {x["parallel"]}</span>' if x["parallel"] > 1 else ""
+            spools = f'<span class="fnsp" title="{e(tip)}">{_spool_icons(col, x["spools"])}{par}</span>'
+        else:
+            spools = '<span class="fnsp"></span>'
         src = sorted(x["src"], key=lambda y: (0 if y.get("soon") else 1 if "oid" in y else 2, y.get("s") or 0))
         lines = []
         for y in src[:12]:
             if "idea" in y:
-                lines.append(f'💡 <a href="ideas">{e(y["name"])}</a> · {_gfmt(y["g"])}')
+                lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>💡 <a href="ideas">{e(y["name"])}</a></span>')
             else:
-                lines.append(f'📋 <a href="order?id={y["oid"]}">{e(y["order"])}</a> · {e(y["name"])} · {_gfmt(y["g"])}'
-                             + (f' · {e(y["printer"])}, {e(_when(y["s"]))}' if y.get("printer") else f' · {e(t("ohne Zeitplan"))}'))
+                when = f'{e(y["printer"])} · {e(_when(y["s"]))}' if y.get("printer") else e(t("ohne Zeitplan"))
+                lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>📋 <a href="order?id={y["oid"]}">{e(y["order"])}</a> · {e(y["name"])}</span>'
+                             f'<span class="w">{when}</span>')
         if len(src) > 12:
-            lines.append(e(t("… und {n} weitere", n=len(src) - 12)))
-        typ = f'<small>{e(sub)}</small>' if sub else ""
-        items.append(f'<details><summary><span class="fnc">{sw}<span>{e(label)}{typ}</span></span>'
-                     + "".join(f"<span>{c}</span>" for c in cells) + f'</summary><div class="fnsrc">{"".join(f"<div>{ln}</div>" for ln in lines)}</div></details>')
-    body_rows = head + "".join(items) if items else f'<p class="muted">{e(t("Keine offenen Aufträge oder Ideen mit Filament-Angaben."))}</p>'
+            lines.append(f'<span class="w">{e(t("… und {n} weitere", n=len(src) - 12))}</span>')
+        fc = f' style="--fc:{e(col)}"' if col else ""
+        return (f'<details class="{"fnidea" if idea_row else ""}"{fc}><summary>{sw}<span class="fnn"><b>{e(label)}</b>'
+                f'{f"<small>{e(sub)}</small>" if sub else ""}</span>'
+                f'<span class="fnm"><span class="fntrack">{segs}</span><span class="fnlbl">{"".join(lbl)}</span></span>{spools}</summary>'
+                f'<div class="fnsrc">{"".join(f"<div>{ln}</div>" for ln in lines)}</div></details>')
+
+    parts = []
+    if planned:
+        parts.append(f'<div class="fnsec">📋 {e(t("Aus Aufträgen"))}</div><div class="fnt">{"".join(row(x) for x in planned)}</div>')
+    if only_ideas:
+        parts.append(f'<div class="fnsec">💡 {e(t("Nur in Ideen"))}</div><div class="fnt">{"".join(row(x, True) for x in only_ideas)}</div>')
+    body_rows = "".join(parts) or f'<p class="muted">{e(t("Keine offenen Aufträge oder Ideen mit Filament-Angaben."))}</p>'
     notes = []
     if r["no_fil"]:
         notes.append(t("{n} offene Platten ohne Filament-Angabe fehlen (keine Slicer-Datei, kein früherer Druck).", n=r["no_fil"]))
@@ -366,8 +437,6 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
     notes.append(t("Grobe Schätzung aus Slicer-Daten, MakerWorld-Profilen und früheren Drucken. Reihenfolge und Drucker wie im Kalender → Drucker."))
     if not r["stock"]:
         notes.append(t("Bestand: noch nicht angebunden (später z. B. Filametrics)."))
-    n_orders = None
-    head_html = page_head(t("Aufträge"), "", mid=_ideas.seg(store, "filament", n_orders)).replace("<h1>", '<h1 class="hx">', 1)
-    body = (f'{head_html}{bar}{tiles}<div class="fnt" style="--fncols:{len(cols)}">{body_rows}</div>'
-            f'<p class="fnnote">{"<br>".join(e(n) for n in notes)}</p>')
+    head_html = page_head(t("Aufträge"), "", mid=_ideas.seg(store, "filament")).replace("<h1>", '<h1 class="hx">', 1)
+    body = f'{head_html}{bar}{hero}{body_rows}<p class="fnnote">{"<br>".join(e(n) for n in notes)}</p>'
     return layout(t("Filament"), "orders", f"<style>{_ideas.CSS}{CSS}</style>{body}")
