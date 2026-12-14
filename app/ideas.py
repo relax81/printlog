@@ -460,7 +460,7 @@ dialog.idlg::backdrop{background:#0008}
 .ival{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13.5px;font-variant-numeric:tabular-nums}.ival span{color:var(--muted)}
 .ival .p b{color:var(--accent)}
 .iman{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.iman input{width:90px}
-.ibtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px;align-items:center}.ibtns .sp{flex:1}
+.ibtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px;align-items:center}.ibtns .sp{flex:1}.ibtns .o1{order:1}.ibtns .o2{order:2}.ibtns .o3{order:3}.ibtns .o4{order:4}.ibtns .o5{order:5;margin-left:auto}.ibtns .o6{order:6}
 .ihint{font-size:12px;color:var(--muted)}
 .icust{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.icust select{width:auto!important;min-height:0;font-size:13px;padding:3px 26px 3px 8px;margin:0}
 .itq{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.itq button{border:1px dashed var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;cursor:pointer;min-height:0}
@@ -598,12 +598,12 @@ def _dialogs(store: Store) -> str:
               f'<button type="button" class="btn sm iedit" title="{e(t("Link ändern"))}" aria-label="{e(t("Link ändern"))}">✎</button>'
               f'<a class="btn sm iopen" target="_blank" rel="noopener"></a></div><div class="ihint iinfo"></div></div>'
               f'<div class="icosts"></div>{man}{cbox}{tags}{note}'
-              f'<div class="ibtns"><button class="btn primary ito2" name="do" value="order">→ {e(t("Auftrag anlegen"))}</button>'
-              f'<button class="btn" name="do" value="save">{e(t("Speichern"))}</button><a class="btn icalc">🧮 {e(t("Kalkulieren"))}</a>'
-              f'<span class="sp"></span><button class="btn danger igone" name="do" value="gone">{e(t("Verwerfen"))}</button>'
-              f'<button class="btn irest" name="do" value="open" hidden>↺ {e(t("Wieder offen"))}</button>'
-              f'<button class="btn danger idel" name="do" value="delete" hidden>{e(t("Löschen"))}</button>'
-              f'<button type="button" class="btn iclose">{e(t("Schließen"))}</button></div></div></form></dialog>')
+              f'<div class="ibtns"><button class="btn primary o6" name="do" value="save">{e(t("Speichern"))}</button>'
+              f'<button class="btn ito2 o5" name="do" value="order">→ {e(t("Auftrag anlegen"))}</button><a class="btn icalc o2">🧮 {e(t("Kalkulieren"))}</a>'
+              f'<span class="sp o3"></span><button class="btn danger igone o1" name="do" value="gone">{e(t("Verwerfen"))}</button>'
+              f'<button class="btn irest o1" name="do" value="open" hidden>↺ {e(t("Wieder offen"))}</button>'
+              f'<button class="btn danger idel o1" name="do" value="delete" hidden>{e(t("Löschen"))}</button>'
+              f'<button type="button" class="btn iclose o4">{e(t("Schließen"))}</button></div></div></form></dialog>')
     addd = (f'<dialog class="idlg iadd" id="iadd"><form method="post" action="ideas/add" enctype="multipart/form-data">'
             f'<div class="side"><b style="font-size:18px">💡 {e(t("Idee merken"))}</b>'
             f'<div><label class="l">{e(t("Link"))}</label><input name="url" type="url" placeholder="https://makerworld.com/…" autocomplete="off">'
@@ -611,9 +611,9 @@ def _dialogs(store: Store) -> str:
             f'<div><label class="l">{e(t("Titel (ohne Link oder zum Ändern)"))}</label><input name="title" autocomplete="off"></div>'
             f'{cbox}{tags}{note}'
             f'<div class="iman"><label class="btn sm file">📷 {e(t("Bild (optional)"))}<input type="file" name="image" accept="image/*"></label></div>'
-            f'<div class="ibtns"><button class="btn primary" name="do" value="save">{e(t("Merken"))}</button>'
-            f'<button class="btn" name="do" value="order">{e(t("Merken + Auftrag"))}</button><span class="sp"></span>'
-            f'<button type="button" class="btn iclose">{e(t("Abbrechen"))}</button></div>'
+            f'<div class="ibtns"><button class="btn primary o6" name="do" value="save">{e(t("Merken"))}</button>'
+            f'<button class="btn o5" name="do" value="order">{e(t("Merken + Auftrag"))}</button><span class="sp o3"></span>'
+            f'<button type="button" class="btn iclose o1">{e(t("Abbrechen"))}</button></div>'
             f'<p class="ihint ibm">{e(t("Am PC: diesen Knopf in die Lesezeichenleiste ziehen, dann auf einer Modellseite anklicken:"))}'
             f'<a class="bm" href="#">💡 → printlog</a>'
             f'<button type="button" class="btn sm bmcopy">📋 {e(t("Code fürs Handy kopieren"))}</button></p>'
