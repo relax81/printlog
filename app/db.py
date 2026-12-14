@@ -539,6 +539,10 @@ class Store:
             self._conn.execute("ALTER TABLE orders ADD COLUMN paused_at REAL")
             self._conn.execute("ALTER TABLE orders ADD COLUMN pause_reason TEXT")
             self._conn.execute("ALTER TABLE orders ADD COLUMN pause_until TEXT")
+        if "agreed_qty" not in have:
+            # Stückzahl (Summe der Positionen), für die der vereinbarte Preis gilt: Der Preis ist immer der Gesamtpreis;
+            # ändert sich die Stückzahl danach, fragt die Auftragsseite, ob er mitwachsen soll (orders.agreed_info)
+            self._conn.execute("ALTER TABLE orders ADD COLUMN agreed_qty INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)

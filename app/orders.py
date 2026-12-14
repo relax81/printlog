@@ -522,6 +522,44 @@ def create_order(store: Store, customer_id: int | None, title: str | None = None
         return int(cur.lastrowid)
 
 
+def total_qty(store: Store, oid: int) -> int:
+    r = store._conn.execute("SELECT COALESCE(SUM(qty), 0) FROM order_items WHERE order_id = ?", (oid,)).fetchone()
+    return int(r[0] or 0)
+
+
+def stamp_agreed(store: Store, oid: int) -> None:
+    """Merkt sich, für wie viele Stück der vereinbarte Preis gilt (aktuelle Summe der Positionen)."""
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET agreed_qty = CASE WHEN agreed_price IS NULL THEN NULL ELSE ? END WHERE id = ?",
+                            (total_qty(store, oid) or None, oid))
+
+
+def agreed_info(o: dict[str, Any]) -> dict[str, Any] | None:
+    """Vereinbarter Preis (immer Gesamtpreis): Stückzahl jetzt, Stückpreis und ob sich die Stückzahl seit der
+    Vereinbarung geändert hat (then = Stückzahl damals, scaled = Preis bei gleichem Stückpreis)."""
+    p = o.get("agreed_price")
+    if p is None or o.get("gift"):
+        return None
+    qty = sum(i["qty"] for i in o.get("items") or [])
+    then = o.get("agreed_qty")
+    info: dict[str, Any] = {"price": p, "qty": qty, "each": round(p / qty, 2) if qty else None, "then": then, "scaled": None}
+    if then and qty and then != qty and o.get("state") not in ("billed", "archived"):
+        info["scaled"] = round(p / then * qty, 2)
+    return info
+
+
+def fix_agreed(store: Store, oid: int, scale: bool) -> None:
+    """Nach geänderter Stückzahl: Preis mitwachsen lassen (gleicher Stückpreis) oder als Gesamtpreis bestätigen."""
+    o = order(store, oid)
+    info = agreed_info(o) if o else None
+    if not info:
+        return
+    if scale and info["scaled"] is not None:
+        with store._lock, store._conn:
+            store._conn.execute("UPDATE orders SET agreed_price = ? WHERE id = ?", (info["scaled"], oid))
+    stamp_agreed(store, oid)
+
+
 def save_order(store: Store, oid: int, **f: Any) -> None:
     allowed = {k: v for k, v in f.items() if k in ("customer_id", "title", "due", "agreed_price", "note", "closed", "gift")}
     if "gift" in allowed:
@@ -535,8 +573,12 @@ def save_order(store: Store, oid: int, **f: Any) -> None:
     if not allowed:
         return
     sets = ", ".join(f"{k} = ?" for k in allowed)
+    old = store._conn.execute("SELECT agreed_price, agreed_qty FROM orders WHERE id = ?", (oid,)).fetchone()
     with store._lock, store._conn:
         store._conn.execute(f"UPDATE orders SET {sets} WHERE id = ?", [*allowed.values(), oid])
+    # neuer oder geänderter Preis gilt für die Stückzahl von jetzt
+    if "agreed_price" in allowed and (old is None or old[1] is None or old[0] != allowed["agreed_price"]):
+        stamp_agreed(store, oid)
     if "customer_id" in allowed and allowed["customer_id"]:
         ids = [r[0] for r in store._conn.execute(
             "SELECT j.id FROM jobs j JOIN order_items i ON i.id = j.order_item_id WHERE i.order_id = ?", (oid,))]
@@ -1786,7 +1828,7 @@ def page_new(store: Store, customer_id: int | None = None) -> str:
     price = (f'<section class="card ncard n3"><h3><i>3</i>{e(t("Preis"))}</h3>'
              f'<div class="nprice" hidden><span>{e(t("Kalkuliert:"))} <b class="ncost"></b> {e(t("Kosten"))}</span>'
              f'<button type="button" class="btn lnk ntakep"></button></div>'
-             f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" class="nagreed" inputmode="decimal" placeholder="{e(t("optional, €"))}"></label>'
+             f'<label>{e(t("Vereinbarter Preis (gesamt)"))}<input name="agreed" class="nagreed" inputmode="decimal" placeholder="{e(t("optional, €"))}"></label>'
              f'{_gift_box()}</section>')
     note = (f'<section class="card ncard n4"><label>{e(t("Notiz"))}<textarea name="note" rows="4" class="onotes" '
             f'placeholder="{e(t("Wünsche, Farben, Maße, Absprachen …"))}"></textarea></label>'
@@ -1924,7 +1966,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<label>{e(t("Kunde"))}<input name="customer" list="custlist" value="{e(c_name)}" autocomplete="off"></label>'
             f'<label>{e(t("Titel"))}<input name="title" maxlength="120" value="{e(o.get("title") or "")}"></label>'
             f'<label>{e(t("Bis"))}<input type="date" name="due" value="{e(o.get("due") or "")}"></label>'
-            f'<label>{e(t("Vereinbarter Preis"))}<input name="agreed" inputmode="decimal" value="{fmt_input(o.get("agreed_price")) if o.get("agreed_price") is not None else ""}" placeholder="{e(t("optional, €"))}"{" disabled" if o.get("gift") else ""}></label>'
+            f'<label>{e(t("Vereinbarter Preis (gesamt)"))}<input name="agreed" inputmode="decimal" value="{fmt_input(o.get("agreed_price")) if o.get("agreed_price") is not None else ""}" placeholder="{e(t("optional, €"))}"{" disabled" if o.get("gift") else ""}></label>'
             f'{_gift_box(bool(o.get("gift")))}'
             f'<label class="w">{e(t("Notiz"))}<textarea name="note" rows="6" class="onotes">{e(o.get("note") or "")}</textarea></label>'
             f'<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
@@ -1932,6 +1974,20 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     # Kennzahlen
     price = o.get("agreed_price")
     price_sub = t("vereinbart") if price is not None else price_label(o, est)
+    ai = agreed_info(o)
+    agreed_fix = ""
+    if ai and st not in ("billed", "archived"):
+        # vereinbarter Preis ist immer der Gesamtpreis: Stückpreis dazuschreiben, damit klar ist, wofür er gilt
+        if ai["each"] is not None and ai["qty"] > 1:
+            price_sub = t("vereinbart, gesamt für {n} Stk. · {p}/Stk.", n=ai["qty"], p=fmt_num(ai["each"], 2, "€"))
+        elif ai["qty"]:
+            price_sub = t("vereinbart, gesamt für {n} Stk.", n=ai["qty"])
+        if ai["scaled"] is not None:
+            btn = lambda mode, label: (f'<form method="post" action="{act}"><input type="hidden" name="do" value="agreed">'  # noqa: E731
+                                       f'<input type="hidden" name="mode" value="{mode}"><button class="btn sm{" primary" if mode == "scale" else ""}">{e(label)}</button></form>')
+            agreed_fix = (f'<div class="oagfix"><span>⚠ {e(t("Vereinbart für {a} Stk., jetzt {b} Stk.", a=ai["then"], b=ai["qty"]))}</span>'
+                          f'<div class="b">{btn("scale", t("{p} (gleicher Stückpreis)", p=fmt_num(ai["scaled"], 2, "€")))}'
+                          f'{btn("keep", t("{p} bleibt", p=fmt_num(ai["price"], 2, "€")))}</div></div>')
     if price is None:
         price = est["price"]
     if st == "billed" and o.get("billed"):
@@ -1958,7 +2014,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                      f'<em>{e(t("Eigenbedarf") + " · " + raw_sub)}</em></div>')
     else:
         last_tile = (f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b>'
-                     f'<em>{e(price_sub)}</em></div>')
+                     f'<em>{e(price_sub)}</em>{agreed_fix}</div>')
         if not o.get("customer_margin") and ac["n"]:
             raw_line = f'<em class="rkl rk" title="{e(raw_sub)}">{e(t("Rohkosten {v}, ohne Drucker", v=fmt_num(raw_tot, 2, "€")))}</em>'
     # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
@@ -2821,7 +2877,7 @@ CSS = """
 .oempty1 h3{margin:0;flex-wrap:wrap;row-gap:8px}.oempty1 h3 small{font-weight:500;white-space:nowrap}
 
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.osaved{color:var(--ok);margin:0 0 10px}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
+.osaved{color:var(--ok);margin:0 0 10px}.oagfix{margin-top:8px;font-size:13px;color:var(--warn,#e0a030)}.oagfix .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.oagfix form{margin:0}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
 .okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .okp>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.okp small{color:var(--muted);font-size:12.5px;display:block}
 .okp b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.okp b.acc{color:var(--accent)}.okp em{font-style:normal;color:var(--muted);font-size:12.5px}

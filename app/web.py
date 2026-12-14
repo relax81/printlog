@@ -69,7 +69,7 @@ from .pages import (
 from .customer import page_customer
 from .stats import page_calendar, page_stats
 from . import energy as _energy
-from .ui import HINTS, SHOW_RAW, STATIC_DIR, THEME, THEMES, parse_num, printer_names
+from .ui import HINTS, SHOW_RAW, STATIC_DIR, THEME, THEMES, fmt_num, parse_num, printer_names
 
 log = logging.getLogger("printlog.web")
 
@@ -1647,6 +1647,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if mid or name or extra.get("url"):
             iid = od.add_item(store, oid, mid, name, int(parse_num(form.get("qty")) or 1), **extra)
             _form_calc(iid, form)
+        od.stamp_agreed(store, oid)  # vereinbarter Preis gilt für die Stückzahl beim Anlegen
         raise web.HTTPSeeOther(f"order?id={oid}")
 
     @routes.post("/orders/from_job")
@@ -1892,6 +1893,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         elif do == "del_dep" and str(form.get("pay") or "").isdigit():
             od.delete_deposit(store, oid, int(str(form["pay"])))
             extra = "#dep"
+        elif do == "agreed":  # Stückzahl geändert: Preis mitwachsen lassen oder als Gesamtpreis behalten
+            od.fix_agreed(store, oid, str(form.get("mode")) == "scale")
         elif do == "close":
             od.save_order(store, oid, closed=1)
         elif do == "reopen":
@@ -1901,6 +1904,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 _slicer.delete_kept(data_dir, tok)
             od.delete_order(store, oid)
             raise web.HTTPSeeOther("../orders")
+        if do in ("qty", "add", "del_item", "item") and o.get("agreed_price") is not None:
+            ai = od.agreed_info(od.order(store, oid) or {})
+            if ai and ai["scaled"] is not None:
+                saved = t("Stückzahl geändert: Der vereinbarte Preis {p} galt für {n} Stk. Oben in der Kachel Preis anpassen.",
+                          p=fmt_num(ai["price"], 2, "€"), n=ai["then"])
         raise web.HTTPSeeOther(f"../order?id={oid}&saved={quote(saved)}{extra}")
 
     @routes.get("/fresh")
