@@ -989,7 +989,7 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
         dm = fmt_input(r.get("design_min")) if r.get("design_min") else ""
         rendered.append((mid, 
             f'<div class="mdrow" id="m{mid}" data-n="{e(r["name"].casefold())}"><div class="mimg">{_img(r)}</div>'
-            f'<form method="post" action="{act}" class="mdf"><div class="mdname"><div class="mnl">{star}<input name="name" value="{e(r["name"])}" maxlength="120" aria-label="{e(t("Name"))}"></div>'
+            f'<form method="post" action="{act}" class="mdf"><div class="mdname">{title_edit(mid, r["name"], star)}'
             f'<small class="muted">{dot_.strip()}<a href="./?model={mid}">{e(t("{n} Drucke", n=r["n"]))}</a>'
             + (f' · {e(t("zuletzt {d}", d=fmt_date(r["last"])))}' if r.get("last") else "") + f'</small>{meta_html}'
             f'{_order_line(links.get(mid))}{strip}'
@@ -1025,13 +1025,37 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
     intro = e(t("Ein Modell ist ein Design, das du öfter druckst, egal auf welchem Drucker oder welcher Platte. printlog erkennt es am Namen, am Vorschaubild und an der Druckdatei. Die Designzeit wird einmal beim ersten berechneten Druck berechnet oder auf mehrere verteilt."))
     search = (f'<form class="msrch" method="get"><input type="search" name="q" value="{e(q or "")}" placeholder="{e(t("Modell suchen …"))}"></form>')
     js = MODELS_JS.replace("%Q%", json.dumps(t("„{a}“ mit „{b}“ zusammenlegen? Drucke und Namen wandern in „{b}“.")))
-    merge_dlg = (f'<script type="application/json" id="mdata">{data}</script>'
-                 f'<div id="mmpop" class="mmpop" hidden role="dialog"><div class="hd"></div>'
-                 f'<label class="srch">🔍<input type="search" autocomplete="off" placeholder="{e(t("Modell suchen …"))}"></label>'
-                 f'<div class="lst"></div><form method="post" class="mmf"><input type="hidden" name="merge"></form></div><div id="mmbg" class="mmbg" hidden></div>')
+    merge_dlg = merge_dialog(data)
     body = (f'{page_head(t("Modelle"))}<p class="muted">{intro} <a href="hints">🔔 {e(t("Hinweise"))}</a></p>'
             f'{search}<div class="mchips">{chips}</div><div class="ml">{items}</div>{favs}{merge_dlg}{od.again_dialog(store)}')
     return layout(t("Modelle"), "models", f'<style>{CSS}{od.CSS}{gallery.CSS}</style>{body}', js + od.AGAIN_JS + gallery.JS)
+
+
+def title_edit(mid: int, name: str, star: str = "", tag: str = "a") -> str:
+    """Modellname als Link zur Modellseite + ✏️ zum Umbenennen (Feld erscheint erst beim Klick, speichert wie der Rest des Formulars).
+
+    Das Feld ``name`` liegt versteckt im Formular des Modells; ``tag="span"`` zeigt den Namen ohne Link (auf der Modellseite selbst)."""
+    href = f' href="model?id={mid}"' if tag == "a" else ""
+    return (f'<div class="mnl">{star}<{tag} class="mttl"{href}>{e(name)}</{tag}>'
+            f'<input class="mtin" name="name" value="{e(name)}" maxlength="120" aria-label="{e(t("Name"))}" hidden>'
+            f'<button type="button" class="mren" title="{e(t("Umbenennen"))}" aria-label="{e(t("Umbenennen"))}">✏️</button></div>')
+
+
+def merge_dialog(data: str) -> str:
+    """Auswahl „Zusammenlegen mit …“ (mit Suche); ``data`` = JSON-Liste [{id, name, n, img}]."""
+    return (f'<script type="application/json" id="mdata">{data}</script>'
+            f'<div id="mmpop" class="mmpop" hidden role="dialog"><div class="hd"></div>'
+            f'<label class="srch">🔍<input type="search" autocomplete="off" placeholder="{e(t("Modell suchen …"))}"></label>'
+            f'<div class="lst"></div><form method="post" class="mmf"><input type="hidden" name="merge"></form></div><div id="mmbg" class="mmbg" hidden></div>')
+
+
+def merge_data(store: Store) -> str:
+    """Alle Modelle mit Drucken für die Zusammenlegen-Auswahl (auf der Modellseite)."""
+    rows = [{"id": r["id"], "name": r["name"], "n": r["n"], "img": r["image"] or ""} for r in store._conn.execute(
+        "SELECT m.id, m.name, COUNT(j.id) n, (SELECT image FROM jobs j2 WHERE j2.model_id = m.id AND j2.image IS NOT NULL "
+        "ORDER BY j2.start_ts DESC LIMIT 1) image FROM models m LEFT JOIN jobs j ON j.model_id = m.id AND j.kind IS NULL "
+        "GROUP BY m.id HAVING n > 0 ORDER BY m.name COLLATE NOCASE")]
+    return json.dumps(rows, ensure_ascii=False).replace("</", "<\\/")
 
 
 def order_links(store: Store) -> dict[int, list[dict[str, Any]]]:
@@ -1147,11 +1171,19 @@ document.querySelectorAll('.mproj').forEach(c=>{const b=c.querySelector('.mptog'
   c.querySelector('.mphd').addEventListener('click',ev=>{if(!ev.target.closest('a,button'))set(!c.classList.contains('open'))});
   if(location.hash&&c.querySelector(location.hash.replace(/[^#\w-]/g,'')))set(true)});
 // Design und Name speichern sofort (wie Stepper und Chips anderswo), Umschalter einmalig / verteilt
+// Name: Link zur Modellseite, ✏️ blendet das Feld ein; Enter/Verlassen speichert, Esc verwirft
+document.querySelectorAll('.mren').forEach(b=>{const w=b.closest('.mnl'),a=w.querySelector('.mttl'),i=w.querySelector('.mtin');
+  const show=on=>{a.hidden=on;b.hidden=on;i.hidden=!on};
+  b.onclick=()=>{i.dataset.v=i.value;show(true);i.focus();i.select()};
+  i.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();i.value=i.dataset.v;i.blur()}
+    else if(ev.key==='Enter'){ev.preventDefault();i.blur()}});
+  i.addEventListener('blur',()=>{const v=i.value.trim();if(!v)i.value=i.dataset.v;else{i.value=v;a.textContent=v;
+      document.querySelectorAll('.mmb[data-id="'+(i.form&&i.form.action.split('/').pop())+'"]').forEach(x=>x.dataset.name=v)}
+    show(false)})});
 document.querySelectorAll('.mdf').forEach(f=>{
-  const sync=()=>{const sp=f.querySelector('input[name=design_mode][value=spread]').checked;
-    f.querySelector('.mr2 .spn').hidden=!sp};
+  const sync=()=>{const r=f.querySelector('input[name=design_mode][value=spread]'),sp=f.querySelector('.mr2 .spn');if(r&&sp)sp.hidden=!r.checked};
   const st=f.querySelector('.msv');let tm=null;
-  const save=async()=>{st.textContent=_t("Speichert …");st.className='msv';
+  const save=async()=>{if(!st){await fetch(f.action,{method:'POST',body:new FormData(f)});return}st.textContent=_t("Speichert …");st.className='msv';
     try{const r=await fetch(f.action,{method:'POST',body:new FormData(f)});if(!r.ok)throw 0;
       st.textContent='✓ '+_t("Gespeichert");st.className='msv ok';setTimeout(()=>{if(st.classList.contains('ok'))st.textContent=''},2500)}
     catch(_){st.textContent=_t("Nicht gespeichert");st.className='msv bad'}};
@@ -1182,7 +1214,9 @@ if(location.hash){const el=document.querySelector(location.hash);if(el)el.classL
     q.value='';render();pop.hidden=false;bg.hidden=false;place();if(matchMedia('(pointer:fine)').matches)q.focus()}
   function close(){pop.hidden=true;bg.hidden=true}
   function pick(m){if(!confirm(%Q%.replaceAll('{a}',src.name).replaceAll('{b}',m.name)))return;
-    f.action='api/models/'+src.id;f.querySelector('input').value=m.id;f.submit()}
+    f.action='api/models/'+src.id;f.querySelector('input').value=m.id;
+    if(/\/model$/.test(location.pathname)){const b=document.createElement('input');b.type='hidden';b.name='back';b.value='model?id='+m.id;f.append(b)}
+    f.submit()}
   document.querySelectorAll('.mmb').forEach(b=>b.onclick=()=>open(b));
   q.addEventListener('input',render);
   q.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();const b=lst.querySelector('.it.hl')||lst.querySelector('.it');if(b)b.click()}});
@@ -1254,6 +1288,9 @@ CSS = """
 .mimg img,.mimg .ph{width:64px;height:64px;border-radius:10px;object-fit:cover;display:block;background:var(--bg)}
 .mdf{display:grid;grid-template-columns:minmax(0,1fr) 270px auto;gap:16px;align-items:center;margin:0}
 .mdname input{font-weight:700;width:100%;box-sizing:border-box}.mnl{display:flex;align-items:center;gap:6px}
+.mttl{font-weight:700;font-size:15.5px;color:var(--fg);text-decoration:none;min-width:0;overflow-wrap:anywhere;padding:6px 0}a.mttl:hover{color:var(--accent);text-decoration:underline}
+.mtin{flex:1;min-width:0}.mren{border:0;background:none;cursor:pointer;padding:2px 6px;min-height:0;font-size:14px;opacity:.55;border-radius:6px;flex:0 0 auto}
+.mren:hover,.mren:focus-visible{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .mstar{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 4px;min-height:0}.mstar.on{color:#e3b505}
 .mfor{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
 .mord{display:block;font-size:12.5px;margin-top:3px;color:var(--muted)}.mord a{font-weight:600}.mst{font-size:12px}

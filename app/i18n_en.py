@@ -2486,4 +2486,13 @@ EN: dict[str, str] = {
     'z. B. zwei leicht verschiedene Weiß in einer Zeile': 'e.g. two slightly different whites in one row',
     '{n} Töne': '{n} shades',
     'Petrol': 'Teal',
+    'Ø der gelungenen Drucke je Platte; ≈ = Schätzung, noch nicht gedruckt.': 'Average of the successful prints per plate; ≈ = estimate, not printed yet.',
+    'Ø Kosten pro Druck': 'Avg. cost per print',
+    'Alle {n} Drucke in der Druckliste': 'All {n} prints in the print list',
+    'In der Druckliste zeigen': 'Show in the print list',
+    'Frühere Namen, an denen printlog neue Drucke weiter erkennt': 'Former names printlog still recognises new prints by',
+    'Designzeit': 'Design time',
+    'Wird einmal beim ersten berechneten Druck berechnet oder auf mehrere verteilt.': 'Charged once with the first billed print or spread over several.',
+    'Links': 'Links',
+    'Umbenennen': 'Rename',
 }

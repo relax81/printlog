@@ -27,6 +27,7 @@ from . import slicer as _slicer
 from . import version
 from . import extras as zk
 from . import models as mdl
+from . import modelpage as _modelpage
 from . import migrate as _migrate
 from . import ideas as _ideas
 from . import orders as od
@@ -1171,7 +1172,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         back = str(form.get("back") or "")
         if re.fullmatch(r"models(\?[\w=&%-]*)?", back):
             raise web.HTTPSeeOther(f"../../{back}#m{target}")
-        if re.fullmatch(r"customer\?id=\d+", back):
+        if re.fullmatch(r"(customer|model)\?id=\d+", back):
             raise web.HTTPSeeOther(f"../../{back}")
         if re.fullmatch(r"job\?id=\d+", back):
             raise web.HTTPSeeOther(f"../../{back}#zk")
@@ -1182,6 +1183,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         q = request.query
         cid = q.get("c")
         return _html(mdl.page_models(store, q.get("q"), q.get("f"), int(cid) if cid and cid.isdigit() else None))
+
+    @routes.get("/model")
+    async def model_page(request: web.Request) -> web.Response:
+        mid = request.query.get("id", "")
+        html = _modelpage.page_model(store, int(mid), image_dir) if mid.isdigit() else None
+        if html is None:
+            raise web.HTTPNotFound(text=t("Modell nicht gefunden"))
+        return _html(html)
 
     # ---- Aufträge -------------------------------------------------------------
 

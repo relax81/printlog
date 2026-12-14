@@ -87,7 +87,7 @@ def model_target(store: Store, model_id: int) -> int | None:
 def safe_back(back: str | None) -> str | None:
     """Rücksprung nach Upload/Löschen: nur Seiten dieser App (Auftrag, Modelle)."""
     b = (back or "").strip()
-    return b if b.startswith(("order?", "models")) and "//" not in b and "\\" not in b else None
+    return b if b.startswith(("order?", "models", "model?")) and "//" not in b and "\\" not in b else None
 
 
 # ---- Anzeige ---------------------------------------------------------------------------
@@ -110,6 +110,18 @@ def order_box(store: Store, o: dict[str, Any]) -> str:
     n = f' <small class="muted">{len(ph)}</small>' if ph else ""
     return (f'<div class="obox" id="oph"><h3>📷 {e(t("Fotos"))}{n}</h3><div class="gph">{tiles}</div>'
             f'<p class="muted gnote">{e(note)}</p></div>')
+
+
+def model_box(store: Store, model_id: int) -> str:
+    """Kasten „Fotos“ auf der Modellseite: dieselben Fotos wie am Auftrag und in der Modellzeile + Foto hinzufügen."""
+    ph = photos(store, model_jobs(store, model_id))
+    target = model_target(store, model_id)
+    back = f"model?id={model_id}#oph"
+    tiles = "".join(_tile(p, back, caption=True) for p in ph) + (_add_tile(target, back) if target else "")
+    if not tiles:
+        return ""
+    n = f' <small class="muted">{len(ph)}</small>' if ph else ""
+    return f'<div class="obox" id="oph"><h3>📷 {e(t("Fotos"))}{n}</h3><div class="gph">{tiles}</div></div>'
 
 
 def model_strip(store: Store, model_id: int, back: str, n_show: int = 4) -> tuple[str, str]:
