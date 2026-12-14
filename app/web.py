@@ -1501,6 +1501,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         iid = await _idea_from_page(request, url, q.get("t"), q.get("img"), q.get("d"))
         raise web.HTTPSeeOther(f"../ideas?open={iid}")
 
+    @routes.post("/ideas/page")
+    async def ideas_from_page_post(request: web.Request) -> web.Response:
+        """Ziel des Lesezeichens (neu, per Formular): wie GET, zusätzlich das im Browser geladene Bild (imgdata)."""
+        form = await request.post()
+        url = od.clean_url(form.get("url")) or ""
+        if not url:
+            raise web.HTTPSeeOther("../ideas?add=")
+        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"), form.get("imgdata"))
+        raise web.HTTPSeeOther(f"../ideas?open={iid}")
+
     # Stabile Schnittstelle für die Android-App (android/). Die App bleibt dumm: Sie holt das Ausleseskript von hier,
     # schickt das Ergebnis zurück und öffnet die Seite, die printlog nennt. Änderungen passieren nur hier, nicht in der App.
     @routes.get("/api/share/v1")

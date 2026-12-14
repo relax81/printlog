@@ -657,8 +657,12 @@ def extract_script() -> str:
     return "(" + _one_line(EXTRACT_JS) + ")(false)"
 
 
-_BOOKMARKLET = ("(function(){var r=(" + _one_line(EXTRACT_JS) + ")(true);location.href=__B__+\"?url=\"+encodeURIComponent(r.url)"
-                "+\"&t=\"+encodeURIComponent(r.t)+\"&img=\"+encodeURIComponent(r.img)+\"&d=\"+encodeURIComponent(r.d)})()")
+# Lesezeichen: wartet wie die App, bis die Seite (und das im Browser geladene Bild) fertig ist, höchstens ~9 s,
+# und schickt alles per POST-Formular an printlog (das Bild passt nicht in eine Adresse).
+_BOOKMARKLET = ("(function(){var X=(" + _one_line(EXTRACT_JS) + "),n=0,go=function(r){var f=document.createElement(\"form\");"
+                "f.method=\"post\";f.action=__B__;f.acceptCharset=\"utf-8\";for(var k in r){var i=document.createElement(\"input\");"
+                "i.type=\"hidden\";i.name=k;i.value=r[k]||\"\";f.appendChild(i)}document.body.appendChild(f);f.submit()},"
+                "tick=function(){var r=X(false);if(r)return go(r);if(++n>45)return go(X(true));setTimeout(tick,200)};tick()})()")
 
 
 JS = r"""

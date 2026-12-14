@@ -224,3 +224,35 @@ def test_bild_als_data_url() -> None:
     r = asyncio.run(run())
     img = (idx.get(s, r["id"]) or {}).get("image")
     assert img and (tmp / "img" / img).exists()
+
+
+def test_lesezeichen_post_mit_bild() -> None:
+    import asyncio
+    import base64
+    import io
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from PIL import Image
+
+    from app.web import setup_routes
+
+    buf = io.BytesIO()
+    Image.new("P", (20, 20), 3).save(buf, "GIF")
+    s = _store()
+    tmp = Path(tempfile.mkdtemp())
+
+    async def run() -> tuple[int, str]:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, s, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            r = await c.post("/ideas/page", allow_redirects=False, data={
+                "url": "https://example.com/m/2", "t": "Gif", "imgdata": "data:image/gif;base64," + base64.b64encode(buf.getvalue()).decode()})
+            return r.status, r.headers.get("Location", "")
+
+    st, loc = asyncio.run(run())
+    iid = int(loc.rsplit("=", 1)[1])
+    assert st == 303 and (idx.get(s, iid) or {}).get("image")
