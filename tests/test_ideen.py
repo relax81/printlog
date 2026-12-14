@@ -189,3 +189,38 @@ def test_lesezeichen_nutzt_gleiches_skript() -> None:
     html = idx.page(_store())
     assert "__BMF__" not in html and _json.dumps(idx._BOOKMARKLET) in html
     assert idx._one_line(idx.EXTRACT_JS) in idx._BOOKMARKLET and idx._one_line(idx.EXTRACT_JS) in idx.extract_script()
+
+
+def test_bild_als_data_url() -> None:
+    """Die App schickt das im Browser geladene Bild mit (imgdata), weil der Bildserver printlog oft sperrt."""
+    import asyncio
+    import base64
+    import io
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from PIL import Image
+
+    from app.web import setup_routes
+
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(buf, "PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    s = _store()
+    tmp = Path(tempfile.mkdtemp())
+    assert idx.image_from_data_url("data:text/plain;base64,eA==", tmp, "x") is None
+    assert idx.image_from_data_url("data:image/png;base64,kaputt", tmp, "x") is None
+
+    async def run() -> dict:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, s, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            return await (await c.post("/api/share/v1", data={"url": "https://example.com/m/1", "t": "Teil",
+                                                              "img": "https://cdn.invalid/x.png", "imgdata": data_url})).json()
+
+    r = asyncio.run(run())
+    img = (idx.get(s, r["id"]) or {}).get("image")
+    assert img and (tmp / "img" / img).exists()
