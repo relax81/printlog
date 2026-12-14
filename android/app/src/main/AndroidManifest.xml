@@ -28,7 +28,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/share_label"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight.Dialog.NoActionBar">
+            android:theme="@style/ShareTheme">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
