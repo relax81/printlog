@@ -1,6 +1,6 @@
 {
- "number": 155,
- "commit": "48de0a4",
- "date": 1797288494,
- "subject": "Models: name links to a new model page, rename via pencil (#155)"
+ "number": 156,
+ "commit": "41323d1",
+ "date": 1797288935,
+ "subject": "Agreed order price: total with per-piece price, adjust when quantity changes (#156)"
 }
