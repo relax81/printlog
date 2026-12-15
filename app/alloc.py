@@ -192,15 +192,14 @@ def drop_item(store: Store, job_id: int, item_id: int) -> str | None:
     return set_dist(store, job_id, rows)
 
 
-def choices(store: Store, exclude_item: int | None, model_id: int | None) -> list[dict[str, Any]]:
-    """Positionen anderer Aufträge, an die Stück gehen können (gleiches Modell zuerst; keine „pro Platte“-Positionen)."""
+def choices(store: Store) -> list[dict[str, Any]]:
+    """Positionen offener und abgerechneter Aufträge, an die Stück gehen können, neueste Aufträge zuerst
+    (keine „pro Platte“-Positionen, keine archivierten Aufträge)."""
     rs = store._conn.execute(
-        "SELECT i.id, COALESCE(m.name, i.name) AS label, o.title, c.name AS customer, i.model_id "
+        "SELECT i.id, i.order_id, COALESCE(m.name, i.name) AS label, o.title, o.created_at, c.name AS customer, i.model_id "
         "FROM order_items i JOIN orders o ON o.id = i.order_id LEFT JOIN models m ON m.id = i.model_id "
         "LEFT JOIN customers c ON c.id = o.customer_id "
-        "WHERE o.closed IS NULL AND COALESCE(i.by_plate, 0) = 0 AND i.id != ? "
-        "ORDER BY (i.model_id IS ? AND i.model_id IS NOT NULL) DESC, o.created_at DESC LIMIT 80",
-        (exclude_item or 0, model_id)).fetchall()
+        "WHERE o.closed IS NULL AND COALESCE(i.by_plate, 0) = 0 ORDER BY o.created_at DESC, o.id DESC, i.id LIMIT 600").fetchall()
     return [dict(r) for r in rs]
 
 
