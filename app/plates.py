@@ -210,6 +210,61 @@ def name_plate(plates: list[dict[str, Any]], job: dict[str, Any]) -> int | None:
     return best
 
 
+# ---- Platte am Gewicht prüfen ------------------------------------------------------------
+#
+# Die Plattennummer vom Drucker stimmt nicht immer mit der Nummer im Auftrag überein: Wechselst du in Bambu Studio den
+# Drucker, sortiert es die Platten je nach Plattengröße manchmal um. Passt das Gewicht des Drucks klar nicht zur
+# gemeldeten Platte, aber eindeutig zu einer anderen, gilt die andere.
+
+FIT_OK_REL, FIT_OK_ABS = 0.25, 3.0      # so weit darf der Druck von der Schätzung seiner Platte abweichen
+FIT_HIT_REL, FIT_HIT_ABS = 0.15, 2.0    # so nah muss er an einer anderen Platte liegen
+STATS_LOW, STATS_HIGH = 0.6, 1.6        # Werte aus früheren Drucken schwanken mehr (wie parts.WEIGHT_LOW/HIGH)
+
+
+def job_grams(job: dict[str, Any]) -> float | None:
+    """Gramm eines Drucks: nach dem Ende gemessen, sonst die Angabe des Druckers beim Start."""
+    g = job.get("filament_g") if job.get("filament_g") is not None else job.get("weight_g")
+    try:
+        return float(g) if g else None
+    except (TypeError, ValueError):
+        return None
+
+
+def plate_grams(store: Store, item: dict[str, Any], skip_job: int | None = None) -> dict[int, tuple[float, bool]]:
+    """Gramm je Platte einer Position: {Platte: (g, aus_Schätzung)}. Schätzung aus der Kalkulation, bei einem Modell
+    überschrieben von früheren Einzeldrucken (ohne ``skip_job``)."""
+    mid, iid = item.get("model_id"), item.get("id")
+    out: dict[int, tuple[float, bool]] = {}
+    for p, i in _info(store, mid, iid).items():
+        if i.get("est_g"):
+            out[p] = (float(i["est_g"]), True)
+    if mid:
+        for p, s in plate_stats(store, mid, skip_job=skip_job).items():
+            if s.get("g") and s.get("single"):
+                out[p] = (float(s["g"]), False)
+    return out
+
+
+def weight_fit(grams: dict[int, tuple[float, bool]], g: float | None, cur: int) -> tuple[str, int | None]:
+    """Passt das Gewicht zur gemeldeten Platte? → ("ok"|"move"|"ask"|"unknown", Platte).
+
+    "move": klar eine andere Platte (nur eine passt, oder sie passt deutlich besser als die zweitbeste)."""
+    ref = grams.get(cur)
+    if not g or not ref:
+        return "unknown", None
+    r, est = ref
+    if est:
+        if abs(g - r) <= max(FIT_OK_ABS, FIT_OK_REL * r):
+            return "ok", cur
+    elif STATS_LOW <= g / r <= STATS_HIGH:
+        return "ok", cur
+    hits = sorted((abs(g - x) / x, p) for p, (x, e) in grams.items()
+                  if p != cur and abs(g - x) <= max(FIT_HIT_ABS, (FIT_HIT_REL if e else FIT_OK_REL) * x))
+    if hits and (len(hits) == 1 or hits[0][0] < 0.5 * hits[1][0]):
+        return "move", hits[0][1]
+    return "ask", None
+
+
 def has_plates(store: Store, model_id: int | None) -> bool:
     return bool(model_id) and len(model_plate_numbers(store, model_id)) >= 2
 
@@ -393,7 +448,12 @@ def needs_job(store: Store, item: dict[str, Any], job: dict[str, Any]) -> bool:
     if not sm:
         return True
     nums = {p["plate"] for p in sm["plates"]}
-    cols = [c for c in _parts.job_cols(job, _parts.context(store, item.get("model_id")))[0] if c in nums]
+    cols, src = _parts.job_cols(job, _parts.context(store, item.get("model_id")))
+    cols = [c for c in cols if c in nums]
+    if src == "home" and len(cols) == 1:  # Nummer vom Drucker, Gewicht passt aber zu einer anderen Platte
+        how, best = weight_fit(plate_grams(store, item, skip_job=job.get("id")), job_grams(job), cols[0])
+        if how == "move" and best in nums:
+            cols = [best]
     if not cols:
         hit = name_plate(sm["plates"], job)
         cols = [hit] if hit else []
