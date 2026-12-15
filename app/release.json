@@ -1,6 +1,6 @@
 {
- "number": 158,
- "commit": "6dd6449",
- "date": 1797297184,
- "subject": "Order page: one list, distribute pieces of a print to other orders or stock (#158)"
+ "number": 159,
+ "commit": "574f602",
+ "date": 1797299984,
+ "subject": "Distribute pieces: searchable order list instead of a long dropdown (#159)"
 }
