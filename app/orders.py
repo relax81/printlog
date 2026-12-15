@@ -268,14 +268,23 @@ def attach_billed(store: Store, o: dict[str, Any]) -> None:
         o["extra_jobs"] = []
         return
     linked = {j["id"] for i in o["items"] for j in i["jobs"]}
-    o["extra_jobs"] = [k for k in store.children([b["id"]]).get(b["id"], []) if k["id"] not in linked]
+    kids = store.children([b["id"]]).get(b["id"], [])
+    # Aufgeteilter Druck einer Position (Rest im Vorrat): im Auftrag zählt nur sein Anteil, nicht der ganze Druck
+    o["share_sub"] = {}
+    for k in kids:
+        if k.get("kind") == "share" and k.get("share_of") in linked:
+            o["share_sub"].setdefault(k["share_of"], []).append(k)
+    o["extra_jobs"] = [k for k in kids if k["id"] not in linked and not (k.get("kind") == "share" and k.get("share_of") in linked)]
 
 
 def actual_costs(o: dict[str, Any]) -> dict[str, Any]:
     """Tatsächliche Kosten aller zugeordneten Drucke, nach Art aufgeteilt (wie das Kosten-Popup der Druckliste).
     Nach der Abrechnung über ein Projekt zählen auch dessen übrige Drucke und sein eigenes Zubehör/seine eigene Arbeit
     (dorthin wandert die ⏱ Arbeit des Auftrags) – so stimmen Auftrag und Projekt überein."""
-    js = [j for i in o["items"] for j in i["jobs"]] + list(o.get("extra_jobs") or [])
+    sub = o.get("share_sub") or {}
+    js = [x for i in o["items"] for j in i["jobs"] for x in (sub.get(j["id"], []) if j.get("split") and o.get("extra_jobs") is not None
+                                                            and (o.get("billed") or {}).get("kind") == "project" else [j])]
+    js += list(o.get("extra_jobs") or [])
     s = {"kwh": 0.0, "grams": 0.0, "power": 0.0, "filament": 0.0, "printer": 0.0, "extras": 0.0, "work": 0.0,
          "fail": 0.0, "n_fail": 0, "n": len(js), "has_kwh": False}
     for j in js:
@@ -1013,6 +1022,92 @@ def link_to(store: Store, job_id: int, item_id: int, plate: int | None) -> bool:
     if plate:
         _parts.set_job(store, job_id, [plate])
     return True
+
+
+# ---- 📦 Stück einer Position nachträglich in den Vorrat ------------------------------------
+# Abgerechneter Auftrag, auf der Platte war mehr als der Kunde bekommt (z. B. 2 Köpfe, einer für den Vorrat): Der Druck
+# wird aufgeteilt, der Auftrag behält einen Anteil (share_kind „project“) mit dem Rest, nur dessen Kosten zählen im
+# Preis. Zurück auf 0 macht daraus wieder einen ganzen Druck im Auftrag.
+
+def _job_stock(store: Store, j: dict[str, Any], pid: int) -> tuple[int, int, dict[str, Any] | None] | None:
+    """(Stück, davon im Vorrat, Auftrags-Anteil) eines Drucks im abgerechneten Projekt ``pid``; None = nicht änderbar."""
+    q = int(j.get("quantity") or 1)
+    if j.get("state") != "done" or j.get("is_scrap") or j.get("kind"):
+        return None
+    if not j.get("split"):
+        return (q, 0, None) if j.get("project_id") == pid else None
+    shares = store.shares([j["id"]]).get(j["id"], [])
+    mine = [s for s in shares if s.get("share_kind") == "project" and s.get("project_id") == pid]
+    if len(shares) != len(mine) or len(mine) > 1:  # schon anders aufgeteilt (Kunden, ausgebucht): dort ändern
+        return None
+    share = mine[0] if mine else None
+    return q, q - int((share or {}).get("quantity") or 0), share
+
+
+def item_stock(store: Store, o: dict[str, Any], i: dict[str, Any]) -> dict[str, Any] | None:
+    """Für die Positionszeile: wie viele gedruckte Stück, wie viele davon im Vorrat (nur abgerechnet über ein Projekt)."""
+    b = o.get("billed") if o.get("state") in ("billed", "archived") else None
+    if not b or b.get("kind") != "project" or i.get("pl"):
+        return None
+    total = stock = 0
+    for j in i["jobs"]:
+        r = _job_stock(store, j, b["id"])
+        if r:
+            total += r[0]
+            stock += r[1]
+    return {"total": total, "stock": stock} if total > 1 or stock else None
+
+
+def set_job_stock(store: Store, job_id: int, pid: int, n: int) -> str | None:
+    """``n`` Stück eines Drucks im Projekt ``pid`` in den Vorrat, der Rest bleibt im Auftrag. Gibt einen Fehlertext zurück."""
+    j = store.get(job_id)
+    r = _job_stock(store, j, pid) if j else None
+    if not r:
+        return t("Dieser Druck ist schon anders aufgeteilt, bitte auf der Druckseite ändern.")
+    q, cur, share = r
+    n = max(0, min(int(n), q))
+    if n == cur:
+        return None
+    others = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE project_id = ? AND id != ? AND id != ?",
+                                 (pid, job_id, (share or {}).get("id") or 0)).fetchone()[0]
+    if n == q and not others:
+        return t("Mindestens ein Stück muss im Auftrag bleiben.")
+    if n == 0:  # alles zurück in den Auftrag: wieder ein ganzer Druck im Projekt
+        with store._lock, store._conn:
+            if share:
+                store._conn.execute("DELETE FROM jobs WHERE id = ? AND kind = 'share'", (share["id"],))
+            store._conn.execute("UPDATE jobs SET split = NULL, project_id = ? WHERE id = ?", (pid, job_id))
+        store.update(job_id, customer_id=(store.get(pid) or {}).get("customer_id"))
+        store.refresh_project(pid)
+        return None
+    if not j.get("split"):  # aus dem Projekt lösen, damit er sich aufteilen lässt (Projekt bleibt bestehen)
+        with store._lock, store._conn:
+            store._conn.execute("UPDATE jobs SET project_id = NULL WHERE id = ?", (job_id,))
+    rows = [{"sid": share["id"] if share else None, "project_id": None if share else pid, "qty": q - n}] if n < q else []
+    err = store.set_split(job_id, rows, force=[share["id"]] if share and n == q else ())
+    if err:
+        if not j.get("split"):
+            with store._lock, store._conn:
+                store._conn.execute("UPDATE jobs SET project_id = ? WHERE id = ?", (pid, job_id))
+        return t(err)
+    store.refresh_project(pid)
+    return None
+
+
+def _stock_ctl(store: Store, j: dict[str, Any], bid: int | None, act: str) -> str:
+    """📦 an einer Druckzeile eines abgerechneten Auftrags: wie viele Stück davon in den Vorrat (Rest bleibt im Auftrag)."""
+    r = _job_stock(store, j, bid) if bid else None
+    if not r or (r[0] < 2 and not r[1]):
+        return ""
+    q, cur, _s = r
+    tip = t("Stück davon in den Vorrat: Sie werden dem Kunden nicht berechnet, nur der Rest zählt im Preis.")
+    return (f'<details class="ostk"><summary class="{"on" if cur else ""}" title="{e(tip)}">📦{(" " + str(cur)) if cur else ""}</summary>'
+            f'<form method="post" action="{act}" class="ostkf"><input type="hidden" name="do" value="stock"><input type="hidden" name="job" value="{j["id"]}">'
+            f'<b>{e(t("Davon in den Vorrat"))}</b><span class="ostkn"><button type="button" onclick="this.nextElementSibling.stepDown()">−</button>'
+            f'<input type="number" name="n" min="0" max="{q}" value="{cur}" inputmode="numeric" aria-label="{e(t("Stück"))}">'
+            f'<button type="button" onclick="this.previousElementSibling.stepUp()">+</button></span>'
+            f'<small>{e(t("von {n} Stk. · der Rest bleibt im Auftrag und zählt im Preis", n=q))}</small>'
+            f'<button class="btn sm primary">{e(t("Übernehmen"))}</button></form></details>')
 
 
 def surplus(o: dict[str, Any]) -> int:
@@ -2081,6 +2176,48 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
           f'{last_tile}</div>')
     cdet = cost_detail(store, o, est, price, price_sub, all_sets)  # steht im Tab Abrechnung
 
+    # Drucke je Position: eine Zeile pro Druck, Name öffnet immer die Druckseite
+    bid = billed_row["id"] if billed_row and billed_row.get("kind") == "project" else None
+    job_lines: dict[int, str] = {}
+    for i in o["items"]:
+        pctx = _parts.context(store, i.get("model_id")) if i.get("pl") else None
+        pnames = {p["plate"]: p["name"] for p in i["pl"]["plates"]} if i.get("pl") else {}
+        jl = ""
+        for j in i["jobs"]:
+            pchip = ""
+            if pctx is not None and (j.get("gcode_plate") or j.get("parts")):
+                cols, src = _parts.job_cols(j, pctx)
+                bad = set(fail_parts(j)) if partial(j) and not j.get("fail_names") else set()
+                if cols and bad:  # misslungene Teile durchgestrichen
+                    lab_h = ", ".join(f'<s class="tfx">{e(pnames.get(c) or t("Platte {n}", n=c))}</s>' if c in bad
+                                      else e(pnames.get(c) or t("Platte {n}", n=c)) for c in cols)
+                else:
+                    lab_h = e(_parts.describe(cols, pnames) if cols else t("Platte {n}", n=j.get("gcode_plate")))
+                pchip = (f' <details class="pjm"><summary title="{e(t("Was ist auf dieser Platte?"))}">▦ {lab_h}'
+                         f'{" ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
+            elif j.get("gcode_plate"):
+                pchip = " · " + e(t("Platte {n}", n=j["gcode_plate"]))
+            stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
+                   f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else
+                   f'<a class="ost bad" href="job?id={j["id"]}#fd" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen"))}">⚠ {e(t("teilweise"))}</a>' if partial(j) else
+                   f'<span class="ost done">{e(t("fertig"))}</span>')
+            jl += (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
+                   f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}</small>{pchip}</span>'
+                   f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
+                   f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}{_stock_ctl(store, j, bid, act)}</span>{stj}'
+                   f'<form method="post" action="{act}"><input type="hidden" name="do" value="unlink"><input type="hidden" name="job" value="{j["id"]}">'
+                   f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
+        job_lines[i["id"]] = jl
+    extra_lines = ""
+    for j in o["extra_jobs"]:  # nur im abgerechneten Projekt, keiner Position zugeordnet
+        stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
+               f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j.get("is_scrap") else
+               f'<span class="ost done">{e(t("fertig"))}</span>')
+        extra_lines += (f'<div class="ojl ox"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
+                        f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}</small></span>'
+                        f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
+                        f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}<span></span></div>')
+
     # Positionen
     prs = _calc_printers(store)
     rows = ""
@@ -2105,7 +2242,11 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         state_txt = _live(i, names) if run else (f'<span class="muted">{e(t("fertig"))}</span>' if i["done"] >= i["qty"]
                                                   else f'<span class="muted">{e(tn(i["pl"]["n_open"], "noch {n} Platte", "noch {n} Platten"))}</span>' if i.get("pl")
                                                   else f'<span class="muted">{e(t("noch nicht gedruckt") if not i["done"] else t("{n} fehlen", n=i["qty"] - i["done"]))}</span>')
-        model_link = (f'<a href="./?model={i["model_id"]}">{e(i["label"])}</a>' if i["model_id"] else e(i["label"]))
+        # Titel öffnet wie die Druckzeilen darunter die Druckseite (bei genau einem Druck), sonst kein Sprung woandershin
+        stk = item_stock(store, o, i)
+        if stk and stk["stock"]:
+            state_txt += f' <span class="ostk1">· 📦 {e(tn(stk["stock"], "{n} Stk. im Vorrat", "{n} Stk. im Vorrat"))}</span>'
+        model_link = (f'<a href="job?id={i["jobs"][0]["id"]}">{e(i["label"])}</a>' if len(i["jobs"]) == 1 else e(i["label"]))
         if i["model_id"]:  # direkter Weg zum Modell (dort dieselben Fotos, Design, Nochmal drucken)
             mq = quote(i.get("model_name") or i["label"] or "")
             sub.append(f'\x00<a class="omdl" href="models?q={mq}#m{i["model_id"]}" title="{e(t("Auf der Modelle-Seite öffnen"))}">🧩 {e(t("Modell"))}</a>')
@@ -2126,6 +2267,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                  f'<form method="post" action="{act}" class="odel" data-q="{e(t("Position entfernen? Zugeordnete Drucke bleiben erhalten."))}">'
                  f'<input type="hidden" name="do" value="del_item"><input type="hidden" name="item" value="{i["id"]}">'
                  f'<button class="btn" title="{e(t("Position entfernen"))}">✕</button></form></div>')
+        if job_lines.get(i["id"]):
+            rows += f'<div class="ojls">{job_lines[i["id"]]}</div>'
         rows += (f'<form method="post" action="{act}" class="oform oitem card" id="oi{i["id"]}" hidden><input type="hidden" name="do" value="item">'
                  f'<input type="hidden" name="item" value="{i["id"]}">'
                  + (f'<label class="w">{e(t("Name"))}<input name="name" maxlength="120" value="{e(i.get("name") or "")}"></label>' if not i["model_id"] else "")
@@ -2139,49 +2282,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
            f'<input name="url" type="url" class="ourl" placeholder="🔗 {e(t("Link (optional)"))}" aria-label="{e(t("Modell-Link (MakerWorld, Printables …)"))}">'
            f'<button type="button" class="btn kcalc" data-order="{o["id"]}" title="{e(t("Position kalkulieren: MakerWorld-Link, Screenshot oder von Hand"))}">🧮 {e(t("Kalkulieren"))}</button>'
            f'<button class="btn primary">＋ {e(t("Position"))}</button></form>')
-    items = f'<div class="obox"><h3>{e(t("Positionen"))}</h3>{rows}{add}</div>'
-
-    # Zugeordnete Drucke
-    jl = ""
-    for i in o["items"]:
-        pctx = _parts.context(store, i.get("model_id")) if i.get("pl") else None
-        pnames = {p["plate"]: p["name"] for p in i["pl"]["plates"]} if i.get("pl") else {}
-        for j in i["jobs"]:
-            pchip = ""
-            if pctx is not None and (j.get("gcode_plate") or j.get("parts")):
-                cols, src = _parts.job_cols(j, pctx)
-                bad = set(fail_parts(j)) if partial(j) and not j.get("fail_names") else set()
-                if cols and bad:  # misslungene Teile durchgestrichen
-                    lab_h = ", ".join(f'<s class="tfx">{e(pnames.get(c) or t("Platte {n}", n=c))}</s>' if c in bad
-                                      else e(pnames.get(c) or t("Platte {n}", n=c)) for c in cols)
-                else:
-                    lab_h = e(_parts.describe(cols, pnames) if cols else t("Platte {n}", n=j.get("gcode_plate")))
-                pchip = (f' <details class="pjm"><summary title="{e(t("Was ist auf dieser Platte?"))}">▦ {lab_h}'
-                         f'{" ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
-            elif j.get("gcode_plate"):
-                pchip = " · " + e(t("Platte {n}", n=j["gcode_plate"]))
-            stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
-                   f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else
-                   f'<a class="ost bad" href="job?id={j["id"]}#fd" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen"))}">⚠ {e(t("teilweise"))}</a>' if partial(j) else
-                   f'<span class="ost done">{e(t("fertig"))}</span>')
-            jl += (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
-                   f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}{" · " + e(i["label"]) if i["label"] != j.get("task_name") else ""}</small>{pchip}</span>'
-                   f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
-                   f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}'
-                   f'<form method="post" action="{act}"><input type="hidden" name="do" value="unlink"><input type="hidden" name="job" value="{j["id"]}">'
-                   f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
-    for j in o["extra_jobs"]:  # nur im abgerechneten Projekt, keiner Position zugeordnet
-        stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
-               f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j.get("is_scrap") else
-               f'<span class="ost done">{e(t("fertig"))}</span>')
-        jl += (f'<div class="ojl ox"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
-               f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))} · '
-               f'{e(t("keiner Position zugeordnet"))}</small></span>'
-               f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
-               f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}<span></span></div>')
-    jl_any = bool(jl)
-    if not jl:
-        jl = f'<p class="muted">{e(t("Noch keine Drucke zugeordnet."))}</p>'
+    if extra_lines:
+        rows += (f'<div class="oprow oxrow"><span class="big oph">＋</span><div class="nm"><b>{e(t("Weitere Drucke"))}</b>'
+                 f'<small>{e(t("im abgerechneten Auftrag, keiner Position zugeordnet"))}</small></div></div><div class="ojls">{extra_lines}</div>')
     cand = ""
     if show_link and o["items"]:
         for c in candidates(store, o, q=q):
@@ -2200,12 +2303,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                 if any(i.get("pl") for i in o["items"]) else "")
         cand = (f'<div class="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{search}{hint}{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
                 f'<a href="order?id={oid}">{e(t("Fertig"))}</a></div>')
-    link_btn = (f'<a class="btn" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
-    if not jl_any and not cand:  # noch nichts zugeordnet: eine Zeile statt eines leeren Kastens
-        jobs_box = (f'<div class="obox oempty1" id="od"><h3>{e(t("Zugeordnete Drucke"))} <small class="muted">{e(t("noch keine"))}</small>'
-                    f'<span class="sp"></span>{link_btn}</h3></div>')
-    else:
-        jobs_box = f'<div class="obox" id="od"><h3>{e(t("Zugeordnete Drucke"))}<span class="sp"></span>{link_btn}</h3>{jl}{cand}</div>'
+    link_btn = (f'<a class="btn sm" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
+    # Eine Liste: Positionen mit ihren Drucken darunter (früher eigener Kasten „Zugeordnete Drucke“)
+    items = f'<div class="obox" id="od"><h3>{e(t("Positionen"))}<span class="sp"></span>{link_btn}</h3>{rows}{add}{cand}</div>'
+    jobs_box = ""
     # Zeitleiste wie auf der Projektseite: je Drucker eine Spur, zeigt, was parallel lief
     from .pages import _timeline
     all_jobs = [j for i in o["items"] for j in i["jobs"]] + o["extra_jobs"]
@@ -3013,7 +3114,14 @@ CSS = """
 .oaddf{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,.8fr) auto auto;gap:8px;margin-top:10px;align-items:center}
 .oaddf>input,.oaddf>.btn{height:var(--ctl-h);min-height:var(--ctl-h);margin:0;box-sizing:border-box}.oaddf>.btn{white-space:nowrap}
 .odep{grid-template-columns:110px 160px minmax(0,1fr) auto}.oaddf .num{text-align:center}
-.ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 70px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
+.ojls{margin:-4px 0 6px 64px;padding:2px 10px;border-left:2px solid var(--line)}.ojls .ojl{font-size:13px;padding:5px 0}
+.oprow+.ojls{border-top:0}.oxrow .oph{display:grid;place-items:center;color:var(--muted)}
+.ojl .n{white-space:nowrap}.ostk{display:inline-block;position:relative;margin-left:6px}.ostk>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:1px 7px;font-size:12px}
+.ostk>summary::-webkit-details-marker{display:none}.ostk>summary.on{background:color-mix(in srgb,var(--acc) 18%,transparent);border-color:var(--acc)}
+.ostkf{white-space:normal;position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:250px;display:grid;gap:8px;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.ostkf .ostkn{display:flex;gap:6px;align-items:center}.ostkf .ostkn input{width:64px;text-align:center}.ostkf .ostkn button{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.ostkf small{color:var(--muted);font-size:12px}.ostk1{color:var(--acc)}
+.ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 110px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
 .ojl:first-of-type{border-top:0}.ojl .n{text-align:right;font-variant-numeric:tabular-nums}.ojl .d{color:var(--muted)}.ojl form{margin:0}
 .ojl .ost{justify-self:end}.btn.lnk{border:0;background:none;color:var(--muted);min-height:0;padding:4px 6px}
 .ocands{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}.ocands h4{margin:0 0 6px;font-size:14px}
@@ -3047,7 +3155,7 @@ CSS = """
 @media (max-width:1000px){.okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oprow{grid-template-columns:48px minmax(0,1fr) auto auto;row-gap:8px}
  .oprow .big{grid-row:1/3}.oprow .nm{grid-column:2;grid-row:1}.oprow .c{grid-column:3;grid-row:1}.oprow .odel{grid-column:4;grid-row:1}
  .oprow .pg{grid-column:2;grid-row:2}.oprow .oqty{grid-column:3/5;grid-row:2;justify-content:flex-end}
- .ojl{grid-template-columns:84px minmax(0,1fr) 64px 30px}.ojl>span:nth-child(3),.ojl .ost{display:none}}
+ .ojl{grid-template-columns:84px minmax(0,1fr) 100px 30px}.ojls{margin-left:0}.ojl>span:nth-child(3),.ojl .ost{display:none}}
 @media (max-width:700px){.oseg{display:flex;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
  .oseg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:9px 4px;font-size:14px}
  .oseg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:var(--fg)}

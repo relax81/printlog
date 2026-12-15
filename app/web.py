@@ -1842,6 +1842,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if ti is not None and any(i["id"] == ti for i in o["items"]):
                 od.link_to(store, job, ti, tp)
             extra = "&link=1#od"
+        elif do == "stock" and job:  # 📦 Stück eines Drucks im abgerechneten Auftrag in den Vorrat
+            b = o.get("billed") or {}
+            if b.get("kind") == "project" and any(j["id"] == job for i in o["items"] for j in i["jobs"]):
+                err = od.set_job_stock(store, job, b["id"], int(parse_num(form.get("n")) or 0))
+                saved = err or "1"
+            extra = "#od"
         elif do == "unlink" and job:
             if any(j["id"] == job for i in o["items"] for j in i["jobs"]):
                 od.link(store, job, None)
