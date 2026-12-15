@@ -57,7 +57,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   is always the total; if the quantity changes later, the price tile offers *same price per piece* or *keep*.
   Customer, due date, title, note, agreed price and gift are changed right where they are shown on the order page
   (tap the chip, the ✎ or the note); the order cards on the board show the note.
-- **Plates and parts** – prints are assigned to the open plates of an order automatically; a table *part × set* shows
+- **Plates and parts** – prints are assigned to the open plates of an order automatically (if the printer reports a
+  plate number that does not match the weight – e.g. Bambu Studio reordered the plates after switching printers – the
+  print counts on the plate whose weight fits, marked ⚖); a table *part × set* shows
   done, running, open or *from stock*. Shared parts come from stock, labour can be added for the whole order, and the
   page compares the estimate with the actual cost.
 - **One list per order** – each item shows its prints right below it; a print's name always opens the print.
@@ -339,7 +341,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   *gleicher Stückpreis* oder *bleibt* an.
   Kunde, Termin, Titel, Notiz, vereinbarter Preis und Geschenk änderst du direkt dort, wo sie auf der Auftragsseite
   stehen (Chip, ✎ oder Notiz antippen); die Karten im Auftrags-Board zeigen die Notiz.
-- **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags; eine Tabelle *Teil × Satz*
+- **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags (meldet der Drucker eine
+  andere Plattennummer, als das Gewicht hergibt – etwa weil Bambu Studio nach einem Druckerwechsel umsortiert –, zählt
+  der Druck auf der Platte mit passendem Gewicht, markiert mit ⚖); eine Tabelle *Teil × Satz*
   zeigt fertig, läuft, offen oder *aus Vorrat*. Gemeinsame Teile kommen aus dem Vorrat, Arbeit lässt sich für den ganzen
   Auftrag eintragen, und die Seite vergleicht Schätzung und echte Kosten.
 - **Eine Liste pro Auftrag** – unter jeder Position stehen ihre Drucke; ein Druckname öffnet immer den Druck.

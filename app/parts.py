@@ -8,7 +8,8 @@ aufgeteilt – alles auf einer Platte oder feiner auf einem kleineren Drucker �
   Einmal beantwortet, gilt sie für alle späteren Drucke dieser Datei und Platte.
 - **Korrektur am Druck** (``jobs.parts``): überschreibt alles für genau diesen Druck.
 - **Rückfrage** (``jobs.parts_ask``): Druck einer Position „pro Platte“ aus einer neuen Datei, oder Gewicht passt
-  nicht zum Teil → die Glocke fragt „Was ist auf dieser Platte?“.
+  nicht zum Teil → die Glocke fragt „Was ist auf dieser Platte?“. Passt das Gewicht eindeutig zu einer anderen Platte
+  (z. B. nach Druckerwechsel in Bambu Studio umsortiert), zählt der Druck dort (``parts_ask = 2``, siehe plates.weight_fit).
 - **Aufteilen / Zusammenlegen**: Ein Teil wird zu zwei (alte Drucke enthalten dann beide), zwei werden zu einem.
 
 Drucke, die mehrere Teile enthalten, haken in einem Satz alle diese Teile ab. In die Durchschnittswerte pro Teil
@@ -27,6 +28,7 @@ from .db import Store
 from .i18n import t
 
 WEIGHT_LOW, WEIGHT_HIGH = 0.6, 1.6
+AUTO_WEIGHT = 2  # jobs.parts_ask: Platte am Gewicht erkannt und umgestellt (Nummer vom Drucker passte nicht)
 
 
 def load(v: Any) -> list[int]:
@@ -220,20 +222,26 @@ def pending(store: Store) -> list[str]:
     hints = []
     for j in rows:
         mid = j["item_model"]
-        if not mid or not j.get("by_plate") or not j.get("gcode_plate"):
+        if not j.get("by_plate") or not j.get("gcode_plate"):
             store.update(j["id"], parts_ask=0)
             continue
         ctx = context(store, mid)
         cols, src = job_cols(j, ctx)
-        ask = src == "new"
-        if not ask and src == "home" and j["state"] != "done":
-            continue  # Gewicht erst nach Druckende
-        if not ask and src == "home" and len(columns(store, mid)) >= 2:
-            g = j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")
-            st = pl.plate_stats(store, mid, skip_job=j["id"]).get(cols[0]) if cols else None
-            if g and st and st.get("g") and st.get("single"):
-                ratio = g / st["g"]
-                ask = ratio < WEIGHT_LOW or ratio > WEIGHT_HIGH
+        ask = src == "new" and bool(mid)
+        if not ask and src == "home" and len(cols) == 1:
+            if j["state"] != "done" and not pl.job_grams(j):
+                continue  # Gewicht erst nach Druckende
+            item = {"id": j["order_item_id"], "model_id": mid}
+            how, best = pl.weight_fit(pl.plate_grams(store, item, skip_job=j["id"]), pl.job_grams(j), cols[0])
+            if how == "move" and best:
+                set_job(store, j["id"], [best])
+                store.update(j["id"], parts_ask=AUTO_WEIGHT)
+                hints.append(t("„{job}“: laut Drucker Platte {a}, das Gewicht passt zu Platte {b} – dort gezählt.",
+                               job=j.get("task_name") or "?", a=cols[0], b=best))
+                continue
+            if how == "unknown" and j["state"] != "done":
+                continue  # Gewicht bzw. Schätzung fehlt noch: nach Druckende nochmal prüfen
+            ask = how == "ask" and (not mid or len(columns(store, mid)) >= 2)
         store.update(j["id"], parts_ask=1 if ask else 0)
         if ask:
             hints.append(t("„{job}“ – was ist auf dieser Platte?", job=j.get("task_name") or "?"))
@@ -320,9 +328,11 @@ def card(store: Store, job: dict[str, Any], back: str = "hints") -> str:
     if src == "new":
         why = t("Andere Druckdatei als sonst ({f}). Ist die Figur anders aufgeteilt?", f=file_key(job)[:60])
     else:
-        st = pl.plate_stats(store, item["model_id"], skip_job=job["id"]).get(cols[0]) if cols and item.get("model_id") else None
+        ref = pl.plate_grams(store, item, skip_job=job["id"]).get(cols[0]) if cols else None
         why = (t("Das Gewicht passt nicht zu „{p}“ (sonst ~{g}). Ist die Figur anders aufgeteilt?",
-                 p=dict(_names(store, item)).get(cols[0], "?"), g=fmt_num(st["g"], 0, "g")) if st and st.get("g") else
+                 p=dict(_names(store, item)).get(cols[0], "?"), g=fmt_num(ref[0], 0, "g")) if ref and not ref[1] else
+               t("Das Gewicht passt nicht zu „{p}“ (geschätzt ~{g}). Welche Platte ist es?",
+                 p=dict(_names(store, item)).get(cols[0], "?"), g=fmt_num(ref[0], 0, "g")) if ref else
                t("Ist die Figur anders aufgeteilt?"))
     img = f'<img src="images/{e(job["image"])}" alt="" loading="lazy">' if job.get("image") else '<span class="ph"></span>'
     ttl = (o or {}).get("title") or item["label"]

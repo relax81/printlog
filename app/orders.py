@@ -2292,8 +2292,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                                       else e(pnames.get(c) or t("Platte {n}", n=c)) for c in cols)
                 else:
                     lab_h = e(_parts.describe(cols, pnames) if cols else t("Platte {n}", n=j.get("gcode_plate")))
-                pchip = (f' <details class="pjm"><summary title="{e(t("Was ist auf dieser Platte?"))}">▦ {lab_h}'
-                         f'{" ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
+                auto_w = src == "job" and j.get("parts_ask") == _parts.AUTO_WEIGHT and j.get("gcode_plate")
+                tip = (t("Laut Drucker Platte {n}, am Gewicht erkannt", n=j["gcode_plate"]) if auto_w else t("Was ist auf dieser Platte?"))
+                pchip = (f' <details class="pjm"><summary title="{e(tip)}">▦ {lab_h}'
+                         f'{" ⚖" if auto_w else " ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
             elif j.get("gcode_plate"):
                 pchip = " · " + e(t("Platte {n}", n=j["gcode_plate"]))
             dnote = ""

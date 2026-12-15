@@ -2540,4 +2540,7 @@ EN: dict[str, str] = {
     '{n} Stk. an anderen Auftrag': '{n} pcs to another order',
     '{n} Stk. an andere Aufträge': '{n} pcs to other orders',
     '{n} von {m} Stk. hier': '{n} of {m} pcs here',
+    'Das Gewicht passt nicht zu „{p}“ (geschätzt ~{g}). Welche Platte ist es?': 'The weight does not match “{p}” (estimated ~{g}). Which plate is it?',
+    'Laut Drucker Platte {n}, am Gewicht erkannt': 'Printer said plate {n}, recognised by weight',
+    '„{job}“: laut Drucker Platte {a}, das Gewicht passt zu Platte {b} – dort gezählt.': '“{job}”: printer said plate {a}, the weight matches plate {b} – counted there.',
 }
