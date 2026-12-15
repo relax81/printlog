@@ -1,6 +1,6 @@
 {
- "number": 156,
- "commit": "41323d1",
- "date": 1797288935,
- "subject": "Agreed order price: total with per-piece price, adjust when quantity changes (#156)"
+ "number": 157,
+ "commit": "ddcc937",
+ "date": 1797292867,
+ "subject": "Order page: edit details in place, show notes on order cards (#157)"
 }
