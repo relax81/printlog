@@ -1548,8 +1548,10 @@ def _card(o: dict[str, Any], names: dict[str, str]) -> str:
     cls = o["state"] + (" priv" if o.get("private") else "") + (" hi" if prio_rank(o) == 0 else "") + (" paused" if o.get("paused") else "")
     gift = f'<span class="opri gift">{e(t("🎁 Geschenk"))}</span>' if o.get("gift") and o["state"] in ("open", "running") else ""
     href = f"order?id={o['id']}"
+    # Notiz in 1–2 Zeilen, ganze Notiz beim Darüberfahren
+    note = (f'<div class="onl" title="{e(o["note"])}">📝 {e(o["note"])}</div>' if o.get("note") else "")
     return (f'<div class="ocard {cls}" data-href="{href}"><div class="oh"><b><a href="{href}">{e(who)}</a></b>'
-            f'<span class="sp"></span>{gift}{flag}{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}'
+            f'<span class="sp"></span>{gift}{flag}{_due_chip(o)}</div>{f"<div class=ot>{title}</div>" if title else ""}{note}'
             f'{pause_strip(o, "orders")}{pos}{foot}</div>')
 
 
@@ -1915,6 +1917,40 @@ def share_button(o: dict[str, Any]) -> str:
     return _share_button(billed, extra, pdf=False)
 
 
+def _due_edit(o: dict[str, Any], act: str) -> str:
+    """Termin-Chip: Antippen öffnet den Datumswähler, Auswahl speichert sofort (leer = kein Termin)."""
+    chip = _due_chip(o) or f'<span class="odue none">📅 {e(t("＋ Termin"))}</span>'
+    return (f'<form method="post" action="{act}" class="oduef" title="{e(t("Termin ändern"))}"><input type="hidden" name="do" value="field">'
+            f'<input type="hidden" name="f" value="due">{chip}<input type="date" name="v" value="{e(o.get("due") or "")}" aria-label="{e(t("Termin"))}"></form>')
+
+
+def _price_edit(o: dict[str, Any], act: str) -> str:
+    """In der Preis-Kachel: vereinbarten Preis direkt eintragen/ändern, Geschenk an/aus."""
+    hid = f'<input type="hidden" name="do" value="field">'
+    gift_on = (f'<form method="post" action="{act}">{hid}<input type="hidden" name="f" value="gift"><input type="hidden" name="v" value="1">'
+               f'<button class="lnk">🎁 {e(t("Geschenk"))}</button></form>')
+    if o.get("gift"):
+        return (f'<div class="opred"><form method="post" action="{act}">{hid}<input type="hidden" name="f" value="gift"><input type="hidden" name="v" value="0">'
+                f'<button class="lnk">✕ {e(t("Doch berechnen"))}</button></form></div>')
+    has = o.get("agreed_price") is not None
+    form = (f'<form method="post" action="{act}" class="opref" hidden>{hid}<input type="hidden" name="f" value="agreed">'
+            f'<input name="v" inputmode="decimal" value="{fmt_input(o["agreed_price"]) if has else ""}" placeholder="0,00" aria-label="{e(t("Vereinbarter Preis (gesamt)"))}">'
+            f'<span>€</span><button class="btn sm primary">✓</button><button type="button" class="btn sm opx">✕</button>'
+            f'<small class="muted">{e(t("gesamt, leer = kein fester Preis"))}</small></form>')
+    btn = (f'<button type="button" class="lnk opeb">✎ {e(t("Preis ändern"))}</button>' if has
+           else f'<button type="button" class="lnk opeb">＋ {e(t("Preis vereinbaren"))}</button>{gift_on}')
+    return f'<div class="opred">{btn}</div>{form}'
+
+
+def note_box(o: dict[str, Any], act: str) -> str:
+    """Notiz direkt auf der Auftragsseite: antippen, tippen, speichert von selbst."""
+    n = o.get("note") or ""
+    shown = (f'<span class="tx">{e(n)}</span>' if n else f'<span class="tx emp">{e(t("Notiz hinzufügen …"))}</span>')
+    return (f'<div class="onbox{"" if n else " empty"}" data-act="{e(act)}" tabindex="0" role="button" aria-label="{e(t("Notiz bearbeiten"))}">'
+            f'<span class="ic">📝</span>{shown}<span class="st"></span>'
+            f'<textarea hidden rows="3" aria-label="{e(t("Notiz"))}">{e(n)}</textarea></div>')
+
+
 def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_link: bool = False,
                q: str | None = None, pre: str | None = None, again: bool = False) -> str:
     from .ui import printer_names
@@ -1926,7 +1962,18 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     st = o["state"]
     attach_billed(store, o)
     meta = []
-    if o.get("customer_id"):
+    live = st not in ("billed", "archived")  # Kunde, Termin und Preis direkt ändern, solange nicht abgerechnet
+    if live:
+        # Kunden-Chip: dieselbe Schnellauswahl wie auf der Druckseite, ↗ führt zur Kundenseite
+        if o.get("customer_id"):
+            meta.append(f'<span role="button" tabindex="0" class="tag kset ocust" data-cur="{o["customer_id"]}" '
+                        f'title="{e(t("Kunde ändern"))}">{"🏠" if o.get("customer_nobill") else "👤"} {e(o.get("customer_name") or "")}</span>'
+                        f'<a class="ocgo" href="customer?id={o["customer_id"]}" title="{e(t("Zur Kundenseite"))}" aria-label="{e(t("Zur Kundenseite"))}">↗</a>')
+        else:
+            meta.append(f'<span role="button" tabindex="0" class="kchip ocust">👤 {e(t("＋ Kunde"))}</span>')
+        if o.get("customer_margin"):
+            meta.append(f'<span class="calc">{e(t("+{p} %", p=fmt_input(o["customer_margin"])))}</span>')
+    elif o.get("customer_id"):
         meta.append(f'<a href="customer?id={o["customer_id"]}">{e(o.get("customer_name") or "")}</a>')
         if o.get("customer_margin"):
             meta.append(f'<span class="calc">{e(t("+{p} %", p=fmt_input(o["customer_margin"])))}</span>')
@@ -1942,12 +1989,16 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
             f'{share_button(o)}'
-            f'<button type="button" class="btn sm" data-tgl="oedit">✏️ {e(t("Bearbeiten"))}</button>'
             f'<details class="orep omore"><summary class="btn sm" title="{e(t("Mehr"))}" aria-label="{e(t("Mehr"))}">⋯</summary>'
-            f'<div class="orepm">{raw_link}<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
+            f'<div class="orepm">{raw_link}<button type="button" class="btn lnk" data-tgl="oedit" title="{e(t("Alle Angaben in einem Formular"))}">✏️ {e(t("Alles bearbeiten"))}</button>'
+            f'<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
             f'<input type="hidden" name="do" value="delete"><button class="btn lnk danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div></details></span></div>'
-            f'<div class="odh"><div><h2>{e(o.get("title") or t("Auftrag"))}</h2><div class="meta">{" · ".join(meta)} {_due_chip(o)} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
+            f'<div class="odh"><div><h2 id="otit">{e(o.get("title") or t("Auftrag"))}<button type="button" class="oten" title="{e(t("Titel ändern"))}" aria-label="{e(t("Titel ändern"))}">✎</button></h2>'
+            f'<form method="post" action="{act}" class="otitf" hidden><input type="hidden" name="do" value="field"><input type="hidden" name="f" value="title">'
+            f'<input name="v" maxlength="120" required value="{e(o.get("title") or "")}" aria-label="{e(t("Titel"))}"><button class="btn sm primary">✓</button>'
+            f'<button type="button" class="btn sm otx">✕</button></form>'
+            f'<div class="meta">{" · ".join(meta)} {_due_edit(o, act) if live else _due_chip(o)} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
             f'{pause_strip(o, f"order?id={oid}")}')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
@@ -1998,6 +2049,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         price, price_sub = None, t("Geschenk, wird nicht berechnet")
     elif nobill:
         price, price_sub = None, t("Eigenbedarf")
+    price_ed = _price_edit(o, act) if live and not nobill else ""
     pct = est["done"] / est["qty"] * 100 if est["qty"] else 0
     rest = (f'~ {fmt_hours(est["rest_min"] / 60)}' if est["rest_min"] else ("–" if est["plates"] else "✓"))
     rest_sub = (tn(est["plates"], "{n} Platte", "{n} Platten") if est["plates"] else t("alles gedruckt"))
@@ -2014,7 +2066,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                      f'<em>{e(t("Eigenbedarf") + " · " + raw_sub)}</em></div>')
     else:
         last_tile = (f'<div class="calc"><small>{e(t("Preis"))}</small><b class="acc">{fmt_num(price, 2, "€") if price is not None else ("🎁" if o.get("gift") else "–")}</b>'
-                     f'<em>{e(price_sub)}</em>{agreed_fix}</div>')
+                     f'<em>{e(price_sub)}</em>{agreed_fix}{price_ed}</div>')
         if not o.get("customer_margin") and ac["n"]:
             raw_line = f'<em class="rkl rk" title="{e(raw_sub)}">{e(t("Rohkosten {v}, ohne Drucker", v=fmt_num(raw_tot, 2, "€")))}</em>'
     # Druckzeit bisher steht klein unter der Stückzahl (eine Kachel weniger)
@@ -2190,7 +2242,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="close"><button class="btn">{e(t("Ohne Abrechnung erledigt"))}</button></form>'
                f'<form method="post" action="{act}" class="obill"><input type="hidden" name="do" value="bill">{extra}'
                f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
-    note = f'<p class="onote">📝 {e(o["note"])}</p>' if o.get("note") else ""
+    note = note_box(o, act)
     fin = f'<div id="fin">{fin}</div>'
     # Tab Abrechnung: nach „Zur Abrechnung“ dieselben Bausteine wie auf der Projekt-/Druckseite (Endpreis, Zahlung,
     # Übergabe, Rabatt, Aufteilung), davor die Anzahlung; darunter immer „Kosten im Detail“.
@@ -2218,6 +2270,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         extra_css = KPICK_CSS + _split.SPLIT_CSS + _storage.LOC_CSS
         extra_js = KPICK_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS + _split.SPLIT_JS
     else:
+        # Kunden-Chip im Kopf nutzt dieselbe Schnellauswahl wie die Druckseite
+        extra_html = customer_picker(store.customers())
+        extra_css = KPICK_CSS
+        extra_js = KPICK_JS + OEDIT_JS
         ab = deposit_box(store, o, act) + (
             f'<p class="muted ohint">{e(t("Endpreis, Zahlung und Übergabe gibt es hier, sobald du „Zur Abrechnung“ gewählt hast (Übersicht, unten)."))}</p>')
     ab += cdet
@@ -2624,6 +2680,49 @@ document.querySelectorAll('form.odel').forEach(f=>f.addEventListener('submit',ev
 """
 
 
+OEDIT_JS = r"""
+// Auftragsseite: Felder direkt ändern (Kunde, Titel, Termin, Preis, Notiz) statt über das Bearbeiten-Formular
+(()=>{const act=document.querySelector('.onbox')?.dataset.act;if(!act)return;
+ const post=(fd,fetchOnly)=>{fd.append('do','field');return fetch(act,{method:'POST',body:fd,headers:fetchOnly?{'X-Fetch':'1'}:{}})};
+ const reload=()=>{const u=new URL(location.href);u.searchParams.delete('saved');u.hash='';location.replace(u)};
+ // Kunde
+ document.querySelectorAll('.ocust').forEach(c=>{const go=ev=>{ev.preventDefault();if(!KP)return;
+   KP.open(c,{title:document.getElementById('otit')?.firstChild?.textContent||'',prefix:_t("Kunde für")+' ',cur:c.dataset.cur,
+    onpick:async fd=>{fd.append('f','customer');await post(fd,true);reload()}})};
+  c.addEventListener('click',go);c.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' ')go(ev)})});
+ // Titel
+ const h=document.getElementById('otit'),tf=document.querySelector('.otitf');
+ if(h&&tf){h.querySelector('.oten').onclick=()=>{h.hidden=true;tf.hidden=false;const i=tf.querySelector('input[name=v]');i.focus();i.select()};
+  tf.querySelector('.otx').onclick=()=>{tf.hidden=true;h.hidden=false};
+  tf.addEventListener('keydown',ev=>{if(ev.key==='Escape'){tf.hidden=true;h.hidden=false}})}
+ // Termin: Chip öffnet den Datumswähler, Auswahl speichert
+ document.querySelectorAll('.oduef').forEach(f=>{const i=f.querySelector('input[type=date]');
+  f.querySelector('.odue').onclick=()=>{try{i.showPicker()}catch(_){i.focus()}};
+  i.addEventListener('change',()=>f.submit())});
+ // Preis
+ document.querySelectorAll('.opeb').forEach(b=>{const tile=b.closest('div.calc'),f=tile.querySelector('.opref'),ed=tile.querySelector('.opred');
+  b.onclick=()=>{ed.hidden=true;f.hidden=false;const i=f.querySelector('input[name=v]');i.focus();i.select()};
+  f.querySelector('.opx').onclick=()=>{f.hidden=true;ed.hidden=false}});
+ // Notiz: antippen → Textfeld, speichert beim Tippen (kurz verzögert) und beim Verlassen
+ const nb=document.querySelector('.onbox');if(!nb)return;
+ const ta=nb.querySelector('textarea'),tx=nb.querySelector('.tx'),stt=nb.querySelector('.st');let timer=null,last=ta.value;
+ const save=async()=>{clearTimeout(timer);const v=ta.value;if(v===last)return;const fd=new FormData();fd.append('f','note');fd.append('v',v);
+  stt.textContent=_t("speichert …");try{const r=await post(fd,true);if(r.ok){last=v;stt.textContent='✓ '+_t("gespeichert")}else stt.textContent=_t("Nicht gespeichert")}
+  catch(_){stt.textContent=_t("Nicht gespeichert")}};
+ const open=()=>{if(nb.classList.contains('ed'))return;nb.classList.add('ed');ta.hidden=false;ta.style.height='';ta.style.height=Math.max(ta.scrollHeight,80)+'px';ta.focus();
+  ta.setSelectionRange(ta.value.length,ta.value.length)};
+ const close=async()=>{await save();nb.classList.remove('ed');ta.hidden=true;const v=ta.value.trim();
+  tx.textContent=v||_t("Notiz hinzufügen …");tx.classList.toggle("emp",!v);nb.classList.toggle('empty',!v)};
+ nb.addEventListener('click',ev=>{if(ev.target!==ta)open()});
+ nb.addEventListener('keydown',ev=>{if(ev.target===nb&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();open()}});
+ ta.addEventListener('input',()=>{stt.textContent='';ta.style.height='';ta.style.height=Math.max(ta.scrollHeight,80)+'px';clearTimeout(timer);timer=setTimeout(save,800)});
+ ta.addEventListener('blur',close);
+ ta.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ta.blur()}});
+ addEventListener('beforeunload',()=>{if(ta.value!==last){const fd=new FormData();fd.append('do','field');fd.append('f','note');fd.append('v',ta.value);navigator.sendBeacon(act,fd)}});
+})();
+"""
+
+
 # ---- Kundenseite: Karte „Aufträge“ ---------------------------------------------------
 
 def customer_card(store: Store, cid: int) -> str:
@@ -2877,7 +2976,28 @@ CSS = """
 .oempty1 h3{margin:0;flex-wrap:wrap;row-gap:8px}.oempty1 h3 small{font-weight:500;white-space:nowrap}
 
 .odh .meta{color:var(--muted);font-size:14px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.osaved{color:var(--ok);margin:0 0 10px}.oagfix{margin-top:8px;font-size:13px;color:var(--warn,#e0a030)}.oagfix .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.oagfix form{margin:0}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
+.osaved{color:var(--ok);margin:0 0 10px}
+.ocard .onl{font-size:12.5px;color:var(--muted);margin:2px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.odh h2 .oten{border:0;background:none;color:var(--muted);font-size:16px;margin-left:8px;cursor:pointer;opacity:.55;vertical-align:middle;padding:2px 4px}
+.odh h2 .oten:hover{opacity:1;color:var(--accent)}
+.otitf{display:flex;gap:6px;align-items:center;margin:2px 0 6px;max-width:640px}.otitf[hidden]{display:none}
+.otitf input{flex:1;min-width:0;font:inherit;font-size:22px;font-weight:800;padding:4px 10px;border:1px solid var(--accent);border-radius:10px;background:var(--bg);color:var(--fg)}
+.odh .meta .ocust{cursor:pointer}.odh .meta .tag.ocust{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-weight:600;color:var(--fg)}
+.odh .meta .tag.ocust:hover{border-color:var(--accent)}.odh .meta .ocgo{text-decoration:none;color:var(--muted);margin-left:4px;font-size:13px}.odh .meta .ocgo:hover{color:var(--accent)}
+.oduef{display:inline-flex;position:relative;margin:0}.oduef .odue{cursor:pointer}.oduef .odue:after{content:" ▾";opacity:.7}
+.oduef .odue.none{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
+.oduef input[type=date]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.onbox{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:8px 12px;border:1px dashed var(--line);border-radius:12px;cursor:text;max-width:900px;flex-wrap:wrap}
+.onbox:hover,.onbox:focus-visible{border-color:var(--accent);outline:0}.onbox .tx{flex:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}
+.onbox .tx.emp{color:var(--muted)}.onbox.empty{padding:5px 12px;font-size:14px}.onbox .st{font-size:12px;color:var(--ok);font-weight:600;white-space:nowrap}
+.onbox.ed{border-style:solid;border-color:var(--accent);cursor:auto}.onbox.ed .tx,.onbox.ed .ic{display:none}
+.onbox textarea{flex-basis:100%;width:100%;box-sizing:border-box;min-height:80px;resize:vertical;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.onbox.ed .st{order:2;margin-left:auto}.onbox textarea[hidden]{display:none}
+.opred{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}.opred[hidden],.opref[hidden]{display:none}.opred form{margin:0;display:inline}
+.opred .lnk{border:0;background:none;padding:0;font:inherit;font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
+.opref{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.opref input[name=v]{width:96px;font:inherit;font-size:16px;font-weight:700;text-align:right;padding:4px 8px;border:1px solid var(--accent);border-radius:8px;background:var(--bg);color:var(--fg)}
+.opref small{flex-basis:100%;font-size:12px}.oagfix{margin-top:8px;font-size:13px;color:var(--warn,#e0a030)}.oagfix .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.oagfix form{margin:0}.onote{margin:0 0 12px;color:var(--muted);white-space:pre-line}
 .okp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .okp>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.okp small{color:var(--muted);font-size:12.5px;display:block}
 .okp b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.okp b.acc{color:var(--accent)}.okp em{font-style:normal;color:var(--muted);font-size:12.5px}

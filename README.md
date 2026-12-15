@@ -55,6 +55,8 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **New order** from a **slicer file** (.gcode.3mf / .gcode), a **screenshot**, a **MakerWorld link** or by hand: plates,
   print time, grams, printer per plate and a price suggestion. 🎁 *Gift* for orders without a price. An agreed price
   is always the total; if the quantity changes later, the price tile offers *same price per piece* or *keep*.
+  Customer, due date, title, note, agreed price and gift are changed right where they are shown on the order page
+  (tap the chip, the ✎ or the note); the order cards on the board show the note.
 - **Plates and parts** – prints are assigned to the open plates of an order automatically; a table *part × set* shows
   done, running, open or *from stock*. Shared parts come from stock, labour can be added for the whole order, and the
   page compares the estimate with the actual cost.
@@ -332,6 +334,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   von Hand: Platten, Druckzeit, Gramm, Drucker pro Platte und ein Preisvorschlag. 🎁 *Geschenk* für Aufträge ohne Preis.
   Ein vereinbarter Preis ist immer der Gesamtpreis; ändert sich danach die Stückzahl, bietet die Preis-Kachel
   *gleicher Stückpreis* oder *bleibt* an.
+  Kunde, Termin, Titel, Notiz, vereinbarter Preis und Geschenk änderst du direkt dort, wo sie auf der Auftragsseite
+  stehen (Chip, ✎ oder Notiz antippen); die Karten im Auftrags-Board zeigen die Notiz.
 - **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags; eine Tabelle *Teil × Satz*
   zeigt fertig, läuft, offen oder *aus Vorrat*. Gemeinsame Teile kommen aus dem Vorrat, Arbeit lässt sich für den ganzen
   Auftrag eintragen, und die Seite vergleicht Schätzung und echte Kosten.
