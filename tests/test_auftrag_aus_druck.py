@@ -72,3 +72,26 @@ def test_neu_gedruckt_karte() -> None:
     assert job["order_item_id"]
     o = od.order(store, od.item_of_job(store, job)["order_id"])
     assert o["customer_name"] == "Oma" and o["items"][0]["qty"] == 3
+
+
+def test_auswahl_offene_zuerst_fertige_eingeklappt() -> None:
+    """Zwei Aufträge mit demselben Modell: der offene (Kunde des Drucks) steht oben und ist vorausgewählt,
+    der schon fertige liegt eingeklappt unter „Fertige Aufträge“."""
+    store = _store()
+    siggi = store.save_customer(None, "Siggi", None, None, None)
+    leif = store.save_customer(None, "Leif", None, None, None)
+    mid = mdl.create_model(store, "Elefant")
+    fertig = od.create_order(store, leif, "Elefant")
+    fi = od.add_item(store, fertig, mid, "Elefant", 1)
+    od.link(store, _job(store, "Elefant", mid=mid, ago=86400), fi)
+    offen = od.create_order(store, siggi, "Elefant")
+    oi = od.add_item(store, offen, mid, "Elefant", 2)
+    andere = od.create_order(store, leif, "Wolf")
+    od.add_item(store, andere, None, "Wolf", 1)
+    assert od.order(store, fertig)["state"] == "done"
+    j = _job(store, "Elefant", mid=mid, state="running", ago=300, customer_id=siggi)
+    box = od.job_link_box(store, store.get(j))
+    assert f'value="{oi}" checked' in box  # offener Auftrag vorausgewählt
+    a, b, c = box.index(f'value="{oi}"'), box.index("Wolf"), box.index(f'value="{fi}"')
+    assert a < b < c  # passend zuerst, fertige ganz unten
+    assert box.index("jfin") < c  # … und eingeklappt

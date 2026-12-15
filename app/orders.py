@@ -959,29 +959,82 @@ def target_select(store: Store, items: list[dict[str, Any]], job: dict[str, Any]
     return f'<select name="target" aria-label="{e(t("Position und Platte"))}">{out}</select>'
 
 
+def _pick_cards(store: Store, job: dict[str, Any], orders_: list[dict[str, Any]], good_ids: set[int],
+                pre: str) -> str:
+    """Karten der Auftragsauswahl am Druck: Auftrag mit Kunde, Stand und Fortschritt, Positionen (bei „pro Platte“
+    die Platten) als Chips zum Antippen – echte Radioknöpfe, funktioniert ohne Skript."""
+    html = ""
+    for o in orders_:
+        st = o["state"]
+        done = sum(min(i["done"], i["qty"]) for i in o["items"])
+        need = sum(i["qty"] for i in o["items"])
+        key = " ".join([o.get("title") or "", o.get("customer_name") or ""] + [i["label"] for i in o["items"]]).lower()
+        who = o.get("customer_name") or t("ohne Kunde")
+        sub = " · ".join(x for x in ["👤 " + who, fmt_date(o.get("created_at"), "date_s")] if x)
+        chips = ""
+        for i in o["items"]:
+            hit = i["id"] in good_ids
+            prog = f'<small>{i["done"]}/{i["qty"]}</small>'
+
+            def chip(v: str, txt: str, cls: str = "") -> str:
+                return (f'<label class="ji{cls}{" same" if hit else ""}"><input type="radio" name="target" value="{v}"'
+                        f'{" checked" if v == pre else ""}><span>{e(txt)}</span>{prog if not cls else ""}</label>')
+            if i.get("pl"):
+                chips += (f'<div class="jpl"><span class="jpln">{e(i["label"])} {prog}</span>' + chip(str(i["id"]), t("Platte automatisch"), " pl")
+                          + "".join(chip(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"]), " pl")
+                                    for p in i["pl"]["plates"]) + '</div>')
+            else:
+                chips += chip(str(i["id"]), i["label"])
+        cls = " same" if any(i["id"] in good_ids for i in o["items"]) else ""
+        pill = f'<span class="jst {st}">{"✓ " if st == "done" else ""}{e(t(STATES[st]) if st != "done" else t("Fertig"))} · {done}/{need}</span>'
+        html += (f'<div class="jg{cls}{" fin" if st == "done" else ""}" data-k="{e(key)}"><div class="jh"><b>{e(o.get("title") or t("Auftrag"))}</b>{pill}'
+                 f'<small>{e(sub)}</small></div>{chips}</div>')
+    return html
+
+
 def job_link_box(store: Store, job: dict[str, Any]) -> str:
-    """Druck-Details: „📋 Zu Auftrag …“ – neuer Auftrag aus diesem Druck oder offene Positionen (mit Platte) zum
-    Zuordnen eines Drucks ohne Auftrag. Ohne offene Aufträge nur der Knopf „📋 Neuer Auftrag“."""
+    """Druck-Details: „📋 Zu Auftrag …“ – neuer Auftrag aus diesem Druck oder ein vorhandener Auftrag zum Zuordnen
+    eines Drucks ohne Auftrag. Offene Aufträge als Karten (passendes Modell und Kunde des Drucks zuerst, vorausgewählt),
+    fertige darunter eingeklappt. Ohne Aufträge nur der Knopf „📋 Neuer Auftrag“."""
     if job.get("kind") or job.get("order_item_id"):
         return ""
     new_btn = (f'<form method="post" action="orders/from_job" class="jnew"><input type="hidden" name="job" value="{job["id"]}">'
                f'<button class="btn sm{{cls}}" title="{e(t("Legt einen Auftrag mit Name, Kunde, Modell-Link und Platte dieses Drucks an und ordnet den Druck zu."))}">'
                f'{{label}}</button></form>')
-    items = [{**i, "order": o} for o in all_orders(store) if o["state"] in ("open", "running", "done") for i in o["items"]]
-    if not items:
+    orders_ = [o for o in all_orders(store) if o["state"] in ("open", "running", "done") and o["items"]]
+    if not orders_:
         return new_btn.replace("{cls}", "").replace("{label}", "📋 " + e(t("Neuer Auftrag")))
-    good = matches(store, job, [i for i in items if i["order"]["state"] != "done"])
-    if good:  # passende Positionen nach oben
-        ids = {i["id"] for i in good}
-        items = good + [i for i in items if i["id"] not in ids]
-    sel = target_select(store, items, job, with_order=True)
+    good = matches(store, job, [{**i, "order": o} for o in orders_ if o["state"] != "done" for i in o["items"]])
+    good_ids = {i["id"] for i in good}
+    cust = job.get("customer_id")
+    model_hit = {i["order_id"] for i in good}
+
+    def rank(o: dict[str, Any]) -> tuple:
+        return (o["id"] not in model_hit, not (cust and o.get("customer_id") == cust), -(o.get("created_at") or 0))
+    live = sorted([o for o in orders_ if o["state"] != "done"], key=rank)
+    fin = sorted([o for o in orders_ if o["state"] == "done"], key=rank)
+    # Vorauswahl: passende Position im besten Auftrag (Platte erraten), sonst nichts – lieber bewusst tippen
+    pre = ""
+    if live and live[0]["id"] in model_hit:
+        it = next(i for i in good if i["order_id"] == live[0]["id"])
+        g = guess_plate(store, it, job)
+        pre = f'{it["id"]}:{g}' if g else str(it["id"])
+    cards = _pick_cards(store, job, live, good_ids, pre)
+    if fin:
+        cards += (f'<details class="jfin"><summary>{e(t("Fertige Aufträge ({n})", n=len(fin)))}</summary>'
+                  f'<small class="muted">{e(t("Schon komplett gedruckt – ein weiterer Druck zählt als Extra-Stück."))}</small>'
+                  + _pick_cards(store, job, fin, good_ids, pre) + '</details>')
+    search = (f'<input type="search" class="jq" placeholder="{e(t("Auftrag, Kunde oder Modell suchen …"))}" aria-label="{e(t("Auftrag suchen"))}" '
+              "oninput=\"const w=this.value.trim().toLowerCase().split(/\\s+/).filter(Boolean),f=this.form;"
+              "f.querySelectorAll('.jg').forEach(g=>g.hidden=!w.every(x=>g.dataset.k.includes(x)));"
+              "const d=f.querySelector('.jfin');if(d&&w.length)d.open=true\">") if len(orders_) > 5 else ""
     return (f'<details class="jord"><summary class="btn sm">📋 {e(t("Zu Auftrag …"))}</summary><div class="jordf">'
             + new_btn.replace("{cls}", " primary").replace("{label}", "＋ " + e(t("Neuer Auftrag aus diesem Druck")))
             + f'<span class="jor muted">{e(t("oder einem vorhandenen Auftrag zuordnen:"))}</span>'
             f'<form method="post" action="orders/answer" class="jordg"><input type="hidden" name="job" value="{job["id"]}">'
-            f'<input type="hidden" name="back" value="job?id={job["id"]}">{sel}'
-            f'<small class="muted">{e(t("Bei Positionen pro Platte gleich die Platte wählen. Der Druck bekommt den Kunden des Auftrags."))}</small>'
-            f'<button class="btn sm">{e(t("Zuordnen"))}</button></form></div></details>')
+            f'<input type="hidden" name="back" value="job?id={job["id"]}">{search}<div class="jlist">{cards}</div>'
+            f'<small class="muted">{e(t("🧩 = passt zu diesem Druck. Der Druck bekommt den Kunden des Auftrags."))}</small>'
+            f'<button class="btn sm primary">{e(t("Zuordnen"))}</button></form></div></details>')
 
 
 def from_job(store: Store, job_id: int) -> int | None:

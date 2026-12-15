@@ -1864,6 +1864,19 @@ DETAIL_CSS = SHARE_CSS + """
 .jordf{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(420px,90vw);display:grid;gap:8px;padding:12px;border:1px solid var(--line);
  border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.25)}.jordf select{width:100%}.jordf small{font-size:12px}.jordg{display:grid;gap:8px}.jor{font-size:13px;border-top:1px solid var(--line);padding-top:8px}
 .jnew{display:inline}.jordf .jnew .btn{width:100%}
+.jordf{width:min(460px,92vw)}.jlist{max-height:min(420px,60vh);overflow:auto;display:grid;gap:6px;padding-right:2px}
+.jg[hidden]{display:none}.jg{border:1px solid var(--line);border-radius:10px;padding:7px 8px;display:flex;flex-wrap:wrap;gap:5px}
+.jg.same{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}.jg.fin{opacity:.6}.jg.fin:hover,.jg.fin:focus-within{opacity:1}
+.jh{flex-basis:100%;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.jh b{font-size:13.5px}.jh small{color:var(--muted);font-size:11.5px;margin-left:auto}
+.jst{font-size:11px;border-radius:999px;padding:1px 7px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.jst.open{color:var(--fg)}.jst.running{color:#60a5fa;border-color:#60a5fa}.jst.done{color:#4ade80;border-color:#4ade80}
+.ji{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer}
+.ji input{position:absolute;opacity:0;pointer-events:none}.ji small{color:var(--muted);font-variant-numeric:tabular-nums}
+.ji.same span::before{content:"🧩 "}.ji:has(input:checked){background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:var(--accent)}
+.ji:has(input:focus-visible){outline:2px solid var(--accent)}.ji.pl{font-size:12px;padding:2px 9px}
+.jpl{flex-basis:100%;display:flex;flex-wrap:wrap;gap:5px;align-items:center}.jpln{font-size:12.5px;margin-right:2px}.jpln small{color:var(--muted)}
+.jfin>summary{cursor:pointer;font-size:12.5px;color:var(--muted);padding:4px 2px}.jfin[open]{display:grid;gap:6px}.jfin>small{font-size:11.5px}
+.jq{width:100%}
 @media(max-width:700px){.jtop{position:relative}.jord{position:static}.jordf{left:0;right:0;width:auto}}
 .jd .back{display:inline-flex;font-weight:600;padding:4px 0 10px;text-decoration:none}
 .jd h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
