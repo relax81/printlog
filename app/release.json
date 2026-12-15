@@ -1,6 +1,6 @@
 {
- "number": 160,
- "commit": "e338d26",
- "date": 1797356793,
- "subject": "Print page: pick the order from cards instead of a dropdown (#160)"
+ "number": 161,
+ "commit": "4cf67de",
+ "date": 1797369694,
+ "subject": "Recognise the order plate by weight when the printer's plate number is off (#161)"
 }
