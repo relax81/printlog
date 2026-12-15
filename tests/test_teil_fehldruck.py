@@ -209,7 +209,8 @@ def test_position_ohne_modell_mit_slicer_platten() -> None:
     assert i["pl"]["grid"]["cells"][(1, 2)]["state"] == "open" and i["pl"]["grid"]["cells"][(1, 2)]["miss"]["id"] == a
     # Auftrag: im Plattenfeld sieht man pro Teil, was gut ist und was noch offen ist; „noch nie gedruckt“ steht dort nicht
     page = od.page_order(store, od.order(store, o2))
-    row2 = page.split("Brustschild &amp; Fahne", 1)[1].split("</tr>", 1)[0]
+    # erstes Vorkommen ist die Druckzeile unter der Position, die Platte steht in der Tabelle darunter
+    row2 = next(x.split("</tr>", 1)[0] for x in page.split("Brustschild &amp; Fahne")[1:] if 'class="pc ' in x.split("</tr>", 1)[0])
     assert "noch nie gedruckt" not in row2
     # gute Teile grün, misslungene rot – je ein eigenes Segment in der Pille
     assert ('pc open miss split' in row2 and '<span class="sg">Brustschild ✓</span>' in row2

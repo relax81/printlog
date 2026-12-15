@@ -225,6 +225,14 @@ CREATE TABLE IF NOT EXISTS plate_cells (
     state   TEXT NOT NULL,                -- print | stock | skip
     PRIMARY KEY (item_id, set_no, plate)
 );
+-- Stück eines Drucks für andere Aufträge oder den Vorrat (item_id NULL), siehe app/alloc.py
+CREATE TABLE IF NOT EXISTS job_alloc (
+    job_id  INTEGER NOT NULL,
+    item_id INTEGER,
+    qty     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_alloc_job ON job_alloc(job_id);
+CREATE INDEX IF NOT EXISTS idx_job_alloc_item ON job_alloc(item_id);
 -- Gewünschte Farbe einer Platte in einer Position (optional, sonst Farbe des letzten Drucks)
 CREATE TABLE IF NOT EXISTS plate_colors (
     item_id INTEGER NOT NULL,
@@ -2088,7 +2096,7 @@ class Store:
     # ---- Datensicherung: Einspielen und Zurücksetzen ------------------------
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
-                      "orders", "order_items", "plate_info", "plate_cells", "plate_colors",
+                      "orders", "order_items", "plate_info", "plate_cells", "plate_colors", "job_alloc",
                       "plate_layout", "ideas", "idea_customers")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
