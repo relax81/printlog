@@ -1070,17 +1070,50 @@ def _dist_ctl(store: Store, j: dict[str, Any], i: dict[str, Any], act: str, labe
                 f'<input type="number" name="{name}" min="0" max="{q}" value="{v}" inputmode="numeric" aria-label="{e(t("Stück"))}">'
                 f'<button type="button" onclick="this.previousElementSibling.stepUp()">+</button></span>')
 
-    used = {d[0] for d in dests}
-    sel = "".join(f'<option value="{c["id"]}">{e((c["title"] or t("Auftrag")) + " · " + (c["label"] or "") + (" (" + c["customer"] + ")" if c.get("customer") else ""))}</option>'
-                  for c in opts if f'i{c["id"]}' not in used and c["id"] != i["id"])
-    new = (f'<label class="ostkr ostkx"><select name="new_item" aria-label="{e(t("Anderer Auftrag"))}"><option value="">＋ {e(t("an anderen Auftrag …"))}</option>{sel}</select>'
-           f'{stepper("new_n", 0)}</label>') if sel else ""
+    # Ziel „anderer Auftrag“: Suchliste (Vorlage einmal pro Seite, siehe dist_picker), ohne schon verwendete Positionen
+    ex = ",".join([str(i["id"])] + [k[1:] for k, _l, _v in dests if k.startswith("i")])
+    new = (f'<div class="odpick" data-m="{j.get("model_id") or ""}" data-ex="{ex}"><b class="odt">{e(t("An anderen Auftrag"))}</b>'
+           f'<div class="odbar"><input type="search" class="odq" placeholder="{e(t("Auftrag, Kunde oder Modell suchen …"))}" '
+           f'aria-label="{e(t("Auftrag suchen"))}">{stepper("new_n", 1)}</div><div class="odslot"></div>'
+           f'<input type="hidden" name="new_item" class="odv"></div>') if opts else ""
     rows = "".join(f'<label class="ostkr"><span>{e(lab)}</span>{stepper("d_" + k, v)}</label>' for k, lab, v in dests)
     return (f'<details class="ostk"><summary class="{"on" if away else ""}" title="{e(tip)}">✂{(" " + str(away)) if away else ""}</summary>'
             f'<form method="post" action="{act}" class="ostkf"><input type="hidden" name="do" value="dist"><input type="hidden" name="job" value="{j["id"]}">'
             f'<input type="hidden" name="item" value="{i["id"]}">'
             f'<b>{e(t("Stück verteilen"))}</b><small>{e(t("{n} Stk. gedruckt. Hier bleibt, was nicht verteilt ist.", n=q))}</small>'
             f'{rows}{new}<button class="btn sm primary">{e(t("Übernehmen"))}</button></form></details>')
+
+
+def dist_picker(opts: list[dict[str, Any]]) -> str:
+    """Vorlage der Auftragsliste für ✂ (einmal pro Seite): Aufträge mit Kunde und Datum, darunter ihre Positionen
+    zum Antippen. Ohne Suche nur die letzten 8 Aufträge, gleiches Modell wie der Druck immer zuerst."""
+    groups: dict[int, dict[str, Any]] = {}
+    for c in opts:
+        g = groups.setdefault(c["order_id"], {"c": c, "items": []})
+        g["items"].append(c)
+    html = ""
+    for g in groups.values():
+        c = g["c"]
+        key = " ".join([c.get("title") or "", c.get("customer") or ""] + [x.get("label") or "" for x in g["items"]]).lower()
+        sub = " · ".join(x for x in [("👤 " + c["customer"]) if c.get("customer") else "", fmt_date(c.get("created_at"), "date_s")] if x)
+        html += (f'<div class="odg" data-k="{e(key)}"><div class="odh"><b>{e(c.get("title") or t("Auftrag"))}</b><small>{e(sub)}</small></div>'
+                 + "".join(f'<button type="button" class="odi" data-id="{x["id"]}" data-m="{x.get("model_id") or ""}">{e(x.get("label") or t("Position"))}</button>'
+                           for x in g["items"]) + '</div>')
+    js = ("document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.classList||!d.classList.contains('ostk')||!d.open)return;"
+          "const p=d.querySelector('.odpick');if(!p||p.dataset.ok)return;p.dataset.ok=1;const s=p.querySelector('.odslot');"
+          "s.append(document.getElementById('odtpl').content.cloneNode(true));const ex=(p.dataset.ex||'').split(','),m=p.dataset.m;"
+          "s.querySelectorAll('.odi').forEach(b=>{if(ex.includes(b.dataset.id))b.remove();else if(m&&b.dataset.m===m){b.classList.add('same');b.closest('.odg').classList.add('same')}});"
+          "s.querySelectorAll('.odg').forEach(g=>{if(!g.querySelector('.odi'))g.remove()});"
+          "[...s.querySelectorAll('.odg.same')].reverse().forEach(g=>s.prepend(g));"
+          "const q=p.querySelector('.odq'),more=s.querySelector('.odmore'),none=s.querySelector('.odnone');s.append(more,none);"
+          "const f=()=>{const w=q.value.trim().toLowerCase().split(/\\s+/).filter(Boolean);let n=0,all=0;"
+          "s.querySelectorAll('.odg').forEach(g=>{all++;const hit=w.every(x=>g.dataset.k.includes(x));const show=w.length?hit:n<8;g.hidden=!show;if(show)n++});"
+          "none.hidden=n>0;more.hidden=!!w.length||all<=n;more.textContent=more.dataset.t.replace('{n}',all-n)};"
+          "q.addEventListener('input',f);f();"
+          "s.addEventListener('click',e=>{const b=e.target.closest('.odi');if(!b)return;s.querySelectorAll('.odi.on').forEach(x=>x.classList.remove('on'));"
+          "b.classList.add('on');p.querySelector('.odv').value=b.dataset.id})},true);")
+    return (f'<template id="odtpl">{html}<p class="odmore muted" data-t="{e(t("{n} ältere Aufträge – zum Finden suchen"))}"></p>'
+            f'<p class="odnone muted" hidden>{e(t("Kein Auftrag gefunden."))}</p></template><script>{js}</script>')
 
 
 def save_dist(store: Store, job_id: int, item_id: int, form: Any) -> str | None:
@@ -2184,7 +2217,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     dlabels: dict[int, str] = {}
     dopts: list[dict[str, Any]] = []
     if any((j.get("full_qty") or j.get("quantity") or 1) > 1 or j.get("dist") for i in o["items"] for j in i["jobs"]):
-        dopts = _alloc.choices(store, None, None)
+        dopts = [c for c in _alloc.choices(store) if c["order_id"] != oid]
         dlabels = {c["id"]: (c["title"] or t("Auftrag")) + " · " + (c["label"] or "") for c in dopts}
         ids = {r["item_id"] for i in o["items"] for j in i["jobs"] for r in (j.get("dist") or []) if r["item_id"]} | \
               {j.get("order_item_id") for i in o["items"] for j in i["jobs"] if j.get("alloc_item")}
@@ -2328,7 +2361,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     link_btn = (f'<a class="btn sm" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
     # Eine Liste: Positionen mit ihren Drucken darunter (früher eigener Kasten „Zugeordnete Drucke“)
     items = f'<div class="obox" id="od"><h3>{e(t("Positionen"))}<span class="sp"></span>{link_btn}</h3>{rows}{add}{cand}</div>'
-    jobs_box = ""
+    jobs_box = dist_picker(dopts) if dopts else ""
     # Zeitleiste wie auf der Projektseite: je Drucker eine Spur, zeigt, was parallel lief
     from .pages import _timeline
     all_jobs = [j for i in o["items"] for j in i["jobs"]] + o["extra_jobs"]
@@ -3138,13 +3171,23 @@ CSS = """
 .odep{grid-template-columns:110px 160px minmax(0,1fr) auto}.oaddf .num{text-align:center}
 .ojls{margin:-4px 0 6px 64px;padding:2px 10px;border-left:2px solid var(--line)}.ojls .ojl{font-size:13px;padding:5px 0}
 .oprow+.ojls{border-top:0}.oxrow .oph{display:grid;place-items:center;color:var(--muted)}
+.odpick{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px}.odt{font-size:13px}
+.odbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}.odq{min-width:0;width:100%}
+.odslot{max-height:280px;overflow:auto;display:grid;gap:6px;padding-right:2px}
+.odg[hidden]{display:none}.odg{border:1px solid var(--line);border-radius:10px;padding:7px 8px;display:flex;flex-wrap:wrap;gap:5px}.odg.same{border-color:var(--accent)}
+.odh{flex-basis:100%;display:flex;justify-content:space-between;gap:8px;align-items:baseline}.odh b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.odh small{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.odi{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer;text-align:left}
+.odi.same::before{content:"🧩 "}.odi.on{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent)}
+.odmore,.odnone{font-size:12px;margin:2px 0}
+@media(max-width:900px){.ostk .ostkf{position:fixed;left:10px;right:10px;bottom:10px;top:auto;width:auto;max-height:85dvh;overflow:auto}.odslot{max-height:none}}
 .ojl .n{white-space:nowrap}.ostk{display:inline-block;position:relative;margin-left:6px}.ostk>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:1px 7px;font-size:12px}
-.ostk>summary::-webkit-details-marker{display:none}.ostk>summary.on{background:color-mix(in srgb,var(--acc) 18%,transparent);border-color:var(--acc)}
+.ostk>summary::-webkit-details-marker{display:none}.ostk>summary.on{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent)}
 .ostkf{white-space:normal;position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:250px;display:grid;gap:8px;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .ostkr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}.ostkr span:first-child{overflow:hidden;text-overflow:ellipsis}
-.ostkx{grid-template-columns:minmax(0,1fr) auto}.ostkx select{min-width:0;width:100%}.ostkf{width:340px}
+.ostkx{grid-template-columns:minmax(0,1fr) auto}.ostkx select{min-width:0;width:100%}.ostkf{width:380px;max-width:calc(100vw - 24px)}
 .ostkf .ostkn{display:flex;gap:6px;align-items:center}.ostkf .ostkn input{width:64px;text-align:center}.ostkf .ostkn button{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
-.ostkf small{color:var(--muted);font-size:12px}.ostk1{color:var(--acc)}
+.ostkf small{color:var(--muted);font-size:12px}.ostk1{color:var(--accent)}
 .ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 110px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
 .ojl:first-of-type{border-top:0}.ojl .n{text-align:right;font-variant-numeric:tabular-nums}.ojl .d{color:var(--muted)}.ojl form{margin:0}
 .ojl .ost{justify-self:end}.btn.lnk{border:0;background:none;color:var(--muted);min-height:0;padding:4px 6px}
