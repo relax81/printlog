@@ -1787,7 +1787,28 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if do == "again":
             new = od.copy_order(store, oid, _customer(form), str(form.get("title") or "").strip())
             raise web.HTTPSeeOther(f"../order?id={new}&saved={quote(t('Neuer Auftrag aus „{a}“ angelegt.', a=o.get('title') or t('Auftrag')))}")
-        if do == "save":
+        if do == "field":  # ein Feld direkt auf der Auftragsseite ändern (ohne Bearbeiten-Formular)
+            fld = str(form.get("f") or "")
+            v = form.get("v")
+            if fld == "customer":
+                nn = str(form.get("new_name") or "").strip()
+                cid = store.customer_by_name(nn) if nn else (int(str(form["customer_id"])) if str(form.get("customer_id") or "").isdigit() else None)
+                od.save_order(store, oid, customer_id=cid)
+            elif fld == "title":
+                od.save_order(store, oid, title=str(v or "") or o.get("title") or "")
+            elif fld == "note":
+                od.save_order(store, oid, note=str(v or "").strip() or None)
+            elif fld == "due":
+                od.save_order(store, oid, due=v)
+            elif fld == "agreed":
+                od.save_order(store, oid, agreed_price=parse_num(v))
+            elif fld == "gift":
+                od.save_order(store, oid, gift=str(v) == "1")
+            else:
+                raise web.HTTPBadRequest()
+            if request.headers.get("X-Fetch"):
+                return web.json_response({"ok": True})
+        elif do == "save":
             od.save_order(store, oid, customer_id=_customer(form), title=str(form.get("title") or ""), due=form.get("due"),
                           agreed_price=parse_num(form.get("agreed")), note=str(form.get("note") or "").strip() or None,
                           gift=bool(form.get("gift")))

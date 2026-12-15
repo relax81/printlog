@@ -1,0 +1,78 @@
+"""Auftragsseite: Kunde, Titel, Termin, Preis, Geschenk und Notiz direkt ändern; Notiz auf den Karten im Board.
+
+Aufruf: python -m pytest tests
+"""
+
+import asyncio
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import orders as od  # noqa: E402
+from app.db import Store  # noqa: E402
+
+
+def _store() -> Store:
+    return Store(Path(tempfile.mkdtemp()) / "t.db")
+
+
+def _post(store: Store, oid: int, forms: list[dict[str, str]], fetch: bool = False) -> list[int]:
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.web import setup_routes
+
+    tmp = Path(tempfile.mkdtemp())
+
+    async def run() -> list[int]:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, store, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            out = []
+            for data in forms:
+                r = await c.post(f"/orders/{oid}", data={"do": "field", **data}, allow_redirects=False,
+                                 headers={"X-Fetch": "1"} if fetch else {})
+                out.append(r.status)
+            return out
+
+    return asyncio.run(run())
+
+
+def test_felder_direkt_speichern() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Siggi", None, None, None)
+    oid = od.create_order(store, cid, "Elefant", None, None, None)
+    od.add_item(store, oid, None, "Elefant", 2)
+    res = _post(store, oid, [{"f": "title", "v": "Weihnachtselefant"}, {"f": "due", "v": "2026-12-20"},
+                             {"f": "agreed", "v": "8"}, {"f": "customer", "new_name": "Petra"}])
+    assert res == [303] * 4
+    o = od.order(store, oid)
+    assert o["title"] == "Weihnachtselefant" and o["due"] == "2026-12-20" and o["agreed_price"] == 8.0
+    assert o["agreed_qty"] == 2 and o["customer_name"] == "Petra"
+    # Notiz per fetch (speichert beim Tippen), Antwort JSON statt Weiterleitung
+    assert _post(store, oid, [{"f": "note", "v": "Abholung Samstag"}], fetch=True) == [200]
+    assert od.order(store, oid)["note"] == "Abholung Samstag"
+    # leerer Titel bleibt beim alten, leerer Preis nimmt den festen Preis weg, Geschenk an/aus
+    _post(store, oid, [{"f": "title", "v": ""}, {"f": "agreed", "v": ""}, {"f": "gift", "v": "1"}])
+    o = od.order(store, oid)
+    assert o["title"] == "Weihnachtselefant" and o["agreed_price"] is None and o["gift"] == 1
+    _post(store, oid, [{"f": "gift", "v": "0"}, {"f": "customer", "customer_id": ""}])
+    o = od.order(store, oid)
+    assert not o["gift"] and o["customer_id"] is None
+    assert _post(store, oid, [{"f": "closed", "v": "1"}]) == [400]
+
+
+def test_seite_und_karte() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Siggi", None, None, None)
+    oid = od.create_order(store, cid, "Elefant", None, None, "Siggi & Petra privat")
+    od.add_item(store, oid, None, "Elefant", 1)
+    html = od.page_order(store, od.order(store, oid))
+    assert 'class="onbox"' in html and "Siggi &amp; Petra privat" in html
+    assert 'class="tag kset ocust"' in html and 'class="oduef"' in html and "opeb" in html
+    assert 'class="btn sm" data-tgl="oedit"' not in html and 'data-tgl="oedit"' in html  # Bearbeiten nur noch unter ⋯
+    card = od._card(od.order(store, oid), {})
+    assert 'class="onl"' in card and "Siggi &amp; Petra privat" in card
