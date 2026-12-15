@@ -1,6 +1,6 @@
 {
- "number": 159,
- "commit": "574f602",
- "date": 1797299984,
- "subject": "Distribute pieces: searchable order list instead of a long dropdown (#159)"
+ "number": 160,
+ "commit": "e338d26",
+ "date": 1797356793,
+ "subject": "Print page: pick the order from cards instead of a dropdown (#160)"
 }
