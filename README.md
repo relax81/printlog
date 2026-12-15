@@ -60,6 +60,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Plates and parts** – prints are assigned to the open plates of an order automatically; a table *part × set* shows
   done, running, open or *from stock*. Shared parts come from stock, labour can be added for the whole order, and the
   page compares the estimate with the actual cost.
+- **One list per order** – each item shows its prints right below it; a print's name always opens the print.
+  ✂ on a print with several pieces hands pieces to **another order** (open or billed) or into **stock**, e.g. two heads
+  on one plate for two customers. Each order counts and pays only its pieces.
 - **Calculate up front** – costs and price for all your printers before anything is printed.
 - **Printer timeline** (*Calendar → Printers*) – which printer runs when, when it is done, open plates queued behind it,
   idle printers and plates that would miss the due date.
@@ -339,6 +342,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags; eine Tabelle *Teil × Satz*
   zeigt fertig, läuft, offen oder *aus Vorrat*. Gemeinsame Teile kommen aus dem Vorrat, Arbeit lässt sich für den ganzen
   Auftrag eintragen, und die Seite vergleicht Schätzung und echte Kosten.
+- **Eine Liste pro Auftrag** – unter jeder Position stehen ihre Drucke; ein Druckname öffnet immer den Druck.
+  ✂ an einem Druck mit mehreren Stück gibt Stück an einen **anderen Auftrag** (offen oder abgerechnet) oder in den
+  **Vorrat**, z. B. zwei Köpfe auf einer Platte für zwei Kunden. Jeder Auftrag zählt und zahlt nur seine Stück.
 - **Vorab kalkulieren** – Kosten und Preis für alle eigenen Drucker, bevor etwas gedruckt ist.
 - **Drucker-Zeitstrahl** (*Kalender → Drucker*) – welcher Drucker wann läuft, wann er fertig ist, offene Platten in der
   Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.

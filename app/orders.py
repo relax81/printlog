@@ -23,6 +23,7 @@ from datetime import date, datetime
 from typing import Any
 from urllib.parse import quote
 
+from . import alloc as _alloc
 from . import calc as _calc
 from . import extras as _extras
 from . import gallery as _gallery
@@ -114,7 +115,7 @@ def linked_jobs(store: Store, item_ids: list[int]) -> dict[int, list[dict[str, A
             f"SELECT jobs.*, {Store.SCRAP_SQL} AS is_scrap FROM jobs WHERE jobs.kind IS NULL AND jobs.order_item_id IN ({marks}) "
             "ORDER BY jobs.start_ts DESC, jobs.id DESC", item_ids):
         out.setdefault(r["order_item_id"], []).append(dict(r))
-    return out
+    return _alloc.linked(store, item_ids, out)  # Stück verteilt: jede Position sieht ihren Anteil
 
 
 def _settled(store: Store, job: dict[str, Any], customer_id: int | None = None) -> bool:
@@ -756,6 +757,7 @@ def copy_order(store: Store, oid: int, customer_id: int | None, title: str | Non
 
 def delete_item(store: Store, item_id: int) -> None:
     _plates.forget_item(store, item_id)
+    _alloc.forget_items(store, [item_id])
     with store._lock, store._conn:
         store._conn.execute("UPDATE jobs SET order_item_id = NULL WHERE order_item_id = ?", (item_id,))
         store._conn.execute("DELETE FROM order_items WHERE id = ?", (item_id,))
@@ -763,8 +765,10 @@ def delete_item(store: Store, item_id: int) -> None:
 
 def delete_order(store: Store, oid: int) -> None:
     """Auftrag löschen: Drucke bleiben, sind danach nur keinem Auftrag mehr zugeordnet."""
-    for r in store._conn.execute("SELECT id FROM order_items WHERE order_id = ?", (oid,)).fetchall():
-        _plates.forget_item(store, r["id"])
+    its = [r["id"] for r in store._conn.execute("SELECT id FROM order_items WHERE order_id = ?", (oid,)).fetchall()]
+    for iid in its:
+        _plates.forget_item(store, iid)
+    _alloc.forget_items(store, its)
     with store._lock, store._conn:
         store._conn.execute("UPDATE jobs SET order_item_id = NULL WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)", (oid,))
         store._conn.execute("DELETE FROM order_items WHERE order_id = ?", (oid,))
@@ -1024,90 +1028,83 @@ def link_to(store: Store, job_id: int, item_id: int, plate: int | None) -> bool:
     return True
 
 
-# ---- 📦 Stück einer Position nachträglich in den Vorrat ------------------------------------
-# Abgerechneter Auftrag, auf der Platte war mehr als der Kunde bekommt (z. B. 2 Köpfe, einer für den Vorrat): Der Druck
-# wird aufgeteilt, der Auftrag behält einen Anteil (share_kind „project“) mit dem Rest, nur dessen Kosten zählen im
-# Preis. Zurück auf 0 macht daraus wieder einen ganzen Druck im Auftrag.
-
-def _job_stock(store: Store, j: dict[str, Any], pid: int) -> tuple[int, int, dict[str, Any] | None] | None:
-    """(Stück, davon im Vorrat, Auftrags-Anteil) eines Drucks im abgerechneten Projekt ``pid``; None = nicht änderbar."""
-    q = int(j.get("quantity") or 1)
-    if j.get("state") != "done" or j.get("is_scrap") or j.get("kind"):
-        return None
-    if not j.get("split"):
-        return (q, 0, None) if j.get("project_id") == pid else None
-    shares = store.shares([j["id"]]).get(j["id"], [])
-    mine = [s for s in shares if s.get("share_kind") == "project" and s.get("project_id") == pid]
-    if len(shares) != len(mine) or len(mine) > 1:  # schon anders aufgeteilt (Kunden, ausgebucht): dort ändern
-        return None
-    share = mine[0] if mine else None
-    return q, q - int((share or {}).get("quantity") or 0), share
-
+# ---- ✂ Stück eines Drucks verteilen (andere Aufträge, Vorrat), siehe app/alloc.py --------
 
 def item_stock(store: Store, o: dict[str, Any], i: dict[str, Any]) -> dict[str, Any] | None:
-    """Für die Positionszeile: wie viele gedruckte Stück, wie viele davon im Vorrat (nur abgerechnet über ein Projekt)."""
-    b = o.get("billed") if o.get("state") in ("billed", "archived") else None
-    if not b or b.get("kind") != "project" or i.get("pl"):
-        return None
-    total = stock = 0
+    """Für die Positionszeile: wie viele Stück ihrer Drucke in den Vorrat bzw. an andere Aufträge gehen."""
+    stock = away = 0
     for j in i["jobs"]:
-        r = _job_stock(store, j, b["id"])
-        if r:
-            total += r[0]
-            stock += r[1]
-    return {"total": total, "stock": stock} if total > 1 or stock else None
+        if j.get("alloc_item"):
+            continue
+        for r in j.get("dist") or []:
+            if r["item_id"]:
+                away += r["qty"]
+            else:
+                stock += r["qty"]
+    return {"stock": stock, "away": away} if stock or away else None
 
 
-def set_job_stock(store: Store, job_id: int, pid: int, n: int) -> str | None:
-    """``n`` Stück eines Drucks im Projekt ``pid`` in den Vorrat, der Rest bleibt im Auftrag. Gibt einen Fehlertext zurück."""
-    j = store.get(job_id)
-    r = _job_stock(store, j, pid) if j else None
-    if not r:
-        return t("Dieser Druck ist schon anders aufgeteilt, bitte auf der Druckseite ändern.")
-    q, cur, share = r
-    n = max(0, min(int(n), q))
-    if n == cur:
-        return None
-    others = store._conn.execute("SELECT COUNT(*) FROM jobs WHERE project_id = ? AND id != ? AND id != ?",
-                                 (pid, job_id, (share or {}).get("id") or 0)).fetchone()[0]
-    if n == q and not others:
-        return t("Mindestens ein Stück muss im Auftrag bleiben.")
-    if n == 0:  # alles zurück in den Auftrag: wieder ein ganzer Druck im Projekt
-        with store._lock, store._conn:
-            if share:
-                store._conn.execute("DELETE FROM jobs WHERE id = ? AND kind = 'share'", (share["id"],))
-            store._conn.execute("UPDATE jobs SET split = NULL, project_id = ? WHERE id = ?", (pid, job_id))
-        store.update(job_id, customer_id=(store.get(pid) or {}).get("customer_id"))
-        store.refresh_project(pid)
-        return None
-    if not j.get("split"):  # aus dem Projekt lösen, damit er sich aufteilen lässt (Projekt bleibt bestehen)
-        with store._lock, store._conn:
-            store._conn.execute("UPDATE jobs SET project_id = NULL WHERE id = ?", (job_id,))
-    rows = [{"sid": share["id"] if share else None, "project_id": None if share else pid, "qty": q - n}] if n < q else []
-    err = store.set_split(job_id, rows, force=[share["id"]] if share and n == q else ())
-    if err:
-        if not j.get("split"):
-            with store._lock, store._conn:
-                store._conn.execute("UPDATE jobs SET project_id = ? WHERE id = ?", (pid, job_id))
-        return t(err)
-    store.refresh_project(pid)
-    return None
-
-
-def _stock_ctl(store: Store, j: dict[str, Any], bid: int | None, act: str) -> str:
-    """📦 an einer Druckzeile eines abgerechneten Auftrags: wie viele Stück davon in den Vorrat (Rest bleibt im Auftrag)."""
-    r = _job_stock(store, j, bid) if bid else None
-    if not r or (r[0] < 2 and not r[1]):
+def _dist_ctl(store: Store, j: dict[str, Any], i: dict[str, Any], act: str, labels: dict[int, str],
+              opts: list[dict[str, Any]]) -> str:
+    """✂ an einer Druckzeile: Stück des Drucks auf diesen Auftrag, andere Aufträge und den Vorrat verteilen."""
+    if j.get("state") != "done" or j.get("is_scrap") or i.get("pl"):
         return ""
-    q, cur, _s = r
-    tip = t("Stück davon in den Vorrat: Sie werden dem Kunden nicht berechnet, nur der Rest zählt im Preis.")
-    return (f'<details class="ostk"><summary class="{"on" if cur else ""}" title="{e(tip)}">📦{(" " + str(cur)) if cur else ""}</summary>'
-            f'<form method="post" action="{act}" class="ostkf"><input type="hidden" name="do" value="stock"><input type="hidden" name="job" value="{j["id"]}">'
-            f'<b>{e(t("Davon in den Vorrat"))}</b><span class="ostkn"><button type="button" onclick="this.nextElementSibling.stepDown()">−</button>'
-            f'<input type="number" name="n" min="0" max="{q}" value="{cur}" inputmode="numeric" aria-label="{e(t("Stück"))}">'
-            f'<button type="button" onclick="this.previousElementSibling.stepUp()">+</button></span>'
-            f'<small>{e(t("von {n} Stk. · der Rest bleibt im Auftrag und zählt im Preis", n=q))}</small>'
-            f'<button class="btn sm primary">{e(t("Übernehmen"))}</button></form></details>')
+    q = int(j.get("full_qty") or j.get("quantity") or 1)
+    dist = j.get("dist") or []
+    if q < 2 and not dist:
+        return ""
+    here = int(j.get("quantity") or 1)
+    home = j.get("order_item_id")
+    # Ziele außer dieser Position: Vorrat, Heimat (wenn hier ein Anteil), übrige Anteile
+    dests: list[tuple[str, str, int]] = [("stock", "📦 " + t("Vorrat"), sum(r["qty"] for r in dist if not r["item_id"]))]
+    if j.get("alloc_item") and home:
+        dests.append((f"i{home}", labels.get(home) or t("Auftrag"), q - sum(r["qty"] for r in dist)))
+    for r in dist:
+        if r["item_id"] and r["item_id"] != i["id"]:
+            dests.append((f"i{r['item_id']}", labels.get(r["item_id"]) or t("Auftrag"), r["qty"]))
+    away = q - here
+    tip = t("Stück dieses Drucks verteilen: in den Vorrat oder an einen anderen Auftrag. Jeder Auftrag zahlt nur sein Stück.")
+
+    def stepper(name: str, v: int) -> str:
+        return (f'<span class="ostkn"><button type="button" onclick="this.nextElementSibling.stepDown()">−</button>'
+                f'<input type="number" name="{name}" min="0" max="{q}" value="{v}" inputmode="numeric" aria-label="{e(t("Stück"))}">'
+                f'<button type="button" onclick="this.previousElementSibling.stepUp()">+</button></span>')
+
+    used = {d[0] for d in dests}
+    sel = "".join(f'<option value="{c["id"]}">{e((c["title"] or t("Auftrag")) + " · " + (c["label"] or "") + (" (" + c["customer"] + ")" if c.get("customer") else ""))}</option>'
+                  for c in opts if f'i{c["id"]}' not in used and c["id"] != i["id"])
+    new = (f'<label class="ostkr ostkx"><select name="new_item" aria-label="{e(t("Anderer Auftrag"))}"><option value="">＋ {e(t("an anderen Auftrag …"))}</option>{sel}</select>'
+           f'{stepper("new_n", 0)}</label>') if sel else ""
+    rows = "".join(f'<label class="ostkr"><span>{e(lab)}</span>{stepper("d_" + k, v)}</label>' for k, lab, v in dests)
+    return (f'<details class="ostk"><summary class="{"on" if away else ""}" title="{e(tip)}">✂{(" " + str(away)) if away else ""}</summary>'
+            f'<form method="post" action="{act}" class="ostkf"><input type="hidden" name="do" value="dist"><input type="hidden" name="job" value="{j["id"]}">'
+            f'<input type="hidden" name="item" value="{i["id"]}">'
+            f'<b>{e(t("Stück verteilen"))}</b><small>{e(t("{n} Stk. gedruckt. Hier bleibt, was nicht verteilt ist.", n=q))}</small>'
+            f'{rows}{new}<button class="btn sm primary">{e(t("Übernehmen"))}</button></form></details>')
+
+
+def save_dist(store: Store, job_id: int, item_id: int, form: Any) -> str | None:
+    """Formular von ✂: Werte d_stock / d_i<Position> / new_item+new_n, gesehen von Position ``item_id``."""
+    j = store.get(job_id)
+    if not j:
+        return None
+    q = int(j.get("quantity") or 1)
+    home = j.get("order_item_id")
+    num = lambda v: max(0, int(float(str(v or "0").replace(",", ".") or 0)))  # noqa: E731
+    vals: dict[int | None, int] = {}
+    for k in form.keys():
+        if k == "d_stock":
+            vals[None] = vals.get(None, 0) + num(form.get(k))
+        elif k.startswith("d_i") and k[3:].isdigit():
+            vals[int(k[3:])] = vals.get(int(k[3:]), 0) + num(form.get(k))
+    ni = str(form.get("new_item") or "")
+    if ni.isdigit() and num(form.get("new_n")):
+        vals[int(ni)] = vals.get(int(ni), 0) + num(form.get("new_n"))
+    if item_id != home:  # hier ist ein Anteil: was nicht verteilt ist, bleibt hier; die Heimat bekommt ihren Wert
+        vals[item_id] = q - sum(v for k, v in vals.items() if k != item_id)
+        if vals[item_id] < 0:
+            return t("Mehr verteilt als gedruckt ({n} Stk.).", n=q)
+    return _alloc.set_dist(store, job_id, [{"item_id": k, "qty": v} for k, v in vals.items() if k != home])
 
 
 def surplus(o: dict[str, Any]) -> int:
@@ -1188,10 +1185,12 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         return None, t("Noch kein Druck zugeordnet.")
     if any(j["state"] != "done" for j in jobs):
         return None, t("Ein Druck läuft noch.")
+    # ✂ verteilte Drucke (app/alloc.py): bekommen nach dem Abrechnen nur ihren Anteil im Projekt
+    portioned = {j["id"] for j in jobs if j.get("alloc_item") or j.get("dist")}
     plan, stock_notes = stock_plan(store, o)
-    planned = {x["job"]["id"] for x in plan if not x["job"].get("project_id") and not x["job"].get("split")}
+    planned = {x["job"]["id"] for x in plan if not x["job"].get("project_id") and not x["job"].get("split") and x["job"]["id"] not in portioned}
     plan = [x for x in plan if x["job"]["id"] in planned]
-    jobs = [j for j in jobs if j["id"] not in planned]  # Vorrat-Drucke kommen nicht (ganz) ins Projekt
+    jobs = [j for j in jobs if j["id"] not in planned and j["id"] not in portioned]  # Vorrat-Drucke kommen nicht (ganz) ins Projekt
     ids = sorted({j["id"] for j in jobs})
     projects = {j.get("project_id") for j in jobs}
     # Alles in den Vorrat (ohne Kunde): die Drucke werden ein Projekt, das ganz im Vorrat liegt
@@ -1200,7 +1199,7 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
         target: int | None = store.create_project(sorted(planned | set(ids)), name=o.get("title") or t("Auftrag"))
     elif not ids:
         target = store.new_project(o.get("title") or t("Auftrag"))
-    elif len(ids) == 1 and not jobs[0].get("project_id") and not any(x["order_pieces"] for x in plan):
+    elif len(ids) == 1 and not jobs[0].get("project_id") and not any(x["order_pieces"] for x in plan) and not portioned:
         target = ids[0]
     elif len(projects) == 1 and None not in projects:
         target = projects.pop()
@@ -1254,6 +1253,10 @@ def bill(store: Store, oid: int, stock: bool = False) -> tuple[int | None, str |
     _move_work(store, o, target)
     with store._lock, store._conn:
         store._conn.execute("UPDATE orders SET billed_job = ?, done_at = COALESCE(done_at, ?) WHERE id = ?", (target, time.time(), oid))
+    for jid in sorted(portioned):  # jetzt abgerechnet: Anteil dieses Auftrags als Stück im Projekt
+        err = _alloc.sync(store, jid)
+        if err:
+            notes.append(err)
     return target, ("; ".join(notes) or None)
 
 
@@ -2177,7 +2180,17 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     cdet = cost_detail(store, o, est, price, price_sub, all_sets)  # steht im Tab Abrechnung
 
     # Drucke je Position: eine Zeile pro Druck, Name öffnet immer die Druckseite
-    bid = billed_row["id"] if billed_row and billed_row.get("kind") == "project" else None
+    # ✂ Verteilen: Namen der beteiligten Positionen und mögliche Ziele (nur wenn ein Druck mehrere Stück hat)
+    dlabels: dict[int, str] = {}
+    dopts: list[dict[str, Any]] = []
+    if any((j.get("full_qty") or j.get("quantity") or 1) > 1 or j.get("dist") for i in o["items"] for j in i["jobs"]):
+        dopts = _alloc.choices(store, None, None)
+        dlabels = {c["id"]: (c["title"] or t("Auftrag")) + " · " + (c["label"] or "") for c in dopts}
+        ids = {r["item_id"] for i in o["items"] for j in i["jobs"] for r in (j.get("dist") or []) if r["item_id"]} | \
+              {j.get("order_item_id") for i in o["items"] for j in i["jobs"] if j.get("alloc_item")}
+        for r in store._conn.execute(f"SELECT i.id, COALESCE(m.name, i.name) AS label, o.title FROM order_items i JOIN orders o ON o.id = i.order_id "
+                                     f"LEFT JOIN models m ON m.id = i.model_id WHERE i.id IN ({','.join(str(int(x)) for x in ids if x) or '0'})"):
+            dlabels[r["id"]] = (r["title"] or t("Auftrag")) + " · " + (r["label"] or "")
     job_lines: dict[int, str] = {}
     for i in o["items"]:
         pctx = _parts.context(store, i.get("model_id")) if i.get("pl") else None
@@ -2197,15 +2210,22 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                          f'{" ✎" if src == "job" else ""} ▾</summary>{_parts.editor(store, j, i, f"order?id={oid}#od", pctx)}</details>')
             elif j.get("gcode_plate"):
                 pchip = " · " + e(t("Platte {n}", n=j["gcode_plate"]))
+            dnote = ""
+            if j.get("alloc_item"):
+                dnote = " · " + e(t("{n} von {m} Stk., gedruckt für „{a}“", n=j.get("quantity") or 1, m=j.get("full_qty") or 1,
+                                    a=j.get("home_title") or t("Auftrag")))
+            elif j.get("dist"):
+                dnote = " · " + e(t("{n} von {m} Stk. hier", n=j.get("quantity") or 0, m=j.get("full_qty") or 1))
             stj = (f'<span class="ost running">{e(t("läuft"))}</span>' if j["state"] != "done" else
                    f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else
                    f'<a class="ost bad" href="job?id={j["id"]}#fd" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen"))}">⚠ {e(t("teilweise"))}</a>' if partial(j) else
                    f'<span class="ost done">{e(t("fertig"))}</span>')
             jl += (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
-                   f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}</small>{pchip}</span>'
+                   f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}{dnote}</small>{pchip}</span>'
                    f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
-                   f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}{_stock_ctl(store, j, bid, act)}</span>{stj}'
-                   f'<form method="post" action="{act}"><input type="hidden" name="do" value="unlink"><input type="hidden" name="job" value="{j["id"]}">'
+                   f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}{_dist_ctl(store, j, i, act, dlabels, dopts)}</span>{stj}'
+                   f'<form method="post" action="{act}"><input type="hidden" name="do" value="{"unalloc" if j.get("alloc_item") else "unlink"}">'
+                   f'<input type="hidden" name="job" value="{j["id"]}"><input type="hidden" name="item" value="{i["id"]}">'
                    f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
         job_lines[i["id"]] = jl
     extra_lines = ""
@@ -2245,7 +2265,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         # Titel öffnet wie die Druckzeilen darunter die Druckseite (bei genau einem Druck), sonst kein Sprung woandershin
         stk = item_stock(store, o, i)
         if stk and stk["stock"]:
-            state_txt += f' <span class="ostk1">· 📦 {e(tn(stk["stock"], "{n} Stk. im Vorrat", "{n} Stk. im Vorrat"))}</span>'
+            state_txt += f' <span class="ostk1">· 📦 {e(tn(stk["stock"], "{n} Stk. in den Vorrat", "{n} Stk. in den Vorrat"))}</span>'
+        if stk and stk["away"]:
+            state_txt += f' <span class="ostk1">· ✂ {e(tn(stk["away"], "{n} Stk. an anderen Auftrag", "{n} Stk. an andere Aufträge"))}</span>'
         model_link = (f'<a href="job?id={i["jobs"][0]["id"]}">{e(i["label"])}</a>' if len(i["jobs"]) == 1 else e(i["label"]))
         if i["model_id"]:  # direkter Weg zum Modell (dort dieselben Fotos, Design, Nochmal drucken)
             mq = quote(i.get("model_name") or i["label"] or "")
@@ -3119,6 +3141,8 @@ CSS = """
 .ojl .n{white-space:nowrap}.ostk{display:inline-block;position:relative;margin-left:6px}.ostk>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:1px 7px;font-size:12px}
 .ostk>summary::-webkit-details-marker{display:none}.ostk>summary.on{background:color-mix(in srgb,var(--acc) 18%,transparent);border-color:var(--acc)}
 .ostkf{white-space:normal;position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:250px;display:grid;gap:8px;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.ostkr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}.ostkr span:first-child{overflow:hidden;text-overflow:ellipsis}
+.ostkx{grid-template-columns:minmax(0,1fr) auto}.ostkx select{min-width:0;width:100%}.ostkf{width:340px}
 .ostkf .ostkn{display:flex;gap:6px;align-items:center}.ostkf .ostkn input{width:64px;text-align:center}.ostkf .ostkn button{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .ostkf small{color:var(--muted);font-size:12px}.ostk1{color:var(--acc)}
 .ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 110px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}

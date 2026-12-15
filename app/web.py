@@ -18,6 +18,7 @@ from urllib.parse import quote, urlencode
 
 from aiohttp import web
 
+from . import alloc as _alloc
 from . import archive
 from . import bulkpay as bp
 from . import scan as sc
@@ -1842,10 +1843,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if ti is not None and any(i["id"] == ti for i in o["items"]):
                 od.link_to(store, job, ti, tp)
             extra = "&link=1#od"
-        elif do == "stock" and job:  # 📦 Stück eines Drucks im abgerechneten Auftrag in den Vorrat
-            b = o.get("billed") or {}
-            if b.get("kind") == "project" and any(j["id"] == job for i in o["items"] for j in i["jobs"]):
-                err = od.set_job_stock(store, job, b["id"], int(parse_num(form.get("n")) or 0))
+        elif do in ("dist", "unalloc") and job and item:  # ✂ Stück eines Drucks verteilen (app/alloc.py)
+            if any(j["id"] == job for i in o["items"] if i["id"] == item for j in i["jobs"]):
+                err = od.save_dist(store, job, item, form) if do == "dist" else _alloc.drop_item(store, job, item)
                 saved = err or "1"
             extra = "#od"
         elif do == "unlink" and job:
