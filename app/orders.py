@@ -2729,6 +2729,11 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             meta.append("📦 " + tn(p["stock"], "{n} Satz für den Vorrat", "{n} Sätze für den Vorrat")
                         + (" · " + tn(p["spp"], "{n} Satz je Druck", "{n} Sätze je Druck") if (p.get("spp") or 1) > 1 else ""))
         right = f'{done} / {need}' if need else ""
+        if not p["grp"]:  # Platte öfter drucken als Sätze, z. B. Ersatzteile zum Beipacken
+            xm = (f'<button class="pxb" name="xtra" value="p{p["plate"]}-" title="{e(t("Ein Extra-Druck weniger"))}">−</button>'
+                  if ex > 0 or (ex < 0 and qty + ex > 1) else "")
+            right += (f'<span class="pxs">{xm}<button class="pxb" name="xtra" value="p{p["plate"]}+" '
+                      f'title="{e(t("Diese Teile einmal extra drucken, z. B. als Ersatzteil"))}">＋</button></span>')
         if stock:
             st_info = _plates.stock_for(store, i.get("model_id"), p)
             have = st_info["pieces"] // (p["pieces"] or 1)
@@ -3306,7 +3311,8 @@ CSS = """
 .pm th{font-size:11.5px;color:var(--muted);font-weight:600;text-align:left;padding:0 6px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
 .pm th.c,.pm td.c{text-align:center}.pm td{padding:6px;background:color-mix(in srgb,var(--fg) 4%,transparent)}
 .pm td:first-child{border-radius:9px 0 0 9px;min-width:180px}.pm td:last-child{border-radius:0 9px 9px 0}
-.pm td.pr{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}.pm td.pr .bad{color:var(--bad)}
+.pm td.pr{display:table-cell;vertical-align:middle;padding:6px;border-bottom:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}.pm td.pr .bad{color:var(--bad)}
+.pxs{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}.pm .pxb{width:22px;height:22px;min-height:0;padding:0;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}.pm .pxb:hover{color:var(--accent);border-color:var(--accent)}
 .pl{display:flex;gap:9px;align-items:center}.pl small{display:block;color:var(--muted);font-size:12px}
 .pimg{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);object-fit:cover;background:#22252a;flex:none}.pparts{display:block}
 .pnr{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:7px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:700;font-size:12.5px}

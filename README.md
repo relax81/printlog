@@ -60,7 +60,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Plates and parts** – prints are assigned to the open plates of an order automatically (if the printer reports a
   plate number that does not match the weight – e.g. Bambu Studio reordered the plates after switching printers – the
   print counts on the plate whose weight fits, marked ⚖); a table *part × set* shows
-  done, running, open or *from stock*. Shared parts come from stock, labour can be added for the whole order, and the
+  done, running, open or *from stock*; ＋/− next to a part prints it extra times (e.g. spares to pack in). Shared parts come from stock, labour can be added for the whole order, and the
   page compares the estimate with the actual cost.
 - **One list per order** – each item shows its prints right below it; a print's name always opens the print.
   ✂ on a print with several pieces hands pieces to **another order** (open or billed) or into **stock**, e.g. two heads
@@ -344,7 +344,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags (meldet der Drucker eine
   andere Plattennummer, als das Gewicht hergibt – etwa weil Bambu Studio nach einem Druckerwechsel umsortiert –, zählt
   der Druck auf der Platte mit passendem Gewicht, markiert mit ⚖); eine Tabelle *Teil × Satz*
-  zeigt fertig, läuft, offen oder *aus Vorrat*. Gemeinsame Teile kommen aus dem Vorrat, Arbeit lässt sich für den ganzen
+  zeigt fertig, läuft, offen oder *aus Vorrat*; ＋/− neben einem Teil druckt es zusätzlich (z. B. Ersatzteile zum Beipacken). Gemeinsame Teile kommen aus dem Vorrat, Arbeit lässt sich für den ganzen
   Auftrag eintragen, und die Seite vergleicht Schätzung und echte Kosten.
 - **Eine Liste pro Auftrag** – unter jeder Position stehen ihre Drucke; ein Druckname öffnet immer den Druck.
   ✂ an einem Druck mit mehreren Stück gibt Stück an einen **anderen Auftrag** (offen oder abgerechnet) oder in den

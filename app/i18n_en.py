@@ -2044,6 +2044,8 @@ EN: dict[str, str] = {
     "Wie oft": "How often",
     "Einmal weniger": "One fewer",
     "Einmal mehr": "One more",
+    "Ein Extra-Druck weniger": "One extra print fewer",
+    "Diese Teile einmal extra drucken, z. B. als Ersatzteil": "Print these parts once more, e.g. as a spare",
     "{n}× mehr als Sätze": "{n}× more than sets",
     "{n}× weniger als Sätze": "{n}× fewer than sets",
     "Wie oft drucken?": "How often to print?",
