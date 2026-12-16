@@ -1856,7 +1856,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             it = next(i for i in o["items"] if i["id"] == item)
             m = re.fullmatch(r"(\d+):(\d+)(?::(print|stock|skip))?", str(form.get("cell") or ""))
             pk = re.fullmatch(r"(\d+):(\d+)", str(form.get("pick") or ""))
-            if pk:  # passender Druck direkt aus dem Plattenmenü
+            xt = re.fullmatch(r"p(\d+)([+-])", str(form.get("xtra") or ""))
+            if xt:  # Platte öfter drucken (Ersatzteile) bzw. Extra wieder weg
+                pl.set_extra(store, it, int(xt.group(1)), 1 if xt.group(2) == "+" else -1)
+            elif pk:  # passender Druck direkt aus dem Plattenmenü
                 jid = int(pk.group(1))
                 free = store._conn.execute("SELECT 1 FROM jobs WHERE id = ? AND order_item_id IS NULL AND kind IS NULL", (jid,)).fetchone()
                 if free:

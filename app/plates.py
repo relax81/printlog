@@ -516,6 +516,23 @@ def save_plates(store: Store, item: dict[str, Any], rows: list[dict[str, Any]], 
                                     (val, p, name, grp, part, time.time()))
 
 
+def set_extra(store: Store, item: dict[str, Any], plate: int, delta: int) -> int:
+    """Diese Platte öfter drucken als Sätze (z. B. Ersatzteile zum Beipacken). Gilt nur für diese Position.
+
+    Gibt die neue Anzahl Extra-Drucke zurück (nie unter „ein Druck weniger als Sätze“ bzw. über 999)."""
+    qty = int(item.get("qty") or 1)
+    with store._lock, store._conn:
+        row = store._conn.execute("SELECT id, extra FROM plate_info WHERE item_id = ? AND plate = ?", (item["id"], plate)).fetchone()
+        cur = int(row["extra"] or 0) if row else 0
+        new = max(-(qty - 1) if qty > 1 else 0, min(cur + delta, 999))
+        if row:
+            store._conn.execute("UPDATE plate_info SET extra = ? WHERE id = ?", (new or None, row["id"]))
+        elif new:
+            store._conn.execute("INSERT INTO plate_info (item_id, plate, extra, created_at) VALUES (?, ?, ?, ?)",
+                                (item["id"], plate, new, time.time()))
+    return new
+
+
 def save_estimates(store: Store, item_id: int, rows: list[dict[str, Any]]) -> None:
     """Platten einer Freitext-Position aus einer Kalkulation: Name, Teile, Zeit, Gramm, Kosten, Drucker, Bild, Farben.
 
