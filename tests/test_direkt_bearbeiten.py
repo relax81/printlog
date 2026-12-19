@@ -105,3 +105,26 @@ def test_geschenk_chip() -> None:
     if o["state"] in ("billed", "archived"):
         html = od.page_order(store, o)
         assert 'class="ogiftf' not in html and 'data-tgl="oedit"' in html
+
+
+def test_geschenk_chip_druckseite() -> None:
+    from app import pages
+    store = _store()
+    cid = store.save_customer(None, "Leona", None, None, None)
+    import time
+    now = time.time()
+    jid = store.insert(printer="h2s", task_name="Schild", state="running", status="läuft", start_ts=now, customer_id=cid,
+                       quantity=1, created_at=now)
+    j = store.get(jid)
+    chip = pages.gift_chip(store, j)
+    assert 'class="bdg gchip"' in chip and 'data-gift="1"' in chip
+    store.update(jid, gift=1)
+    chip = pages.gift_chip(store, store.get(jid))
+    assert 'gchip on' in chip and 'data-gift="0"' in chip
+    # Druck in einem Auftrag: Geschenk gilt am Auftrag, kein Chip
+    store.update(jid, gift=None)
+    oid = od.create_order(store, cid, "Schild", None, None, None)
+    iid = od.add_item(store, oid, None, "Schild", 1)
+    store.update(jid, order_item_id=iid)
+    assert od.item_of_job(store, store.get(jid))
+    assert pages.gift_chip(store, store.get(jid)) == ""

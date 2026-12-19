@@ -56,7 +56,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   print time, grams, printer per plate and a price suggestion. 🎁 *Gift* for orders without a price. An agreed price
   is always the total; if the quantity changes later, the price tile offers *same price per piece* or *keep*.
   Customer, due date, title, note, agreed price and gift are changed right where they are shown on the order page
-  (tap the chip, the ✎ or the note; *🎁 Gift?* sits next to the due date); the order cards on the board show the note.
+  (tap the chip, the ✎ or the note; *🎁 Gift?* sits next to the due date, and next to the customer on a print's page); the order cards on the board show the note.
 - **Plates and parts** – prints are assigned to the open plates of an order automatically (if the printer reports a
   plate number that does not match the weight – e.g. Bambu Studio reordered the plates after switching printers – the
   print counts on the plate whose weight fits, marked ⚖); a table *part × set* shows
@@ -341,7 +341,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Ein vereinbarter Preis ist immer der Gesamtpreis; ändert sich danach die Stückzahl, bietet die Preis-Kachel
   *gleicher Stückpreis* oder *bleibt* an.
   Kunde, Termin, Titel, Notiz, vereinbarter Preis und Geschenk änderst du direkt dort, wo sie auf der Auftragsseite
-  stehen (Chip, ✎ oder Notiz antippen; *🎁 Geschenk?* steht neben dem Termin); die Karten im Auftrags-Board zeigen die Notiz.
+  stehen (Chip, ✎ oder Notiz antippen; *🎁 Geschenk?* steht neben dem Termin, auf der Druckseite neben dem Kunden); die Karten im Auftrags-Board zeigen die Notiz.
 - **Platten und Teile** – Drucke landen automatisch auf den offenen Platten eines Auftrags (meldet der Drucker eine
   andere Plattennummer, als das Gewicht hergibt – etwa weil Bambu Studio nach einem Druckerwechsel umsortiert –, zählt
   der Druck auf der Platte mit passendem Gewicht, markiert mit ⚖); eine Tabelle *Teil × Satz*
