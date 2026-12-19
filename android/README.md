@@ -16,7 +16,7 @@ pretend to be anything else; it is a normal browser view with the normal user ag
 1. Download `printlog-share.apk` from the release
    [android-app](https://github.com/relax81/printlog/releases/download/android-app/printlog-share.apk) (built by GitHub Actions from this folder).
 2. Open it on the phone and allow installing from that source (sideload).
-3. Open *printlog* from the app drawer, enter your printlog address (as you open it in the browser, `http://` or
+3. Open *printlog share* from the app drawer (the web app is called just *printlog*), enter your printlog address (as you open it in the browser, `http://` or
    `https://`, home network is fine) and tap *Save and test*.
 
 **Use:** on a model page tap *Share → printlog idea*. After a few seconds printlog opens with the idea. If the page
@@ -48,7 +48,7 @@ Sie tarnt sich nicht; es ist eine normale Browser-Ansicht mit normaler Kennung.
 1. `printlog-share.apk` aus dem Release
    [android-app](https://github.com/relax81/printlog/releases/download/android-app/printlog-share.apk) laden (baut GitHub Actions aus diesem Ordner).
 2. Auf dem Handy öffnen und Installieren aus dieser Quelle erlauben (Sideload).
-3. *printlog* aus der App-Übersicht öffnen, die printlog-Adresse eintragen (wie im Browser, `http://` oder `https://`,
+3. *printlog Teilen* aus der App-Übersicht öffnen (die Web-App heißt nur *printlog*), die printlog-Adresse eintragen (wie im Browser, `http://` oder `https://`,
    Heimnetz reicht) und *Speichern und testen* tippen.
 
 **Benutzen:** Auf einer Modellseite *Teilen → printlog Idee*. Nach ein paar Sekunden öffnet sich printlog mit der Idee.
