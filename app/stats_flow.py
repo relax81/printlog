@@ -238,9 +238,16 @@ def _bar(pct: float, color: str) -> str:
             + (f'<i class="over" style="left:{base:.2f}%;width:{over:.2f}%"></i>' if over else "") + f'{mark}</span>')
 
 
+SHARE_NOTE = {
+    "equal": "Haben Kunden einen Drucker schon ganz bezahlt, geht alles darüber gleichmäßig an die anderen, bis auch die bezahlt sind (Einstellungen → Drucker).",
+    "rest": "Haben Kunden einen Drucker schon ganz bezahlt, geht alles darüber nach Restbetrag an die anderen, so werden alle gleichzeitig fertig (Einstellungen → Drucker).",
+    "off": "Überschuss abbezahlter Drucker wird nicht verteilt (Einstellungen → Drucker).",
+}
+
+
 def printers_card(store: Store) -> str:
     """Statistik → Drucker: „Drucker abbezahlt“ (gesamte Laufzeit, unabhängig vom Zeitraum)."""
-    from .deprec import month_label, overview
+    from .deprec import month_label, overview, share_mode
 
     sts = [s for s in overview(store) if not s["hidden"]]
     if not sts:
@@ -254,6 +261,8 @@ def printers_card(store: Store) -> str:
             when = (t("schon vor printlog") if s["before_reached"] else
                     fmt_date(datetime.fromtimestamp(s["reached_ts"]), "date") if s["reached_ts"] else "")
             badge = f'<span class="abadge ok">✓ {t("Ziel erreicht")}{" · " + e(when) if when else ""}</span>'
+        elif s["paid_off"]:
+            badge = f'<span class="abadge ok">✓ {t("Von Kunden bezahlt")}</span>'
         elif s["eta_ts"]:
             badge = f'<span class="abadge">{t("noch {h} · etwa {m}", h=fmt_num(goal - s["hours"], 0, "h"), m=month_label(s["eta_ts"]))}</span>'
         else:
@@ -265,14 +274,20 @@ def printers_card(store: Store) -> str:
         ppct = s["paid_pct"] or 0
         sub2 = (t("{a} vor printlog + {b} aus bezahlten Kundendrucken", a=_eur(s["paid_before"]), b=_eur(s["paid_log"]))
                 if s["paid_before"] else t("{b} Abschreibung aus bezahlten Kundendrucken", b=_eur(s["paid_log"])))
+        if s["paid_in"] >= 0.005:
+            sub2 += " + " + t("{v} von abbezahlten Druckern ({n})", v=_eur(s["paid_in"]), n=e(", ".join(s["paid_from"])))
         ft = []
         if pct >= 100 and s["dep_value"] is not None:
             own = max(s["dep_value"] - s["paid"], 0)
             ft.append(t("Kaufpreis abgeschrieben, davon hast du {v} selbst getragen (Eigenbedarf, Verschenktes, Fehldrucke)", v=f"<b>{_eur(own)}</b>")
                       if own >= 0.005 else t("Kunden haben den Kaufpreis komplett eingespielt"))
+        elif s["paid_off"]:
+            ft.append(t("Kunden haben den Kaufpreis komplett eingespielt, das Stundenziel ist damit egal"))
         elif s["eta_ts"]:
             ft.append(t("Bei jetzigem Tempo (≈ {h} im Monat) ist das Ziel etwa im {m} erreicht",
                         h=fmt_num(s["pace"], 0, "h"), m=f"<b>{month_label(s['eta_ts'])}</b>"))
+        if s["paid_out"] >= 0.005:
+            ft.append(t("{v} darüber hinaus gehen in die Abzahlung der anderen Drucker", v=f"<b>{_eur(s['paid_out'])}</b>"))
         if s["before"] and s["paid_before"] is None:
             ft.append(t("Betrag von Kunden vor printlog nicht eingetragen") + f' · <a href="settings#drucker">{t("eintragen")}</a>')
         if s["before"] is None:
@@ -286,7 +301,7 @@ def printers_card(store: Store) -> str:
                   + (f'<div class="ft">{"".join(f"<span>{x}</span>" for x in ft)}</div>' if ft else "") + "</div>")
     return (f'<div class="card" id="abschreibung" style="margin:0 0 12px"><div class="trh"><h3>{t("Drucker abbezahlt")}</h3>'
             f'<span class="muted" style="font-size:13px">{t("gesamte Laufzeit, unabhängig vom Zeitraum")}</span></div><div class="ab">{cards}</div>'
-            f'<p class="trnote">{t("Abschreibung erreicht zählt alle Druckstunden, auch deine eigenen, gegen dein Ziel aus Einstellungen → Drucker (keine Lebensdauer, nur bis wann der Kaufpreis drin sein soll). Danach läuft der Balken einfach weiter. Von Kunden bezahlt zählt nur den Abschreibungsanteil von Drucken, die Kunden wirklich bezahlt haben, ohne Wartung. Pro Drucker in den Einstellungen abschaltbar.")}</p></div>')
+            f'<p class="trnote">{t("Abschreibung erreicht zählt alle Druckstunden, auch deine eigenen, gegen dein Ziel aus Einstellungen → Drucker (keine Lebensdauer, nur bis wann der Kaufpreis drin sein soll). Danach läuft der Balken einfach weiter. Von Kunden bezahlt zählt nur den Abschreibungsanteil von Drucken, die Kunden wirklich bezahlt haben, ohne Wartung. Pro Drucker in den Einstellungen abschaltbar.")} {t(SHARE_NOTE[share_mode(store)])}</p></div>')
 
 
 def rank_card(rv: dict[str, Any]) -> str:

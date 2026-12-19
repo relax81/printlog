@@ -223,7 +223,8 @@ Under **Settings**:
 
 - **Printer** – purchase price, *Depreciate over* (your target in print hours), maintenance per 1000 print hours, fixed
   wattage for printers without a plug. The Home Assistant entities are filled in from the first event (✓ live value,
-  ⚠ entity missing).
+  ⚠ entity missing). A printer counts as paid off once customers have paid its purchase price, even before the hour
+  target; what they pay beyond that can go towards the other printers (evenly or by remaining amount).
 - **Electricity** – price per kWh, stored with each print (optionally retroactive from a date).
 - **Filament** – €/kg per type, optionally per product, and your own filaments with brand.
 - **Margins**, **Labour time** (hourly rates), **Receipt & PDF** (logo, QR codes and the address they open),
@@ -511,7 +512,9 @@ Unter **Einstellungen**:
 
 - **Drucker** – Anschaffungspreis, *Abschreiben über* (dein Ziel in Druckstunden), Wartung pro 1000 Druckstunden, feste
   Leistung für Drucker ohne Steckdose. Die Entitäten aus Home Assistant füllt printlog mit dem ersten Event selbst aus
-  (✓ aktueller Wert, ⚠ Entität fehlt).
+  (✓ aktueller Wert, ⚠ Entität fehlt). Ein Drucker gilt als abbezahlt, sobald Kunden seinen Kaufpreis bezahlt haben,
+  auch vor dem Stundenziel; was sie darüber hinaus zahlen, kann in die Abzahlung der anderen gehen (gleichmäßig oder
+  nach Restbetrag).
 - **Strom** – Preis pro kWh, wird mit jedem Druck gespeichert (optional rückwirkend ab einem Datum).
 - **Filament** – €/kg pro Typ, optional pro Sorte, und eigene Filamente mit Hersteller.
 - **Margen**, **Arbeitszeit** (Stundensätze), **Bon & PDF** (Logo, QR-Codes und die Adresse, die sie öffnen),
