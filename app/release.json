@@ -1,6 +1,6 @@
 {
- "number": 168,
- "commit": "9773ea6",
- "date": 1797720435,
- "subject": "Print page: gift chip next to the customer (#168)"
+ "number": 169,
+ "commit": "90e6206",
+ "date": 1797721056,
+ "subject": "Android: name the app 'printlog share' so it differs from the installed web app (#169)"
 }
