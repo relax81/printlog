@@ -275,3 +275,32 @@ def test_filamente_nach_farbe() -> None:
     assert [(x["color"], x["grams"]) for x in fl] == [("#000000", 128), ("#FF00AA", 10)]
     html = idx.fil_chips({"fil": fl})
     assert "128 g" in html and "#FF00AA" in html
+
+
+def test_teilen_diagnose() -> None:
+    """/api/share/v1/last zeigt, was beim letzten Teilen ankam (Bildfehler aus dem Browser), ohne Bilddaten."""
+    import asyncio
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.web import setup_routes
+
+    s = _store()
+    tmp = Path(tempfile.mkdtemp())
+
+    async def run() -> tuple[dict, dict]:
+        app = web.Application()
+        (tmp / "img").mkdir(exist_ok=True)
+        setup_routes(app, s, tmp / "img", None)
+        async with TestClient(TestServer(app)) as c:
+            before = await (await c.get("/api/share/v1/last")).json()
+            await c.post("/api/share/v1", data={"url": "https://example.com/m/3", "t": "X", "img": "https://cdn.invalid/a.jpg",
+                                                "imgerr": "Failed to fetch", "d": "", "imgdata": ""})
+            return before, await (await c.get("/api/share/v1/last")).json()
+
+    before, last = asyncio.run(run())
+    assert before == {"none": True}
+    assert last["imgerr"] == "Failed to fetch" and last["imgdata_bytes"] == 0 and last["image_saved"] is False
