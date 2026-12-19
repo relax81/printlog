@@ -1487,6 +1487,34 @@ def _ho_menu(j: dict[str, Any]) -> tuple[str, str, str, list[Any]]:
     return label, tone, title, items
 
 
+def gift_chip(store: Store, j: dict[str, Any], parent: dict[str, Any] | None = None) -> str:
+    """„🎁 Geschenk?“ im Kopf der Druckseite (wie auf der Auftragsseite): ein Tipp schaltet „verschenkt“ an/aus.
+    Nicht bei Drucken in einem Projekt/Auftrag (dort gilt das Geschenk des Ganzen), Anteilen, Aufteilungen und Eigenbedarf."""
+    from . import orders as _orders
+    if parent or j.get("kind") == "share" or j.get("split") or j.get("project_id") or j.get("customer_nobill"):
+        return ""
+    if not j.get("gift") and _orders.item_of_job(store, j):
+        return ""
+    on = bool(j.get("gift"))
+    tip = t("Doch berechnen") if on else t("Als Geschenk markieren: kein Preis, zählt nirgends als offen")
+    lab = f'🎁 {t("Geschenk")} ✕' if on else f'🎁 {t("Geschenk?")}'
+    return (f'<button type="button" class="bdg gchip{" on" if on else ""}" data-gift="{0 if on else 1}" data-id="{j["id"]}" '
+            f'title="{e(tip)}" aria-pressed="{"true" if on else "false"}">{e(lab)}</button>')
+
+
+GIFT_CHIP_CSS = """
+.badges .gchip{font:inherit;font-size:13px;font-weight:700;cursor:pointer;border-radius:999px;padding:0 11px;background:transparent;
+ border:1.5px dashed var(--line);color:var(--muted)}.badges .gchip:before{display:none}.badges .gchip:hover{border-color:#d0507f;color:#d0507f}
+.badges .gchip.on{border:1px solid transparent;background:color-mix(in srgb,#e0739a 18%,var(--card));color:#d0507f}
+"""
+
+GIFT_CHIP_JS = """
+document.querySelectorAll('.gchip[data-gift]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
+ const fd=new FormData();fd.append('gift',b.dataset.gift);const r=await fetch('api/jobs/'+b.dataset.id,{method:'POST',body:fd});
+ if(r.ok){const u=new URL(location.href);u.searchParams.set('saved','1');u.hash='';location.replace(u)}else b.disabled=false}));
+"""
+
+
 def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
     """Zahlung und Übergabe als antippbare Badges (nur Drucke mit Kunde, kein unberechneter Fehldruck)."""
     if j.get("split") and j.get("kind") != "share":
@@ -2539,7 +2567,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     badges = f'<span class="bdg st st-{tone}">{e(t(status))}{extra}</span>'
     if not parent:
         add_suggestions(store, [job])
-        badges += cust_chip(job, "bdg")
+        badges += cust_chip(job, "bdg") + gift_chip(store, job)
         if (job.get("quantity") or 1) > 1:
             badges += _split.split_button(job)
     if job.get("code"):
@@ -2806,9 +2834,9 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {unproject}</section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
-    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}</style>"
+    return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}{GIFT_CHIP_CSS}</style>"
                   + body + customer_picker(customers) + _storage.picker_data(store) + sp + _extras.picker(store, job),
-                  ACT_JS + DETAIL_JS + SHARE_JS + KPICK_JS + KPICK_DETAIL_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS
+                  ACT_JS + GIFT_CHIP_JS + DETAIL_JS + SHARE_JS + KPICK_JS + KPICK_DETAIL_JS + _storage.LPICK_JS + _storage.LPICK_RELOAD_JS
                   + _split.SPLIT_JS + _extras.box_js(job))
 
 
