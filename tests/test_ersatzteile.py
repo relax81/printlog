@@ -53,3 +53,13 @@ def test_extra_bei_modell_nur_fuer_diese_position() -> None:
     assert next(p for p in pl.plates_of(store, _item(store, oid)) if p["plate"] == 2)["extra"] == 1
     assert all(p["extra"] == 0 for p in pl.plates_of(store, _item(store, oid2)))
     assert a != b
+
+
+def test_extra_spalte_zeigt_offen() -> None:
+    store, oid, _ = _setup()
+    h = od._plate_box(store, od.order(store, oid), _item(store, oid), f"order?id={oid}")
+    assert "<th class=\"c\">Extra</th>" not in h
+    pl.set_extra(store, _item(store, oid), 2, 1)
+    h = od._plate_box(store, od.order(store, oid), _item(store, oid), f"order?id={oid}")
+    assert '<th class="c">Extra</th>' in h and "○ 1 von 1 offen" in h
+    assert h.count("<td class=\"c\"></td>") == 1  # Platte 1 ohne Extra: leere Zelle

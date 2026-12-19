@@ -2585,6 +2585,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
     pcols = printer_colors(store)
     by_pr: dict[str, list[int]] = {}  # Drucker → [offene Platten, Restminuten] für die Leiste über der Tabelle
     head = "".join(f'<th class="c">{e(t("Satz {n}", n=s))}</th>' for s in range(1, qty + 1))
+    has_x = any(p.get("extra", 0) > 0 for p in plates)  # eigene Spalte für Extra-Drucke (z. B. Ersatzteile)
+    if has_x:
+        head += f'<th class="c">{e(t("Extra"))}</th>'
     order = [p for p in plates if not p["grp"]]
     groups: dict[str, list[dict[str, Any]]] = {}
     for p in plates:
@@ -2720,6 +2723,18 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             acc[0] += n_open
             acc[1] += n_open * (p["min"] or 0)
         ex = p.get("extra", 0)
+        if has_x:  # Extra-Spalte: offen, solange nicht alle Extra-Drucke fertig sind
+            k = sm["grid"].get("extra_open", {}).get(p["plate"], 0) if ex > 0 else 0
+            xj = (sm["grid"].get("extra_jobs", {}).get(p["plate"]) or [])
+            if ex <= 0:
+                tds += '<td class="c"></td>'
+            elif k:
+                tds += (f'<td class="c"><span class="pc open" title="{e(t("Extra-Drucke dieser Teile, z. B. Ersatzteile"))}">'
+                        f'○ {e(t("{a} von {b} offen", a=k, b=ex))}</span></td>')
+            else:
+                lab = f'✓ {e(t("fertig"))}' + (f' <small>{ex}×</small>' if ex > 1 else "")
+                tds += (f'<td class="c"><a class="pc done" href="job?id={xj[-1]["id"]}">{lab}</a></td>' if xj
+                        else f'<td class="c"><span class="pc done">{lab}</span></td>')
         if ex > 0:  # aus der Kalkulation: diese Platte öfter als Sätze
             k = sm["grid"].get("extra_open", {}).get(p["plate"], 0)
             need += ex
@@ -2757,7 +2772,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
     for p in order:
         body += row(p)
     for gname, ps in groups.items():
-        body += f'<tr class="pgrp"><td colspan="{qty + 2}">{e(t("Auswahl „{g}“ · eine pro Satz", g=gname))}</td></tr>'
+        body += f'<tr class="pgrp"><td colspan="{qty + 2 + has_x}">{e(t("Auswahl „{g}“ · eine pro Satz", g=gname))}</td></tr>'
         for p in ps:
             body += row(p)
     tot = [t("Sätze fertig {a} / {b}", a=sm["sets_done"], b=qty), t("Teile gedruckt {a} / {b}", a=sm["n_done"], b=sm["n_print"])]
