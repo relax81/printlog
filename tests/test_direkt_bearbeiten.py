@@ -73,6 +73,35 @@ def test_seite_und_karte() -> None:
     html = od.page_order(store, od.order(store, oid))
     assert 'class="onbox"' in html and "Siggi &amp; Petra privat" in html
     assert 'class="tag kset ocust"' in html and 'class="oduef"' in html and "opeb" in html
-    assert 'class="btn sm" data-tgl="oedit"' not in html and 'data-tgl="oedit"' in html  # Bearbeiten nur noch unter ⋯
+    assert 'data-tgl="oedit"' not in html  # alles steht direkt auf der Seite: kein „Alles bearbeiten“ mehr bei offenen Aufträgen
+    assert 'class="ogiftf"' in html and 'class="ogch"' in html  # Geschenk-Chip im Kopf
     card = od._card(od.order(store, oid), {})
     assert 'class="onl"' in card and "Siggi &amp; Petra privat" in card
+
+
+def test_geschenk_chip() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Leona", None, None, None)
+    # Auftrag mit vereinbartem Preis (z. B. aus einer Idee): Geschenk trotzdem im Kopf wählbar, mit Rückfrage
+    oid = od.create_order(store, cid, "Wolf", None, 12.0, None)
+    od.add_item(store, oid, None, "Wolf", 2)
+    html = od.page_order(store, od.order(store, oid))
+    assert 'class="ogiftf" data-q=' in html and 'name="v" value="1"' in html
+    assert _post(store, oid, [{"f": "gift", "v": "1"}], fetch=True) == [200]
+    o = od.order(store, oid)
+    assert o["gift"] and o["agreed_price"] is None
+    html = od.page_order(store, o)
+    assert 'class="ogch on"' in html and 'aria-pressed="true"' in html
+    assert _post(store, oid, [{"f": "gift", "v": "0"}], fetch=True) == [200]
+    assert not od.order(store, oid)["gift"]
+    # Eigenbedarf-Kunde: kein Geschenk-Chip
+    own = store.save_customer(None, "Ich", None, None, None)
+    store._conn.execute("UPDATE customers SET no_billing = 1 WHERE id = ?", (own,))
+    o2 = od.create_order(store, own, "Halter", None, None, None)
+    assert 'class="ogiftf' not in od.page_order(store, od.order(store, o2))
+    # abgeschlossener Auftrag: kein Chip, aber „Alles bearbeiten“
+    od.save_order(store, oid, closed=1)
+    o = od.order(store, oid)
+    if o["state"] in ("billed", "archived"):
+        html = od.page_order(store, o)
+        assert 'class="ogiftf' not in html and 'data-tgl="oedit"' in html
