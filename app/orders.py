@@ -2108,11 +2108,22 @@ def _due_edit(o: dict[str, Any], act: str) -> str:
             f'<input type="hidden" name="f" value="due">{chip}<input type="date" name="v" value="{e(o.get("due") or "")}" aria-label="{e(t("Termin"))}"></form>')
 
 
+def _gift_edit(o: dict[str, Any], act: str) -> str:
+    """Geschenk-Chip im Kopf neben dem Termin: antippen schaltet um (vorher lag das nur unter ⋯ → Alles bearbeiten)."""
+    on = bool(o.get("gift"))
+    q = ""
+    if not on and o.get("agreed_price") is not None:  # Geschenk löscht den vereinbarten Preis: vorher fragen
+        q = f' data-q="{e(t("Als Geschenk markieren? Der vereinbarte Preis {p} wird entfernt.", p=fmt_num(o["agreed_price"], 2, "€")))}"'
+    tip = t("Doch berechnen") if on else t("Als Geschenk markieren: kein Preis, zählt nirgends als offen")
+    lab = f'🎁 {t("Geschenk")} ✕' if on else f'🎁 {t("Geschenk?")}'
+    return (f'<form method="post" action="{act}" class="ogiftf"{q}><input type="hidden" name="do" value="field">'
+            f'<input type="hidden" name="f" value="gift"><input type="hidden" name="v" value="{0 if on else 1}">'
+            f'<button class="ogch{" on" if on else ""}" title="{e(tip)}" aria-pressed="{"true" if on else "false"}">{e(lab)}</button></form>')
+
+
 def _price_edit(o: dict[str, Any], act: str) -> str:
-    """In der Preis-Kachel: vereinbarten Preis direkt eintragen/ändern, Geschenk an/aus."""
+    """In der Preis-Kachel: vereinbarten Preis direkt eintragen/ändern; bei Geschenk „Doch berechnen“."""
     hid = f'<input type="hidden" name="do" value="field">'
-    gift_on = (f'<form method="post" action="{act}">{hid}<input type="hidden" name="f" value="gift"><input type="hidden" name="v" value="1">'
-               f'<button class="lnk">🎁 {e(t("Geschenk"))}</button></form>')
     if o.get("gift"):
         return (f'<div class="opred"><form method="post" action="{act}">{hid}<input type="hidden" name="f" value="gift"><input type="hidden" name="v" value="0">'
                 f'<button class="lnk">✕ {e(t("Doch berechnen"))}</button></form></div>')
@@ -2122,7 +2133,7 @@ def _price_edit(o: dict[str, Any], act: str) -> str:
             f'<span>€</span><button class="btn sm primary">✓</button><button type="button" class="btn sm opx">✕</button>'
             f'<small class="muted">{e(t("gesamt, leer = kein fester Preis"))}</small></form>')
     btn = (f'<button type="button" class="lnk opeb">✎ {e(t("Preis ändern"))}</button>' if has
-           else f'<button type="button" class="lnk opeb">＋ {e(t("Preis vereinbaren"))}</button>{gift_on}')
+           else f'<button type="button" class="lnk opeb">＋ {e(t("Preis vereinbaren"))}</button>')  # Geschenk: Chip im Kopf
     return f'<div class="opred">{btn}</div>{form}'
 
 
@@ -2170,11 +2181,15 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     billed_row = o.get("billed") if st in ("billed", "archived") else None
     raw_link = (f'<a class="btn lnk" href="job?id={billed_row["id"]}&amp;raw=1" title="{e(t("Abrechnungszeile mit Bearbeiten, Drucke hinzufügen und Auflösen"))}">'
                 f'📦 {e(t("Abrechnungszeile öffnen"))}</a>') if billed_row else ""
+    # Offene Aufträge: Kunde, Titel, Termin, Preis, Geschenk und Notiz stehen direkt auf der Seite, das Sammelformular nur noch
+    # für abgerechnete/erledigte Aufträge (dort gibt es die Chips nicht)
+    all_edit = ("" if live else f'<button type="button" class="btn lnk" data-tgl="oedit" title="{e(t("Alle Angaben in einem Formular"))}">'
+                f'✏️ {e(t("Alles bearbeiten"))}</button>')
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
             f'{share_button(o)}'
             f'<details class="orep omore"><summary class="btn sm" title="{e(t("Mehr"))}" aria-label="{e(t("Mehr"))}">⋯</summary>'
-            f'<div class="orepm">{raw_link}<button type="button" class="btn lnk" data-tgl="oedit" title="{e(t("Alle Angaben in einem Formular"))}">✏️ {e(t("Alles bearbeiten"))}</button>'
+            f'<div class="orepm">{raw_link}{all_edit}'
             f'<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<form method="post" action="{act}" class="odel" data-q="{e(t("Auftrag löschen? Die Drucke bleiben erhalten."))}">'
             f'<input type="hidden" name="do" value="delete"><button class="btn lnk danger" title="{e(t("Auftrag löschen"))}">🗑 {e(t("Löschen"))}</button></form></div></details></span></div>'
@@ -2182,7 +2197,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<form method="post" action="{act}" class="otitf" hidden><input type="hidden" name="do" value="field"><input type="hidden" name="f" value="title">'
             f'<input name="v" maxlength="120" required value="{e(o.get("title") or "")}" aria-label="{e(t("Titel"))}"><button class="btn sm primary">✓</button>'
             f'<button type="button" class="btn sm otx">✕</button></form>'
-            f'<div class="meta">{" · ".join(meta)} {_due_edit(o, act) if live else _due_chip(o)} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
+            f'<div class="meta">{" · ".join(meta)} {_due_edit(o, act) if live else _due_chip(o)}{" " + _gift_edit(o, act) if live and not (o.get("customer_nobill") and not o.get("gift")) else ""} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
             f'{pause_strip(o, f"order?id={oid}")}')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
@@ -2907,7 +2922,7 @@ document.querySelectorAll('input[data-pcol]').forEach(c=>{c.addEventListener('in
 const f=c.form.elements[c.dataset.pcol];if(f)f.addEventListener('input',()=>{const m=f.value.match(/#?([0-9a-f]{6})/i);if(m)c.value='#'+m[1].toLowerCase()})});
 document.querySelectorAll('details.pcm').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)document.querySelectorAll('details.pcm[open]').forEach(o=>{if(o!==d)o.open=false})}));
 document.addEventListener('click',ev=>{if(!ev.target.closest('details.pcm'))document.querySelectorAll('details.pcm[open]').forEach(o=>o.open=false)});
-document.querySelectorAll('form.odel').forEach(f=>f.addEventListener('submit',ev=>{if(!confirm(f.dataset.q))ev.preventDefault()}));
+document.querySelectorAll('form.odel,form.ogiftf[data-q]').forEach(f=>f.addEventListener('submit',ev=>{if(!confirm(f.dataset.q))ev.preventDefault()}));
 """
 
 
@@ -3217,6 +3232,7 @@ CSS = """
 .odh .meta .tag.ocust:hover{border-color:var(--accent)}.odh .meta .ocgo{text-decoration:none;color:var(--muted);margin-left:4px;font-size:13px}.odh .meta .ocgo:hover{color:var(--accent)}
 .oduef{display:inline-flex;position:relative;margin:0}.oduef .odue{cursor:pointer}.oduef .odue:after{content:" ▾";opacity:.7}
 .oduef .odue.none{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
+.ogiftf{display:inline-flex;margin:0}.ogch{font:inherit;font-size:12px;min-height:0;height:auto;line-height:1.4;box-shadow:none;font-weight:700;border-radius:999px;padding:2px 8px;cursor:pointer;white-space:nowrap;background:transparent;border:1px dashed var(--line);color:var(--muted)}.ogch:hover{border-color:#d0507f;color:#d0507f}.ogiftf button.ogch{min-height:0;height:auto}.ogch.on{border:1px solid transparent;background:color-mix(in srgb,#e0739a 18%,var(--card));color:#d0507f}
 .oduef input[type=date]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 .onbox{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:8px 12px;border:1px dashed var(--line);border-radius:12px;cursor:text;max-width:900px;flex-wrap:wrap}
 .onbox:hover,.onbox:focus-visible{border-color:var(--accent);outline:0}.onbox .tx{flex:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}
