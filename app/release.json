@@ -1,6 +1,6 @@
 {
- "number": 162,
- "commit": "f822c98",
- "date": 1797393292,
- "subject": "Order page: print parts extra times (spares) with +/- (#162)"
+ "number": 163,
+ "commit": "37ea78c",
+ "date": 1797717764,
+ "subject": "Order page: own Extra column for extra prints (#163)"
 }
