@@ -1,6 +1,6 @@
 {
- "number": 164,
- "commit": "e8c1025",
- "date": 1797718490,
- "subject": "Printer paid off: count customer payments, pass surplus to other printers (#164)"
+ "number": 165,
+ "commit": "962732e",
+ "date": 1797719392,
+ "subject": "Order page: gift chip in the header, inline editing replaces 'Edit all' (#165)"
 }
