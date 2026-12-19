@@ -27,6 +27,9 @@ of the main README): it downloads the page-reading script from printlog at every
 and opens whatever page printlog answers with. Changes to MakerWorld, to the ideas page or to the workflow are made in
 printlog only; the bookmark button uses the same script.
 
+**Troubleshooting:** open `<printlog address>/api/share/v1/last` in a browser right after sharing; it shows what
+arrived (picture size, error from the page, whether a picture was saved).
+
 **Build yourself:** `gradle -p android assembleRelease` (Gradle 8.11, JDK 17, Android SDK 35). Signing in CI uses the
 optional secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (alias `printlog`); without them every build
 is signed with a new debug key, so uninstall the old app before installing a new build.
@@ -56,6 +59,9 @@ selbst.
 Haupt-README): Sie lädt bei jedem Teilen das Ausleseskript von printlog, schickt dessen Ergebnis zurück und öffnet die
 Seite, die printlog nennt. Änderungen an MakerWorld, an der Ideen-Seite oder am Ablauf passieren nur in printlog; der
 Lesezeichen-Knopf nutzt dasselbe Skript.
+
+**Fehlersuche:** Direkt nach dem Teilen `<printlog-Adresse>/api/share/v1/last` im Browser öffnen; dort steht, was
+ankam (Bildgröße, Fehler aus der Seite, ob ein Bild gespeichert wurde).
 
 **Selbst bauen:** `gradle -p android assembleRelease` (Gradle 8.11, JDK 17, Android SDK 35). Signiert wird in der Action
 mit den optionalen Secrets `ANDROID_KEYSTORE_BASE64` und `ANDROID_KEYSTORE_PASSWORD` (Alias `printlog`); ohne sie bekommt
