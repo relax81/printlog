@@ -3361,6 +3361,7 @@ TRACK_CSS = """
 .abset .opt{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;font-weight:600}
 .abset .opt input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto}.abset .opt small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 .abset td input[type=checkbox]{width:18px;height:18px}
+.abset .opt.share{align-items:center;flex-wrap:wrap}.abset .opt.share>span{flex:1 1 260px}.abset .opt.share select{flex:0 0 auto;max-width:100%}
 .abst{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap;background:color-mix(in srgb,var(--fg) 8%,var(--card));color:var(--muted)}
 .abst.ok{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--ok)}
 """
@@ -3369,17 +3370,20 @@ TRACK_CSS = """
 def _track_block(store: Store, names: dict[str, str], rates: dict[str, dict[str, Any]]) -> str:
     """Einstellungen → Drucker: „Abschreibung verfolgen“ für den Balken in Statistik → Drucker."""
     from .costing import deprec_stop
-    from .deprec import printer_status
+    from .deprec import printer_status, share_mode, statuses
 
+    sts = statuses(store)
     rows = ""
     for key, name in names.items():
         r = rates.get(key, {})
-        st = printer_status(store, key, r)
+        st = sts.get(key) or printer_status(store, key, r)
         shown = "" if r.get("hours_before") is None else f'{st["hours"]:.0f}'
         if st["pct"] is None:
             stand = "–"
         elif st["pct"] >= 100:
             stand = f'<span class="abst ok">✓ {fmt_num(st["pct"], 0, "%")}</span>'
+        elif st.get("paid_off"):
+            stand = f'<span class="abst ok">✓ {t("bezahlt")}</span>'
         else:
             stand = f'<span class="abst">{fmt_num(st["pct"], 0, "%")}</span>'
         rows += (f'<tr><td>{e(name)}</td><td class="n" data-l="{e(t("In Statistik"))}"><input type="checkbox" name="abs_show__{e(key)}" value="1"'
@@ -3389,13 +3393,19 @@ def _track_block(store: Store, names: dict[str, str], rates: dict[str, dict[str,
                  f'<td class="n" data-l="{e(t("Von Kunden vorher €"))}"><input class="num" name="paid_before__{e(key)}" value="{fmt_input(r.get("paid_before"))}" '
                  f'inputmode="decimal" placeholder="–"></td><td class="n" data-l="{e(t("Stand"))}">{stand}</td></tr>')
     on = " checked" if deprec_stop(store) is not None else ""
+    mode = share_mode(store)
+    share = "".join(f'<option value="{k}"{" selected" if k == mode else ""}>{e(t(lbl))}</option>' for k, lbl in (
+        ("equal", "gleichmäßig auf die anderen"), ("rest", "nach Restbetrag (alle gleichzeitig fertig)"), ("off", "nicht verteilen")))
     return (f'<style>{TRACK_CSS}</style><div class="abset" id="abschreibung"><h3>{t("Abschreibung verfolgen")}</h3>'
             f'<p class="muted">{t("Für „Drucker abbezahlt“ in Statistik → Drucker. Druckstunden laut Drucker: was das Druckermenü jetzt anzeigt, printlog rechnet die Stunden vor seinem Start selbst heraus (leer = Drucker startet mit printlog). Von Kunden vorher: optional, was Kunden vor printlog schon eingespielt haben.")}</p>'
             f'<div class="wrap" style="border:0"><table class="stack rates"><thead><tr><th>{t("Drucker")}</th><th class="n">{t("In Statistik")}</th>'
             f'<th class="n">{t("Druckstunden laut Drucker")}</th><th class="n">{t("Von Kunden vorher €")}</th><th class="n">{t("Stand")}</th></tr></thead>'
             f'<tbody>{rows}</tbody></table></div><input type="hidden" name="deprec_form" value="1">'
             f'<label class="opt"><input type="checkbox" name="deprec_stop" value="1"{on}><span>{t("Ist das Ziel erreicht, keine Abschreibung mehr rechnen, nur noch Wartung")}'
-            f'<small>{t("Gilt nur für Drucke ab dem Einschalten, und dort ab der Stunde, in der das Ziel erreicht ist. Ältere Drucke behalten ihre Kosten und Preise.")}</small></span></label></div>')
+            f'<small>{t("Gilt nur für Drucke ab dem Einschalten, und dort ab der Stunde, in der das Ziel erreicht ist. Ältere Drucke behalten ihre Kosten und Preise.")}</small></span></label>'
+            f'<label class="opt share"><span>{t("Überschuss abbezahlter Drucker verteilen")}'
+            f'<small>{t("Haben Kunden einen Drucker schon ganz bezahlt, zählt das, was sie darüber hinaus an Abschreibung zahlen, bei „Von Kunden bezahlt“ für die anderen Drucker.")}</small></span>'
+            f'<select name="deprec_share">{share}</select></label></div>')
 
 
 def page_settings(store: Store, saved: str | None, logo: str | None = None,

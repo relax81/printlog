@@ -96,3 +96,72 @@ def test_einstellungen_stunden_laut_drucker():
     r = store.printer_rates()["p1"]
     assert r["hours_before"] == 47 and r["abs_hide"] is None  # unverändert bleibt der gespeicherte Startwert
     assert store.settings().get("deprec_stop")
+
+
+def _three(store: Store) -> None:
+    """Wie bei Leif: H2S halb bezahlt, P1S und A1 mini von Kunden vorher (fast) voll bezahlt."""
+    store.set_printer_rate("h2s", purchase_eur=1149, life_hours=8000)
+    store.set_printer_rate("p1s", purchase_eur=499, life_hours=5000)
+    store.set_printer_rate("a1m", purchase_eur=199, life_hours=5000)
+    store.set_printer_track("h2s", hours_before=1794, paid_before=377)
+    store.set_printer_track("p1s", hours_before=3086, paid_before=499)
+    store.set_printer_track("a1m", hours_before=1087, paid_before=209)  # 10 € über dem Kaufpreis
+
+
+def _names(store: Store) -> None:
+    for k in ("h2s", "p1s", "a1m"):
+        store.insert(printer=k, printer_name=k.upper(), task_name="x", state="done", status="fertig",
+                     start_ts=NOW - 86400, end_ts=NOW - 86400 + 60, created_at=NOW - 86400)
+
+
+def test_von_kunden_voll_bezahlt_gilt_als_abbezahlt():
+    from app.deprec import statuses
+    from app.stats_flow import printers_card
+
+    store = _store()
+    _three(store)
+    _names(store)
+    store.set_setting("deprec_share", "off")
+    sts = statuses(store)
+    assert sts["p1s"]["paid_off"] and sts["p1s"]["pct"] < 100
+    card = printers_card(store)
+    p1 = card.split("P1S")[1].split('class="p"')[0]
+    assert "✓ Von Kunden bezahlt" in p1 and "Bei jetzigem Tempo" not in p1 and "etwa" not in p1
+
+
+def test_ueberschuss_geht_an_die_anderen():
+    from app.deprec import share_surplus, statuses
+    from app.stats_flow import printers_card
+
+    store = _store()
+    _three(store)
+    _names(store)
+    sts = statuses(store)  # Standard: gleichmäßig
+    assert round(sts["a1m"]["paid_out"], 2) == 10 and round(sts["a1m"]["paid"], 2) == 209
+    assert round(sts["h2s"]["paid"], 2) == 387  # einziger offener Drucker bekommt alles
+    card = printers_card(store)
+    assert "von abbezahlten Druckern" in card and "in die Abzahlung der anderen Drucker" in card
+
+    def st(key, buy, own):
+        return {"key": key, "name": key, "buy": buy, "paid_own": own, "paid_in": 0.0, "paid_out": 0.0, "paid_from": []}
+
+    # gleichmäßig: wer voll ist, gibt den Rest weiter
+    a, b, c = st("a", 100, 160), st("b", 100, 90), st("c", 100, 0)
+    share_surplus([a, b, c], "equal")
+    assert round(b["paid"], 2) == 100 and round(c["paid"], 2) == 50 and round(a["paid_out"], 2) == 60
+    # nach Restbetrag: alle gleich weit
+    a, b, c = st("a", 100, 130), st("b", 100, 70), st("c", 200, 140)
+    share_surplus([a, b, c], "rest")
+    assert round(b["paid_pct"]) == round(c["paid_pct"]) == 80
+    # mehr Überschuss als Bedarf: alle voll, Rest bleibt beim Spender
+    a, b = st("a", 100, 500), st("b", 100, 50)
+    share_surplus([a, b], "equal")
+    assert round(b["paid"], 2) == 100 and round(a["paid_out"], 2) == 50
+
+
+def test_einstellung_verteilen_speichern():
+    from app.web import _save_track
+
+    store = _store()
+    _save_track(store, {"deprec_form": "1", "abs_show__p1": "1", "deprec_share": "rest"})
+    assert store.settings().get("deprec_share") == "rest"

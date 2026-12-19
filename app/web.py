@@ -217,6 +217,8 @@ def _save_track(store: Store, form: Any) -> None:
             store.set_setting("deprec_stop", f"{time.time():.0f}")
     else:
         store.set_setting("deprec_stop", None)
+    if form.get("deprec_share") in ("equal", "rest", "off"):
+        store.set_setting("deprec_share", form.get("deprec_share"))
 
 
 def _save_printers(store: Store, form: Any) -> str | None:
