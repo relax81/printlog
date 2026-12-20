@@ -218,3 +218,21 @@ def test_paket_zeigt_druckgewicht() -> None:
     assert round(its[0]["grams"]) == 50  # 100 g für 4 Stück, 2 im Paket
     html = ship.page_one(store, sid)
     assert "Druckgewicht" in html and "≈ 50 g" in html
+
+
+def test_paket_galerie_zeigt_fotos_und_plattenbild() -> None:
+    store, tmp, kunde, *_ = _store()
+    now = time.time()
+    a = store.insert(printer="p1s", task_name="Igel", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=1.0, quantity=1, created_at=now, customer_id=kunde, image="igel.png")
+    b = store.insert(printer="p1s", task_name="Fuchs", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=1.0, quantity=1, created_at=now, customer_id=kunde, image="fuchs.png")
+    store.add_photo(b, "fuchs-foto1.jpg")
+    store.add_photo(b, "fuchs-foto2.jpg")
+    sid = ship.create(store, kunde, "dhl", "", None, None, None)
+    ship.add_items(store, sid, [(a, 1), (b, 1)])
+    tiles = ship.gallery_tiles(store, ship.items(store, sid))
+    assert [g["file"] for g in tiles] == ["igel.png", "fuchs-foto1.jpg", "fuchs-foto2.jpg"]
+    assert [g["photo"] for g in tiles] == [False, True, True]
+    html = ship.page_one(store, sid)
+    assert 'class="shgal"' in html and "Galerie" in html and "fuchs-foto2.jpg" in html

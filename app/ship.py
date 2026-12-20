@@ -338,6 +338,20 @@ def badge_info(j: dict[str, Any]) -> tuple[str, str, str] | None:
 CSS = """
 .shp{max-width:960px}
 .shp h1{margin:0 0 6px}.shp .sub{color:var(--muted);margin:0 0 14px}
+.shview{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-right:8px}
+.shview button{background:none;border:0;color:var(--muted);padding:0 12px;height:var(--ctl-sm,32px);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.shview button.on{background:var(--accent);color:#0b1a17}
+.shgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:8px 0 14px}
+.shgal figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
+.shgal img,.shgal .none{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in;background:var(--bg)}
+.shgal img.pl{object-fit:contain;padding:14px}
+.shgal .none{display:flex;align-items:center;justify-content:center;font-size:32px;opacity:.4;cursor:default}
+.shgal figcaption{padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.shgal figcaption a{color:var(--fg);text-decoration:none}.shgal figcaption small{color:var(--muted);font-size:12px}
+.shgh{font-size:13px;margin:-4px 0 14px}
+@media(max-width:600px){.shgal{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.shgal figcaption{padding:6px 8px;font-size:12.5px}}
+.gzoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:99;cursor:zoom-out}
+.gzoom img{max-width:94vw;max-height:94vh;border-radius:10px}
 .shl{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px;background:var(--card)}
 .shl label,.shl .r{display:grid;grid-template-columns:22px 44px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .shl .r{grid-template-columns:44px minmax(0,1fr) auto auto;cursor:default}
@@ -413,6 +427,47 @@ def _thumb(j: dict[str, Any]) -> str:
 
 def _link_id(j: dict[str, Any]) -> int:
     return j["share_of"] if j.get("kind") == "share" and j.get("share_of") else j["job_id"] if "job_id" in j else j["id"]
+
+
+def gallery_tiles(store: Store, its: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Galerie eines Pakets: je Posten seine eigenen Fotos (auch vom Projekt bzw. vom Druck, aus dem ein Anteil stammt),
+    ohne Foto das Plattenbild des Druckers. Ein Foto, das an mehreren Posten hängt, kommt nur einmal."""
+    from . import gallery as _gal
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for i in its:
+        ids = _gal._with_projects(store, [i["job_id"], i.get("share_of") or 0])
+        files = [p["file"] for p in reversed(_gal.photos(store, ids))]  # älteste zuerst, wie aufgenommen
+        own = bool(files)
+        if not files and i.get("image"):
+            files = [i["image"]]
+        for f in files:
+            if f in seen:
+                continue
+            seen.add(f)
+            out.append({"file": f, "photo": own, "name": i.get("task_name") or t("Druck"), "code": i.get("code"),
+                        "qty": i["qty"], "link": _link_id(i)})
+        if not files:
+            out.append({"file": None, "photo": False, "name": i.get("task_name") or t("Druck"), "code": i.get("code"),
+                        "qty": i["qty"], "link": _link_id(i)})
+    return out
+
+
+def _gallery(store: Store, its: list[dict[str, Any]]) -> str:
+    tiles = gallery_tiles(store, its)
+    if not tiles:
+        return ""
+    def tile(g: dict[str, Any]) -> str:
+        img = (f'<img src="images/{e(g["file"])}" alt="" loading="lazy" class="{"ph" if g["photo"] else "pl"}">'
+               if g["file"] else '<span class="none">📷</span>')
+        code = f' · {e(code_label(g["code"]))}' if g.get("code") else ""
+        return (f'<figure>{img}<figcaption><a href="job?id={g["link"]}"><b>{e(g["name"])}</b></a>'
+                f'<small>{_pcs(g["qty"])}{code}</small></figcaption></figure>')
+    n_ph = sum(1 for g in tiles if g["photo"])
+    hint = (t("Ohne eigenes Foto steht das Plattenbild des Druckers da. Fotos fügst du am Druck oder Auftrag hinzu.")
+            if n_ph < len(tiles) else "")
+    return (f'<div class="shgal" hidden>{"".join(tile(g) for g in tiles)}</div>'
+            + (f'<p class="muted shgh" hidden>{e(hint)}</p>' if hint else ""))
 
 
 def _carrier_select(cur: str | None) -> str:
@@ -574,6 +629,9 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
             f'<button class="btn danger">{t("Paket auflösen")}</button></form></details>')
     more = (f'<a class="btn sm" href="ship?into={sid}">＋ {t("Dazulegen")}</a>' if s.get("customer_id") and candidates(store, s["customer_id"]) else "")
     banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
+    gal = _gallery(store, its) if its else ""
+    view = (f'<span class="shview" role="group"><button type="button" data-v="list" class="on">☰ {t("Liste")}</button>'
+            f'<button type="button" data-v="gal">▦ {t("Galerie")}</button></span>' if gal else "")
     note = f'<p class="sub">{e(s["note"])}</p>' if s.get("note") else ""
     cu = store.customer(s["customer_id"]) if s.get("customer_id") else None
     contact = " · ".join(e(x) for x in ((cu or {}).get("phone"), (cu or {}).get("email")) if x)
@@ -585,9 +643,17 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
     body = (f'<style>{CSS}</style><div class="shp">{banner}<a class="back" href="shipments">← {t("alle Pakete")}</a>'
             f'<div class="shh"><h1>📮 {t("Paket an {name}", name=cust)}</h1></div>{note}'
             f'<div class="shbox">{boxes}</div><div class="shst">{st}</div>'
-            f'<div class="shh"><h3 style="margin:0">{t("Inhalt")} · {tn(len(its), "{n} Posten", "{n} Posten")}{f" · ≈ {fmt_weight(tot)}" if tot else ""}</h3><span class="sp" style="flex:1"></span>{more}</div>'
-            f'<div class="shl" style="margin-top:8px">{rows}</div>{edit}</div>')
-    js = ("document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);"
+            f'<div class="shh"><h3 style="margin:0">{t("Inhalt")} · {tn(len(its), "{n} Posten", "{n} Posten")}{f" · ≈ {fmt_weight(tot)}" if tot else ""}</h3><span class="sp" style="flex:1"></span>{view}{more}</div>'
+            f'<div class="shl shlist" style="margin-top:8px">{rows}</div>{gal}{edit}</div>')
+    js = ("(()=>{const bs=[...document.querySelectorAll('.shview button')];if(!bs.length)return;"
+          "function set(v){bs.forEach(b=>b.classList.toggle('on',b.dataset.v===v));"
+          "document.querySelector('.shlist').hidden=v==='gal';document.querySelectorAll('.shgal,.shgh').forEach(x=>x.hidden=v!=='gal');"
+          "try{localStorage.setItem('plshv',v)}catch(_){}}"
+          "bs.forEach(b=>b.addEventListener('click',()=>set(b.dataset.v)));"
+          "let v=location.hash==='#galerie'?'gal':null;try{v=v||localStorage.getItem('plshv')}catch(_){}if(v==='gal')set('gal');"
+          "document.querySelectorAll('.shgal img').forEach(i=>i.addEventListener('click',()=>{const d=document.createElement('div');d.className='gzoom';"
+          "const im=document.createElement('img');im.src=i.src;d.appendChild(im);d.addEventListener('click',()=>d.remove());document.body.appendChild(d)}))})();"
+          "document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);"
           "b.textContent='✓';setTimeout(()=>b.textContent='⧉',1200)}));")
     return layout(t("Paket"), "customers", body, js)
 
