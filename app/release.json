@@ -1,6 +1,6 @@
 {
- "number": 173,
- "commit": "cb1e508",
- "date": 1797742585,
- "subject": "Highlight missing steps: not-billed pill and warn stripe (#173)"
+ "number": 174,
+ "commit": "e756e75",
+ "date": 1797743082,
+ "subject": "Explain open orders in plain words; gift orders no longer warn (#174)"
 }
