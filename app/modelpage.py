@@ -104,7 +104,7 @@ def page_model(store: Store, mid: int, image_dir: Path) -> str | None:
              f'<input type="hidden" name="back" value="{here}"></form>')
     star = (f'<button form="fav{mid}" class="mstar{" on" if fav else ""}" title="{e(t("Favorit entfernen") if fav else t("Als Favorit markieren"))}" '
             f'aria-pressed="{"true" if fav else "false"}">{"★" if fav else "☆"}</button>')
-    img = next((j["image"] for j in reversed(jobs) if j.get("image")), None)
+    img = gallery.model_photo(store, mid) or next((j["image"] for j in reversed(jobs) if j.get("image")), None)
     pic = f'<img src="images/{e(img)}" alt="" class="gz">' if img else '<span class="ph"></span>'
     aliases = [r["alias"] for r in store._conn.execute("SELECT alias FROM model_aliases WHERE model_id = ? ORDER BY alias", (mid,))]
     al = ""

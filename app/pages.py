@@ -293,6 +293,18 @@ def _local_path(job: dict[str, Any]) -> str:
             f'<a class="btn sm" href="{e(local_link(path))}" title="{e(t("Braucht die einmalige Einrichtung unter Einstellungen"))}">{t("📂 Öffnen")}</a></div>')
 
 
+def _hero_img(photo: str | None, slicer: str | None) -> str:
+    """Großes Bild oben auf der Druck-/Auftragsseite: das eigene Foto, sonst die Slicer-Ansicht.
+    Gibt es beides, liegt die Slicer-Ansicht klein in der Ecke und tauscht per Klick."""
+    if not photo and not slicer:
+        return f'<div class="big noimg">{t("kein Vorschaubild")}</div>'
+    main = f'<img class="big" src="images/{e(photo or slicer)}" alt="">'
+    if not (photo and slicer):
+        return main
+    return (f'<div class="bigw">{main}<img class="bigalt" src="images/{e(slicer)}" alt="" '
+            f'title="{e(t("Slicer-Ansicht / Foto tauschen"))}"></div>')
+
+
 def _thumb(job: dict[str, Any], photo: str | None = None, cls: str = "t") -> str:
     src = photo or job.get("image")
     if not src:
@@ -1059,9 +1071,9 @@ def results(store: Store, f: dict[str, str | None]) -> str:
                 cards.append(f'<div class="mday"><b>{label[0]}</b><span>{label[1]}</span></div>')
             for j in day_jobs:
                 if j.get("kind") == "project":
-                    rows.append(_project_rows(j, kids.get(j["id"], []), names, mg, grouped, j["id"] in via))
+                    rows.append(_project_rows(j, kids.get(j["id"], []), names, mg, grouped, j["id"] in via, photos.get(j["id"])))
                 else:
-                    rows.append(_job_row(j, names, mg, grouped))
+                    rows.append(_job_row(j, names, mg, grouped, photo=photos.get(j["id"])))
             cards += [_mobile_card(j, names, photos.get(j["id"]), kids.get(j["id"])) for j in day_jobs]
         empty = f'<p class="muted" style="padding:14px 18px;margin:0">{t("Keine Drucke gefunden.")}</p>'
         listing = f"""<div class="jt"><div class="jh"><div></div><div>{t("Auftrag · Material · Kunde")}</div><div>{t("Drucker · Start")}</div>
@@ -1165,7 +1177,7 @@ def _todo_row(j: dict[str, Any], photo: str | None, kids: list[dict[str, Any]] |
         _, _, title, items = _ho_menu(j)
         acts += f'<button type="button" class="btn ho act"{_acts(title, items)}>{t("🤝 Übergabe")}</button>'
     when = fmt_date(j["start_ts"], "dm") if j.get("start_ts") else "–"
-    pic = mosaic(kids or []) if j.get("kind") == "project" else _thumb(j, photo)
+    pic = mosaic(kids or [], photo=photo) if j.get("kind") == "project" else _thumb(j, photo)
     pj = f'📦 {tn(len(kids or []), "{n} Druck", "{n} Drucke")} · ' if j.get("kind") == "project" else ""
     return (f'<div class="or">{pic}<div class="oname"><b><a href="{href}">{e(j["task_name"] or "–")}</a>{_pid(j)}{note}</b>'
             f'<span>{pj}{when} · {_ago(j.get("start_ts"))} · {_pcs(n)}</span></div>'
@@ -1661,11 +1673,11 @@ def group_projects(store: Store, jobs: list[dict[str, Any]], sort: str | None = 
     return tops, kids, via
 
 
-def mosaic(kids: list[dict[str, Any]], cls: str = "t", count: bool = True) -> str:
-    """Vorschaubild eines Projekts: bis zu vier Bilder seiner Drucke, unten rechts die Anzahl."""
-    imgs: list[str] = []
+def mosaic(kids: list[dict[str, Any]], cls: str = "t", count: bool = True, photo: str | None = None) -> str:
+    """Vorschaubild eines Projekts: das eigene Foto, sonst bis zu vier Bilder seiner Drucke, unten rechts die Anzahl."""
+    imgs: list[str] = [photo] if photo else []
     for k in sorted(kids, key=lambda k: bool(k.get("is_scrap"))):
-        if k.get("image") and k["image"] not in imgs:
+        if not photo and k.get("image") and k["image"] not in imgs:
             imgs.append(k["image"])
     imgs = imgs[:4]
     tiles = "".join(f'<img loading="lazy" src="images/{e(i)}" alt="">' for i in imgs) or '<span></span>'
@@ -1747,7 +1759,7 @@ def share_of(k: dict[str, Any], project: dict[str, Any]) -> float | None:
 
 
 def _project_rows(p: dict[str, Any], kids: list[dict[str, Any]], names: dict[str, str], mg: list[tuple[str, float]],
-                  grouped: bool, open_: bool) -> str:
+                  grouped: bool, open_: bool, photo: str | None = None) -> str:
     """Projektzeile in der Tabelle, darunter (aufklappbar) seine Drucke."""
     href = f'job?id={p["id"]}'
     tags = [cust_chip(p)]
@@ -1767,7 +1779,7 @@ def _project_rows(p: dict[str, Any], kids: list[dict[str, Any]], names: dict[str
     cls = "jr proj" + (" open" if open_ else "") + (" run" if p.get("status") == "läuft" else "")
     grams = p.get("filament_g")
     row = (f'<div class="{cls}" data-href="{href}" data-kind="project" data-name="{e(p["task_name"] or "")}" data-cust="{p.get("customer_id") or ""}">'
-           f'{mosaic(kids)}'
+           f'{mosaic(kids, photo=photo)}'
            f'<div><a class="jn" href="{href}">{e(p["task_name"] or "–")}</a>{_pid(p)}{toggle}{project_chips(kids)}'
            f'<div class="tags">{"".join(tags)}</div></div>'
            f'<div class="jc">{printers_html(kids, names)}<span>{when}{" · " + fmt_hours(hours) if hours else ""}</span></div>'
@@ -1780,7 +1792,7 @@ def _project_rows(p: dict[str, Any], kids: list[dict[str, Any]], names: dict[str
 
 
 def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float]], grouped: bool = False,
-             parent: dict[str, Any] | None = None, last: bool = False, hidden: bool = False) -> str:
+             parent: dict[str, Any] | None = None, last: bool = False, hidden: bool = False, photo: str | None = None) -> str:
     href = f'job?id={j["id"]}'
     grams = j["filament_g"] if j.get("filament_g") is not None else j["weight_g"]
     tags = [] if parent else [cust_chip(j)]
@@ -1824,7 +1836,7 @@ def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float
                   + (f'<b class="nb">{t("nicht berechnet")}</b>' if sh == 0 else
                      f'<b>{t("{p} % der Kosten", p=fmt_num(sh * 100, 1))}</b>' if sh is not None else "<b>–</b>") + "</div>")
     return (
-        f'<div class="{cls}" data-href="{href}"{attrs}>{_thumb(j)}'
+        f'<div class="{cls}" data-href="{href}"{attrs}>{_thumb(j, photo)}'
         f'<div><a class="jn" href="{href}">{e(j["task_name"] or "–")}</a>{_pid(j)}{_models.dot(j)}{_chips(j)}{tag_html}</div>'
         f'<div class="jc"><b>{e(names.get(j["printer"], j["printer_name"] or j["printer"]))}</b>'
         f'<span>{when}{" · " + dur if dur != "–" else ""}</span></div>'
@@ -1848,7 +1860,7 @@ def _mobile_card(j: dict[str, Any], names: dict[str, str], photo: str | None,
             meta.append(_pid(j))
         status = _status_of(j)
         return (f'<a class="mcard proj" href="job?id={j["id"]}" data-kind="project" data-name="{e(j["task_name"] or "")}" '
-                f'data-cust="{j.get("customer_id") or ""}">{mosaic(kids)}'
+                f'data-cust="{j.get("customer_id") or ""}">{mosaic(kids, photo=photo)}'
                 f'<div><div class="mt">{e(j["task_name"] or "–")}</div><div class="mp">📦 {t("Auftrag")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</div></div>'
                 f'<div class="mr"><b class="calc">{fmt_num(j.get("cost_total"), 2, "€")}</b>'
                 f'<div class="s s-{e(status.split()[0])}">{e(t(status))}</div><div class="mcb">{customer_badges(j)}</div></div>'
@@ -1957,6 +1969,8 @@ DETAIL_CSS = SHARE_CSS + """
 .hero{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(280px,360px);gap:22px;align-items:start;
  background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
 .hero .big{width:100%;aspect-ratio:1;object-fit:contain;background:var(--bg);border-radius:14px;border:1px solid var(--line);cursor:zoom-in;display:block}
+.bigw{position:relative}.bigalt{position:absolute;right:8px;bottom:8px;width:22%;aspect-ratio:1;object-fit:contain;background:var(--bg);
+ border:1px solid var(--line);border-radius:10px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}.bigalt:hover{border-color:var(--accent)}
 .hero .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;cursor:default}
 .jtitle{font-size:28px;line-height:1.15;margin:2px 0 10px;letter-spacing:-.01em;overflow-wrap:anywhere}
 .badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -2098,7 +2112,7 @@ DETAIL_CSS = SHARE_CSS + """
  .kps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kps .main{grid-column:1/-1}.kp{padding:10px}.kp b{font-size:18px}.kp.main b{font-size:28px}
  .ovg,.fields,.dealg{grid-template-columns:1fr}.fields>*,.fields>.c3{grid-column:1/-1}.fields .nrow{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1;padding:0 6px}
  .hero{grid-template-columns:84px minmax(0,1fr);gap:10px 12px}.hero>div:first-child{grid-row:1}
- .hero .big{width:84px;height:84px;aspect-ratio:1;border-radius:12px}.hero .noimg{font-size:0}
+ .hero .big{width:84px;height:84px;aspect-ratio:1;border-radius:12px}.hero .noimg{font-size:0}.bigalt{display:none}
  .hero>div:nth-child(2){display:contents}.jtitle{grid-column:2;grid-row:1;align-self:center;font-size:19px;margin:0}
  .hero .badges,.hero .kps,.hero .prices{grid-column:1/-1}.badges{gap:6px}.bdg{font-size:13px;padding:3px 10px}
  .kps{margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr))}.kps .main{grid-column:auto}.kp.main b{font-size:24px}
@@ -2127,6 +2141,7 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{
   b.textContent=ok?_t("✓ Kopiert"):_t("Strg+C");if(!ok)prompt(_t("Kopieren:"),t);
   setTimeout(()=>b.textContent=old,1500)});
 document.querySelectorAll('img.big,.photos img').forEach(i=>i.onclick=()=>z(i.src));
+document.querySelectorAll('.bigalt').forEach(a=>a.onclick=()=>{const b=a.parentNode.querySelector('img.big'),s=b.src;b.src=a.src;a.src=s});
 document.querySelectorAll('.photos form').forEach(f=>f.onsubmit=()=>confirm(_t("Foto löschen?")));
 bindAct(()=>location.reload());
 document.querySelectorAll('.step').forEach(w=>{const i=w.querySelector('input'),bs=w.querySelectorAll('button');
@@ -2609,8 +2624,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
     status = _status_of(job)
     qty = job.get("quantity") or 0
     total = job.get("cost_total")
-    big = (f'<img class="big" src="images/{e(job["image"])}" alt="">' if job.get("image")
-           else f'<div class="big noimg">{t("kein Vorschaubild")}</div>')
+    big = _hero_img(photos[-1]["file"] if photos else None, job.get("image"))
     grams = job["filament_g"] if job.get("filament_g") is not None else job["weight_g"]
 
     # Kopfbereich: Badges, Kennzahlen, Verkaufspreise
@@ -2706,7 +2720,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
                           f'<i style="flex:{max(share_of(k, parent) or 0, 0):.4f}" class="{"me" if k["id"] == job["id"] else ""}"></i>' for k in sibs) + '</div>'
                       + (f'<div>{t("Entspricht <b>{v}</b> vom Preis {p}", v=fmt_num(due * sh, 2, "€"), p=fmt_num(due, 2, "€"))}</div>'
                          if due is not None and sh else "") + '</div>')
-        pj_banner = (f'<div class="pjbanner">{mosaic(sibs)}<div class="t2"><b>📦 {t("Teil von „{name}“", name=e(parent.get("task_name") or "–"))} · {e(code_label(parent.get("code")))}</b>'
+        pj_banner = (f'<div class="pjbanner">{mosaic(sibs, photo=store.first_photos([parent["id"]]).get(parent["id"]))}<div class="t2"><b>📦 {t("Teil von „{name}“", name=e(parent.get("task_name") or "–"))} · {e(code_label(parent.get("code")))}</b>'
                      f'<small>{t("Druck {i} von {n}", i=pos, n=len(sibs))} · {t("Kunde, Preis, Zahlung und Übergabe laufen über den Auftrag.")}</small></div>'
                      f'<a class="btn primary" href="job?id={parent["id"]}">{t("Zum Auftrag →")}</a></div>')
         if has_billing(parent):
@@ -3083,6 +3097,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
     kids = store.children([p["id"]]).get(p["id"], [])
     photos = store.photos(p["id"])
     kid_photos = [ph for k in kids for ph in store.photos(k["id"])]
+    hero_photo = (photos or sorted(kid_photos, key=lambda ph: ph["id"]) or [{}])[-1].get("file")
     status = _status_of(p)
     qty = p.get("quantity") or 1
     total = p.get("cost_total")
@@ -3145,7 +3160,7 @@ def page_project(store: Store, p: dict[str, Any], saved: str | None) -> str:
     kid_box = f'<div class="kphotos"><h3>{t("Fotos der einzelnen Drucke")}</h3><div class="photos lg">{kid_tiles}</div></div>' if kid_tiles else ""
     body = f"""<div class="jd">{banner}<div class="jtop"><a class="back" href="./">{t("← alle Drucke")}</a>
 <div class="jact">{_share_button(p)}<form class="jdel" method="post" action="api/projects/{p["id"]}/dissolve"><button class="btn sm danger" title="{e(t("Auftrag auflösen: die Drucke bleiben erhalten und werden wieder einzeln geführt"))}">{t("Auflösen")}</button></form></div></div>
-<section class="hero"><div>{mosaic(kids)}</div>
+<section class="hero"><div>{_hero_img(hero_photo, None) if hero_photo else mosaic(kids)}</div>
 <div><h2 class="jtitle">{e(p["task_name"] or "–")}</h2><div class="badges">{badges}</div><div class="kps calc{" six" if extra_kpis(p) else ""}">{kpis}</div></div>
 {_sec("prices", t("Verkaufspreise"), price_sum, price_rows, "prices calc")}</section>
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="on">{t("Übersicht")}</button>

@@ -906,7 +906,8 @@ def page_models(store: Store, q: str | None = None, flt: str | None = None, cid:
 
     rows = [dict(r) for r in store._conn.execute(
         "SELECT models.*, COUNT(jobs.id) AS n, MAX(jobs.start_ts) AS last, "
-        "(SELECT image FROM jobs j2 WHERE j2.model_id = models.id AND j2.image IS NOT NULL ORDER BY j2.start_ts DESC LIMIT 1) AS image, "
+        "COALESCE(" + gallery.MODEL_PHOTO_SQL.format(m="models.id") + ", "
+        "(SELECT image FROM jobs j2 WHERE j2.model_id = models.id AND j2.image IS NOT NULL ORDER BY j2.start_ts DESC LIMIT 1)) AS image, "
         "SUM(CASE WHEN jobs.model_hint = 1 THEN 1 ELSE 0 END) AS open "
         "FROM models LEFT JOIN jobs ON jobs.model_id = models.id AND jobs.kind IS NULL "
         "GROUP BY models.id ORDER BY last DESC NULLS LAST, models.name COLLATE NOCASE")]

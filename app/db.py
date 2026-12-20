@@ -1851,14 +1851,24 @@ class Store:
         return [dict(r) for r in rows]
 
     def first_photos(self, job_ids: list[int]) -> dict[int, str]:
+        """Neuestes eigenes Foto je Druck. Bei Projekten zählt auch ein Foto ihrer Drucke (eigenes zuerst)."""
         if not job_ids:
             return {}
-        marks = ",".join("?" for _ in job_ids)
+        ids = list(dict.fromkeys(job_ids))
+        marks = ",".join("?" for _ in ids)
         rows = self._conn.execute(
-            "SELECT job_id, file FROM photos WHERE id IN "
-            f"(SELECT MAX(id) FROM photos WHERE job_id IN ({marks}) GROUP BY job_id)", job_ids
+            "SELECT p.job_id, j.project_id, p.file FROM photos p JOIN jobs j ON j.id = p.job_id "
+            f"WHERE p.job_id IN ({marks}) OR j.project_id IN ({marks}) ORDER BY p.id DESC", ids + ids
         ).fetchall()
-        return {r["job_id"]: r["file"] for r in rows}
+        want = set(ids)
+        own: dict[int, str] = {}
+        via: dict[int, str] = {}
+        for r in rows:
+            if r["job_id"] in want:
+                own.setdefault(r["job_id"], r["file"])
+            if r["project_id"] in want:
+                via.setdefault(r["project_id"], r["file"])
+        return {**via, **own}
 
     def photo_counts(self, job_ids: list[int]) -> dict[int, int]:
         if not job_ids:
