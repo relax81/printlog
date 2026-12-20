@@ -3439,7 +3439,7 @@ def todo_row(store: Store, o: dict[str, Any]) -> str:
     paid = sum(d["amount"] for d in o.get("deposits") or [])
     from .pages import mosaic
 
-    pic = mosaic([{"image": i.get("image")} for i in o["items"]], count=False)
+    pic = mosaic([{"image": i.get("image")} for i in o["items"]], count=False, photo=_gallery.order_photo(store, o))
     unit = t("Sätze") if o["items"] and all(i.get("pl") for i in o["items"]) else t("Stück")
     st = t(STATE_SHORT[o["state"]])
     sub = f'📋 {e(st)} · {e(t("{d} von {n} {u} gedruckt", d=est["done"], n=est["qty"], u=unit))}'

@@ -42,6 +42,26 @@ def model_jobs(store: Store, model_id: int) -> list[int]:
     return _with_projects(store, ids)
 
 
+# Neuestes eigenes Foto eines Modells (Platzhalter {m} = Spalte/Wert der Modell-ID): Fotos seiner Drucke und von
+# Projekten, die nur aus diesem Modell bestehen. Ein Foto vom ganzen Set (Projekt mit mehreren Modellen) bleibt beim
+# Projekt bzw. Auftrag, die Teile behalten ihre Slicer-Ansicht.
+MODEL_PHOTO_SQL = (
+    "(SELECT p.file FROM photos p JOIN jobs pj ON pj.id = p.job_id WHERE (pj.kind IS NULL AND pj.model_id = {m}) "
+    "OR (pj.kind = 'project' AND EXISTS (SELECT 1 FROM jobs k WHERE k.project_id = pj.id AND k.model_id = {m}) "
+    "AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.project_id = pj.id AND k.kind IS NULL AND COALESCE(k.model_id, 0) <> {m})) "
+    "ORDER BY p.id DESC LIMIT 1)")
+
+
+def model_photo(store: Store, model_id: int) -> str | None:
+    r = store._conn.execute("SELECT " + MODEL_PHOTO_SQL.format(m="?"), [model_id] * 3).fetchone()
+    return r[0] if r else None
+
+
+def order_photo(store: Store, o: dict[str, Any]) -> str | None:
+    ph = photos(store, order_jobs(store, o), limit=1)
+    return ph[0]["file"] if ph else None
+
+
 def photos(store: Store, job_ids: list[int], limit: int | None = None) -> list[dict[str, Any]]:
     """Fotos dieser Drucke, neueste zuerst, mit PL-Nummer und Name des Drucks für die Beschriftung."""
     if not job_ids:
