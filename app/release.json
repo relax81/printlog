@@ -1,6 +1,6 @@
 {
- "number": 171,
- "commit": "c3b528d",
- "date": 1797740237,
- "subject": "Ship items as a parcel with tracking number and delivery status (#171)"
+ "number": 172,
+ "commit": "ee75aec",
+ "date": 1797742226,
+ "subject": "Consistent hand-over icons, ship finished unbilled orders (#172)"
 }
