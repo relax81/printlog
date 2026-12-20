@@ -356,6 +356,23 @@ new MutationObserver(()=>document.querySelectorAll('input[list]').forEach(init))
 addEventListener('resize',place);addEventListener('scroll',ev=>{if(box&&!box.contains(ev.target))place()},true);})();
 """
 BASE_JS += COMBO_JS
+# Fotos per Strg+V einfügen: ein Bild aus der Zwischenablage geht an das sichtbare Foto-Formular
+# (Kachel „Foto aufnehmen / Aus Galerie“ am Auftrag bzw. „Eigene Fotos“ am Druck/Projekt).
+# Läuft in der Capture-Phase, damit die Screenshot-Kalkulation das Bild dann nicht zusätzlich bekommt.
+PASTE_PHOTO_JS = r"""
+document.addEventListener('paste',ev=>{
+ const fs=[...((ev.clipboardData||{}).items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+ if(!fs.length||document.querySelector('dialog[open]'))return;
+ const forms=[...document.querySelectorAll('form.gadd,form.up')].filter(f=>f.offsetParent);if(forms.length!==1)return;
+ const f=forms[0],inp=f.querySelector('input[type=file][multiple]')||f.querySelector('input[type=file]');if(!inp)return;
+ ev.preventDefault();ev.stopImmediatePropagation();
+ const dt=new DataTransfer(),ts=Date.now();
+ fs.forEach((x,i)=>dt.items.add(new File([x],'paste-'+ts+'-'+i+'.'+((x.type.split('/')[1]||'png').replace('jpeg','jpg')),{type:x.type})));
+ inp.files=dt.files;f.querySelectorAll('input[type=file]').forEach(o=>{if(o!==inp)o.disabled=true});
+ f.querySelectorAll('label').forEach(l=>l.style.opacity=.5);const st=f.querySelector('.up-status');if(st)st.textContent='⏳ …';
+ f.submit()},true);
+"""
+BASE_JS += PASTE_PHOTO_JS
 CSS += """
 .cbx{position:fixed;z-index:60;margin:0;padding:4px;list-style:none;overflow-y:auto;background:var(--card);color:var(--fg);
 border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:min(480px,calc(100vw - 16px))}

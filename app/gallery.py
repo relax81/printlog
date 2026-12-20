@@ -101,7 +101,7 @@ def order_box(store: Store, o: dict[str, Any]) -> str:
     tiles = "".join(_tile(p, back, caption=True) for p in ph)
     if target:
         tiles += _add_tile(target, back)
-        note = t("Fotos hängen an den Drucken dieses Auftrags. Dieselben Fotos siehst du am Modell und in der Galerie.")
+        note = t("Fotos hängen an den Drucken dieses Auftrags. Dieselben Fotos siehst du am Modell und in der Galerie.") + " " + t("Am PC geht auch Strg+V zum Einfügen.")
     else:
         note = t("Fotos kannst du hinzufügen, sobald der erste Druck zugeordnet ist.")
     if not ph and not target:

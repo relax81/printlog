@@ -2297,6 +2297,7 @@ EN: dict[str, str] = {
     'Fotos': 'Photos',
     'Foto aufnehmen': 'Take photo',
     'Aus Galerie': 'From gallery',
+    'Am PC geht auch Strg+V zum Einfügen.': 'On a computer you can also paste with Ctrl+V.',
     'Foto': 'Photo',
     'Auftrag:': 'Order:',
     'Aufträge:': 'Orders:',
