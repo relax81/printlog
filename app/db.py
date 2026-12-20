@@ -84,6 +84,20 @@ CREATE TABLE IF NOT EXISTS handovers (
     note       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_handovers_job ON handovers(job_id);
+CREATE TABLE IF NOT EXISTS shipments (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id  INTEGER,
+    carrier      TEXT,                    -- dhl, post, hermes, dpd, gls, ups, other (app/ship.py)
+    tracking     TEXT,                    -- Sendungsnummer
+    cost         REAL,                    -- Porto in € (nur zur Info)
+    ts           REAL NOT NULL,           -- versendet am (= Zeitpunkt der zugehörigen Übergaben)
+    status       TEXT,                    -- sent, transit, out, delivered, problem
+    delivered_ts REAL,                    -- zugestellt am
+    track_detail TEXT,                    -- letzte Meldung der Sendungsverfolgung (z. B. von HA)
+    track_ts     REAL,                    -- Zeitpunkt dieser Meldung
+    note         TEXT,
+    created_at   REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS payments (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id     INTEGER NOT NULL,
@@ -382,6 +396,10 @@ class Store:
     DELIVERED_SQL = "(SELECT COALESCE(SUM(h.qty),0) FROM handovers h WHERE h.job_id = jobs.id)"
     # Zeitpunkt der letzten Übergabe (für „übergeben am …“)
     HANDED_TS_SQL = "(SELECT MAX(h.ts) FROM handovers h WHERE h.job_id = jobs.id)"
+    # Paket der letzten Übergabe, falls versendet: „ID|Status|Versender|Sendungsnummer|zugestellt am“ (app/ship.py)
+    SHIP_SQL = ("(SELECT s.id || '|' || COALESCE(s.status, 'sent') || '|' || COALESCE(s.carrier, '') || '|' || COALESCE(s.tracking, '') "
+                "|| '|' || COALESCE(s.delivered_ts, '') FROM handovers h JOIN shipments s ON s.id = h.shipment_id "
+                "WHERE h.job_id = jobs.id ORDER BY h.ts DESC, h.id DESC LIMIT 1)")
     QTY_SQL = "COALESCE(jobs.quantity, 1)"
     # Kunde mit Häkchen „Keine Abrechnung“ (z. B. Eigenbedarf): Kosten zählen, aber nie offen/unbezahlt/nicht übergeben.
     NOBILL_SQL = "COALESCE((SELECT cb.no_billing FROM customers cb WHERE cb.id = jobs.customer_id), 0) = 1"
@@ -551,6 +569,10 @@ class Store:
             # Stückzahl (Summe der Positionen), für die der vereinbarte Preis gilt: Der Preis ist immer der Gesamtpreis;
             # ändert sich die Stückzahl danach, fragt die Auftragsseite, ob er mitwachsen soll (orders.agreed_info)
             self._conn.execute("ALTER TABLE orders ADD COLUMN agreed_qty INTEGER")
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(handovers)")}
+        if "shipment_id" not in have:
+            # Übergabe per Paket: gehört zu einer Sendung (Tabelle shipments, app/ship.py)
+            self._conn.execute("ALTER TABLE handovers ADD COLUMN shipment_id INTEGER")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(payments)")}
         if "batch" not in have:
             # gemeinsame Kennung der Zahlungen einer Buchung „Zahlung für alle“ (für Historie und Quittung)
@@ -796,7 +818,7 @@ class Store:
         marks = ", ".join("?" for _ in project_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.SHIP_SQL} AS ship, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.project_id IN ({marks}) "
             "ORDER BY jobs.start_ts, jobs.id", project_ids).fetchall()
         for r in rows:
@@ -1018,7 +1040,7 @@ class Store:
         marks = ", ".join("?" for _ in parent_ids)
         rows = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.SHIP_SQL} AS ship, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
             "(SELECT p.task_name FROM jobs p WHERE p.id = jobs.project_id) AS project_name, "
             "(SELECT p.code FROM jobs p WHERE p.id = jobs.project_id) AS project_code FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id WHERE jobs.kind = 'share' AND jobs.share_of IN ({marks}) "
@@ -1346,11 +1368,12 @@ class Store:
         rows = self._conn.execute("SELECT * FROM handovers WHERE job_id = ? ORDER BY ts, id", (job_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def add_handover(self, job_id: int, qty: int, ts: float | None = None, note: str | None = None) -> int:
-        """Übergabe eintragen; gibt die ID zurück (zum Rückgängigmachen)."""
+    def add_handover(self, job_id: int, qty: int, ts: float | None = None, note: str | None = None,
+                     shipment_id: int | None = None) -> int:
+        """Übergabe eintragen; gibt die ID zurück (zum Rückgängigmachen). ``shipment_id``: als Paket versendet."""
         with self._lock, self._conn:
-            cur = self._conn.execute("INSERT INTO handovers (job_id, qty, ts, note) VALUES (?, ?, ?, ?)",
-                                     (job_id, qty, ts or time.time(), note))
+            cur = self._conn.execute("INSERT INTO handovers (job_id, qty, ts, note, shipment_id) VALUES (?, ?, ?, ?, ?)",
+                                     (job_id, qty, ts or time.time(), note, shipment_id))
         return int(cur.lastrowid or 0)
 
     def update_handover(self, handover_id: int, ts: float | None = None, note: str | None = None) -> int | None:
@@ -1458,7 +1481,7 @@ class Store:
     def get(self, job_id: int) -> dict[str, Any] | None:
         row = self._conn.execute(
             f"SELECT jobs.*, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.SHIP_SQL} AS ship, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs LEFT JOIN customers ON customers.id = jobs.customer_id "
             "WHERE jobs.id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
@@ -1522,7 +1545,7 @@ class Store:
         order = Store.SORTS.get(sort or "new", Store.SORTS["new"])
         rows = self._conn.execute(
             f"SELECT jobs.*, {Store.LAST_TS_SQL} AS last_ts, customers.name AS customer_name, customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
+            f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.SHIP_SQL} AS ship, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order FROM jobs "
             f"LEFT JOIN customers ON customers.id = jobs.customer_id {where} "
             f"ORDER BY {order} LIMIT ? OFFSET ?",
             [*args, limit, offset],
@@ -1875,7 +1898,7 @@ class Store:
         bucket = Store.bucket_sql(period, "jobs.start_ts")
         q = (f"SELECT {bucket} bucket, jobs.*, customers.name AS customer_name, "
              f"customers.margin_pct AS customer_margin, {Store.CUSTOMER_WORK_SQL} AS customer_work, COALESCE(customers.no_billing, 0) AS customer_nobill, (SELECT name FROM locations l WHERE l.id = jobs.location_id) AS location_name, "
-             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
+             f"{Store.SCRAP_SQL} AS is_scrap, {Store.DELIVERED_SQL} AS delivered, {Store.HANDED_TS_SQL} AS handed_ts, {Store.SHIP_SQL} AS ship, {Store.PAID_SQL} AS paid, {Store.INORDER_SQL} AS in_order, "
              "(SELECT MAX(p.ts) FROM payments p WHERE p.job_id = jobs.id) AS last_pay_ts "
              "FROM jobs JOIN customers ON customers.id = jobs.customer_id "
              f"WHERE jobs.project_id IS NULL AND {Store.UNSPLIT_SQL} AND {Store.INORDER_SQL} IS NULL "
@@ -2097,7 +2120,7 @@ class Store:
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
                       "orders", "order_items", "plate_info", "plate_cells", "plate_colors", "job_alloc",
-                      "plate_layout", "ideas", "idea_customers")
+                      "plate_layout", "ideas", "idea_customers", "shipments")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).

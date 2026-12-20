@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Any
 
 from . import bulkpay as _bulkpay
+from . import ship as _ship
 from . import payhist as _payhist
 from . import extras as _extras
 from . import ideas as _ideas
@@ -278,7 +279,8 @@ def _history(store: Store, cid: int, d: dict[str, Any], period: str, nobill: boo
             link = t("noch nicht bezahlt")
         dlv, qty = j.get("delivered") or 0, j.get("quantity") or 1
         if not nobill and dlv and j.get("handed_ts"):
-            ho = (t("übergeben am {d}", d=fmt_date(j["handed_ts"], "dm")) if dlv >= qty
+            ho = (t("versendet am {d}", d=fmt_date(j["handed_ts"], "dm")) if dlv >= qty and _ship.parse(j)
+                  else t("übergeben am {d}", d=fmt_date(j["handed_ts"], "dm")) if dlv >= qty
                   else t("{d}/{n} übergeben, zuletzt am {dt}", d=dlv, n=qty, dt=fmt_date(j["handed_ts"], "dm")))
             link = f"{link} · {ho}" if link else ho
         events.append({"kind": "print", "ts": j["start_ts"], "title": j.get("task_name") or t("Druck"),
@@ -335,6 +337,8 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     credits = [] if nobill else store.credits(cid)
     balance = round(sum(x["amount"] for x in credits), 2)
     pay_btn = _bulkpay.open_button(cid, "btn bpay") if n_open or balance > 0.005 else ""
+    if not nobill and _ship.candidates(store, cid):
+        pay_btn += _ship.ship_button(cid, "btn")
     head = (f'<a class="back" href="customers">← {t("alle Kunden")}</a>'
             f'<div class="kh"><div><h1>{e(c["name"])}</h1><small>{" · ".join(e(x) for x in sub)}</small></div>{tags}<span class="sp"></span>'
             f'<span class="seg">{seg}</span><span class="btns">{pay_btn}<a class="btn" href="./?customer={cid}">{t("Drucke")}</a>'
@@ -414,12 +418,13 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
         credit_card = (f'<div class="card" id="guthaben"><h3>{t("Guthaben")}: {fmt_num(balance, 2, "€")}</h3>'
                        f'<p class="muted" style="font-size:13px">{t("Zu viel Gezahltes, das bei der nächsten Zahlung mitverwendet werden kann.")}</p>'
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
-    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_payhist.CSS}{_tl.CSS}{BDG_CSS}{ACT_CSS}'
+    body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_ship.CSS}{_payhist.CSS}{_tl.CSS}{BDG_CSS}{ACT_CSS}'
             f'.tlpills{{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}}.tlpills .bdg{{font-size:12px}}</style>{head}<div class="rvk">{kp}</div>'
             f'<div class="cg" style="align-items:start"><div style="display:grid;gap:12px;align-content:start">'
             f'{_orders.customer_card(store, cid)}{_ideas.customer_box(store, cid)}</div>{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'
             f'<div class="card"><h3>{t("Filament")}</h3>{mat}</div>{credit_card}</div>'
+            f'{"" if nobill else _ship.customer_card(store, cid)}'
             f'{history}'
             f'<p class="muted" style="font-size:13px;margin:12px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte.")}</p>')
     return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS + ACT_JS + "bindAct(()=>location.reload());")

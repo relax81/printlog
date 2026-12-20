@@ -91,5 +91,12 @@ Special cases:
 - `GET /api/share/v1`, `GET /api/share/v1/extract.js`, `POST /api/share/v1` (`url`, `text`, `t`, `img`, `d`) – stable
   interface of the Android share app: connection test, the page-reading script (also used by the bookmark button), and
   saving an idea; answers `{"open": "ideas?open=…"}`, the page the app opens next
+- `GET /api/shipments` (`show=offen` not yet delivered, `show=zugestellt` delivered) – parcels as JSON: `id`, `customer`,
+  `carrier`, `tracking`, `tracking_url`, `status`, `shipped`, `delivered`, `detail`, `items`, `pieces`
+- `POST /api/shipments/{id}/status` (form or JSON: `status` = `sent`/`transit`/`out`/`delivered`/`problem`, optional `detail`)
+  – set the delivery status of a parcel, e.g. from a Home Assistant automation with a parcel-tracking integration;
+  `delivered` remembers the time
+- `POST /api/shipments` (`customer`, `pick` per print id, `qty_{id}`, `carrier`, `tracking`, `cost`, `when`, `note`, or
+  `into={id}` to add to an existing parcel) – ship several items in one parcel
 
 There is no authentication in printlog itself. Keep it on your local network or put it behind a reverse proxy with access control.
