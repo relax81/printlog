@@ -801,7 +801,10 @@ def _demo_parcels(store: Store, now: float) -> None:
         if len(hs) < 2:
             continue
         ts = max(h["ts"] for h in hs)
-        sid = ship.create(store, cid, carrier, nr, 4.99 if carrier != "post" else 2.75, ts, None)
+        name = (store.customer(cid) or {}).get("name") or ""
+        addr = f"{name}\nMusterstraße {len(hs) * 7}\n12345 Musterstadt"
+        store.set_customer_details(cid, addr, "0151 2345678" if carrier == "dhl" else None, None)
+        sid = ship.create(store, cid, carrier, nr, 4.99 if carrier != "post" else 2.75, ts, None, addr)
         with store._lock, store._conn:
             store._conn.execute(f"UPDATE handovers SET ts = ?, shipment_id = ?, note = NULL WHERE id IN ({', '.join('?' for _ in hs)})",
                                 [ts, sid, *[h["id"] for h in hs]])

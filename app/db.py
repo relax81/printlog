@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS shipments (
     delivered_ts REAL,                    -- zugestellt am
     track_detail TEXT,                    -- letzte Meldung der Sendungsverfolgung (z. B. von HA)
     track_ts     REAL,                    -- Zeitpunkt dieser Meldung
+    address      TEXT,                    -- Lieferadresse zum Versandzeitpunkt (Vorschlag: Adresse des Kunden)
     note         TEXT,
     created_at   REAL NOT NULL
 );
@@ -569,6 +570,10 @@ class Store:
             # Stückzahl (Summe der Positionen), für die der vereinbarte Preis gilt: Der Preis ist immer der Gesamtpreis;
             # ändert sich die Stückzahl danach, fragt die Auftragsseite, ob er mitwachsen soll (orders.agreed_info)
             self._conn.execute("ALTER TABLE orders ADD COLUMN agreed_qty INTEGER")
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(customers)")}
+        for col in ("address", "phone", "email"):  # Versandadresse (mehrzeilig), Telefon, E-Mail (app/ship.py)
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE customers ADD COLUMN {col} TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(handovers)")}
         if "shipment_id" not in have:
             # Übergabe per Paket: gehört zu einer Sendung (Tabelle shipments, app/ship.py)
@@ -1770,6 +1775,13 @@ class Store:
                 (name, contact, note, margin_pct, nb, work_margin, time.time()),
             )
             return int(cur.lastrowid)
+
+    def set_customer_details(self, customer_id: int, address: str | None, phone: str | None, email: str | None) -> None:
+        """Adresse, Telefon und E-Mail eines Kunden (für den Versand)."""
+        clean = lambda v, n: (v or "").strip()[:n] or None  # noqa: E731
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE customers SET address = ?, phone = ?, email = ? WHERE id = ?",
+                               (clean(address, 400), clean(phone, 60), clean(email, 120), customer_id))
 
     def customer_by_name(self, name: str) -> int:
         """Kunde mit diesem Namen (Groß-/Kleinschreibung egal) oder neu angelegt, nur mit Namen."""

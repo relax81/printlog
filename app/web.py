@@ -449,7 +449,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not name:
             raise web.HTTPSeeOther("customers")
         cid = str(form.get("id") or "")
-        store.save_customer(
+        saved_id = store.save_customer(
             int(cid) if cid.isdigit() else None,
             name,
             str(form.get("contact") or "").strip() or None,
@@ -458,6 +458,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             str(form.get("no_billing") or "") == "1",
             {"1": 1, "0": 0}.get(str(form.get("work_margin") or "")),
         )
+        if "address" in form or "phone" in form or "email" in form:
+            store.set_customer_details(saved_id, str(form.get("address") or "").replace("\r\n", "\n"),
+                                       str(form.get("phone") or ""), str(form.get("email") or ""))
+        back = str(form.get("back") or "")
+        if re.fullmatch(r"(customer\?id=\d+|ship\?(customer|job|into)=\d+)", back):
+            raise web.HTTPSeeOther(back + ("&" if "?" in back else "?") + "saved=1")
         raise web.HTTPSeeOther("customers?saved=1")
 
     @routes.post("/customers/{cid:\\d+}/delete")
@@ -2127,7 +2133,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         else:
             sid = _ship.create(store, cid, str(form.get("carrier") or ""), str(form.get("tracking") or ""),
                                _ship.parse_cost(form.get("cost")), _day_ts(str(form.get("when") or "")),
-                               str(form.get("note") or "").strip() or None)
+                               str(form.get("note") or "").strip() or None, str(form.get("address") or ""),
+                               str(form.get("remember") or "") == "1")
         added = _ship.add_items(store, sid, picks)
         if not added and not target:
             _ship.dissolve(store, sid)
@@ -2143,7 +2150,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPNotFound()
         form = await request.post()
         _ship.update(store, sid, str(form.get("carrier") or ""), str(form.get("tracking") or ""), _ship.parse_cost(form.get("cost")),
-                     _day_ts(str(form.get("when") or "")), str(form.get("note") or "").strip() or None)
+                     _day_ts(str(form.get("when") or "")), str(form.get("note") or "").strip() or None,
+                     str(form.get("address") or ""))
         raise web.HTTPSeeOther(f"../../../shipment?id={sid}&saved=1")
 
     @routes.post("/api/shipments/{sid:\\d+}/status")

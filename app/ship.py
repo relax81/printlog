@@ -156,13 +156,22 @@ def prune(store: Store) -> None:
                             "AND created_at < ?", (time.time() - 5,))
 
 
+def _addr(v: str | None) -> str | None:
+    return "\n".join(x.strip() for x in (v or "").replace("\r\n", "\n").split("\n") if x.strip())[:400] or None
+
+
 def create(store: Store, customer_id: int, carrier: str | None, tracking: str | None, cost: float | None,
-           ts: float | None, note: str | None) -> int:
+           ts: float | None, note: str | None, address: str | None = None, remember: bool = False) -> int:
+    """Neues Paket. ``address``: Lieferadresse; ``remember``: auch als Adresse des Kunden speichern."""
     carrier = carrier if carrier in CARRIERS else (detect_carrier(tracking or "") or None)
+    address = _addr(address)
     with store._lock, store._conn:
         cur = store._conn.execute(
-            "INSERT INTO shipments (customer_id, carrier, tracking, cost, ts, status, note, created_at) VALUES (?, ?, ?, ?, ?, 'sent', ?, ?)",
-            (customer_id, carrier, (tracking or "").strip() or None, cost, ts or time.time(), note, time.time()))
+            "INSERT INTO shipments (customer_id, carrier, tracking, cost, ts, status, note, address, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 'sent', ?, ?, ?)",
+            (customer_id, carrier, (tracking or "").strip() or None, cost, ts or time.time(), note, address, time.time()))
+        if remember and address:
+            store._conn.execute("UPDATE customers SET address = ? WHERE id = ?", (address, customer_id))
     if carrier:
         store.set_setting("ship_carrier", carrier)  # nächstes Mal vorausgewählt
     return int(cur.lastrowid or 0)
@@ -187,10 +196,10 @@ def add_items(store: Store, sid: int, picks: list[tuple[int, int]]) -> list[int]
 
 
 def update(store: Store, sid: int, carrier: str | None, tracking: str | None, cost: float | None,
-           ts: float | None, note: str | None) -> None:
+           ts: float | None, note: str | None, address: str | None = None) -> None:
     with store._lock, store._conn:
-        store._conn.execute("UPDATE shipments SET carrier = ?, tracking = ?, cost = ?, note = ? WHERE id = ?",
-                            (carrier if carrier in CARRIERS else None, (tracking or "").strip() or None, cost, note, sid))
+        store._conn.execute("UPDATE shipments SET carrier = ?, tracking = ?, cost = ?, note = ?, address = ? WHERE id = ?",
+                            (carrier if carrier in CARRIERS else None, (tracking or "").strip() or None, cost, note, _addr(address), sid))
         if ts:
             store._conn.execute("UPDATE shipments SET ts = ? WHERE id = ?", (ts, sid))
             store._conn.execute("UPDATE handovers SET ts = ? WHERE shipment_id = ?", (ts, sid))
@@ -229,7 +238,7 @@ def as_json(s: dict[str, Any]) -> dict[str, Any]:
     return {"id": s["id"], "customer": s.get("customer_name"), "carrier": s.get("carrier"), "tracking": s.get("tracking"),
             "tracking_url": tracking_url(s.get("carrier"), s.get("tracking")) or None, "status": s.get("status") or "sent",
             "shipped": s.get("ts"), "delivered": s.get("delivered_ts"), "detail": s.get("track_detail"),
-            "items": s.get("n_items"), "pieces": s.get("n_pieces")}
+            "items": s.get("n_items"), "pieces": s.get("n_pieces"), "address": s.get("address")}
 
 
 # ---- Anzeige -------------------------------------------------------------
@@ -296,6 +305,12 @@ CSS = """
 .shbox>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .shbox span{display:block;font-size:12px;color:var(--muted);font-weight:600}.shbox b{font-size:16px;word-break:break-all}
 .shbox small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.shad{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin:0 0 14px}
+.shad textarea{width:100%;box-sizing:border-box;font:inherit;resize:vertical}
+.shad .adx{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px}.shad .rem{display:flex;gap:6px;align-items:center;color:var(--muted);cursor:pointer}
+.shad .adx small{color:var(--muted)}
+.shbox .adr b{white-space:pre-line;font-size:14px;font-weight:600;word-break:normal}.shbox .adr .btn{margin-top:6px}
+@media (max-width:640px){.shad{grid-template-columns:1fr}}
 .trk{font-family:ui-monospace,monospace;font-size:.95em}.trk a{text-decoration:none}
 .shst{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.shst form{margin:0}
 .shst button{min-height:var(--ctl-sm);padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
@@ -326,7 +341,9 @@ rows.forEach(l=>l.querySelector('input[type=checkbox]').addEventListener('change
 f.querySelectorAll('.shl .q input').forEach(i=>i.addEventListener('click',ev=>ev.stopPropagation()));
 const nw=f.querySelector('.newpkg');
 function into(){const v=(f.querySelector('input[name=into]:checked')||{}).value||'new';if(nw)nw.hidden=v!=='new'}
-f.querySelectorAll('input[name=into]').forEach(r=>r.addEventListener('change',into));into();upd()})();
+f.querySelectorAll('input[name=into]').forEach(r=>r.addEventListener('change',into));into();upd();
+const cb=f.querySelector('[data-copyaddr]');cb&&cb.addEventListener('click',()=>{const v=f.querySelector('[name=address]').value;
+ navigator.clipboard&&navigator.clipboard.writeText(v);const o=cb.textContent;cb.textContent='✓';setTimeout(()=>cb.textContent=o,1200)})})();
 """
 
 
@@ -341,6 +358,18 @@ def _link_id(j: dict[str, Any]) -> int:
 def _carrier_select(cur: str | None) -> str:
     opts = "".join(f'<option value="{k}"{" selected" if k == cur else ""}>{e(carrier_name(k))}</option>' for k in CARRIERS)
     return f'<select name="carrier">{opts}</select>'
+
+
+def _addr_field(c: dict[str, Any]) -> str:
+    """Lieferadresse im Formular: vorbelegt mit der Adresse des Kunden, Kopieren fürs Etikett, Änderung beim Kunden merken."""
+    cur = c.get("address") or ""
+    rem = (f'<label class="rem"><input type="checkbox" name="remember" value="1" checked> '
+           f'{t("Als Adresse von {name} speichern", name=e(c["name"])) if not cur else t("Änderung auch beim Kunden speichern")}</label>')
+    contact = " · ".join(e(x) for x in (c.get("phone"), c.get("email")) if x)
+    return (f'<div class="shad"><label class="lf">{t("Lieferadresse")}<textarea name="address" rows="3" '
+            f'placeholder="{e(t("Name, Straße, PLZ Ort"))}">{e(cur)}</textarea></label>'
+            f'<div class="adx"><button type="button" class="btn sm" data-copyaddr>⧉ {t("Kopieren")}</button>{rem}'
+            f'{f"<small>{contact}</small>" if contact else ""}</div></div>')
 
 
 def page_new(store: Store, customer_id: int | None = None, job_id: int | None = None, into: int | None = None,
@@ -401,7 +430,8 @@ def page_new(store: Store, customer_id: int | None = None, job_id: int | None = 
               f'placeholder="{e(t("optional, auch später"))}"></label>'
               f'<label class="lf">{t("Porto €")}<input name="cost" inputmode="decimal" placeholder="{e(t("optional"))}"></label></div>'
               f'<div class="shf2"><label class="lf">{t("Versendet am")}<input name="when" type="datetime-local" value="{now}"></label>'
-              f'<label class="lf">{t("Notiz")}<input name="note" placeholder="{e(t("z. B. Päckchen, mit Ersatzteilen"))}"></label></div></div>')
+              f'<label class="lf">{t("Notiz")}<input name="note" placeholder="{e(t("z. B. Päckchen, mit Ersatzteilen"))}"></label></div>'
+              f'{_addr_field(c)}</div>')
     err = f'<div class="banner bad">{e(error)}</div>' if error else ""
     back = f"job?id={job_id}#ab" if job_id else f"customer?id={c['id']}"
     body = (f'<style>{CSS}</style><div class="shp">{err}<a class="back" href="{e(back)}">← {t("zurück")}</a>'
@@ -455,6 +485,7 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
             f'<div class="shf2"><label class="lf">{t("Versendet am")}<input name="when" type="datetime-local" '
             f'value="{datetime.fromtimestamp(s["ts"]).strftime("%Y-%m-%dT%H:%M")}"></label>'
             f'<label class="lf">{t("Notiz")}<input name="note" value="{e(s.get("note") or "")}"></label></div>'
+            f'<div class="shad"><label class="lf">{t("Lieferadresse")}<textarea name="address" rows="3">{e(s.get("address") or "")}</textarea></label></div>'
             f'<div class="ft"><span class="sp"></span><button class="btn primary">{t("Speichern")}</button></div></form>'
             f'<form method="post" action="api/shipments/{sid}/delete" style="margin-top:14px" '
             f'onsubmit="return confirm({e(json.dumps(t("Paket auflösen? Alles darin gilt wieder als nicht übergeben.")))})">'
@@ -462,6 +493,12 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
     more = (f'<a class="btn sm" href="ship?into={sid}">＋ {t("Dazulegen")}</a>' if s.get("customer_id") and candidates(store, s["customer_id"]) else "")
     banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
     note = f'<p class="sub">{e(s["note"])}</p>' if s.get("note") else ""
+    cu = store.customer(s["customer_id"]) if s.get("customer_id") else None
+    contact = " · ".join(e(x) for x in ((cu or {}).get("phone"), (cu or {}).get("email")) if x)
+    if s.get("address"):
+        boxes += (f'<div class="adr"><span>{t("Lieferadresse")}</span><b>{e(s["address"])}</b>'
+                  f'<button type="button" class="btn sm" data-copy="{e(s["address"])}" title="{e(t("Adresse kopieren"))}">⧉</button>'
+                  f'{f"<small>{contact}</small>" if contact else ""}</div>')
     cust = (f'<a href="customer?id={s["customer_id"]}">{e(s.get("customer_name") or "?")}</a>' if s.get("customer_id") else "–")
     body = (f'<style>{CSS}</style><div class="shp">{banner}<a class="back" href="shipments">← {t("alle Pakete")}</a>'
             f'<div class="shh"><h1>📮 {t("Paket an {name}", name=cust)}</h1></div>{note}'

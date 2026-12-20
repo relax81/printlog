@@ -932,7 +932,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
              f'<a href="calendar" title="{e(t("Kalender"))}">{I_MONTH}<span class="t">{e(t("Kalender"))}</span></a>' +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount" title="{e(t("Offene Posten: Geld oder Übergabe fehlt"))}"{"" if n_open else " hidden"}>{n_open}</span>') +
-             view_link("pay", _payhist.I_PAY, t("Zahlungen")) +
+             view_link("pay", _payhist.I_PAY, t("Zahlungen")) + _ship_view(store) +
              # Der Vorrat wohnt im Lager (Tab „Drucke & Vorrat“), hier nur ein Link dorthin
              f'<a href="storage?tab=drucke&amp;f=free" title="{e(t("Vorrat im Lager ansehen"))}">{I_BOX}<span class="t">{e(t("Vorrat"))} ↗</span></a>')
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
@@ -3192,7 +3192,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     customers = [c for c in all_customers if not show or (show == "offen" and (c["open_n"] or c["undelivered_n"]))
                  or (show == "verschenkt" and c["id"] in gifts)]
     def row(c: dict[str, Any]) -> str:
-        sub = " · ".join(e(x) for x in (c["contact"], c["note"]) if x)
+        sub = " · ".join(e(x) for x in (c["contact"], c.get("phone"), c.get("email"), c["note"]) if x)
         mg = c.get("margin_pct")
         mtag = (f' <span class="otag none calc" title="{e(t("Marge %"))}">+{fmt_input(mg)} %</span>' if mg else "")
         if c.get("no_billing"):
@@ -3260,6 +3260,9 @@ CUSTOMERS_CSS = """
 .box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
 .cform{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.6fr) 110px;gap:10px 12px;align-items:end;margin:0}
 .cform .lf.m input{text-align:right}
+.cform .cdet{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);gap:10px 12px;align-items:start}
+.cform .cdet textarea{width:100%;box-sizing:border-box;font:inherit;resize:vertical}
+@media (max-width:760px){.cform .cdet{grid-template-columns:1fr}}
 .cform .cbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cform .cbar .sp{flex:1}
 .nob{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;font-weight:600;cursor:pointer}
 .ctab td{vertical-align:middle}.ctab .cname{color:var(--fg);text-decoration:none}.ctab .cname:hover b{color:var(--accent);text-decoration:underline}.ctab td.wide{white-space:normal}@media (min-width:701px){.ctab td.wide{min-width:150px}}.ctab .cn b{font-size:15px}.ctab .cn small{display:block;color:var(--muted);font-size:13px;
@@ -3317,12 +3320,26 @@ def _customer_form(c: dict[str, Any] | None, wdef: bool = True) -> str:
             f'<input name="margin_pct" inputmode="decimal" value="{fmt_input(c.get("margin_pct"))}"{opt_ph}></label>'
             f'<label class="lf m calc" title="{e(t("Marge auch auf Arbeitszeit und Design"))}">{t("Marge auf Arbeit")}'
             f'<select name="work_margin">{opt("", t("Standard (ja)") if wdef else t("Standard (nein)"), wm)}{opt("1", t("ja"), wm)}{opt("0", t("nein"), wm)}</select></label>'
+            f'<div class="cdet"><label class="lf">{t("Telefon")}<input name="phone" type="tel" value="{e(c.get("phone") or "")}"{opt_ph}></label>'
+            f'<label class="lf">{t("E-Mail")}<input name="email" type="email" value="{e(c.get("email") or "")}"{opt_ph}></label>'
+            f'<label class="lf ad">{t("Adresse (für den Versand)")}<textarea name="address" rows="3" '
+            f'placeholder="{e(t("Name, Straße, PLZ Ort"))}">{e(c.get("address") or "")}</textarea></label></div>'
             f'<div class="cbar">{_nobill_box(c.get("no_billing"))}<span class="sp"></span>{btns}</div></form>')
 
 
 def _nobill_box(on: Any) -> str:
     return (f'<label class="nob" title="{e(t("Kosten zählen weiter, aber nie offen, unbezahlt oder nicht übergeben"))}">'
             f'<input type="checkbox" name="no_billing" value="1"{" checked" if on else ""}>{t("Keine Abrechnung")}</label>')
+
+
+def _ship_view(store: Store) -> str:
+    """„📮 Pakete“ in der Ansichtsleiste der Druckliste (eigene Seite), mit Zahl der Pakete unterwegs."""
+    c = _ship.counts(store)
+    if not c["all"]:
+        return ""
+    cnt = f'<span class="cnt" title="{e(t("Pakete unterwegs"))}">{c["open"]}</span>' if c["open"] else ""
+    return (f'<a href="shipments{"?show=offen" if c["open"] else ""}" title="{e(t("Pakete"))}"><span aria-hidden="true">📮</span>'
+            f'<span class="t">{e(t("Pakete"))}</span>{cnt}</a>')
 
 
 def _ship_link(store: Store) -> str:

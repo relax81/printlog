@@ -133,3 +133,25 @@ def test_leere_pakete_verschwinden() -> None:
     store.clear_handovers(vase)  # „Zurücksetzen (nicht übergeben)“ an der Pille
     store._conn.execute("UPDATE shipments SET created_at = 0")
     assert ship.listing(store) == [] and ship.get(store, sid) is None
+
+
+def test_adresse_beim_kunden_und_im_paket() -> None:
+    store, tmp, kunde, vase, halter, _ = _store()
+
+    async def run(c):
+        html = await (await c.get(f"/ship?customer={kunde}")).text()
+        assert 'name="address"' in html and "Als Adresse von Kundin speichern" in html
+        r = await c.post("/api/shipments", data=[("customer", str(kunde)), ("pick", str(halter)), ("carrier", "dhl"),
+                                                 ("address", "Kundin\r\nWeg 1\r\n12345 Ort"), ("remember", "1")], allow_redirects=False)
+        sid = int(r.headers["Location"].split("id=")[1].split("&")[0])
+        html = await (await c.get(f"/shipment?id={sid}")).text()
+        assert "Weg 1" in html
+        r = await c.post("/customers", data={"id": str(kunde), "name": "Kundin", "phone": "0151 1", "email": "k@example.org",
+                                             "address": "Neu 2"}, allow_redirects=False)
+        assert r.status == 303
+        return sid
+
+    sid = asyncio.run(_client_run(store, tmp, run))
+    assert ship.get(store, sid)["address"] == "Kundin\nWeg 1\n12345 Ort"
+    c = store.customer(kunde)
+    assert c["address"] == "Neu 2" and c["phone"] == "0151 1" and c["email"] == "k@example.org"
