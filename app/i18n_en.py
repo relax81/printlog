@@ -2637,4 +2637,8 @@ EN: dict[str, str] = {
     'übergeben/versendet': 'handed over/shipped',
     'Auftrag · fertig gedruckt, wird beim Versenden abgerechnet': 'Order · fully printed, billed when shipped',
     'Auftrag · erst {d} von {n} Stück gedruckt': 'Order · only {d} of {n} pcs printed',
+    '📋 Zum Auftrag (Zur Abrechnung) …': '📋 To the order (To billing) …',
+    '📮 Versenden (rechnet fertige Aufträge ab) …': '📮 Ship (bills finished orders) …',
+    'Gehört zu einem Auftrag, der noch nicht abgerechnet ist. Zahlung und Übergabe gibt es nach „Zur Abrechnung“.': 'Belongs to an order that is not billed yet. Payment and hand-over come after “To billing”.',
+    'nicht abgerechnet': 'not billed',
 }

@@ -186,3 +186,21 @@ def test_fertiger_auftrag_wird_beim_versenden_abgerechnet() -> None:
     assert "Vase" in names and len(names) == 2
     assert not od.order(store, oid2).get("billed_job")  # nicht fertig gedruckt: bleibt offen
     assert _job(store, o["billed_job"])["delivered"] >= 1
+
+
+def test_druck_in_unabgerechnetem_auftrag_zeigt_hinweis() -> None:
+    from app import models as mdl
+    from app import orders as od
+    store, tmp, kunde, _, _, _ = _store()
+    mid = mdl.create_model(store, "Eule")
+    oid = od.create_order(store, kunde, "Deko", None, 10.0, None)
+    it = od.add_item(store, oid, mid, None, 2)
+    now = time.time()
+    j = store.insert(printer="h2s", task_name="Eule", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=1.0, quantity=1, model_id=mid, model_state="auto", created_at=now, customer_id=kunde)
+    od.link(store, j, it)
+    html = customer_badges(_job(store, j))
+    assert "nicht abgerechnet" in html and f"order?id={oid}" in html and "ship?customer=" in html
+    store.update(j, gift=1)
+    html = customer_badges(_job(store, j))
+    assert "verschenkt" in html and "nicht abgerechnet" in html

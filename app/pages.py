@@ -318,6 +318,8 @@ BDG_CSS = """
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
 .bdg:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
+/* Was noch fehlt (nicht bezahlt, nicht übergeben, nicht abgerechnet) soll auffallen: kräftiger gefüllt */
+.bdg.st-warn{background:color-mix(in srgb,var(--warn) 22%,transparent);border-color:color-mix(in srgb,var(--warn) 65%,transparent)}
 """
 
 JOBS_CSS = BDG_CSS + """
@@ -334,6 +336,8 @@ JOBS_CSS = BDG_CSS + """
 .jp.inproj{grid-template-columns:1fr;color:var(--muted);font-size:13px;gap:1px}.jp.inproj b{text-align:left;color:var(--fg);font-size:14px}.jp.inproj .nb{color:var(--muted)}
 .mcard .mos{width:64px;height:64px;border-radius:10px;grid-row:span 2}
 .mcard.proj{box-shadow:inset 3px 0 0 var(--accent)}
+/* Zeile/Karte mit etwas Offenem (Warn-Pille): Streifen links in Warnfarbe */
+.jr:has(.bdg.st-warn),.mcard:has(.bdg.st-warn){box-shadow:inset 4px 0 0 var(--warn)}
 .gcard .mos.gimg{aspect-ratio:1;height:auto;border:0;border-radius:0}
 .selbtn.on{background:var(--accent);color:#111;border-color:var(--accent)}
 .selmode :is(.jr,.gcard,.mcard){position:relative;user-select:none}
@@ -1535,14 +1539,28 @@ def ho_icon(j: dict[str, Any]) -> str:
     return "📮" if (j.get("delivered") or 0) and _ship.parse(j) else "🤝"
 
 
+def _order_pill(j: dict[str, Any], cls: str) -> str:
+    """Druck mit Kunde in einem Auftrag, der noch nicht abgerechnet ist: Zahlung und Übergabe gibt es erst nach
+    „Zur Abrechnung“. Damit das nicht unbemerkt fehlt, steht dort eine Pille mit dem Weg zum Auftrag."""
+    oid = j.get("in_order")
+    if not oid or not has_billing(j) or j.get("project_id") or j.get("kind") == "project" or j.get("state") != "done":
+        return ""
+    items: list[Any] = [(t("📋 Zum Auftrag (Zur Abrechnung) …"), f"order?id={oid}", None)]
+    if j.get("customer_id"):
+        items.append((t("📮 Versenden (rechnet fertige Aufträge ab) …"), f"ship?customer={j['customer_id']}", None))
+    title = t("Gehört zu einem Auftrag, der noch nicht abgerechnet ist. Zahlung und Übergabe gibt es nach „Zur Abrechnung“.")
+    return f'<button type="button" class="{cls} st-warn act"{_acts(title, items)}>📋 {t("nicht abgerechnet")}</button>'
+
+
 def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
     """Zahlung und Übergabe als antippbare Badges (nur Drucke mit Kunde, kein unberechneter Fehldruck)."""
     if j.get("split") and j.get("kind") != "share":
         return _split.split_badges(j, cls)
+    pend = _order_pill(j, cls)
     if j.get("gift") and not billable(j) and not j.get("is_scrap"):
-        return f'<span class="{cls} st-gift">{t("🎁 verschenkt")}</span>'
+        return f'<span class="{cls} st-gift">{t("🎁 verschenkt")}</span>' + pend
     if not billable(j) or no_charge(j):
-        return ""
+        return pend
     jid = j["id"]
     out = ""
     pay = None if j.get("gift") else _pay_menu(j)
