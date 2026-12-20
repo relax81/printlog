@@ -2649,4 +2649,9 @@ EN: dict[str, str] = {
     'Alles gedruckt. Als Geschenk ist nichts zu kassieren: „Abschließen“ fasst die Platten zu einem Eintrag zusammen, danach kannst du übergeben oder versenden.': 'All printed. As a gift there is nothing to collect: “Finish” merges the plates into one entry, then you can hand over or ship.',
     'Als Geschenk ist nichts zu kassieren. Sind alle Positionen gedruckt, fasst „Abschließen“ die Platten zu einem Eintrag zusammen.': 'As a gift there is nothing to collect. Once all positions are printed, “Finish” merges the plates into one entry.',
     '🎁 Abschließen': '🎁 Finish',
+    'Aufschlüsselung zeigen': 'Show breakdown',
+    'Aufschlüsselung': 'breakdown',
+    '{n} Druck im gewählten Zeitraum': '{n} print in the selected period',
+    '{n} Drucke im gewählten Zeitraum': '{n} prints in the selected period',
+    'Diese Drucke ansehen →': 'Show these prints →',
 }

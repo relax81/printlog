@@ -83,7 +83,8 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   (key rings, magnets …) from an inventory, reserved and booked out on hand-over.
 - **Prices** – two named margins, a margin per customer or a fixed final price; profit and effective hourly rate.
 - **Customers** – partial payments and hand-overs with date, gifts, *No billing* for own use, a customer page with key
-  figures and a history of prints and payments.
+  figures and a history of prints and payments; a tap on *Gifts* breaks their costs down into power, filament, printer,
+  accessories and labour.
 - **Open items and payments** – what is still to be paid or handed over, per customer; *Payment for all* splits one amount
   over several items (rest open, tip, credit or discount); a payment history with receipts.
 - **Shipping** – send items as a parcel instead of handing them over: several items (also from different orders) in one
@@ -373,7 +374,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   (Schlüsselringe, Magnete …) aus einem Inventar, reserviert und bei der Übergabe ausgebucht.
 - **Preise** – zwei benannte Margen, eine Marge pro Kunde oder ein fester Endpreis; Gewinn und effektiver Stundenlohn.
 - **Kunden** – Teilzahlungen und Teilübergaben mit Datum, Geschenke, *Keine Abrechnung* für Eigenbedarf, eine Kundenseite
-  mit Kennzahlen und einem Verlauf aus Drucken und Zahlungen.
+  mit Kennzahlen und einem Verlauf aus Drucken und Zahlungen; ein Tipp auf *Verschenkt* schlüsselt deren Kosten nach Strom,
+  Filament, Drucker, Zubehör und Arbeit auf.
 - **Offene Posten und Zahlungen** – was noch zu bezahlen oder zu übergeben ist, pro Kunde; *Zahlung für alle* verteilt
   einen Betrag auf mehrere Posten (Rest offen, Trinkgeld, Guthaben oder Rabatt); eine Zahlungshistorie mit Bons.
 - **Versand** – Posten als Paket verschicken statt übergeben: mehrere Posten (auch aus verschiedenen Aufträgen) in einem

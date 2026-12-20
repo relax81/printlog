@@ -98,3 +98,29 @@ def test_verlauf_drucke_und_zahlungen() -> None:
     _job(store, own, "Upload")
     html = page_customer(store, own)
     assert "Upload" in html and 'data-f="pay"' not in html
+
+
+def test_verschenkt_aufschluesselung() -> None:
+    """Kachel „Verschenkt“ öffnet ein Fenster mit Strom, Filament, Drucker, Zubehör, Arbeit; die Summe passt zur Kachel."""
+    store = Store(Path(tempfile.mkdtemp()) / "t.db")
+    cid = store.save_customer(None, "Leona", None, None)
+    _job(store, cid, "Box", 4.0, gift=1)                                         # 1 Strom, 2 Filament, 1 Drucker
+    k = _job(store, cid, "Kamera", 6.0, gift=1)
+    store.update(k, cost=1.0, cost_filament=2.0, cost_printer=1.0, cost_extras=2.0, cost_work=1.5)
+    a = _job(store, cid, "A", 2.0)
+    b = _job(store, cid, "B", 2.0)
+    pid = store.create_project([a, b], name="Set")
+    store.update(pid, gift=1)
+    _job(store, cid, "Bezahlt", 3.0)
+
+    tot = summarize(store, cid)["tot"]
+    assert tot["gift_n"] == 3
+    assert round(tot["gift_power"], 2) == 1 + 1 + 1 and round(tot["gift_filament"], 2) == 2 + 2 + 2
+    assert round(tot["gift_printer"], 2) == 3 and round(tot["gift_extras"], 2) == 2 and tot["gift_work"] == 1.5
+    parts = sum(tot["gift_" + k] for k in ("power", "filament", "printer", "extras", "work"))
+    assert round(parts, 2) == round(tot["gift"], 2) == 15.5
+    assert round(tot["gift_raw"], 2) == 9.0
+
+    html = page_customer(store, cid)
+    assert 'id="giftdlg"' in html and "Abschreibung + Wartung" in html and "15,50" in html
+    assert f"./?customer={cid}&amp;todo=verschenkt" in html
