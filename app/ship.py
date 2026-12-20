@@ -343,10 +343,11 @@ CSS = """
 .shview button.on{background:var(--accent);color:#0b1a17}
 .shgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:8px 0 14px}
 .shgal figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
-.shgal img,.shgal .none{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in;background:var(--bg)}
-.shgal img.pl{object-fit:contain;padding:14px}
+.shgal .im{position:relative;flex:none;width:100%;aspect-ratio:1/1;background:var(--bg);overflow:hidden}
+.shgal img,.shgal .none{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.shgal img.pl{object-fit:contain;padding:14px;box-sizing:border-box}
 .shgal .none{display:flex;align-items:center;justify-content:center;font-size:32px;opacity:.4;cursor:default}
-.shgal figcaption{padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.shgal figcaption{flex:1;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
 .shgal figcaption a{color:var(--fg);text-decoration:none}.shgal figcaption small{color:var(--muted);font-size:12px}
 .shgh{font-size:13px;margin:-4px 0 14px}
 @media(max-width:600px){.shgal{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.shgal figcaption{padding:6px 8px;font-size:12.5px}}
@@ -458,8 +459,8 @@ def _gallery(store: Store, its: list[dict[str, Any]]) -> str:
     if not tiles:
         return ""
     def tile(g: dict[str, Any]) -> str:
-        img = (f'<img src="images/{e(g["file"])}" alt="" loading="lazy" class="{"ph" if g["photo"] else "pl"}">'
-               if g["file"] else '<span class="none">📷</span>')
+        img = (f'<div class="im"><img src="images/{e(g["file"])}" alt="" loading="lazy" class="{"ph" if g["photo"] else "pl"}"></div>'
+               if g["file"] else '<div class="im"><span class="none">📷</span></div>')
         code = f' · {e(code_label(g["code"]))}' if g.get("code") else ""
         return (f'<figure>{img}<figcaption><a href="job?id={g["link"]}"><b>{e(g["name"])}</b></a>'
                 f'<small>{_pcs(g["qty"])}{code}</small></figcaption></figure>')
