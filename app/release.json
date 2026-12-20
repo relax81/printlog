@@ -1,6 +1,6 @@
 {
- "number": 174,
- "commit": "e756e75",
- "date": 1797743082,
- "subject": "Explain open orders in plain words; gift orders no longer warn (#174)"
+ "number": 175,
+ "commit": "390f3a6",
+ "date": 1797744005,
+ "subject": "Show approximate print weight per parcel (#175)"
 }
