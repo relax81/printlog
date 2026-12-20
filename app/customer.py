@@ -51,6 +51,9 @@ table.lt{width:100%;border-collapse:collapse;font-size:14px}.lt td{padding:8px 6
 .lt th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:0 6px 6px;border-bottom:1px solid var(--line)}.lt th.n{text-align:right}
 .lt td.gp b{font-weight:600}.lt td.gp.pos b{color:var(--ok)}.lt td.gp.neg b{color:var(--bad)}.lt td.gp small{white-space:nowrap}
 .lt .mb{display:none}
+.rvk .gk{cursor:pointer}.rvk .gk:hover,.rvk .gk:focus-visible{border-color:var(--accent)}.rvk .gk u{color:var(--accent);text-decoration:none;white-space:nowrap}
+.gdlg .gh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.gdlg h3{margin:0}.gdlg .gx{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;min-height:0;padding:2px 6px}
+.gdlg .gl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}.gdlg .gl a{color:var(--accent);text-decoration:none;font-weight:600}
 .more{display:inline-block;margin-top:8px;color:var(--accent);text-decoration:none;font-size:14px}
 @media(max-width:700px){.kh .btns{width:100%}.kh .btns .btn{flex:1;text-align:center}.kh .seg{width:100%;display:flex}.kh .seg a{flex:1;text-align:center}
  .facts{gap:8px}.lt td{padding:8px 4px}.lt th{padding:0 4px 6px}.lt .gp small{font-size:11px}
@@ -85,6 +88,28 @@ def _raw_share(store: Store, j: dict[str, Any], cache: dict[int, float | None]) 
     return min(((src.get("cost") or 0) + (src.get("cost_filament") or 0)) / total, 1.0)
 
 
+def _cost_parts(store: Store, j: dict[str, Any], cache: dict[int, dict[str, Any] | None]) -> dict[str, float] | None:
+    """Kosten eines Drucks/Projekts/Anteils nach Art (Strom, Filament, Drucker, Zubehör) plus kWh und Gramm,
+    auf seine Kostenbasis (price_base) umgerechnet. Anteile tragen nur Gesamtkosten: Verhältnis vom Druck/Projekt, aus dem sie stammen."""
+    src: dict[str, Any] | None = j
+    if j.get("kind") == "share" and j.get("cost") is None and j.get("cost_filament") is None:
+        sid = j.get("share_part") or j.get("share_of")
+        if not sid:
+            return None
+        if sid not in cache:
+            k = store.get(int(sid))
+            cache[sid] = k if k and k.get("kind") != "share" else None
+        src = cache[sid]
+    if not src or not src.get("cost_total"):
+        return None
+    f = (price_base(j) or 0) / src["cost_total"]
+    power, fil, prn = (src.get("cost") or 0) * f, (src.get("cost_filament") or 0) * f, (src.get("cost_printer") or 0) * f
+    g = src.get("filament_g") if src.get("filament_g") is not None else src.get("weight_g")
+    return {"power": power, "filament": fil, "printer": prn,
+            "extras": max(0.0, (price_base(j) or 0) - power - fil - prn),
+            "kwh": (src.get("kwh") or 0) * f, "grams": (g or 0) * f}
+
+
 def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
     """Alle Zahlen für die Kundenseite im Zeitraum (nach Druckstart)."""
     since, until = _period(period)
@@ -95,6 +120,7 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
     pay_days: list[float] = []
     oldest_open: float | None = None
     raw_cache: dict[int, float | None] = {}
+    part_cache: dict[int, dict[str, Any] | None] = {}
     for j in rows:
         cost = (price_base(j) or 0) + _extras.work_total(j)
         qty = j.get("quantity") or 1
@@ -115,6 +141,14 @@ def summarize(store: Store, cid: int, period: str = "") -> dict[str, Any]:
         if j.get("gift"):
             tot["gift"] += cost
             tot["gift_n"] += 1
+            tot["gift_raw"] += raw
+            tot["gift_work"] += _extras.work_total(j)
+            parts = _cost_parts(store, j, part_cache)
+            if parts:
+                for k, v in parts.items():
+                    tot["gift_" + k] += v
+            else:  # ohne Aufteilung: alles als Zubehör/Sonstiges, damit die Summe stimmt
+                tot["gift_extras"] += price_base(j) or 0
             o["state"] = "gift"
             continue
         if no_charge(j):
@@ -362,8 +396,12 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
                f'<div class="calc {"pos" if tot["profit"] >= 0 else "neg"}"><span>{t("Gewinn")}</span><b>{fmt_num(tot["profit"], 2, "€")}</b><small>{pct}{tip_note(tot["tip"])}{discount_note(tot["disc"])}</small></div>'
                + (f'<div class="pos"><span>{t("Guthaben")}</span><b>{fmt_num(balance, 2, "€")}</b>'
                   f'<small><a href="#guthaben">{t("aus zu viel Gezahltem")}</a></small></div>' if credits else "") +
-               f'<div><span>{t("Verschenkt")}</span><b>{tn(int(tot["gift_n"]), "{n} Druck", "{n} Drucke") if tot["gift_n"] else "–"}</b>'
-               f'<small class="calc">{t("Kosten {v}", v=fmt_num(tot["gift"], 2, "€")) if tot["gift_n"] else ""}</small></div>')
+               (f'<div class="gk" role="button" tabindex="0" title="{e(t("Aufschlüsselung zeigen"))}" '
+                  f'onclick="document.getElementById(\'giftdlg\').showModal()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')'
+                  f'{{event.preventDefault();this.click()}}"><span>{t("Verschenkt")}</span>'
+                  f'<b>{tn(int(tot["gift_n"]), "{n} Druck", "{n} Drucke")}</b>'
+                  f'<small class="calc">{t("Kosten {v}", v=fmt_num(tot["gift"], 2, "€"))} <u>{t("Aufschlüsselung")}</u></small></div>'
+                  if tot["gift_n"] else f'<div><span>{t("Verschenkt")}</span><b>–</b><small></small></div>'))
 
     facts = [(t("Druckstunden"), fmt_hours(tot["hours"]), tn(int(tot["prints"]), "{n} Druck", "{n} Drucke")),
              (t("Filament"), fmt_num(tot["grams"] / 1000, 2, "kg") if tot["grams"] >= 1000 else fmt_num(tot["grams"], 0, "g"), "")]
@@ -427,4 +465,31 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
             f'{"" if nobill else _ship.customer_card(store, cid)}'
             f'{history}'
             f'<p class="muted" style="font-size:13px;margin:12px 0 0">{t("Nach Druckstart. Preis = Endpreis oder Kosten + Kundenmarge; wurde mehr bezahlt, zählt das Gezahlte.")}</p>')
-    return layout(c["name"], "customers", body + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS + ACT_JS + "bindAct(()=>location.reload());")
+    gift_dlg = "" if nobill or not tot["gift_n"] else _gift_dialog(tot, cid)
+    return layout(c["name"], "customers", body + gift_dlg + _orders.again_dialog(store) + _bulkpay.dialog(), _orders.AGAIN_JS + _bulkpay.BULKPAY_JS + _tl.JS + ACT_JS + "bindAct(()=>location.reload());")
+
+
+def _gift_dialog(tot: dict[str, float], cid: int) -> str:
+    """Fenster „Verschenkt“: Kosten der verschenkten Drucke nach Art (wie „Kosten im Detail“ am Auftrag), Rohkosten und Link zu den Drucken."""
+    eur = lambda v: fmt_num(v, 2, "€")  # noqa: E731
+
+    def row(cls: str, name: str, sub: str, v: float) -> str:
+        return f'<div class="cdr"><i class="{cls}"></i><span>{e(name)}<small>{e(sub)}</small></span><b>{eur(v)}</b></div>'
+
+    rows = row("c-str", t("Strom"), fmt_num(tot["gift_kwh"], 2, "kWh") if tot["gift_kwh"] else t("kein Zählerstand"), tot["gift_power"])
+    rows += row("c-fil", t("Filament"), fmt_num(tot["gift_grams"], 0, "g"), tot["gift_filament"])
+    rows += row("c-dru", t("Drucker"), t("Abschreibung + Wartung"), tot["gift_printer"])
+    if tot["gift_extras"] > 0.004:
+        rows += row("c-zub", t("Zubehör"), t("Ringe, Magnete, Posten …"), tot["gift_extras"])
+    if tot["gift_work"] > 0.004:
+        rows += row("c-arb", t("Arbeit"), t("Arbeit und Design zum Stundensatz"), tot["gift_work"])
+    rows += f'<div class="cdr sum"><i></i><span>{e(t("Selbstkosten"))}</span><b>{eur(tot["gift"])}</b></div>'
+    rows += (f'<div class="cdr rkr"><i></i><span>{e(t("Rohkosten"))}<small>{e(t("nur Filament + Strom"))}</small></span>'
+             f'<b>{eur(tot["gift_raw"])}</b></div>')
+    n = int(tot["gift_n"])
+    return (f'<dialog id="giftdlg" class="odlg gdlg"><form method="dialog">'
+            f'<div class="gh"><h3>🎁 {e(t("Verschenkt"))}</h3><button class="gx" title="{e(t("Schließen"))}">✕</button></div>'
+            f'<p class="muted" style="margin:0;font-size:13px">{e(tn(n, "{n} Druck im gewählten Zeitraum", "{n} Drucke im gewählten Zeitraum"))}</p>'
+            f'<div class="calc">{rows}</div>'
+            f'<div class="gl"><a href="./?customer={cid}&amp;todo=verschenkt">{e(t("Diese Drucke ansehen →"))}</a>'
+            f'<button class="btn">{e(t("Schließen"))}</button></div></form></dialog>')
