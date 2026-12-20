@@ -212,10 +212,10 @@ def _open_badge(o: dict[str, Any], nobill: bool) -> str:
     undelivered = j.get("state") == "done" and (j.get("delivered") or 0) < (j.get("quantity") or 1)
     if not nobill and o["state"] == "paid" and undelivered and not j.get("split"):
         # Bezahlt (ggf. mit Trinkgeld) bleibt stehen, dazu nur die Übergabe-Pille
-        from .pages import _acts, _ho_menu
+        from .pages import _acts, _ho_menu, ho_icon
         label, tone, title, items = _ho_menu(j)
         return (f'<span class="tlpills">{_badge(o)}<button type="button" class="bdg st-{tone} act"{_acts(title, items)}>'
-                f'📦 {label}</button></span>')
+                f'{ho_icon(j)} {label}</button></span>')
     if not nobill and (o["state"] in ("open", "part") or (undelivered and o["state"] not in ("own", "nocharge", "none"))):
         pills = customer_badges(j)
         if pills:

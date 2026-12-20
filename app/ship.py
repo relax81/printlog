@@ -149,6 +149,36 @@ def candidates(store: Store, customer_id: int) -> list[dict[str, Any]]:
     return out
 
 
+def open_orders(store: Store, customer_id: int) -> list[dict[str, Any]]:
+    """Aufträge des Kunden, die noch nicht abgerechnet sind. Ihre Drucke haben noch keine Übergabe-Pille (Geld und
+    Übergabe laufen erst nach „Zur Abrechnung“); beim Versenden werden fertige Aufträge automatisch abgerechnet."""
+    from . import orders as _orders
+    c = store.customer(customer_id)
+    if not c or c.get("no_billing"):
+        return []
+    return [o for o in _orders.open_orders(store) if o.get("customer_id") == customer_id]
+
+
+def bill_orders(store: Store, customer_id: int, order_ids: list[int]) -> tuple[list[tuple[int, int]], list[str]]:
+    """Fertige Aufträge abrechnen (wie „Zur Abrechnung“, Überschuss in den Vorrat) und ihre Posten fürs Paket liefern."""
+    from . import orders as _orders
+    allowed = {o["id"]: o for o in open_orders(store, customer_id) if o["state"] == "done"}
+    picks: list[tuple[int, int]] = []
+    errors: list[str] = []
+    for oid in order_ids:
+        o = allowed.get(oid)
+        if not o:
+            continue
+        target, err = _orders.bill(store, oid, stock=True)
+        if err or not target:
+            errors.append(f'{o.get("title") or t("Auftrag")}: {err or t("Abrechnen hat nicht geklappt.")}')
+            continue
+        for j in candidates(store, customer_id):
+            if j["id"] == target or (j.get("kind") == "share" and j.get("share_of") == target):
+                picks.append((j["id"], 10 ** 6))
+    return picks, errors
+
+
 def prune(store: Store) -> None:
     """Pakete ohne Inhalt (alle Übergaben gelöscht, z. B. „Zurücksetzen“ an einem Druck) verschwinden."""
     with store._lock, store._conn:
@@ -291,7 +321,7 @@ CSS = """
 .shl .nm small{color:var(--muted);font-size:12px}
 .shl .pid{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted);margin-left:6px;font-weight:600}
 .shl .q{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;white-space:nowrap}.shl .q input{width:64px}
-.shl label.off .nm,.shl label.off img{opacity:.55}
+.shl label.off .nm,.shl label.off img{opacity:.55}.shl label.na{cursor:default}
 .shf{display:grid;grid-template-columns:minmax(140px,180px) minmax(0,1fr) 120px;gap:12px;margin-bottom:12px}
 .shf2{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;margin-bottom:14px}
 .shp label.lf{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
@@ -335,10 +365,10 @@ function guess(v){v=v.replace(/\s/g,'').toUpperCase();
  if(/^(JJD|JVGL)[0-9A-Z]{8,}$/.test(v)||/^(00340\d{15}|\d{12}|\d{20})$/.test(v))return'dhl';if(/^H\d{19}$/.test(v))return'hermes';return null}
 tr&&tr.addEventListener('input',()=>{if(touched)return;const g=guess(tr.value);if(g)ca.value=g});
 const rows=[...f.querySelectorAll('.shl label')];
-function upd(){let n=0;rows.forEach(l=>{const c=l.querySelector('input[type=checkbox]');l.classList.toggle('off',!c.checked);if(c.checked)n++});
+function upd(){let n=0;rows.forEach(l=>{const c=l.querySelector('input[type=checkbox]');if(c.disabled)return;l.classList.toggle('off',!c.checked);if(c.checked)n++});
  const go=f.querySelector('.go');if(go){go.disabled=!n;go.textContent=n==1?_t("📮 1 Posten versenden"):_t("📮 {n} Posten versenden").replace('{n}',n)}}
 rows.forEach(l=>l.querySelector('input[type=checkbox]').addEventListener('change',upd));
-f.querySelectorAll('.shl .q input').forEach(i=>i.addEventListener('click',ev=>ev.stopPropagation()));
+f.querySelectorAll('.shl .q input,.shl a.q').forEach(i=>i.addEventListener('click',ev=>ev.stopPropagation()));
 const nw=f.querySelector('.newpkg');
 function into(){const v=(f.querySelector('input[name=into]:checked')||{}).value||'new';if(nw)nw.hidden=v!=='new'}
 f.querySelectorAll('input[name=into]').forEach(r=>r.addEventListener('change',into));into();upd();
@@ -413,6 +443,22 @@ def page_new(store: Store, customer_id: int | None = None, job_id: int | None = 
                 f'<span class="nm"><b>{e(j.get("task_name") or t("Druck"))}{code}</b><small>{e(" · ".join(sub))}</small></span>{q}</label>')
 
     rows = "".join(row(j) for j in cands)
+    from_customer = not job_id and not into
+    for o in open_orders(store, c["id"]):
+        ok = o["state"] == "done"
+        n_items = sum(i["qty"] for i in o["items"])
+        n_done = sum(min(i["done"], i["qty"]) for i in o["items"])
+        jobs = [j for i in o["items"] for j in i["jobs"]]
+        img = next((j.get("image") for j in jobs if j.get("image")), None)
+        thumb = f'<img loading="lazy" src="images/{e(img)}" alt="">' if img else '<span class="ph"></span>'
+        sub = (t("Auftrag · fertig gedruckt, wird beim Versenden abgerechnet") if ok
+               else t("Auftrag · erst {d} von {n} Stück gedruckt", d=n_done, n=n_items))
+        code = f'<span class="pid">{e(code_label(o["code"]))}</span>' if o.get("code") else ""
+        right = (f'<span class="q">{_pcs(n_items)}</span>' if ok
+                 else f'<a class="q" href="order?id={o["id"]}">{t("Zum Auftrag →")}</a>')
+        rows += (f'<label class="{"" if ok else "off na"}"><input type="checkbox" name="order" value="{o["id"]}"'
+                 f'{" checked" if ok and from_customer else ""}{"" if ok else " disabled"}>{thumb}'
+                 f'<span class="nm"><b>📋 {e(o.get("title") or t("Auftrag"))}{code}</b><small>{e(sub)}</small></span>{right}</label>')
     if not rows:
         rows = f'<div class="r"><span></span><span class="muted">{t("Bei {name} ist nichts mehr zu übergeben.", name=c["name"])}</span></div>'
     now = datetime.now().strftime("%Y-%m-%dT%H:%M")
@@ -539,7 +585,7 @@ def page_list(store: Store, show: str | None = None) -> str:
     seg = (f'<span class="seg"><a href="shipments?show=offen" class="{"on" if show == "offen" else ""}">{t("Unterwegs")} ({c["open"]})</a>'
            f'<a href="shipments?show=zugestellt" class="{"on" if show == "zugestellt" else ""}">{t("Zugestellt")}</a>'
            f'<a href="shipments" class="{"" if show else "on"}">{t("Alle")} ({c["all"]})</a></span>')
-    tab = table(store, ships) or f'<p class="muted">{t("Noch keine Pakete. Versenden geht über die 📦-Pille eines Postens oder auf der Kundenseite.")}</p>'
+    tab = table(store, ships) or f'<p class="muted">{t("Noch keine Pakete. Versenden geht über die 🤝-Pille eines Postens oder auf der Kundenseite.")}</p>'
     body = (f'<style>{CSS}</style><div class="shp"><div class="phead"><h1>📮 {t("Pakete")}</h1><span class="sp"></span>{seg}</div>'
             f'<div class="card" style="padding:0;overflow:auto">{tab}</div>'
             f'<p class="muted" style="font-size:13px">{t("Ein Paket kann Posten aus mehreren Aufträgen enthalten. Den Zustellstatus setzt du auf der Paketseite; eine Sendungsverfolgung (z. B. aus Home Assistant) kann ihn über die Schnittstelle api/shipments nachtragen.")}</p></div>')
