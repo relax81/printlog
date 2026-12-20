@@ -2457,7 +2457,8 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         txt = (t("Alles gedruckt. Nach „Zur Abrechnung“ stehen Endpreis, Zahlung und Übergabe im Tab Abrechnung.")
                if ready else t("Sind alle Positionen gedruckt, rückt der Auftrag in „Fertig · abrechnen“. Abrechnen geht auch vorher."))
         if o.get("gift"):
-            txt += " " + t("Als Geschenk markiert: Der Auftrag wird als verschenkt abgerechnet.")
+            txt = (t("Alles gedruckt. Als Geschenk ist nichts zu kassieren: „Abschließen“ fasst die Platten zu einem Eintrag zusammen, danach kannst du übergeben oder versenden.")
+                   if ready else t("Als Geschenk ist nichts zu kassieren. Sind alle Positionen gedruckt, fasst „Abschließen“ die Platten zu einem Eintrag zusammen."))
         elif o.get("agreed_price") is not None:
             txt += " " + t("Der vereinbarte Preis {p} wird Endpreis.", p=fmt_num(o["agreed_price"], 2, "€"))
         n_extra = surplus(o)
@@ -2467,7 +2468,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         fin = (f'<div class="ofin{" ok" if ready else ""}"><span class="ic">🧾</span><div>{e(txt)}</div><span class="sp"></span>'
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="close"><button class="btn">{e(t("Ohne Abrechnung erledigt"))}</button></form>'
                f'<form method="post" action="{act}" class="obill"><input type="hidden" name="do" value="bill">{extra}'
-               f'<button class="btn{" primary" if ready else ""}">💶 {e(t("Zur Abrechnung"))}</button></form></div>')
+               f'<button class="btn{" primary" if ready else ""}">{e(t("🎁 Abschließen") if o.get("gift") else "💶 " + t("Zur Abrechnung"))}</button></form></div>')
     note = note_box(o, act)
     fin = f'<div id="fin">{fin}</div>'
     # Tab Abrechnung: nach „Zur Abrechnung“ dieselben Bausteine wie auf der Projekt-/Druckseite (Endpreis, Zahlung,
