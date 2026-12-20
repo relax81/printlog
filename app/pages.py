@@ -7,7 +7,7 @@ import os
 import re
 import time
 from datetime import datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from typing import Any
 
 from . import energy as _energy
@@ -271,14 +271,41 @@ def _customer_price(job: dict[str, Any]) -> str:
             f'{t("Kunde")} +{fmt_input(pct)} %: <b>{fmt_num(price, 2, "€")}</b></div>')
 
 
+_LINK_SITES = (("makerworld.", "MakerWorld"), ("printables.", "Printables"), ("thingiverse.", "Thingiverse"),
+               ("cults3d.", "Cults3D"), ("thangs.", "Thangs"))
+
+
+def link_site(url: str | None) -> str:
+    """Name der Seite hinter einem Modell-Link (MakerWorld, Printables …), sonst der Hostname."""
+    if not url or not url.startswith(("http://", "https://")):
+        return ""
+    host = urlsplit(url).hostname or ""
+    for key, name in _LINK_SITES:
+        if key in host:
+            return name
+    return host.removeprefix("www.")
+
+
+def link_chip(job: dict[str, Any]) -> str:
+    """Pille im Kopf der Druckseite: öffnet den Modell-Link (MakerWorld …) in einem neuen Tab."""
+    url = job.get("project_url")
+    site = link_site(url)
+    if not site:
+        return ""
+    tip = t("Auf {site} öffnen", site=site) + (f': {job["project_title"]}' if job.get("project_title") else "")
+    return (f'<a class="bdg mwb" href="{e(url)}" target="_blank" rel="noopener" title="{e(tip)}">'
+            f'🌐 {e(site)} <span aria-hidden="true">↗</span></a>')
+
+
 def _project(job: dict[str, Any]) -> str:
     url, title = job.get("project_url"), job.get("project_title")
     if not url and not title:
         return ""
-    label = e(title or t("Auftrag"))
-    if url and url.startswith(("http://", "https://")):
-        return f'<div class="note">🔗 <a href="{e(url)}" target="_blank" rel="noopener">{label}</a></div>'
-    return f'<div class="note">🔗 {label}</div>'
+    site = link_site(url)
+    if site:
+        label = e(title or t("Modell auf {site}", site=site))
+        return f'<div class="note">🌐 <a href="{e(url)}" target="_blank" rel="noopener">{label} ↗</a></div>'
+    return f'<div class="note">🔗 {e(title)}</div>'
 
 
 def local_link(path: str) -> str:
@@ -318,6 +345,7 @@ BDG_CSS = """
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
 .bdg:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
+a.bdg.mwb{color:#5aa9ff;border-color:color-mix(in srgb,#5aa9ff 50%,var(--line));background:color-mix(in srgb,#5aa9ff 10%,transparent)}
 /* Was noch fehlt (nicht bezahlt, nicht übergeben, Auftrag offen) soll auffallen: kräftiger gefüllt */
 .bdg.st-warn{background:color-mix(in srgb,var(--warn) 22%,transparent);border-color:color-mix(in srgb,var(--warn) 65%,transparent)}
 """
@@ -1791,7 +1819,9 @@ def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float
         tags.append(f'<span class="tnote">↻ {t("Nachdruck")}</span>')
     url, title = j.get("project_url"), j.get("project_title")
     if url and url.startswith(("http://", "https://")):
-        tags.append(f'<a class="tag" href="{e(url)}" target="_blank" rel="noopener">🔗 {e(title or t("Auftrag"))}</a>')
+        site = link_site(url)
+        tags.append(f'<a class="tag" href="{e(url)}" target="_blank" rel="noopener" title="{e(t("Auf {site} öffnen", site=site))}">'
+                    f'🌐 {e(title or site)} ↗</a>')
     elif title:
         tags.append(f'<span class="tag">🔗 {e(title)}</span>')
     if j.get("local_path"):
@@ -2627,6 +2657,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
                    f'title="{e(t("PL-Nummer: tippe sie in die Suche, um den Druck wiederzufinden. Klick kopiert."))}">'
                    f'# {e(code_label(job["code"]))}</button>')
     badges += _models.chip(store, job)
+    badges += link_chip(job)
     badges += _orders.job_chip(store, job)
     if not parent and job.get("kind") != "share":
         badges += _storage.loc_chip(job)
@@ -2755,7 +2786,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         facts += f'<div><span>{t("Druckplatte")}</span><b>{e(beds.fact(job))}</b></div>'
     side = ""
     if job.get("project_url") or job.get("project_title"):
-        side += f'<h3 style="margin-top:16px">{t("Auftrag")}</h3>{_project(job)}'
+        side += f'<h3 style="margin-top:16px">{e(link_site(job.get("project_url")) or t("Modell-Link"))}</h3>{_project(job)}'
     if job.get("local_path"):
         side += f'<h3 style="margin-top:16px">{t("Ordner")}</h3>{_local_path(job)}'
     # Notiz direkt in der Übersicht ändern (wie im Fehldruck-Kasten), nicht nur im Tab Bearbeiten

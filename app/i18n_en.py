@@ -383,6 +383,8 @@ EN: dict[str, str] = {
     'ID': 'ID',
     'PL-Nummer': 'PL number',
     'Auftrag': 'Job',
+    'Auf {site} öffnen': 'Open on {site}',
+    'Modell auf {site}': 'Model on {site}',
     'Dauer h': 'Duration h',
     'Fortschritt %': 'Progress %',
     'Filament g': 'Filament g',
