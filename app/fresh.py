@@ -231,9 +231,31 @@ def _reprint_field(store: Store, job: dict[str, Any]) -> str:
     else:
         opts = rb("yes", e(t("Ja, ist der Nachdruck")), True)
     opts += rb("no", e(t("Kein Nachdruck")), False)
-    body = (f'<b>{e(head)}</b><a class="ach m" href="job?id={f["id"]}">⚠ {e(state)}</a>'
+    body = (_orig_tile(store, f, state, bad) + f'<b>{e(head)}</b>'
             f'<div class="ngr">{opts}</div>')
     return _field("🔁 " + t("Nachdruck?"), body, True, True)
+
+
+def _orig_tile(store: Store, f: dict[str, Any], state: str, bad: list[str]) -> str:
+    """Kachel des Fehldrucks in „Nachdruck?“: Bild, Name, wann/welcher Drucker/Gramm/Kunde und was schiefging –
+    damit man ohne die Druck-ID nachzuschlagen sieht, wofür das der Nachdruck wäre. Öffnet in neuem Tab."""
+    from . import models as mdl
+    from .defects import defect_label
+    from .ui import printer_names
+
+    title, sub = mdl.hint_names(store, f)
+    dur = ((f.get("end_ts") or 0) - (f.get("start_ts") or 0)) / 3600
+    meta = " · ".join(x for x in (
+        fmt_date(f.get("start_ts"), "dm_hm"), printer_names(store).get(f.get("printer") or "", f.get("printer_name") or ""),
+        fmt_hours(dur) if dur > 0 else "", fmt_num(_grams(f), 0, "g") if _grams(f) else "",
+        code_label(f.get("code")), f.get("customer_name") or "") if x)
+    cause = defect_label(f) if not bad else ""
+    pill = "⚠ " + (t("{p} misslungen", p=", ".join(bad)) if bad else state) + (f" · {cause}" if cause else "")
+    img = f'<img src="images/{e(f["image"])}" alt="" loading="lazy">' if f.get("image") else '<span class="ph"></span>'
+    nm = f'<b>{e(title)}</b>' + (f'<small>📄 {e(f.get("task_name") or "")}</small>' if sub else "")
+    return (f'<a class="ngo" href="job?id={f["id"]}" target="_blank" rel="noopener" title="{e(t("Original in neuem Tab öffnen"))}">'
+            f'{img}<span class="nm"><small class="lb">{e(t("Original"))}</small>{nm}<small>{e(meta)}</small>'
+            f'<span class="ach m">{e(pill)}</span></span><span class="go" aria-hidden="true">↗</span></a>')
 
 
 def _parts_field(store: Store, job: dict[str, Any]) -> str:
@@ -589,6 +611,11 @@ CSS = """
 .ngf .why{flex-basis:100%;font-size:12.5px;color:var(--muted);line-height:1.4}
 .ngf .chg{font-size:13px;margin-left:auto}
 .ngp{display:flex;gap:6px;align-items:center}
+.ngo{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:2px 0 10px;color:inherit;text-decoration:none;background:var(--card)}
+.ngo:hover{border-color:var(--accent)}.ngo img,.ngo .ph{width:64px;height:64px;object-fit:contain;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,var(--bg));flex:none}
+.ngo .nm{min-width:0;flex:1}.ngo .nm b{display:block;font-size:14.5px;overflow-wrap:anywhere}.ngo .nm small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:2px}
+.ngo .nm small.lb{text-transform:uppercase;letter-spacing:.05em;font-weight:700;font-size:10.5px;margin:0 0 1px}.ngo .ach{display:inline-block;margin-top:5px}
+.ngo .go{color:var(--muted);font-size:16px;align-self:flex-start}
 .ngf.wide{grid-column:1/-1}.ngf.bad{border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 6%,transparent)}
 .ngf.bad>small{color:var(--bad)}.ngr{display:flex;gap:14px;flex-wrap:wrap;align-items:center;flex-basis:100%}
 .ngr label{display:inline-flex;gap:5px;align-items:center}
