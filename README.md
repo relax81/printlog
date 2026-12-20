@@ -38,7 +38,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   from the Home Assistant history; multi-colour prints without grams per tray are estimated from the spool levels.
 - **Find anything again** – live search (name, material, customer, notes, links, PL number), filter chips, and the views
   *Table*, *Gallery*, *Calendar*, *Open* and *Payments*.
-- **Your own details** – photos from the phone camera (or pasted with Ctrl+V on a computer), notes, MakerWorld / Printables links, a local folder link, a short
+- **Your own details** – photos from the phone camera (or pasted with Ctrl+V on a computer), notes, MakerWorld / Printables links (also as a pill at the top of the print page), a local folder link, a short
   PL number per print (`PL-7K3Q`). Your own photo becomes the main image instead of the slicer view (for a set of several
   models it stays with the order, the parts keep their slicer view). Wrong filament or 0 g reported? Correct it under *Edit*.
 - **Models** – prints of the same design are grouped automatically (name, cover image, print file, plate, weight);
@@ -328,7 +328,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   es die Mengen aus den Spulenständen.
 - **Alles wiederfinden** – Live-Suche (Name, Material, Kunde, Notizen, Links, PL-Nummer), Filter als Chips und die
   Ansichten *Tabelle*, *Galerie*, *Kalender*, *Offen* und *Zahlungen*.
-- **Eigene Angaben** – Fotos von der Handykamera (am PC auch per Strg+V eingefügt), Notizen, MakerWorld-/Printables-Links, ein lokaler Ordner-Link und eine
+- **Eigene Angaben** – Fotos von der Handykamera (am PC auch per Strg+V eingefügt), Notizen, MakerWorld-/Printables-Links (auch als Pille oben auf der Druckseite), ein lokaler Ordner-Link und eine
   kurze PL-Nummer pro Druck (`PL-7K3Q`). Ein eigenes Foto wird zum Hauptbild statt der Slicer-Ansicht (bei einem Set aus
   mehreren Modellen am Auftrag, die Teile behalten ihre Slicer-Ansicht). Falsches Filament oder 0 g gemeldet? Unter *Bearbeiten* korrigieren.
 - **Modelle** – Drucke desselben Designs werden automatisch zusammengefasst (Name, Vorschaubild, Druckdatei, Platte,
