@@ -2559,6 +2559,8 @@ EN: dict[str, str] = {
     'Das Gewicht passt nicht zu „{p}“ (geschätzt ~{g}). Welche Platte ist es?': 'The weight does not match “{p}” (estimated ~{g}). Which plate is it?',
     'Laut Drucker Platte {n}, am Gewicht erkannt': 'Printer said plate {n}, recognised by weight',
     '„{job}“: laut Drucker Platte {a}, das Gewicht passt zu Platte {b} – dort gezählt.': '“{job}”: printer said plate {a}, the weight matches plate {b} – counted there.',
+    'Original': 'Original',
+    'Original in neuem Tab öffnen': 'Open the original in a new tab',
     'Geschenk?': 'Gift?',
     'Als Geschenk markieren: kein Preis, zählt nirgends als offen': 'Mark as a gift: no price, never counts as open',
     'Als Geschenk markieren? Der vereinbarte Preis {p} wird entfernt.': 'Mark as a gift? The agreed price {p} will be removed.',

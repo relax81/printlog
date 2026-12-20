@@ -49,6 +49,10 @@ def test_nachdruck_in_der_karte_nicht_doppelt() -> None:
     # Nachdruck-Frage steht in der Karte, nicht noch einmal unter „Weitere Fragen“; Glocke zählt den Druck einmal
     html = fresh.card(store, store.get(rp))
     assert 'name="reprint"' in html and "Ist das der Nachdruck von" in html and "voll berechnen" in html
+    # Original als Kachel: Link auf den Fehldruck (neuer Tab), Name, Kunde, Abbruch-Stand
+    assert f'class="ngo" href="job?id={fail}" target="_blank"' in html
+    tile = html.split('class="ngo"', 1)[1].split("</a>", 1)[0]
+    assert "Drache" in tile and "Anna" in tile and "40 %" in tile
     assert dh.count(store) == 1  # nur „Ursache fehlt“ des Fehldrucks
     page = mdl.page_hints(store)
     assert "Zu erledigen" in page and page.count(f'id="rp{rp}"') == 0 and 'name="reprint"' in page

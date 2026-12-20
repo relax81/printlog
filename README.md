@@ -46,7 +46,8 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Failed prints** – cause, what the customer pays (nothing / a share / full), reprint link, and partial failures when
   only one part of a plate went wrong.
 - **To do** (🔔) – one page with a *Just printed* card per new print (model, order, customer, quantity, labour and
-  location pre-filled, one tap to apply) and the open questions (reprint? which order? cause missing?).
+  location pre-filled, one tap to apply) and the open questions (reprint? – with the original
+  failed print shown as a tile –, which order? cause missing?).
 
 **Orders and planning**
 
@@ -329,8 +330,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Fehldrucke** – Ursache, was der Kunde zahlt (nichts / anteilig / voll), Nachdruck verknüpfen, und Teil-Fehldrucke,
   wenn nur ein Teil auf der Platte misslungen ist.
 - **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck (Modell, Auftrag, Kunde, Stückzahl,
-  Arbeit und Lagerort vorausgefüllt, ein Tipp übernimmt alles) und den offenen Fragen (Nachdruck? Welcher Auftrag?
-  Ursache fehlt?).
+  Arbeit und Lagerort vorausgefüllt, ein Tipp übernimmt alles) und den offenen Fragen (Nachdruck? – mit dem
+  ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?).
 
 **Aufträge und Planung**
 
