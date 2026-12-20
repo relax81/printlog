@@ -784,6 +784,34 @@ def _ideas(store: Store, image_dir: Path, cust_ids: list[int], now: float, L: An
             _id.update(store, iid, state="order")
 
 
+def _demo_parcels(store: Store, now: float) -> None:
+    """Einige Übergaben der letzten Wochen gingen als Paket raus (mehrere Drucke in einem Paket). Ändert nur die Art der
+    Übergabe, nicht Stückzahlen oder Zeitpunkte der übrigen Daten."""
+    from . import ship
+    rows = store._conn.execute(
+        "SELECT h.id, h.ts, j.customer_id FROM handovers h JOIN jobs j ON j.id = h.job_id WHERE h.ts > ? ORDER BY h.ts",
+        (now - 30 * 86400,)).fetchall()
+    by: dict[int, list[Any]] = {}
+    for r in rows:
+        by.setdefault(r["customer_id"], []).append(r)
+    plans = [("dhl", "00340434161094042557", "delivered", 3), ("hermes", "H1001990012345678901", "sent", 2),
+             ("post", "RR123456785DE", "delivered", 2)]
+    for (carrier, nr, status, n), (cid, hs) in zip(plans, sorted(by.items(), key=lambda kv: -len(kv[1]))):
+        hs = hs[-n:]
+        if len(hs) < 2:
+            continue
+        ts = max(h["ts"] for h in hs)
+        name = (store.customer(cid) or {}).get("name") or ""
+        addr = f"{name}\nMusterstraße {len(hs) * 7}\n12345 Musterstadt"
+        store.set_customer_details(cid, addr, "0151 2345678" if carrier == "dhl" else None, None)
+        sid = ship.create(store, cid, carrier, nr, 4.99 if carrier != "post" else 2.75, ts, None, addr)
+        with store._lock, store._conn:
+            store._conn.execute(f"UPDATE handovers SET ts = ?, shipment_id = ?, note = NULL WHERE id IN ({', '.join('?' for _ in hs)})",
+                                [ts, sid, *[h["id"] for h in hs]])
+        if status == "delivered":
+            ship.set_status(store, sid, "delivered", None, min(now - 600, ts + 2 * 86400))
+
+
 def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> int:
     """Löscht die Demo-Datenbank und legt neue Beispieldaten an. Gibt die Zahl der Drucke zurück."""
     en = lang == "en"
@@ -1040,6 +1068,8 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
                 store.add_payment(j["id"], round(due - half, 2), when(3, 10), L(rnd.choice(PAY_NOTES)))
             else:
                 store.add_payment(j["id"], round(due, 2), when(0.2, 6), L(rnd.choice(PAY_NOTES)))
+
+    _demo_parcels(store, now)
 
     for j in tags + others[::9][:8]:
         zk.on_delivered(store, j["id"])

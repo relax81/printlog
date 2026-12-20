@@ -932,7 +932,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
     views = (view_link("table", I_TABLE, t("Tabelle")) + view_link("gallery", I_GRID, t("Galerie")) +
              f'<a href="calendar" title="{e(t("Kalender"))}">{I_MONTH}<span class="t">{e(t("Kalender"))}</span></a>' +
              view_link("todo", I_TODO, t("Offen"), f'<span class="cnt" id="opencount" title="{e(t("Offene Posten: Geld oder Übergabe fehlt"))}"{"" if n_open else " hidden"}>{n_open}</span>') +
-             view_link("pay", _payhist.I_PAY, t("Zahlungen")) +
+             view_link("pay", _payhist.I_PAY, t("Zahlungen")) + _ship_view(store) +
              # Der Vorrat wohnt im Lager (Tab „Drucke & Vorrat“), hier nur ein Link dorthin
              f'<a href="storage?tab=drucke&amp;f=free" title="{e(t("Vorrat im Lager ansehen"))}">{I_BOX}<span class="t">{e(t("Vorrat"))} ↗</span></a>')
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
@@ -1234,6 +1234,8 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
         tags += _bulkpay.credit_tag(store, cid)
         if m > 0.005:
             tags += _bulkpay.open_button(cid, "btn bpay")
+        if p:
+            tags += _ship.ship_button(cid, "btn bpay")
         out.append(f'<section class="og"><header><a class="nm" href="./?customer={cid}" title="{e(t("Alle Drucke von {name}", name=name))}">'
                    f'<span class="av" style="background:var(--s{i % 8 + 1})">{e(name[:1].upper())}</span>{e(name)}</a>'
                    f'<span class="muted" style="font-size:13px">{tn(len(items), "{n} Druck", "{n} Drucke") if items else ""}</span><span class="sum">{tags}</span></header>'
@@ -1470,19 +1472,31 @@ def _ho_menu(j: dict[str, Any]) -> tuple[str, str, str, list[Any]]:
     url = f"api/jobs/{jid}/handover"
     label, tone = (((t("übergeben {d}", d=fmt_date(j["handed_ts"], "dm")) if j.get("handed_ts") else t("übergeben")), "ok") if d >= n else
                    (t("{d}/{n} übergeben", d=d, n=n), "run") if d else (t("nicht übergeben"), "warn"))
+    pkg = _ship.parse(j) if d else None
+    if pkg and d >= n:
+        label, tone, _x = _ship.badge_info(j) or (label, tone, "")
     items: list[Any] = []
     if d < n:
         items.append((t("Alles übergeben ({k} Stück)", k=n - d) if n > 1 else t("Übergeben"), url, {"qty": "rest"}))
         if n - d > 1:
             items.append((t("1 Stück übergeben"), url, {"qty": "1"}))
             items.append((t("Andere Anzahl …"), f"job?id={jid}#ab", None))
+        items.append((t("📮 Als Paket versenden …"), f"ship?job={jid}", None))
+    if pkg:
+        items.append((t("📮 Paket ansehen"), f"shipment?id={pkg['id']}", None))
+        if pkg["status"] != "delivered":
+            items.append((t("✓ Zugestellt"), f"api/shipments/{pkg['id']}/status", {"status": "delivered"}))
     if d:
         items.append((t("Zurücksetzen (nicht übergeben)"), url, {"reset": "1"}))
     title = t("{d} von {n} Stück übergeben", d=d, n=n)
     if d and j.get("handed_ts"):
         title = (t("Übergeben am {d}", d=fmt_date(j["handed_ts"], "ts")) if d >= n
                  else title + " · " + t("zuletzt am {d}", d=fmt_date(j["handed_ts"], "ts")))
-    if d:
+    if pkg:
+        info = _ship.badge_info(j)
+        title = (t("Versendet am {d}", d=fmt_date(j["handed_ts"], "ts")) if d >= n and j.get("handed_ts") else title) + \
+            (" · " + info[2] if info and info[2] else "")
+    if d and not pkg:
         items.append((t("Datum ändern …"), f"job?id={jid}#ab", None))
     return label, tone, title, items
 
@@ -1534,7 +1548,8 @@ def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
         out += f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>💶 {label}</button>'
     if j.get("state") == "done":
         label, tone, title, items = _ho_menu(j)
-        out += f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>📦 {label}</button>'
+        icon = "📮" if (j.get("delivered") or 0) and _ship.parse(j) else "📦"
+        out += f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>{icon} {label}</button>'
     return out
 
 
@@ -2189,8 +2204,13 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
 
     pay_rows = "".join(entry(p["ts"], fmt_num(p["amount"], 2, "€"), p["note"], f'api/payments/{p["id"]}/delete', t("Zahlung löschen"))
                        for p in payments)
-    ho_rows = "".join(entry(h["ts"], _pcs(h["qty"]), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"),
-                            f'api/handovers/{h["id"]}/edit') for h in handovers)
+    def ho_what(h: dict[str, Any]) -> str:
+        if not h.get("shipment_id"):
+            return _pcs(h["qty"])
+        return f'{_pcs(h["qty"])} · <a href="shipment?id={h["shipment_id"]}" title="{e(t("Paket ansehen"))}">📮 {t("versendet")}</a>'
+
+    ho_rows = "".join(entry(h["ts"], ho_what(h), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"),
+                            "" if h.get("shipment_id") else f'api/handovers/{h["id"]}/edit') for h in handovers)
     price_form = (f'<form class="hof" method="post" action="{u_ab}">'
                   f'<label class="lf fp">{t("Endpreis €")}<input name="final_price" inputmode="decimal" value="{fmt_input(job.get("final_price"))}" '
                   f'placeholder="{fmt_input(round(suggest, 2)) if suggest is not None else ""}"></label>'
@@ -2213,7 +2233,8 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                    f'<label class="lf dtt">{t("Übergeben am")}<input name="date" type="datetime-local" '
                    f'value="{datetime.now().strftime("%Y-%m-%dT%H:%M")}"></label>'
                    f'<label class="lf nt">{t("Notiz")}<input name="note" placeholder="{e(t("optional"))}"></label>'
-                   f'<button class="btn primary">{t("Übergabe eintragen")}</button></form>')
+                   f'<button class="btn primary">{t("Übergabe eintragen")}</button>'
+                   f'<a class="btn" href="ship?job={jid}">📮 {t("Als Paket versenden …")}</a></form>')
     pay_state = (t("bezahlt") if due is not None and rest < 0.005 else
                  t("{paid} bezahlt, {rest} offen", paid=fmt_num(paid, 2, '€'), rest=fmt_num(rest, 2, '€')) if due is not None
                  else t("Preis fehlt noch"))
@@ -3171,7 +3192,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
     customers = [c for c in all_customers if not show or (show == "offen" and (c["open_n"] or c["undelivered_n"]))
                  or (show == "verschenkt" and c["id"] in gifts)]
     def row(c: dict[str, Any]) -> str:
-        sub = " · ".join(e(x) for x in (c["contact"], c["note"]) if x)
+        sub = " · ".join(e(x) for x in (c["contact"], c.get("phone"), c.get("email"), c["note"]) if x)
         mg = c.get("margin_pct")
         mtag = (f' <span class="otag none calc" title="{e(t("Marge %"))}">+{fmt_input(mg)} %</span>' if mg else "")
         if c.get("no_billing"):
@@ -3219,7 +3240,7 @@ button.otag{{font:inherit;font-weight:600;font-size:13px;cursor:pointer}}
 .otag.none{{color:var(--muted)}}.otag.own{{border:1px dashed var(--line);background:transparent}}.otag.warn{{color:var(--warn)}}.otag.run{{color:var(--run)}}.otag.ok{{color:var(--ok)}}.otag.gift{{color:#b07cf0}}
 .gper{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;max-width:100%}}.gper select,.gper input{{width:auto}}.gper .otag{{white-space:normal;flex-wrap:wrap;max-width:100%}}td .otag{{margin:2px 0 2px 4px}}{CUSTOMERS_CSS}</style>
 {banner}<div class="phead chead"><h1>{t("Kunden")}</h1><span class="sp"></span>
-<button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
+{_ship_link(store)}<button type="button" class="btn primary" id="newc" aria-expanded="{"true" if not all_customers else "false"}">+ {t("Neuer Kunde")}</button></div>
 <div class="cnew box"{"" if not all_customers else " hidden"}><h3>{t("Neuer Kunde")}</h3>{_customer_form(None, wdef)}</div>
 {summary}
 <div class="wrap"><table class="stack ctab"><thead><tr><th>{t("Name · Kontakt · Notiz")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Offen")}</th><th class="n">{t("Bezahlt")}</th><th class="n">{t("Verschenkt")}</th>
@@ -3239,6 +3260,9 @@ CUSTOMERS_CSS = """
 .box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
 .cform{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.6fr) 110px;gap:10px 12px;align-items:end;margin:0}
 .cform .lf.m input{text-align:right}
+.cform .cdet{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);gap:10px 12px;align-items:start}
+.cform .cdet textarea{width:100%;box-sizing:border-box;font:inherit;resize:vertical}
+@media (max-width:760px){.cform .cdet{grid-template-columns:1fr}}
 .cform .cbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cform .cbar .sp{flex:1}
 .nob{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;font-weight:600;cursor:pointer}
 .ctab td{vertical-align:middle}.ctab .cname{color:var(--fg);text-decoration:none}.ctab .cname:hover b{color:var(--accent);text-decoration:underline}.ctab td.wide{white-space:normal}@media (min-width:701px){.ctab td.wide{min-width:150px}}.ctab .cn b{font-size:15px}.ctab .cn small{display:block;color:var(--muted);font-size:13px;
@@ -3296,12 +3320,35 @@ def _customer_form(c: dict[str, Any] | None, wdef: bool = True) -> str:
             f'<input name="margin_pct" inputmode="decimal" value="{fmt_input(c.get("margin_pct"))}"{opt_ph}></label>'
             f'<label class="lf m calc" title="{e(t("Marge auch auf Arbeitszeit und Design"))}">{t("Marge auf Arbeit")}'
             f'<select name="work_margin">{opt("", t("Standard (ja)") if wdef else t("Standard (nein)"), wm)}{opt("1", t("ja"), wm)}{opt("0", t("nein"), wm)}</select></label>'
+            f'<div class="cdet"><label class="lf">{t("Telefon")}<input name="phone" type="tel" value="{e(c.get("phone") or "")}"{opt_ph}></label>'
+            f'<label class="lf">{t("E-Mail")}<input name="email" type="email" value="{e(c.get("email") or "")}"{opt_ph}></label>'
+            f'<label class="lf ad">{t("Adresse (für den Versand)")}<textarea name="address" rows="3" '
+            f'placeholder="{e(t("Name, Straße, PLZ Ort"))}">{e(c.get("address") or "")}</textarea></label></div>'
             f'<div class="cbar">{_nobill_box(c.get("no_billing"))}<span class="sp"></span>{btns}</div></form>')
 
 
 def _nobill_box(on: Any) -> str:
     return (f'<label class="nob" title="{e(t("Kosten zählen weiter, aber nie offen, unbezahlt oder nicht übergeben"))}">'
             f'<input type="checkbox" name="no_billing" value="1"{" checked" if on else ""}>{t("Keine Abrechnung")}</label>')
+
+
+def _ship_view(store: Store) -> str:
+    """„📮 Pakete“ in der Ansichtsleiste der Druckliste (eigene Seite), mit Zahl der Pakete unterwegs."""
+    c = _ship.counts(store)
+    if not c["all"]:
+        return ""
+    cnt = f'<span class="cnt" title="{e(t("Pakete unterwegs"))}">{c["open"]}</span>' if c["open"] else ""
+    return (f'<a href="shipments{"?show=offen" if c["open"] else ""}" title="{e(t("Pakete"))}"><span aria-hidden="true">📮</span>'
+            f'<span class="t">{e(t("Pakete"))}</span>{cnt}</a>')
+
+
+def _ship_link(store: Store) -> str:
+    """Kopf der Kundenliste: „📮 Pakete“ (mit Zahl der noch nicht zugestellten), sobald es Pakete gibt."""
+    c = _ship.counts(store)
+    if not c["all"]:
+        return ""
+    n = f' <b class="cnt">{c["open"]}</b>' if c["open"] else ""
+    return f'<a class="btn" href="shipments{"?show=offen" if c["open"] else ""}">📮 {t("Pakete")}{n}</a>'
 
 
 def _open_tags(c: dict[str, Any]) -> str:
@@ -4084,4 +4131,5 @@ from . import defhints as _defhints  # noqa: E402
 from . import storage as _storage  # noqa: E402
 from . import orders as _orders  # noqa: E402
 from . import bulkpay as _bulkpay  # noqa: E402
+from . import ship as _ship  # noqa: E402
 from . import payhist as _payhist  # noqa: E402

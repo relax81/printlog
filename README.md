@@ -86,6 +86,10 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   figures and a history of prints and payments.
 - **Open items and payments** – what is still to be paid or handed over, per customer; *Payment for all* splits one amount
   over several items (rest open, tip, credit or discount); a payment history with receipts.
+- **Shipping** – send items as a parcel instead of handing them over: several items (also from different orders) in one
+  parcel, delivery address, phone and email per customer, carrier and tracking number with a link to the tracking page,
+  delivery status (overview under *Prints → Parcels*), and a small API so a tracking
+  integration (e.g. in Home Assistant) can update it.
 - **Split** – share the pieces of one print between customers, an order and your stock.
 - **Sharing** – receipt image for the customer, internal receipt with calculation and QR code, a small label, and a PDF
   report for a print, an order or a model.
@@ -372,6 +376,10 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   mit Kennzahlen und einem Verlauf aus Drucken und Zahlungen.
 - **Offene Posten und Zahlungen** – was noch zu bezahlen oder zu übergeben ist, pro Kunde; *Zahlung für alle* verteilt
   einen Betrag auf mehrere Posten (Rest offen, Trinkgeld, Guthaben oder Rabatt); eine Zahlungshistorie mit Bons.
+- **Versand** – Posten als Paket verschicken statt übergeben: mehrere Posten (auch aus verschiedenen Aufträgen) in einem
+  Paket, Lieferadresse, Telefon und E-Mail pro Kunde, Versender und Sendungsnummer mit Link zur Sendungsverfolgung,
+  Zustellstatus (Übersicht unter *Drucke → Pakete*) und eine kleine Schnittstelle, über
+  die eine Paketverfolgung (z. B. in Home Assistant) den Status nachträgt.
 - **Aufteilen** – die Stück eines Drucks auf Kunden, einen Auftrag und den Vorrat verteilen.
 - **Teilen** – Bon-Bild für Kunden, interner Bon mit Kalkulation und QR-Code, ein kleines Etikett und ein PDF-Bericht
   für Druck, Auftrag oder Modell.

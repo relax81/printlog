@@ -42,6 +42,7 @@ from . import qr as _qr
 from . import gallery as _gallery
 from . import report as _report
 from . import storage as lg
+from . import ship as _ship
 from .costing import compute, guess_type, parse_materials, recompute_all
 from .db import Store, code_label
 from .defects import DEFECTS, partial
@@ -448,7 +449,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not name:
             raise web.HTTPSeeOther("customers")
         cid = str(form.get("id") or "")
-        store.save_customer(
+        saved_id = store.save_customer(
             int(cid) if cid.isdigit() else None,
             name,
             str(form.get("contact") or "").strip() or None,
@@ -457,6 +458,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             str(form.get("no_billing") or "") == "1",
             {"1": 1, "0": 0}.get(str(form.get("work_margin") or "")),
         )
+        if "address" in form or "phone" in form or "email" in form:
+            store.set_customer_details(saved_id, str(form.get("address") or "").replace("\r\n", "\n"),
+                                       str(form.get("phone") or ""), str(form.get("email") or ""))
+        back = str(form.get("back") or "")
+        if re.fullmatch(r"(customer\?id=\d+|ship\?(customer|job|into)=\d+)", back):
+            raise web.HTTPSeeOther(back + ("&" if "?" in back else "?") + "saved=1")
         raise web.HTTPSeeOther("customers?saved=1")
 
     @routes.post("/customers/{cid:\\d+}/delete")
@@ -2080,6 +2087,108 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def api_handover_delete(request: web.Request) -> web.Response:
         job_id = store.delete_handover(int(request.match_info["hid"]))
         raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab" if job_id else "../../../"))
+
+    # ---- Versand (Pakete mit Sendungsnummer, app/ship.py) --------------------
+
+    def _int(v: Any) -> int | None:
+        v = str(v or "").strip()
+        return int(v) if v.isdigit() else None
+
+    @routes.get("/ship")
+    async def ship_new(request: web.Request) -> web.Response:
+        q = request.query
+        html = _ship.page_new(store, _int(q.get("customer")), _int(q.get("job")), _int(q.get("into")), q.get("error"))
+        if html is None:
+            raise web.HTTPSeeOther("shipments")
+        return _html(html)
+
+    @routes.get("/shipments")
+    async def ship_list(request: web.Request) -> web.Response:
+        return _html(_ship.page_list(store, request.query.get("show")))
+
+    @routes.get("/shipment")
+    async def ship_one(request: web.Request) -> web.Response:
+        sid = _int(request.query.get("id"))
+        html = _ship.page_one(store, sid, request.query.get("saved")) if sid else None
+        if html is None:
+            raise web.HTTPSeeOther("shipments")
+        return _html(html)
+
+    @routes.get("/api/shipments")
+    async def api_ship_list(request: web.Request) -> web.Response:
+        """Pakete als JSON (für eine Sendungsverfolgung von außen, z. B. HA): ?show=offen|zugestellt."""
+        return web.json_response([_ship.as_json(s) for s in _ship.listing(store, request.query.get("show")) if s["n_items"]])
+
+    @routes.post("/api/shipments")
+    async def api_ship_create(request: web.Request) -> web.Response:
+        form = await request.post()
+        cid = _int(form.get("customer"))
+        picks = _ship.parse_picks(form)
+        if not cid or not picks:
+            raise web.HTTPSeeOther(f"../ship?customer={cid or ''}&error={quote(t('Bitte mindestens einen Posten ankreuzen.'))}")
+        into = _int(form.get("into"))
+        target = _ship.get(store, into) if into else None
+        if target and target.get("customer_id") == cid:
+            sid = target["id"]
+        else:
+            sid = _ship.create(store, cid, str(form.get("carrier") or ""), str(form.get("tracking") or ""),
+                               _ship.parse_cost(form.get("cost")), _day_ts(str(form.get("when") or "")),
+                               str(form.get("note") or "").strip() or None, str(form.get("address") or ""),
+                               str(form.get("remember") or "") == "1")
+        added = _ship.add_items(store, sid, picks)
+        if not added and not target:
+            _ship.dissolve(store, sid)
+            raise web.HTTPSeeOther(f"../ship?customer={cid}&error={quote(t('Nichts davon ist noch offen.'))}")
+        for jid, _ in picks:
+            zk.on_delivered(store, jid)
+        raise web.HTTPSeeOther(f"../shipment?id={sid}&saved=1")
+
+    @routes.post("/api/shipments/{sid:\\d+}/edit")
+    async def api_ship_edit(request: web.Request) -> web.Response:
+        sid = int(request.match_info["sid"])
+        if not _ship.get(store, sid):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        _ship.update(store, sid, str(form.get("carrier") or ""), str(form.get("tracking") or ""), _ship.parse_cost(form.get("cost")),
+                     _day_ts(str(form.get("when") or "")), str(form.get("note") or "").strip() or None,
+                     str(form.get("address") or ""))
+        raise web.HTTPSeeOther(f"../../../shipment?id={sid}&saved=1")
+
+    @routes.post("/api/shipments/{sid:\\d+}/status")
+    async def api_ship_status(request: web.Request) -> web.Response:
+        """Zustellstatus: status = sent|transit|out|delivered|problem, optional detail (letzte Meldung der Verfolgung).
+        Auch als JSON-Körper nutzbar (z. B. rest_command aus Home Assistant)."""
+        sid = int(request.match_info["sid"])
+        if request.content_type == "application/json":
+            try:
+                data = await request.json()
+            except ValueError:
+                data = {}
+        else:
+            data = dict(await request.post())
+        detail = data.get("detail")
+        ok = _ship.set_status(store, sid, str(data.get("status") or ""), str(detail) if detail is not None else None)
+        if request.query.get("redirect"):
+            raise web.HTTPSeeOther(f"../../../shipment?id={sid}")
+        if not ok:
+            return web.json_response({"ok": False, "error": "unknown shipment or status"}, status=400)
+        s = _ship.get(store, sid)
+        return web.json_response({"ok": True, "shipment": _ship.as_json(s) if s else None})
+
+    @routes.post("/api/shipments/{sid:\\d+}/delete")
+    async def api_ship_delete(request: web.Request) -> web.Response:
+        sid = int(request.match_info["sid"])
+        s = _ship.get(store, sid)
+        _ship.dissolve(store, sid)
+        raise web.HTTPSeeOther(f"../../../customer?id={s['customer_id']}" if s and s.get("customer_id") else "../../../shipments")
+
+    @routes.post("/api/shipments/item/{hid:\\d+}/delete")
+    async def api_ship_item_delete(request: web.Request) -> web.Response:
+        sid = _ship.remove_item(store, int(request.match_info["hid"]))
+        if sid and not _ship.items(store, sid):
+            _ship.dissolve(store, sid)
+            raise web.HTTPSeeOther("../../../../shipments")
+        raise web.HTTPSeeOther(f"../../../../shipment?id={sid}" if sid else "../../../../shipments")
 
     @routes.post("/api/jobs/{job_id:\\d+}/recompute")
     async def api_recompute(request: web.Request) -> web.Response:
