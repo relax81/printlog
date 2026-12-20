@@ -47,8 +47,8 @@ TODO_OPTIONS = {
     "anbezahlt": (N_("💶 teilweise bezahlt"), {"paid": "teilweise"}),
     "bezahlt": (N_("✓ bezahlt"), {"paid": "bezahlt"}),
     "verschenkt": (N_("🎁 verschenkt"), {"paid": "verschenkt"}),
-    "abholen": (N_("📦 nicht (ganz) übergeben"), {"handover": "offen"}),
-    "teilweise": (N_("📦 teilweise übergeben"), {"handover": "teilweise"}),
+    "abholen": (N_("🤝 nicht (ganz) übergeben"), {"handover": "offen"}),
+    "teilweise": (N_("🤝 teilweise übergeben"), {"handover": "teilweise"}),
     "uebergeben": (N_("✓ übergeben"), {"handover": "übergeben"}),
 }
 
@@ -1149,8 +1149,9 @@ def _todo_row(j: dict[str, Any], photo: str | None, kids: list[dict[str, Any]] |
         what = t("<b>{v}</b> offen", v=fmt_num(due - paid, 2, "€")) if pay else f'<b>{t("✓ bezahlt")}</b>'
         pay_html = (f'<div class="prog pay{"" if pay else " done"} calc"><div class="l"><span>💶 {what}</span>'
                     f'<span>{t("von {v}", v=fmt_num(due, 2, "€"))}</span></div><div class="bar2"><i style="width:{pct:.0f}%"></i></div></div>')
-    what = t("<b>{d} von {n}</b> Stück", d=d, n=n) if ho else f'<b>{t("✓ übergeben")}</b>'
-    ho_html = (f'<div class="prog ho{"" if ho else " done"}"><div class="l"><span>📦 {what}</span></div>'
+    what = (t("<b>{d} von {n}</b> Stück", d=d, n=n) if ho else
+            f'<b>{t("✓ versendet") if _ship.parse(j) else t("✓ übergeben")}</b>')
+    ho_html = (f'<div class="prog ho{"" if ho else " done"}"><div class="l"><span>{ho_icon(j)} {what}</span></div>'
                f'<div class="bar2"><i style="width:{100 * d / n:.0f}%"></i></div></div>')
     acts = ""
     if pay:
@@ -1158,7 +1159,7 @@ def _todo_row(j: dict[str, Any], photo: str | None, kids: list[dict[str, Any]] |
         acts += f'<button type="button" class="btn pay act"{_acts(title, items)}>{t("💶 Zahlung")}</button>'
     if ho:
         _, _, title, items = _ho_menu(j)
-        acts += f'<button type="button" class="btn ho act"{_acts(title, items)}>{t("📦 Übergabe")}</button>'
+        acts += f'<button type="button" class="btn ho act"{_acts(title, items)}>{t("🤝 Übergabe")}</button>'
     when = fmt_date(j["start_ts"], "dm") if j.get("start_ts") else "–"
     pic = mosaic(kids or []) if j.get("kind") == "project" else _thumb(j, photo)
     pj = f'📦 {tn(len(kids or []), "{n} Druck", "{n} Drucke")} · ' if j.get("kind") == "project" else ""
@@ -1218,7 +1219,7 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
     o_line = (f'<small class="calc">{t("+ {v} in laufenden Aufträgen", v=fmt_num(max(o_sum, 0), 2, "€"))}</small>' if all_o else "")
     kpis = (f'<div class="kpis okpis"><div class="kpi warn"><span>{t("💶 Noch zu bekommen")}</span><b class="calc">{fmt_num(money, 2, "€")}</b>'
             f'<small>{t("{n} von {total} Posten", n=n_pay, total=len(allj))}</small>{o_line}</div>'
-            f'<div class="kpi run"><span>{t("📦 Noch zu übergeben")}</span><b>{_pcs(pieces)}</b><small>{t("{n} von {total} Posten", n=n_ho, total=len(allj))}</small></div>'
+            f'<div class="kpi run"><span>{t("🤝 Noch zu übergeben")}</span><b>{_pcs(pieces)}</b><small>{t("{n} von {total} Posten", n=n_ho, total=len(allj))}</small></div>'
             f'<div class="kpi"><span>{t("Kunden")}</span><b>{len(groups)}</b><small>{t("mit Offenem")}</small></div>'
             f'<div class="kpi"><span>{t("Ältester Posten")}</span><b>{tn(oldest, "{n} Tag", "{n} Tage")}</b><small>{t("seit Druckstart")}</small></div></div>')
     out = []
@@ -1228,7 +1229,7 @@ def _todo_view(store: Store, q: dict[str, Any]) -> str:
         cos = ords.get(cid, [])
         name = (items[0].get("customer_name") if items else cos[0].get("customer_name")) or "?"
         tags = (f'<span class="otg warn calc">💶 {t("{v} offen", v=fmt_num(m, 2, "€"))}</span>' if m > 0.005 else "") + \
-               (f'<span class="otg run">📦 {t("{q} Stück zu übergeben", q=p)}</span>' if p else "")
+               (f'<span class="otg run">🤝 {t("{q} Stück zu übergeben", q=p)}</span>' if p else "")
         if cos:
             tags += f'<span class="otg">📋 {tn(len(cos), "{n} Auftrag läuft", "{n} Aufträge laufen")}</span>'
         tags += _bulkpay.credit_tag(store, cid)
@@ -1529,6 +1530,11 @@ document.querySelectorAll('.gchip[data-gift]').forEach(b=>b.addEventListener('cl
 """
 
 
+def ho_icon(j: dict[str, Any]) -> str:
+    """📮 wenn die letzte Übergabe ein Paket war (versendet), sonst 🤝 (persönliche Übergabe)."""
+    return "📮" if (j.get("delivered") or 0) and _ship.parse(j) else "🤝"
+
+
 def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
     """Zahlung und Übergabe als antippbare Badges (nur Drucke mit Kunde, kein unberechneter Fehldruck)."""
     if j.get("split") and j.get("kind") != "share":
@@ -1548,7 +1554,7 @@ def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
         out += f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>💶 {label}</button>'
     if j.get("state") == "done":
         label, tone, title, items = _ho_menu(j)
-        icon = "📮" if (j.get("delivered") or 0) and _ship.parse(j) else "📦"
+        icon = ho_icon(j)
         out += f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>{icon} {label}</button>'
     return out
 
@@ -3231,7 +3237,7 @@ def page_customers(store: Store, saved: str | None, show: str | None = None,
                  f'<select name="period" class="fsel" onchange="this.form.submit()">{per_opts}</select>{free}'
                  f'{"<button>" + t("Anzeigen") + "</button>" if period == "frei" else ""}</form>')
     summary = (f'<div class="osum"><span class="otag warn">{t("💶 offen")} <b>{fmt_num(open_total, 2, "€")}</b></span>'
-               f'<span class="otag run">{tn(undelivered, "📦 nicht übergeben <b>{n}</b> Druck", "📦 nicht übergeben <b>{n}</b> Drucke")}</span>{seg}</div>'
+               f'<span class="otag run">{tn(undelivered, "🤝 nicht übergeben <b>{n}</b> Druck", "🤝 nicht übergeben <b>{n}</b> Drucke")}</span>{seg}</div>'
                f'<div class="osum">{gift_form}</div>')
     body = f"""<style>.osum{{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}}
 .otag{{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap;text-decoration:none;
@@ -3245,7 +3251,7 @@ button.otag{{font:inherit;font-weight:600;font-size:13px;cursor:pointer}}
 {summary}
 <div class="wrap"><table class="stack ctab"><thead><tr><th>{t("Name · Kontakt · Notiz")}</th><th class="n">{t("Drucke")}</th><th class="n">{t("Offen")}</th><th class="n">{t("Bezahlt")}</th><th class="n">{t("Verschenkt")}</th>
 <th class="n calc">{t("Kosten")}</th><th class="n">{t("Letzter Druck")}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>
-<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf den offenen Betrag öffnet „Zahlung für alle“, „📦 nicht übergeben“ zeigt die passenden Drucke.")}</p>
+<div class="help muted"><p>{t("Offen = Endpreis (oder Kosten + Kundenmarge) minus eingetragene Zahlungen, ohne Verschenktes und ohne Fehldrucke, die nicht berechnet werden. Ein Klick auf den offenen Betrag öffnet „Zahlung für alle“, „🤝 nicht übergeben“ zeigt die passenden Drucke.")}</p>
 <p>{t("Verschenkt: Anzahl und Wert (Endpreis bzw. Kosten + Kundenmarge) der verschenkten Drucke im gewählten Zeitraum, nach Druckstart. Die Kosten stehen im Tooltip.")}</p>
 <p>{t("Die Marge eines Kunden gilt für alle seine Drucke und wird zusätzlich zu den allgemeinen Margen angezeigt.")}</p>
 <p>{t("Keine Abrechnung: für Eigenbedarf, z. B. Drucke für eigene Uploads. Kosten und Statistik zählen weiter, aber es gibt keine Zahlungen, keine Übergaben und nichts Offenes. Anders als „verschenkt“ (pro Druck) gilt das für alle Drucke des Kunden.")}</p>
@@ -3360,7 +3366,7 @@ def _open_tags(c: dict[str, Any]) -> str:
         out += (f'<button type="button" class="otag warn" data-bulkpay="{c["id"]}" title="{e(t("Zahlung eintragen (alle offenen Posten)"))}">'
                 f'💶 {fmt_num(c["open_amount"], 2, "€")} · {tn(c["open_n"], "{n} Druck", "{n} Drucke")}</button>')
     if c["undelivered_n"]:
-        out += (f'<a class="otag run" href="./?customer={c["id"]}&todo=abholen">📦 {t("{n} nicht übergeben", n=c["undelivered_n"])}</a>')
+        out += (f'<a class="otag run" href="./?customer={c["id"]}&todo=abholen">🤝 {t("{n} nicht übergeben", n=c["undelivered_n"])}</a>')
     if not out and c["n"]:
         out = f'<span class="otag ok">{t("✓ alles erledigt")}</span>'
     return out or "–"

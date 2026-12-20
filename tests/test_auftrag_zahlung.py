@@ -40,4 +40,4 @@ def test_abgerechneter_auftrag_zeigt_zahlung_und_uebergabe() -> None:
     o = od.order(store, oid)
     assert o["state"] == "archived"
     html = od.page_order(store, o)
-    assert "💶 bezahlt" in html and "📦 übergeben" in html and "nicht bezahlt<" not in html
+    assert "💶 bezahlt" in html and "🤝 übergeben" in html and "nicht bezahlt<" not in html

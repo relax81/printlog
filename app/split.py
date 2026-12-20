@@ -11,6 +11,7 @@ import math
 from datetime import datetime
 from typing import Any
 
+from . import ship as _ship
 from . import extras as _extras
 from .db import Store, code_label
 from .i18n import N_, t, tn
@@ -242,7 +243,17 @@ def split_badges(j: dict[str, Any], cls: str = "bdg") -> str:
         d = sum(min(s.get("delivered") or 0, s.get("quantity") or 0) for s in deliver)
         tone = "ok" if d >= n else "run" if d else "warn"
         label = t("übergeben") if d >= n else t("{d} von {n} übergeben", d=fmt_input(d), n=fmt_input(n))
-        out += f'<span class="{cls} st-{tone}">📦 {label}</span>'
+        icon = "🤝"
+        shipped = [s for s in deliver if (s.get("delivered") or 0) and _ship.parse(s)]
+        if shipped and d >= n:
+            # Alles raus und mindestens ein Anteil per Paket: wie bei einem einzelnen Druck „versendet“/„zugestellt“
+            icon = "📮"
+            info = _ship.badge_info(max(shipped, key=lambda s: s.get("handed_ts") or 0))
+            if info:
+                label, tone = info[0], info[1]
+                if len(shipped) < len(deliver):
+                    label = t("übergeben/versendet")
+        out += f'<span class="{cls} st-{tone}">{icon} {label}</span>'
     if gifts:
         out += f'<span class="{cls} st-gift">🎁 {gifts}</span>'
     return out

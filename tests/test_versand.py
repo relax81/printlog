@@ -155,3 +155,34 @@ def test_adresse_beim_kunden_und_im_paket() -> None:
     assert ship.get(store, sid)["address"] == "Kundin\nWeg 1\n12345 Ort"
     c = store.customer(kunde)
     assert c["address"] == "Neu 2" and c["phone"] == "0151 1" and c["email"] == "k@example.org"
+
+
+def test_fertiger_auftrag_wird_beim_versenden_abgerechnet() -> None:
+    from app import models as mdl
+    from app import orders as od
+    store, tmp, kunde, vase, _, _ = _store()
+    mid = mdl.create_model(store, "Pinguin")
+    oid = od.create_order(store, kunde, "Deko", None, 10.0, None)
+    it = od.add_item(store, oid, mid, None, 1)
+    now = time.time()
+    j = store.insert(printer="h2s", task_name="Pinguin", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=1.0, cost_work=0.0, filament_g=10.0, quantity=1, model_id=mid, model_state="auto", created_at=now,
+                     customer_id=kunde)
+    od.link(store, j, it)
+    oid2 = od.create_order(store, kunde, "Noch offen", None, 5.0, None)
+    od.add_item(store, oid2, mid, None, 3)
+
+    async def run(c):
+        html = await (await c.get(f"/ship?customer={kunde}")).text()
+        assert "📋 Deko" in html and "wird beim Versenden abgerechnet" in html and "erst 0 von 3" in html
+        r = await c.post("/api/shipments", data=[("customer", str(kunde)), ("pick", str(vase)), ("order", str(oid)), ("order", str(oid2)),
+                                                 ("carrier", "dhl")], allow_redirects=False)
+        return int(r.headers["Location"].split("id=")[1].split("&")[0])
+
+    sid = asyncio.run(_client_run(store, tmp, run))
+    o = od.order(store, oid)
+    assert o["billed_job"]
+    names = {i["task_name"] for i in ship.items(store, sid)}
+    assert "Vase" in names and len(names) == 2
+    assert not od.order(store, oid2).get("billed_job")  # nicht fertig gedruckt: bleibt offen
+    assert _job(store, o["billed_job"])["delivered"] >= 1

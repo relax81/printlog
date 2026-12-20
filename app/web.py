@@ -2124,7 +2124,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         form = await request.post()
         cid = _int(form.get("customer"))
         picks = _ship.parse_picks(form)
+        oids = [int(str(v)) for v in form.getall("order", []) if str(v).isdigit()]
+        errors: list[str] = []
+        if cid and oids:
+            more, errors = _ship.bill_orders(store, cid, oids)  # fertige Aufträge erst abrechnen, dann mit ins Paket
+            picks += more
         if not cid or not picks:
+            if errors:
+                raise web.HTTPSeeOther(f"../ship?customer={cid or ''}&error={quote(' · '.join(errors))}")
             raise web.HTTPSeeOther(f"../ship?customer={cid or ''}&error={quote(t('Bitte mindestens einen Posten ankreuzen.'))}")
         into = _int(form.get("into"))
         target = _ship.get(store, into) if into else None
