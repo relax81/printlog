@@ -1,6 +1,6 @@
 {
- "number": 172,
- "commit": "ee75aec",
- "date": 1797742226,
- "subject": "Consistent hand-over icons, ship finished unbilled orders (#172)"
+ "number": 173,
+ "commit": "cb1e508",
+ "date": 1797742585,
+ "subject": "Highlight missing steps: not-billed pill and warn stripe (#173)"
 }
