@@ -2640,6 +2640,7 @@ EN: dict[str, str] = {
     'Kassieren und übergeben geht erst, wenn der Auftrag abgerechnet ist. „Zur Abrechnung“ fasst die Platten zu einem Eintrag zusammen und übernimmt den vereinbarten Preis. Danach gibt es „bezahlt“ und „übergeben“.': 'Payment and hand-over only work once the order is billed. “To billing” merges the plates into one entry and takes over the agreed price. After that you get “paid” and “handed over”.',
     'Auftrag offen': 'order open',
     'Druckgewicht': 'Print weight',
+    'Ohne eigenes Foto steht das Plattenbild des Druckers da. Fotos fügst du am Druck oder Auftrag hinzu.': "Without a photo of its own, the printer's plate image is shown. Add photos on the print or order.",
     'Druckgewicht ≈ {g}': 'Print weight ≈ {g}',
     'nur die Drucke, ohne Verpackung': 'prints only, without packaging',
     'bei einem Posten fehlt das Gewicht': 'weight missing for an item',
