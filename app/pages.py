@@ -2169,7 +2169,7 @@ def _upload_form(job_id: int) -> str:
     return (f'<form method="post" action="api/jobs/{job_id}/photos" enctype="multipart/form-data" class="up">'
             f'<label class="btn primary">{t("📷 Foto aufnehmen")}<input type="file" name="photo" accept="image/*" capture="environment"></label>'
             f'<label class="btn">{t("🖼 Aus Galerie oder Dateien")}<input type="file" name="photo" accept="image/*" multiple></label>'
-            f'<span class="muted up-status" style="font-size:13px">{t("Das Foto wird nach der Auswahl automatisch hochgeladen.")}</span></form>')
+            f'<span class="muted up-status" style="font-size:13px">{t("Das Foto wird nach der Auswahl automatisch hochgeladen.")} {t("Am PC geht auch Strg+V zum Einfügen.")}</span></form>')
 
 
 def _photo_tiles(photos: list[dict[str, Any]]) -> str:
