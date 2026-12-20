@@ -73,6 +73,58 @@ def test_seite_und_karte() -> None:
     html = od.page_order(store, od.order(store, oid))
     assert 'class="onbox"' in html and "Siggi &amp; Petra privat" in html
     assert 'class="tag kset ocust"' in html and 'class="oduef"' in html and "opeb" in html
-    assert 'class="btn sm" data-tgl="oedit"' not in html and 'data-tgl="oedit"' in html  # Bearbeiten nur noch unter ⋯
+    assert 'data-tgl="oedit"' not in html  # alles steht direkt auf der Seite: kein „Alles bearbeiten“ mehr bei offenen Aufträgen
+    assert 'class="ogiftf"' in html and 'class="ogch"' in html  # Geschenk-Chip im Kopf
     card = od._card(od.order(store, oid), {})
     assert 'class="onl"' in card and "Siggi &amp; Petra privat" in card
+
+
+def test_geschenk_chip() -> None:
+    store = _store()
+    cid = store.save_customer(None, "Leona", None, None, None)
+    # Auftrag mit vereinbartem Preis (z. B. aus einer Idee): Geschenk trotzdem im Kopf wählbar, mit Rückfrage
+    oid = od.create_order(store, cid, "Wolf", None, 12.0, None)
+    od.add_item(store, oid, None, "Wolf", 2)
+    html = od.page_order(store, od.order(store, oid))
+    assert 'class="ogiftf" data-q=' in html and 'name="v" value="1"' in html
+    assert _post(store, oid, [{"f": "gift", "v": "1"}], fetch=True) == [200]
+    o = od.order(store, oid)
+    assert o["gift"] and o["agreed_price"] is None
+    html = od.page_order(store, o)
+    assert 'class="ogch on"' in html and 'aria-pressed="true"' in html
+    assert _post(store, oid, [{"f": "gift", "v": "0"}], fetch=True) == [200]
+    assert not od.order(store, oid)["gift"]
+    # Eigenbedarf-Kunde: kein Geschenk-Chip
+    own = store.save_customer(None, "Ich", None, None, None)
+    store._conn.execute("UPDATE customers SET no_billing = 1 WHERE id = ?", (own,))
+    o2 = od.create_order(store, own, "Halter", None, None, None)
+    assert 'class="ogiftf' not in od.page_order(store, od.order(store, o2))
+    # abgeschlossener Auftrag: kein Chip, aber „Alles bearbeiten“
+    od.save_order(store, oid, closed=1)
+    o = od.order(store, oid)
+    if o["state"] in ("billed", "archived"):
+        html = od.page_order(store, o)
+        assert 'class="ogiftf' not in html and 'data-tgl="oedit"' in html
+
+
+def test_geschenk_chip_druckseite() -> None:
+    from app import pages
+    store = _store()
+    cid = store.save_customer(None, "Leona", None, None, None)
+    import time
+    now = time.time()
+    jid = store.insert(printer="h2s", task_name="Schild", state="running", status="läuft", start_ts=now, customer_id=cid,
+                       quantity=1, created_at=now)
+    j = store.get(jid)
+    chip = pages.gift_chip(store, j)
+    assert 'class="bdg gchip"' in chip and 'data-gift="1"' in chip
+    store.update(jid, gift=1)
+    chip = pages.gift_chip(store, store.get(jid))
+    assert 'gchip on' in chip and 'data-gift="0"' in chip
+    # Druck in einem Auftrag: Geschenk gilt am Auftrag, kein Chip
+    store.update(jid, gift=None)
+    oid = od.create_order(store, cid, "Schild", None, None, None)
+    iid = od.add_item(store, oid, None, "Schild", 1)
+    store.update(jid, order_item_id=iid)
+    assert od.item_of_job(store, store.get(jid))
+    assert pages.gift_chip(store, store.get(jid)) == ""

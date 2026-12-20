@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">printlog</string>
+    <string name="app_name">printlog share</string>
     <string name="share_label">printlog idea</string>
     <string name="settings_title">printlog share</string>
     <string name="settings_intro">Share a model page (e.g. MakerWorld) with \"printlog idea\". The app reads the page like a browser and adds it to your printlog ideas.\n\nprintlog address (as you open it in the browser):</string>

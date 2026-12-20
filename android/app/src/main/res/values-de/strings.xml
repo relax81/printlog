@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">printlog Teilen</string>
     <string name="share_label">printlog Idee</string>
     <string name="settings_title">printlog Teilen</string>
     <string name="settings_intro">Eine Modellseite (z. B. MakerWorld) mit „printlog Idee“ teilen. Die App liest die Seite wie ein Browser und legt sie als Idee in printlog an.\n\nprintlog-Adresse (wie du sie im Browser öffnest):</string>

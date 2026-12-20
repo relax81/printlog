@@ -217,6 +217,8 @@ def _save_track(store: Store, form: Any) -> None:
             store.set_setting("deprec_stop", f"{time.time():.0f}")
     else:
         store.set_setting("deprec_stop", None)
+    if form.get("deprec_share") in ("equal", "rest", "off"):
+        store.set_setting("deprec_share", form.get("deprec_share"))
 
 
 def _save_printers(store: Store, form: Any) -> str | None:
@@ -1480,7 +1482,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             title = ""
         raise web.HTTPSeeOther("../ideas?" + urlencode({"add": url, "t": title[:200]}))
 
-    async def _idea_from_page(request: web.Request, url: str, t_in: Any, img_url: Any, d: Any, img_data: Any = None) -> int:
+    share_diag: dict[str, Any] = {}  # letzter Teilen-Vorgang, zur Fehlersuche unter /api/share/v1/last
+
+    async def _idea_from_page(request: web.Request, url: str, t_in: Any, img_url: Any, d: Any, img_data: Any = None,
+                              img_err: Any = None) -> int:
         """Idee aus Daten der geöffneten Modellseite (Lesezeichen/App). Gleicher Link → offene Idee ergänzen."""
         title, data = _ideas.data_from_page(url, d)
         if not title:
@@ -1494,9 +1499,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         session = request.config_dict.get("session")
         if not img and img_url.startswith(("http://", "https://")) and not demo:
             img = await _ideas.fetch_image(session, img_url, image_dir, f"idea-{secrets.token_hex(6)}", url)
+        share_diag.clear()
+        share_diag.update({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "url": url, "img": img_url[:300],
+                           "imgdata_bytes": len(str(img_data or "")), "imgerr": str(img_err or "")[:200],
+                           "profile": bool(data), "image_saved": bool(img)})
         if not data and not img:  # nichts mitgeschickt (andere Seite): wie bisher selbst lesen
             info = await _idea_link(request, url)
             title, data, img = title or info.get("title"), info.get("data"), info.get("image")
+        share_diag["image_saved"] = bool(img)
         iid = _ideas.by_url(store, url)
         if iid:
             it = _ideas.get(store, iid) or {}
@@ -1536,6 +1546,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def share_info(request: web.Request) -> web.Response:
         return web.json_response({"app": "printlog", "share": 1, "version": version.label()})
 
+    @routes.get("/api/share/v1/last")
+    async def share_last(request: web.Request) -> web.Response:
+        """Was beim letzten Teilen ankam (Bildgröße, Fehler aus dem Browser), ohne Bilddaten."""
+        return web.json_response(share_diag or {"none": True})
+
     @routes.get("/api/share/v1/extract.js")
     async def share_extract(request: web.Request) -> web.Response:
         return web.Response(text=_ideas.extract_script(), content_type="application/javascript",
@@ -1551,7 +1566,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not url:
             title = text.strip()[:200]
             return web.json_response({"open": "ideas?" + urlencode({"add": "", "t": title})})
-        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"), form.get("imgdata"))
+        iid = await _idea_from_page(request, url, form.get("t"), form.get("img"), form.get("d"), form.get("imgdata"),
+                                    form.get("imgerr"))
         return web.json_response({"id": iid, "open": f"ideas?open={iid}"})
 
     @routes.post("/ideas/add")
