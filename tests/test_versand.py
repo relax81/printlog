@@ -200,7 +200,8 @@ def test_druck_in_unabgerechnetem_auftrag_zeigt_hinweis() -> None:
                      cost_total=1.0, quantity=1, model_id=mid, model_state="auto", created_at=now, customer_id=kunde)
     od.link(store, j, it)
     html = customer_badges(_job(store, j))
-    assert "nicht abgerechnet" in html and f"order?id={oid}" in html and "ship?customer=" in html
+    assert "Auftrag offen" in html and "st-warn" in html and f"order?id={oid}" in html and "ship?customer=" in html
     store.update(j, gift=1)
     html = customer_badges(_job(store, j))
-    assert "verschenkt" in html and "nicht abgerechnet" in html
+    assert "verschenkt" in html and "Auftrag offen" in html
+    assert "st-warn" not in html  # Geschenk: nichts zu kassieren, nur dezenter Hinweis

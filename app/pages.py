@@ -318,7 +318,7 @@ BDG_CSS = """
  border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
 .bdg:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
-/* Was noch fehlt (nicht bezahlt, nicht übergeben, nicht abgerechnet) soll auffallen: kräftiger gefüllt */
+/* Was noch fehlt (nicht bezahlt, nicht übergeben, Auftrag offen) soll auffallen: kräftiger gefüllt */
 .bdg.st-warn{background:color-mix(in srgb,var(--warn) 22%,transparent);border-color:color-mix(in srgb,var(--warn) 65%,transparent)}
 """
 
@@ -1545,11 +1545,18 @@ def _order_pill(j: dict[str, Any], cls: str) -> str:
     oid = j.get("in_order")
     if not oid or not has_billing(j) or j.get("project_id") or j.get("kind") == "project" or j.get("state") != "done":
         return ""
-    items: list[Any] = [(t("📋 Zum Auftrag (Zur Abrechnung) …"), f"order?id={oid}", None)]
+    gift = bool(j.get("gift"))
+    # Anfängerfreundlich: Pille sagt, was fehlt, das Menü erklärt, warum und was „Abschließen“ macht.
+    # Geschenk: es fehlt kein Geld, nur der Auftrag ist noch offen → dezent statt gelb.
+    items: list[Any] = [(t("📋 Zum Auftrag (abschließen) …") if gift else t("📋 Zum Auftrag (abrechnen) …"), f"order?id={oid}", None)]
     if j.get("customer_id"):
-        items.append((t("📮 Versenden (rechnet fertige Aufträge ab) …"), f"ship?customer={j['customer_id']}", None))
-    title = t("Gehört zu einem Auftrag, der noch nicht abgerechnet ist. Zahlung und Übergabe gibt es nach „Zur Abrechnung“.")
-    return f'<button type="button" class="{cls} st-warn act"{_acts(title, items)}>📋 {t("nicht abgerechnet")}</button>'
+        items.append((t("📮 Versenden (schließt fertige Aufträge mit ab) …"), f"ship?customer={j['customer_id']}", None))
+    if gift:
+        title = t("Kunde und Geschenk sind gesetzt, es fehlt nur noch „Abschließen“ am Auftrag. Das fasst die Platten zu einem Eintrag zusammen und legt Überzähliges in den Vorrat. Danach kannst du übergeben oder versenden.")
+    else:
+        title = t("Kassieren und übergeben geht erst, wenn der Auftrag abgerechnet ist. „Zur Abrechnung“ fasst die Platten zu einem Eintrag zusammen und übernimmt den vereinbarten Preis. Danach gibt es „bezahlt“ und „übergeben“.")
+    tone = "none" if gift else "warn"
+    return f'<button type="button" class="{cls} st-{tone} act"{_acts(title, items)}>📋 {t("Auftrag offen")}</button>'
 
 
 def customer_badges(j: dict[str, Any], cls: str = "bdg") -> str:
