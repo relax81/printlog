@@ -205,3 +205,16 @@ def test_druck_in_unabgerechnetem_auftrag_zeigt_hinweis() -> None:
     html = customer_badges(_job(store, j))
     assert "verschenkt" in html and "Auftrag offen" in html
     assert "st-warn" not in html  # Geschenk: nichts zu kassieren, nur dezenter Hinweis
+
+
+def test_paket_zeigt_druckgewicht() -> None:
+    store, tmp, kunde, *_ = _store()
+    now = time.time()
+    j = store.insert(printer="p1s", task_name="Igel", state="done", status="fertig", start_ts=now - 7200, end_ts=now - 3600,
+                     cost_total=1.0, quantity=4, filament_g=100.0, created_at=now, customer_id=kunde)
+    sid = ship.create(store, kunde, "dhl", "", None, None, None)
+    ship.add_items(store, sid, [(j, 2)])
+    its = ship.items(store, sid)
+    assert round(its[0]["grams"]) == 50  # 100 g für 4 Stück, 2 im Paket
+    html = ship.page_one(store, sid)
+    assert "Druckgewicht" in html and "≈ 50 g" in html

@@ -106,7 +106,34 @@ def items(store: Store, sid: int) -> list[dict[str, Any]]:
     rows = store._conn.execute(
         "SELECT h.id AS hid, h.qty, h.job_id, j.task_name, j.code, j.image, j.kind, j.share_of, COALESCE(j.quantity, 1) AS quantity "
         "FROM handovers h JOIN jobs j ON j.id = h.job_id WHERE h.shipment_id = ? ORDER BY h.id", (sid,)).fetchall()
-    return [dict(r) for r in rows]
+    out = [dict(r) for r in rows]
+    for i in out:
+        u = unit_grams(store, i["job_id"])
+        i["grams"] = None if u is None else u * i["qty"]
+    return out
+
+
+def total_grams(its: list[dict[str, Any]]) -> tuple[float, bool]:
+    """Summe Druckgewicht und ob bei einem Posten das Gewicht fehlt."""
+    return sum(i["grams"] or 0 for i in its), any(i["grams"] is None for i in its)
+
+
+def unit_grams(store: Store, job_id: int) -> float | None:
+    """Druckgewicht pro Stück (Filament laut Drucker, sonst Slicer) – Anhaltswert fürs Paket, ohne Verpackung.
+    Projekte summieren ihre Drucke (Store.get), Anteile tragen ihr eigenes Gewicht."""
+    j = store.get(job_id) or {}
+    g = j.get("filament_g") if j.get("filament_g") is not None else j.get("weight_g")
+    if not g:
+        return None
+    return float(g) / max(1, int(j.get("quantity") or 1))
+
+
+def fmt_weight(g: float) -> str:
+    return fmt_num(g / 1000, 2, "kg") if g >= 1000 else fmt_num(g, 0, "g")
+
+
+def _wsmall(g: float | None) -> str:
+    return f'<small class="wg">≈ {fmt_weight(g)}</small>' if g else ""
 
 
 def listing(store: Store, show: str | None = None, customer_id: int | None = None, limit: int = 300) -> list[dict[str, Any]]:
@@ -365,9 +392,12 @@ function guess(v){v=v.replace(/\s/g,'').toUpperCase();
  if(/^(JJD|JVGL)[0-9A-Z]{8,}$/.test(v)||/^(00340\d{15}|\d{12}|\d{20})$/.test(v))return'dhl';if(/^H\d{19}$/.test(v))return'hermes';return null}
 tr&&tr.addEventListener('input',()=>{if(touched)return;const g=guess(tr.value);if(g)ca.value=g});
 const rows=[...f.querySelectorAll('.shl label')];
-function upd(){let n=0;rows.forEach(l=>{const c=l.querySelector('input[type=checkbox]');if(c.disabled)return;l.classList.toggle('off',!c.checked);if(c.checked)n++});
+function upd(){let n=0,g=0;rows.forEach(l=>{const c=l.querySelector('input[type=checkbox]');if(c.disabled)return;l.classList.toggle('off',!c.checked);if(c.checked){n++;
+ if(l.dataset.g){const q=l.querySelector('.q input');g+=parseFloat(l.dataset.g)*(q?Math.max(1,parseInt(q.value)||1):1)}}});
+ const ws=f.querySelector('.wsum');if(ws)ws.textContent=g?_t("Druckgewicht ≈ {g}").replace('{g}',g>=1000?(g/1000).toLocaleString(document.documentElement.lang||undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' kg':Math.round(g)+' g'):'';
  const go=f.querySelector('.go');if(go){go.disabled=!n;go.textContent=n==1?_t("📮 1 Posten versenden"):_t("📮 {n} Posten versenden").replace('{n}',n)}}
 rows.forEach(l=>l.querySelector('input[type=checkbox]').addEventListener('change',upd));
+f.querySelectorAll('.shl .q input').forEach(i=>i.addEventListener('input',upd));
 f.querySelectorAll('.shl .q input,.shl a.q').forEach(i=>i.addEventListener('click',ev=>ev.stopPropagation()));
 const nw=f.querySelector('.newpkg');
 function into(){const v=(f.querySelector('input[name=into]:checked')||{}).value||'new';if(nw)nw.hidden=v!=='new'}
@@ -439,7 +469,9 @@ def page_new(store: Store, customer_id: int | None = None, job_id: int | None = 
         q = (f'<span class="q"><input type="number" name="qty_{j["id"]}" min="1" max="{rest}" value="{rest}" inputmode="numeric"> / {rest}</span>'
              if rest > 1 else f'<span class="q">{_pcs(1)}</span>')
         code = f'<span class="pid">{e(code_label(j["code"]))}</span>' if j.get("code") else ""
-        return (f'<label><input type="checkbox" name="pick" value="{j["id"]}"{" checked" if j["id"] in pre else ""}>{_thumb(j)}'
+        ug = unit_grams(store, j["id"])
+        dg = f' data-g="{ug:.1f}"' if ug else ""
+        return (f'<label{dg}><input type="checkbox" name="pick" value="{j["id"]}"{" checked" if j["id"] in pre else ""}>{_thumb(j)}'
                 f'<span class="nm"><b>{e(j.get("task_name") or t("Druck"))}{code}</b><small>{e(" · ".join(sub))}</small></span>{q}</label>')
 
     rows = "".join(row(j) for j in cands)
@@ -486,7 +518,7 @@ def page_new(store: Store, customer_id: int | None = None, job_id: int | None = 
             f'<form id="shipform" method="post" action="api/shipments" autocomplete="off"><input type="hidden" name="customer" value="{c["id"]}">'
             f'<input type="hidden" name="back" value="{e(back)}">'
             f'<div class="shl">{rows}</div>{choice}{newpkg}'
-            f'<div class="ft"><span class="sp"></span><a class="btn" href="{e(back)}">{t("Abbrechen")}</a>'
+            f'<div class="ft"><span class="muted wsum" title="{e(t("nur die Drucke, ohne Verpackung"))}"></span><span class="sp"></span><a class="btn" href="{e(back)}">{t("Abbrechen")}</a>'
             f'<button class="btn primary go">{t("📮 Versenden")}</button></div></form></div>')
     return layout(t("Versenden"), "customers", body, FORM_JS)
 
@@ -509,6 +541,10 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
              f'<div><span>{t("Status")}</span><b class="bdg st-{tone}">{e(lab)}</b>'
              f'{dsm}{tsm}</div>'
              + (f'<div><span>{t("Porto")}</span><b class="calc">{fmt_num(s["cost"], 2, "€")}</b></div>' if s.get("cost") is not None else ""))
+    tot, gap = total_grams(its)
+    if tot:
+        hint = t("nur die Drucke, ohne Verpackung") + (" · " + t("bei einem Posten fehlt das Gewicht") if gap else "")
+        boxes += f'<div><span>{t("Druckgewicht")}</span><b class="calc">≈ {fmt_weight(tot)}</b><small>{e(hint)}</small></div>'
     st = "".join(
         f'<form method="post" action="api/shipments/{sid}/status?redirect=1"><input type="hidden" name="status" value="{k}">'
         f'<button class="{"on" if (s.get("status") or "sent") == k else ""}">{e(t(v[0]))}</button></form>' for k, v in STATES.items())
@@ -519,7 +555,7 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
         f'<div class="r">{_thumb(i)}<span class="nm"><a href="job?id={_link_id(i)}"><b>{e(i.get("task_name") or t("Druck"))}'
         f'{pid(i)}</b></a>'
         f'<small>{t("{q} von {n}", q=i["qty"], n=i["quantity"]) if i["quantity"] > 1 else ""}</small></span>'
-        f'<span class="q">{_pcs(i["qty"])}</span>'
+        f'<span class="q">{_pcs(i["qty"])}{_wsmall(i["grams"])}</span>'
         f'<form method="post" action="api/shipments/item/{i["hid"]}/delete" style="margin:0" '
         f'onsubmit="return confirm({e(json.dumps(t("Aus dem Paket nehmen? Der Posten gilt dann wieder als nicht übergeben.")))})">'
         f'<button class="del" title="{e(t("Aus dem Paket nehmen"))}">✕</button></form></div>' for i in its) \
@@ -549,7 +585,7 @@ def page_one(store: Store, sid: int, saved: str | None = None) -> str | None:
     body = (f'<style>{CSS}</style><div class="shp">{banner}<a class="back" href="shipments">← {t("alle Pakete")}</a>'
             f'<div class="shh"><h1>📮 {t("Paket an {name}", name=cust)}</h1></div>{note}'
             f'<div class="shbox">{boxes}</div><div class="shst">{st}</div>'
-            f'<div class="shh"><h3 style="margin:0">{t("Inhalt")} · {tn(len(its), "{n} Posten", "{n} Posten")}</h3><span class="sp" style="flex:1"></span>{more}</div>'
+            f'<div class="shh"><h3 style="margin:0">{t("Inhalt")} · {tn(len(its), "{n} Posten", "{n} Posten")}{f" · ≈ {fmt_weight(tot)}" if tot else ""}</h3><span class="sp" style="flex:1"></span>{more}</div>'
             f'<div class="shl" style="margin-top:8px">{rows}</div>{edit}</div>')
     js = ("document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);"
           "b.textContent='✓';setTimeout(()=>b.textContent='⧉',1200)}));")
