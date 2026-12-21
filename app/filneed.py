@@ -316,6 +316,45 @@ def estimate(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with
             "sum": {k: sum(x[k] for x in out) for k in ("soon", "later", "ideas")}}
 
 
+HOLD_KEY = "fm_hold"  # {"PLA|Blau": {"mode": "later"|"demand", "stock": g, "planned": g, "until": ts|0, "at": ts}}
+
+
+def holds(store: Store) -> dict[str, dict[str, Any]]:
+    try:
+        d = json.loads(store.settings().get(HOLD_KEY) or "{}")
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def set_hold(store: Store, key: str, mode: str, stock: float = 0.0, planned: float = 0.0, days: int = 0,
+             now: float | None = None) -> None:
+    """„Später“ (kommt von selbst wieder) oder „nur bei Bedarf“ (nur feste Aufträge warnen); mode „clear“ nimmt zurück."""
+    now = now or time.time()
+    d = holds(store)
+    if mode in ("later", "demand") and "|" in key:
+        d[key] = {"mode": mode, "stock": round(stock, 1), "planned": round(planned, 1),
+                  "until": now + days * 86400 if mode == "later" and days > 0 else 0, "at": now}
+    else:
+        d.pop(key, None)
+    store.set_setting(HOLD_KEY, json.dumps(d, ensure_ascii=False))
+
+
+def held(h: dict[str, Any] | None, w: dict[str, Any], now: float) -> bool:
+    """Ist eine reine Verbrauchs-Warnung (state „reorder“) zurückgestellt? Aufträge schlagen immer durch:
+    mehr fester Bedarf als beim Zurückstellen, oder der Bestand sinkt weiter, oder die Zeit ist um."""
+    if not h or w["state"] != "reorder":
+        return False
+    if h.get("mode") == "demand":
+        return True
+    if w["planned"] > float(h.get("planned") or 0) + 1:
+        return False
+    if w["stock"] < float(h.get("stock") or 0) - 5:
+        return False
+    until = float(h.get("until") or 0)
+    return not (until and now >= until)
+
+
 def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
     """Nachbestell-Warnungen je (Materialfamilie, Farbwort) aus Filametrics-Bestand, Verbrauch der letzten Wochen
     und dem, was offene Aufträge verplanen. Ideen zählen nicht (noch nicht beschlossen).
@@ -373,6 +412,8 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
                     "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
                     "reach": reach, "state": state, "brands": [b for b, _ in brands], "parallel": n["parallel"],
                     "rolls_ok": rolls_ok, "src": n["src"], "ideas": n["ideas"]})
+    hd, now = holds(store), time.time()
+    out = [w for w in out if not held(hd.get(f'{w["type"]}|{w["word"]}'), w, now)]
     rank = {"missing": 0, "short": 1, "rolls": 2, "reorder": 3}
     out.sort(key=lambda x: (rank[x["state"]], x["reach"] if x["reach"] is not None else 9e9, x["rest"]))
     return out
@@ -419,7 +460,7 @@ def src_lines(src: list[dict[str, Any]], limit: int = 12) -> list[str]:
     return lines
 
 
-def warn_card(w: dict[str, Any], days: int) -> str:
+def warn_card(w: dict[str, Any], days: int, back: str = "filament?tab=stock") -> str:
     col = w["color"]
     sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
     sub = " · ".join(v for v in (w["type"], ", ".join(w["brands"][:3])) if v)
@@ -443,16 +484,66 @@ def warn_card(w: dict[str, Any], days: int) -> str:
         body += f'<div class="w">{e(t("Zählt alle offenen Aufträge, nicht nur die nächsten {n} Tage.", n=days))}</div>'
         why = (f'<details class="fnwhy"><summary>{e(t("Wofür? ({n} Posten)", n=len(fixed) + len(idea)))}</summary>'
                f'<div class="fnsrc">{body}</div></details>')
+    if w["state"] == "reorder":  # nur reine Verbrauchs-Warnungen lassen sich zurückstellen; Aufträge schlagen immer durch
+        def hf(label: str, mode: str, days_: int = 0, title: str = "") -> str:
+            return (f'<form method="post" action="filament/hold" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
+                    f'<input type="hidden" name="key" value="{e(w["type"])}|{e(w["word"])}"><input type="hidden" name="mode" value="{mode}">'
+                    f'<input type="hidden" name="days" value="{days_}"><input type="hidden" name="stock" value="{w["stock"]:.0f}">'
+                    f'<input type="hidden" name="planned" value="{w["planned"]:.0f}">'
+                    f'<button type="submit" class="btn sm" title="{e(title)}">{e(label)}</button></form>')
+        why += (f'<div class="fnhold">{hf("💤 " + t("Später"), "later", 0, t("Kommt wieder, sobald ein Auftrag es braucht oder der Bestand weiter sinkt"))}'
+                f'{hf("💤 " + t("30 Tage"), "later", 30)}{hf("💤 " + t("90 Tage"), "later", 90)}'
+                f'{hf(t("Nur bei Bedarf"), "demand", 0, t("Warnt nur noch, wenn ein fester Auftrag es braucht"))}</div>')
     return (f'<div class="fnrc" style="--st:{ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
             f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w, days))}</span></span>'
             f'<span class="kv">{" · ".join(kv)}</span>{why}</div>')
 
 
-def reorder_box(store: Store, warn: list[dict[str, Any]], days: int) -> str:
+def hold_panel(store: Store, back: str) -> str:
+    """Zurückgestellte Warnungen verwalten: Liste mit Rücknahme, dazu „nur bei Bedarf“ für ein beliebiges Filament."""
+    from . import filametrics as _fm
+    from .ui import fmt_ts
+
+    hd = holds(store)
+    rows = []
+
+    def form(act: str, key: str, label: str, mode: str = "") -> str:
+        return (f'<form method="post" action="filament/hold" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
+                f'<input type="hidden" name="key" value="{e(key)}"><input type="hidden" name="mode" value="{mode or act}">'
+                f'<button type="submit" class="btn sm">{e(label)}</button></form>')
+
+    for key, h in sorted(hd.items()):
+        typ, _, word = key.partition("|")
+        if h.get("mode") == "demand":
+            what = t("nur bei Bedarf (warnt nur durch feste Aufträge)")
+        else:
+            until = float(h.get("until") or 0)
+            what = (t("später, bis {when}", when=fmt_ts(until)) if until else t("später, bis der Bestand weiter sinkt")) \
+                + " " + t("oder ein Auftrag mehr braucht")
+        rows.append(f'<div class="fhr"><b>{e(t(word))}</b> <small>{e(typ)}</small><span class="w">{e(what)}</span>'
+                    f'{form("clear", key, "↩ " + t("Zurücknehmen"))}</div>')
+    opts = []
+    for g in sorted(_fm.groups(store).values(), key=lambda x: (x["type"], x["word"])):
+        k = f'{g["type"]}|{g["word"]}'
+        if g["word"] and g["g"] > 0 and k not in hd:
+            opts.append(f'<option value="{e(k)}">{e(t(g["word"]))} · {e(g["type"])}</option>')
+    add = ""
+    if opts:
+        add = (f'<form method="post" action="filament/hold" class="fhadd"><input type="hidden" name="back" value="{e(back)}">'
+               f'<input type="hidden" name="mode" value="demand"><select name="key">{"".join(opts)}</select>'
+               f'<button type="submit" class="btn sm">{e(t("Nur bei Bedarf nachbestellen"))}</button></form>')
+    if not rows and not add:
+        return ""
+    return (f'<details class="fnhp"{" open" if rows else ""}><summary>💤 {e(t("Zurückgestellt und „nur bei Bedarf“"))} ({len(rows)})</summary>'
+            f'<div class="fhl">{"".join(rows) or "<p class=muted>" + e(t("Nichts zurückgestellt.")) + "</p>"}{add}</div>'
+            f'<p class="fnnote">{e(t("Eine Warnung kommt immer zurück, wenn ein fester Auftrag mehr braucht als vorhanden oder der Bestand seit dem Zurückstellen weiter sinkt."))}</p></details>')
+
+
+def reorder_box(store: Store, warn: list[dict[str, Any]], days: int, back: str = "filament?tab=stock") -> str:
     from . import filametrics as _fm
 
     return (f'<div class="fnsec">🛒 {e(t("Nachbestellen"))}</div>'
-            + (f'<div class="fnro">{"".join(warn_card(w, days) for w in warn)}</div>' if warn else
+            + (f'<div class="fnro">{"".join(warn_card(w, days, back) for w in warn)}</div>' if warn else
                f'<p class="fnok">✓ {e(t("Bestand reicht für alle Farben, die du brauchst (Vorwarnzeit {n} Tage).", n=_fm.lead_days(store)))}</p>'))
 
 
@@ -648,7 +739,7 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         hero = hero.replace('</div><div class=fnband>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div><div class=fnband>', 1) \
             if "<div class=fnband>" in hero else hero.replace('</div></div>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div></div>', 1)
     warn = reorder(store, r) if fm_on else []
-    warn_html = reorder_box(store, warn, days) if fm_on else ""
+    warn_html = reorder_box(store, warn, days, "filament?tab=need") if fm_on else ""
     short = {(w["type"], w["word"]): w for w in warn if w["state"] in ("missing", "short", "rolls")}
 
     def row(x: dict[str, Any], idea_row: bool = False) -> str:
@@ -747,6 +838,11 @@ STOCK_CSS = """
 .fsr .fnsw{width:32px;height:32px}.fsr .fnsw:after{inset:11px}
 .fsr .v{font-size:13px;color:var(--muted);text-align:right;line-height:1.45}.fsr .v b{color:var(--fg);font-size:15px}
 .fsr.idle{opacity:.75}
+.fnhold{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.fnhp{margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.fnhp summary{cursor:pointer;font-weight:600}.fhl{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.fhr{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.fhr .w{color:var(--muted);font-size:13px;flex:1}
+.fhadd{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .fsr .pr{font-size:12px;color:var(--muted)}
 .fsbar{display:flex;height:10px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden;gap:2px}
 .fsbar span{display:block;height:100%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
@@ -816,7 +912,7 @@ def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) 
                          f'<span class="v"><b>{_gfmt(g["g"])}</b><br>{e(tn(g["n"], "{n} Rolle", "{n} Rollen"))}</span></div>')
         secs.append(f'<div class="fnsec">{e(mt)} · {_gfmt(sum(g["g"] for g in rows))}</div><div class="fsk">{"".join(lines)}</div>')
     note = e(t("Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA). Verbrauch = Abnahmen im Gewichtsverlauf der letzten 90 Tage."))
-    body = (f'{head(store, "stock")}{fm_bar(store, "filament?tab=stock", fm_msg, fm_check)}{hero}{reorder_box(store, warn, DEFAULT_DAYS)}'
+    body = (f'{head(store, "stock")}{fm_bar(store, "filament?tab=stock", fm_msg, fm_check)}{hero}{reorder_box(store, warn, DEFAULT_DAYS)}{hold_panel(store, "filament?tab=stock")}'
             f'{"".join(secs)}<p class="fnnote">{note}</p>')
     return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{STOCK_CSS}</style>{body}", FM_JS if fm_check else "")
 

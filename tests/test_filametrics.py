@@ -289,3 +289,34 @@ def test_nachbestellen_zeigt_herkunft_des_bedarfs() -> None:
     assert w and all(x["src"] and x["ideas"] >= 0 for x in w)
     page = fn.stock_page(store)
     assert 'class="fnwhy"' in page and "Wofür?" in page and "order?id=" in page
+
+
+def test_nachbestellen_zurueckstellen_kommt_bei_auftrag_oder_weiterer_abnahme_zurueck() -> None:
+    store, d = _store()
+    w = {"type": "PLA", "word": "Blau", "state": "reorder", "planned": 0.0, "stock": 400.0}
+    key = "PLA|Blau"
+    fn.set_hold(store, key, "later", 400, 0, 0, now=NOW)
+    h = fn.holds(store)[key]
+    assert fn.held(h, w, NOW)  # nichts hat sich geändert → bleibt still
+    assert not fn.held(h, {**w, "stock": 380.0}, NOW)  # weiter gesunken → zurück
+    assert not fn.held(h, {**w, "planned": 50.0}, NOW)  # fester Auftrag braucht mehr → zurück
+    assert not fn.held(h, {**w, "state": "short"}, NOW) and not fn.held(h, {**w, "state": "missing"}, NOW)
+    fn.set_hold(store, key, "later", 400, 0, 30, now=NOW)
+    assert fn.held(fn.holds(store)[key], w, NOW + 29 * 86400) and not fn.held(fn.holds(store)[key], w, NOW + 31 * 86400)
+    fn.set_hold(store, key, "demand", 400, 0, 0, now=NOW)
+    assert fn.held(fn.holds(store)[key], {**w, "stock": 10.0}, NOW)  # „nur bei Bedarf“ ignoriert Verbrauch
+    assert not fn.held(fn.holds(store)[key], {**w, "state": "short"}, NOW)  # Aufträge warnen trotzdem
+    fn.set_hold(store, key, "clear")
+    assert key not in fn.holds(store)
+
+
+def test_hold_panel_und_karte_zeigt_knoepfe() -> None:
+    store, d = _store()
+    fm.save_rolls(store, [{"id": "a", "type": "PLA", "color": "#2060E0", "g": 300.0, "used": 900.0, "brand": "B"}])
+    store.set_setting("fm_sync_ts", f"{NOW:.0f}")
+    w = [x for x in fn.reorder(store, fn.estimate(store, 7)) if x["word"] == "Blau"]
+    assert w and w[0]["state"] == "reorder" and 'action="filament/hold"' in fn.warn_card(w[0], 7)
+    assert "Nur bei Bedarf nachbestellen" in fn.hold_panel(store, "filament?tab=stock")
+    fn.set_hold(store, "PLA|Blau", "demand")
+    assert not [x for x in fn.reorder(store, fn.estimate(store, 7)) if x["word"] == "Blau"]
+    assert "Zurücknehmen" in fn.hold_panel(store, "filament?tab=stock")

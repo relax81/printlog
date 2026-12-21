@@ -1521,6 +1521,24 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         flag = "fm=ok" if res.get("ok") else f"fm={res.get('error') or 'net'}"
         raise web.HTTPSeeOther(f"{back}{'&' if '?' in back else '?'}{flag}")
 
+    @routes.post("/filament/hold")
+    async def filament_hold(request: web.Request) -> web.Response:
+        """Nachbestell-Warnung zurückstellen („Später“, „nur bei Bedarf“) oder wieder einschalten."""
+        from . import filneed as _fn
+
+        form = await request.post()
+        mode = str(form.get("mode") or "")
+        if mode in ("later", "demand", "clear") and not demo:
+            def num(k: str) -> float:
+                try:
+                    return float(str(form.get(k) or 0))
+                except ValueError:
+                    return 0.0
+            days = int(num("days"))
+            _fn.set_hold(store, str(form.get("key") or "")[:60], mode, num("stock"), num("planned"), days if 0 <= days <= 365 else 0)
+        back = str(form.get("back") or "")
+        raise web.HTTPSeeOther(back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament")
+
     @routes.get("/ideas/share")
     async def ideas_share(request: web.Request) -> web.Response:
         """Ziel von „Teilen → printlog“ (Android, installierte App): Link aus url/text holen, Merken-Dialog öffnen."""
