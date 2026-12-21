@@ -578,10 +578,10 @@ document.addEventListener('click',async function(ev){var b=ev.target.closest&&ev
 })();"""
 
 
-PICKER_CSS = (".rpkopen{margin-right:6px}dialog.rpk{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);"
+PICKER_CSS = (".rpkopen{margin-right:6px}dialog.rpk:not([open]){display:none}dialog.rpk{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);"
               "padding:16px 18px;width:min(720px,94vw);max-height:86vh;box-shadow:0 20px 60px rgba(0,0,0,.5)}"
               "dialog.rpk::backdrop{background:rgba(0,0,0,.55)}.rpkh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}"
-              "dialog.rpk form{display:block!important}.rpk .fctl{display:flex;gap:8px}.rpk input[type=search]{flex:1 1 auto;min-width:0}"
+              "dialog.rpk form{display:block!important}.btn.bsug{white-space:normal;text-align:left;height:auto;max-width:100%}.rpk .fctl{display:flex;gap:8px}.rpk input[type=search]{flex:1 1 auto;min-width:0}"
               ".rpk .rpkr{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:58vh;overflow-y:auto}"
               ".rpk .rpkr .btn{text-align:left;width:100%;justify-content:flex-start}")
 
@@ -647,9 +647,9 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
                  f'<div class="mhopts">{split_ui}{picker_html(act, {"back": back, "i": str(i)})}{none}</div></div>')
     if not rows:
         return ""
-    return (f'<details class="bjb"><summary>🧵 {e(t("Rolle für Einkaufspreis und Abbuchen"))}</summary>{rows}</details>'
+    return (f'<details class="bjb"><summary>🧵 {e(t("Rolle für Einkaufspreis und Abbuchen"))} ▾</summary>{rows}</details>'
             f'<style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);vertical-align:-2px;'
-            f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpk{{display:inline-block;margin-right:6px}}.rpkb{{margin-top:6px}}</style>')
+            f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpkb{{margin-top:6px}}.bjb>summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}}.bjb>summary::-webkit-details-marker{{display:none}}.bjb[open]>summary{{margin-bottom:6px}}</style>')
 
 
 ALGO = "3"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
@@ -702,7 +702,7 @@ def split_html(job: dict[str, Any], idx: int, m: dict[str, Any], cands: list[dic
         txt = " + ".join(f'{e(fmt_num(g, 0, "g"))} {e(r["brand"])} {e(r["name"] or r["color_name"])} <span class="muted">({e(fmt_num(r["g"], 0, "g"))} {e(t("übrig"))})</span>'
                          for r, g in sug)
         hidden = "".join(f'<input type="hidden" name="g_{e(r["id"])}" value="{g}">' for r, g in sug)
-        out += (f'<form method="post" action="{act}">{hid}{hidden}<button class="btn primary" title="{e(t("Vorschlag wie beim AMS-Backup: die kleinste Rolle zuerst leer."))}">'
+        out += (f'<form method="post" action="{act}">{hid}{hidden}<button class="btn primary bsug" title="{e(t("Vorschlag wie beim AMS-Backup: die kleinste Rolle zuerst leer."))}">'
                 f'⛓ {txt}</button></form>')
     rows = ""
     seen = {r["id"] for r in cands}
