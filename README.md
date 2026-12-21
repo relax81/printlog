@@ -82,7 +82,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Filament** (own menu item) – *Needed*: rough estimate of the filament needed per colour for the next days (open
   orders as planned on the printer timeline, ideas separately), including how many spools you need when several printers
   print the same colour at once. Similar shades (e.g. two whites) share a row and open up per shade. *Stock*: with
-  [Filametrics](https://myfilametrics.com) connected (optional, read-only) everything you have per material and colour with
+  [Filametrics](https://myfilametrics.com) connected (optional) everything you have per material and colour with
   usage and range, plus a **Reorder** box for colours that are short for the planned orders, lack enough rolls for
   printing on several printers at once, or run out within your lead time; each card unfolds to show which orders and plates
   cause the need. Ideas are listed separately ("+ n g from ideas") and never trigger a warning.
@@ -251,7 +251,7 @@ Under **Settings**:
 - **Margins**, **Labour time** (hourly rates), **Receipt & PDF** (logo, QR codes and the address they open),
   **View** (language, colour scheme), **Automation** (assign prints to orders, HA notification) and **Data & backup**.
 - **Filametrics** (optional) – API key from Filametrics (*Settings → API Keys*, `ak_…`), lead time and minimum stock for
-  reorder warnings. printlog only reads your rolls and keeps them in its database, so pages never wait for the API. By
+  reorder warnings. printlog reads your rolls and keeps them in its database, so pages never wait for the API. By
   default it asks Filametrics what changed only when needed: when you open the filament page (at most every 5 minutes,
   in the background, with a status dot), a few minutes after a print ends and once a day; the rolls are fetched again
   only after a change. Alternatively regularly (15 min Pro, hourly Free) or manually. The key is kept in its own file in
@@ -261,6 +261,12 @@ Under **Settings**:
   colour decide) and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
   "Which spool was in the printer?" and remembers the answer per printer and colour. *Statistics → Money → Purchasing
   advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls.
+  **Deduct usage** (off by default): *Log only (dry run)* notes after each print which roll printlog would deduct how many
+  grams from, without writing anything; *Filament → ⚖ Deduct* compares that with your own weigh-ins in Filametrics (between
+  two weigh-ins of a roll). *Really deduct* (Filametrics Pro) books the usage via the API, each print at most once and
+  only for prints that finish after switching. With 0 g, estimated grams (multicolour without per-slot values), an
+  unclear roll or too little left on the roll, the bell asks instead. If Filametrics already shows a decrease since the
+  print started (e.g. you weighed), printlog does not deduct again.
 
 #### 6. Optional extras
 
@@ -399,8 +405,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Filament** (eigener Menüpunkt) – *Bedarf*: grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht
   wird (offene Aufträge so eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind,
   wenn mehrere Drucker gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und
-  lassen sich pro Ton aufklappen. *Bestand*: mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur
-  lesend) alles, was du hast, pro Material und Farbe mit Verbrauch und Reichweite, dazu ein Kasten **Nachbestellen** für
+  lassen sich pro Ton aufklappen. *Bestand*: mit angebundenem [Filametrics](https://myfilametrics.com) (optional)
+  alles, was du hast, pro Material und Farbe mit Verbrauch und Reichweite, dazu ein Kasten **Nachbestellen** für
   Farben, die für die geplanten Aufträge fehlen, für gleichzeitiges Drucken auf mehreren Druckern zu wenige Rollen haben
   oder innerhalb deiner Vorwarnzeit leer sind; jede Karte zeigt aufgeklappt, welche Aufträge und Platten den Bedarf
   auslösen. Ideen stehen getrennt dabei („+ n g aus Ideen“) und lösen nie eine Warnung aus.
@@ -572,7 +578,7 @@ Unter **Einstellungen**:
 - **Margen**, **Arbeitszeit** (Stundensätze), **Bon & PDF** (Logo, QR-Codes und die Adresse, die sie öffnen),
   **Ansicht** (Sprache, Farbschema), **Automatik** (Drucke Aufträgen zuordnen, Nachricht an HA) und **Daten & Backup**.
 - **Filametrics** (optional) – API-Schlüssel aus Filametrics (*Einstellungen → API Keys*, `ak_…`), Vorwarnzeit und
-  Mindestbestand für die Nachbestell-Warnung. printlog liest nur deine Rollen und merkt sie sich in seiner Datenbank,
+  Mindestbestand für die Nachbestell-Warnung. printlog liest deine Rollen und merkt sie sich in seiner Datenbank,
   Seiten warten also nie auf die API. Standardmäßig fragt es nur bei Bedarf nach, was sich geändert hat: beim Öffnen
   der Filament-Seite (höchstens alle 5 Minuten, im Hintergrund, mit Statuspunkt), ein paar Minuten nach Druckende und
   einmal am Tag; die Rollen holt es nur nach einer Änderung neu. Alternativ regelmäßig (15 min Pro, stündlich Free)
@@ -584,6 +590,12 @@ Unter **Einstellungen**:
   entscheiden) und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
   Glocke „Welche Rolle war im Drucker?“ und merkt sich die Antwort pro Drucker und Farbe. *Statistik → Geld →
   Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe.
+  **Verbrauch abbuchen** (standardmäßig aus): *Nur protokollieren (Probelauf)* notiert nach jedem Druck, wie viel Gramm
+  printlog von welcher Rolle abbuchen würde, ohne etwas zu schreiben; *Filament → ⚖ Abbuchen* vergleicht das mit deinen
+  eigenen Wiegungen in Filametrics (zwischen zwei Wiegungen einer Rolle). *Wirklich abbuchen* (Filametrics Pro) bucht
+  den Verbrauch über die API, jeden Druck höchstens einmal und nur für Drucke, die nach dem Umschalten fertig werden.
+  Bei 0 g, geschätzten Gramm (Mehrfarbig ohne Werte pro Fach), unklarer Rolle oder zu wenig Rest fragt stattdessen die
+  Glocke. Zeigt Filametrics seit Druckstart schon eine Abnahme (z. B. gewogen), bucht printlog nicht noch einmal.
 
 #### 6. Optional
 

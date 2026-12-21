@@ -1123,6 +1123,41 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             back = f"job?id={job_id}"
         raise web.HTTPSeeOther("../../../" + back)
 
+    def _fmbook_back(form: Any) -> str:
+        back = str(form.get("back") or "")
+        return back if re.fullmatch(r"(hints|job\?id=\d+|filament\?tab=book)", back) else "filament?tab=book"
+
+    def _fmbook_kick() -> None:
+        """Im Modus „abbuchen“ gleich abschicken statt bis zum nächsten Abgleich zu warten."""
+        from . import filametrics as _fmx
+        from . import fmbook as _fb
+
+        if not demo and _fb.mode(store) == "book" and _fmx.get_key(image_dir.parent):
+            asyncio.get_running_loop().create_task(_fmx.sync_once(store, app.get("session"), image_dir.parent))
+
+    @routes.post("/api/fmbook/{bid:\\d+}")
+    async def api_fmbook(request: web.Request) -> web.Response:
+        """Abbuchen-Frage beantworten: roll = Rollen-ID oder none, g = Gramm."""
+        from . import fmbook as _fb
+
+        form = await request.post()
+        try:
+            g = float(str(form.get("g") or "").replace(",", "."))
+        except ValueError:
+            g = None
+        if _fb.answer(store, int(request.match_info["bid"]), str(form.get("roll") or "none"), g):
+            _fmbook_kick()
+        raise web.HTTPSeeOther("../../" + _fmbook_back(form))
+
+    @routes.post("/api/fmbook/{bid:\\d+}/retry")
+    async def api_fmbook_retry(request: web.Request) -> web.Response:
+        from . import fmbook as _fb
+
+        form = await request.post()
+        if _fb.retry(store, int(request.match_info["bid"])):
+            _fmbook_kick()
+        raise web.HTTPSeeOther("../../../" + _fmbook_back(form))
+
     @routes.post("/api/jobs/{job_id:\\d+}/reprhint")
     async def api_reprhint(request: web.Request) -> web.Response:
         """Hinweis „Ist das der Nachdruck von …?“ beantworten: do = yes | no, charge = none | pct | full (Fehldruck berechnen)."""
@@ -1543,6 +1578,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         tab = q.get("tab") or ("stock" if _fmx.connected(store) or check else "need")
         if tab == "stock":
             return _html(_fn.stock_page(store, q.get("fm"), check))
+        if tab == "book":
+            return _html(_fn.book_page(store))
         return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
                                 q.get("sim") != "0", fm_msg=q.get("fm"), fm_check=check))
 
