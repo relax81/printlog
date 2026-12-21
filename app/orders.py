@@ -1822,7 +1822,11 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     if archive:
         rows = [o for o in orders if o["state"] == "archived"]
         rows.sort(key=lambda o: -(o.get("done_at") or o["created_at"]))
-        lst = "".join(_arch_row(o, _gallery.photos(store, _gallery.order_jobs(store, o))) for o in rows) or f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
+        from . import collection as _coll
+
+        back = "orders?archiv=1" + (f"&c={customer_id}" if customer_id else "")
+        lst = "".join(_arch_row(o, _gallery.photos(store, _gallery.order_jobs(store, o)), _coll.collect_button(store, o, back))
+                      for o in rows) or f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
         srch = (f'<input type="search" class="oasrch" placeholder="{e(t("Suchen: Titel, Kunde, Modell …"))}" aria-label="{e(t("Suchen"))}"'
                 f' autocomplete="off"{" autofocus" if rows else ""}>'
                 f'<span class="oaview" role="group" aria-label="{e(t("Ansicht"))}">'
@@ -1830,8 +1834,9 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
                 f'<button type="button" data-v="grid" title="{e(t("Kacheln mit großen Fotos"))}">▦\u00a0{e(t("Kacheln"))}</button></span>' if rows else "")
         body = (f'{head}<p><a href="orders{f"?c={customer_id}" if customer_id else ""}">← {e(t("Zur Übersicht"))}</a></p>'
                 f'<h3>{e(t("Archiv"))}</h3><p class="muted oaintro">{e(t("Mit ↻ Nochmal drucken wird ein alter Auftrag zur Vorlage: gleiche Positionen, neuer Kunde oder Titel."))}</p>'
-                f'<div class="oatools">{srch}</div><div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>')
-        return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}</style>{body}', ARCH_JS)
+                f'<div class="oatools">{srch}</div><div class="oarch">{lst}</div><p class="muted oanone" hidden>{e(t("Nichts gefunden."))}</p>'
+                f'{_coll.collect_dialog()}')
+        return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}{_coll.COLLECT_CSS}</style>{body}', ARCH_JS + _coll.COLLECT_JS)
     cols = {"open": [], "running": [], "done": []}
     for o in orders:
         if o["state"] in ("open", "running"):
@@ -1868,7 +1873,7 @@ def page_orders(store: Store, customer_id: int | None = None, archive: bool = Fa
     return layout(t("Aufträge"), "orders", f'<style>{CSS}{_ideas.SEG_CSS}</style>{body}', BOARD_JS)
 
 
-def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> str:
+def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None, coll: str = "") -> str:
     """Eine Zeile im Archiv (als Liste oder Kachel, per CSS umgeschaltet): eigene Fotos des Auftrags zuerst,
     dann Modellbilder, dazu Anzahl Fotos und die Projektlinks."""
     photos = photos or []
@@ -1884,7 +1889,7 @@ def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None) -> 
             f'<span class="oatxt"><b>{e(o.get("title") or "–")}</b>'
             f'<small>{when} · {e(who_label(o))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
             f'{_arch_link_html(o, links)}'
-            f'<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
+            f'{coll}<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
 
 
 
@@ -2186,8 +2191,12 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     all_edit = ("" if live else f'<button type="button" class="btn lnk" data-tgl="oedit" title="{e(t("Alle Angaben in einem Formular"))}">'
                 f'✏️ {e(t("Alles bearbeiten"))}</button>')
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
+    from . import collection as _coll
+
+    coll = (_coll.collect_button(store, o, f"order?id={oid}").replace('class="btn ocoll', 'class="btn sm ocoll', 1)
+            if st in ("done", "billed", "archived") else "")
     head = (f'<div class="dtop"><a class="back" href="orders">← {e(t("alle Aufträge"))}</a><span class="dact">'
-            f'{share_button(o)}'
+            f'{coll}{share_button(o)}'
             f'<details class="orep omore"><summary class="btn sm" title="{e(t("Mehr"))}" aria-label="{e(t("Mehr"))}">⋯</summary>'
             f'<div class="orepm">{raw_link}{all_edit}'
             f'<button type="button" class="btn lnk" data-tgl="oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻ {e(t("Nochmal drucken"))}</button>'
@@ -2525,10 +2534,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     from .filneed import order_warning
 
     filw = order_warning(store, oid) if live else ""
-    body = f'{head}{edit}{note}{filw}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}'
+    body = f'{head}{edit}{note}{filw}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}{_coll.collect_dialog() if coll else ""}'
     return layout(o.get("title") or t("Auftrag"), "orders",
-                  f'<style>{DETAIL_CSS}{PROJ_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
-                  ORDER_JS + OTAB_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS
+                  f'<style>{DETAIL_CSS}{PROJ_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{_coll.COLLECT_CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
+                  _coll.COLLECT_JS + ORDER_JS + OTAB_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS
                   + extra_js + "bindAct(()=>location.reload());")
 
 

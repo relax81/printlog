@@ -592,6 +592,10 @@ class Store:
         if "hidden" not in have:
             # 1 = ausgeblendet: nicht in der Modelle-Liste, bleibt aber in der Erkennung (neuer Druck blendet wieder ein)
             self._conn.execute("ALTER TABLE models ADD COLUMN hidden INTEGER")
+        if "collected" not in have:
+            # 1 = in der Sammlung (Karte auf Aufträge → 📚 Sammlung); anfangs alle Favoriten (app/collection.py)
+            self._conn.execute("ALTER TABLE models ADD COLUMN collected INTEGER")
+            self._conn.execute("UPDATE models SET collected = 1 WHERE fav = 1")
         self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_code ON jobs(code)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_share ON jobs(share_of)")

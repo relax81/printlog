@@ -90,7 +90,7 @@ def test_seiten() -> None:
     assert "Glocken" in idx.page(s, customer_id=lena) and "Kabelhalter" not in idx.page(s, customer_id=lena)
     assert "Preis" not in idx.cost_box(idx.costs(s, idx.get(s, i)), show_price=False)
     assert "igh" in idx.page(s, sort="cust")
-    assert "💡" in od.page_orders(s) and 'href="ideas"' in od.page_orders(s)
+    assert "📚" in od.page_orders(s) and 'href="ideas"' in od.page_orders(s)
     assert "Liebäugelt mit" in page_customer(s, lena)
     idx.update(s, i, state="gone")
     assert "Glocken" in idx.page(s, archive=True) and "Glocken" not in idx.page(s)

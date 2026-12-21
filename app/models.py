@@ -485,7 +485,7 @@ def _drop_if_empty(store: Store, model_id: int | None, keep: int | None = None) 
     used = store._conn.execute("SELECT 1 FROM jobs WHERE model_id = ? LIMIT 1", (model_id,)).fetchone()
     used = used or store._conn.execute("SELECT 1 FROM order_items WHERE model_id = ? LIMIT 1", (model_id,)).fetchone()
     used = used or store._conn.execute("SELECT 1 FROM plate_info WHERE part_model_id = ? LIMIT 1", (model_id,)).fetchone()
-    if m and not used and not m.get("design_min") and not m.get("fav"):
+    if m and not used and not m.get("design_min") and not m.get("fav") and not m.get("collected"):
         delete_model(store, model_id)
 
 
@@ -523,6 +523,8 @@ def merge(store: Store, src: int, dst: int) -> None:
                             "SELECT ?, file, plate, parts FROM plate_layout WHERE model_id = ?", (dst, src))
         if a.get("fav") and not b.get("fav"):
             store._conn.execute("UPDATE models SET fav = 1 WHERE id = ?", (dst,))
+        if a.get("collected") and not b.get("collected"):
+            store._conn.execute("UPDATE models SET collected = 1 WHERE id = ?", (dst,))
         if not b.get("design_min") and a.get("design_min"):
             store._conn.execute("UPDATE models SET design_min = ?, design_mode = ?, spread_n = ? WHERE id = ?",
                                 (a["design_min"], a.get("design_mode"), a.get("spread_n"), dst))
@@ -533,9 +535,12 @@ def merge(store: Store, src: int, dst: int) -> None:
 
 
 def save_model(store: Store, model_id: int, **f: Any) -> None:
-    allowed = {k: v for k, v in f.items() if k in ("name", "design_min", "design_mode", "spread_n", "note", "fav", "hidden")}
+    allowed = {k: v for k, v in f.items() if k in ("name", "design_min", "design_mode", "spread_n", "note", "fav", "hidden",
+                                                    "collected")}
     if not allowed:
         return
+    if allowed.get("fav"):
+        allowed["collected"] = 1  # ★ Favorit gehört immer in die Sammlung
     sets = ", ".join(f"{k} = ?" for k in allowed)
     old = model(store, model_id) if "name" in allowed else None
     with store._lock, store._conn:

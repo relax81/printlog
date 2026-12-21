@@ -72,7 +72,10 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Calculate up front** – costs and price for all your printers before anything is printed.
 - **Printer timeline** (*Calendar → Printers*) – which printer runs when, when it is done, open plates queued behind it,
   idle printers and plates that would miss the due date.
-- **Ideas** – a wish list of models with picture, raw cost, cost and price, linked customers and one tap to make an order.
+- **Collection** (Orders → 📚 Collection) – everything you want to (re)print as cards: ideas with picture, raw cost, cost
+  and price, linked customers and one tap to make an order. A card stays after it became an order and shows 🖨 in an
+  order, then ✅ printed with actual averages from its prints next to the earlier estimate. Finished orders can be added
+  with 📚 Add (one card per item, its parts inside); ★ favourites are always in.
   Add ideas with the bookmark button or the [Android share app](android/README.md).
 - **Filament** (own menu item) – *Needed*: rough estimate of the filament needed per colour for the next days (open
   orders as planned on the printer timeline, ideas separately), including how many spools you need when several printers
@@ -379,8 +382,11 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Vorab kalkulieren** – Kosten und Preis für alle eigenen Drucker, bevor etwas gedruckt ist.
 - **Drucker-Zeitstrahl** (*Kalender → Drucker*) – welcher Drucker wann läuft, wann er fertig ist, offene Platten in der
   Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.
-- **Ideen** – eine Merkliste von Modellen mit Bild, Rohkosten, Kosten und Preis, verknüpften Kunden und einem Tipp zum
-  Auftrag. Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
+- **Sammlung** (Aufträge → 📚 Sammlung) – alles, was du (wieder) drucken willst, als Karten: Ideen mit Bild, Rohkosten,
+  Kosten und Preis, verknüpften Kunden und einem Tipp zum Auftrag. Die Karte bleibt nach dem Auftrag stehen und zeigt
+  🖨 im Auftrag, dann ✅ gedruckt mit echten Ø-Werten aus den Drucken neben der Schätzung von vorher. Fertige Aufträge
+  nimmst du mit 📚 Aufnehmen auf (eine Karte pro Position, ihre Teile darin); ★ Favoriten sind immer dabei.
+  Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
 - **Filament** (eigener Menüpunkt) – *Bedarf*: grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht
   wird (offene Aufträge so eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind,
   wenn mehrere Drucker gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und
