@@ -288,6 +288,9 @@ def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
     job = store.get(job_id) or job
     store.update(job_id, **compute(job, store))
     store.refresh_projects()
+    from . import fmbook  # dieselbe Rolle gilt fürs Abbuchen
+
+    fmbook.reconsider(store, job_id)
     return True
 
 

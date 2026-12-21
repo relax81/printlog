@@ -128,6 +128,25 @@ CREATE TABLE IF NOT EXISTS fm_buy (
     gone  INTEGER NOT NULL DEFAULT 0,
     seen  REAL
 );
+-- Verbrauch an Filametrics abbuchen: Protokoll je Druck + Material (app/fmbook.py)
+CREATE TABLE IF NOT EXISTS fm_book (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id    INTEGER NOT NULL,
+    idx       INTEGER NOT NULL,
+    mode      TEXT NOT NULL,
+    state     TEXT NOT NULL,
+    reason    TEXT,
+    roll_id   TEXT,
+    roll      TEXT,
+    grams     REAL,
+    created   REAL NOT NULL,
+    done_ts   REAL,
+    before_g  REAL,
+    after_g   REAL,
+    tries     INTEGER NOT NULL DEFAULT 0,
+    error     TEXT,
+    UNIQUE (job_id, idx)
+);
 CREATE TABLE IF NOT EXISTS material_prices (
     key        TEXT PRIMARY KEY,          -- Filamentname (z. B. "Bambu PLA Matte") oder Typ ("PLA")
     kind       TEXT NOT NULL,             -- name | type
@@ -2166,7 +2185,7 @@ class Store:
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
                       "orders", "order_items", "plate_info", "plate_cells", "plate_colors", "job_alloc",
-                      "plate_layout", "ideas", "idea_customers", "shipments", "cards", "fm_buy")
+                      "plate_layout", "ideas", "idea_customers", "shipments", "cards", "fm_buy", "fm_book")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).

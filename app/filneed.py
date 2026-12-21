@@ -574,9 +574,15 @@ def head(store: Store, on: str) -> str:
     from .ui import page_head
 
     n = len([r for r in _fm.rolls(store) if (r.get("g") or 0) > 0]) if _fm.connected(store) else 0
+    from . import fmbook as _fb
+
+    show_book = _fb.mode(store) != "off" or bool(_fb.entries(store, limit=1))
+    asks = _fb.count(store)
     seg = (f'<span class="iseg"><a href="filament?tab=stock" class="{"on" if on == "stock" else ""}">📦 {e(t("Bestand"))}'
            + (f"<i>{n}</i>" if n else "") + '</a>'
-           f'<a href="filament?tab=need" class="{"on" if on == "need" else ""}">📋 {e(t("Bedarf"))}</a></span>')
+           f'<a href="filament?tab=need" class="{"on" if on == "need" else ""}">📋 {e(t("Bedarf"))}</a>'
+           + (f'<a href="filament?tab=book" class="{"on" if on == "book" else ""}">⚖ {e(t("Abbuchen"))}'
+              + (f"<i>{asks}</i>" if asks else "") + '</a>' if show_book else "") + '</span>')
     return page_head(t("Filament"), "", mid=seg).replace("<h1>", '<h1 class="hx">', 1)
 
 
@@ -947,3 +953,14 @@ def order_warning(store: Store, oid: int) -> str:
     lines.sort(key=lambda z: z[0])
     return (f'<div class="banner warn ofilw">🧵 <b>{e(t("Filament knapp"))}</b> · <a href="filament">{e(t("Bestand ansehen"))}</a>'
             f'<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">{"".join(f"<span>{h}</span>" for _, h in lines)}</div></div>')
+
+
+def book_page(store: Store) -> str:
+    """Filament → ⚖ Abbuchen: Probelauf/Abbuchen, Fragen, Vergleich mit der Waage, Protokoll (app/fmbook.py)."""
+    from . import fmbook as _fb
+    from . import ideas as _ideas
+    from .models import CSS as MCSS
+    from .ui import layout
+
+    body = head(store, "book") + _fb.page_tab(store)
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{MCSS}</style>{body}")

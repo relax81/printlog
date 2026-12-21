@@ -701,9 +701,9 @@ def hint_count(store: Store) -> int:
     from .projhints import OPEN_SQL as PH_SQL
 
     n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
-    from . import buy
+    from . import buy, fmbook
 
-    return n + orders.question_count(store) + defhints.count(store) + buy.count(store)
+    return n + orders.question_count(store) + defhints.count(store) + buy.count(store) + fmbook.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -899,6 +899,9 @@ def page_hints(store: Store, n: int = 0) -> str:
     pcards = "".join(projhints.card(store, j, "hints") for j in rest(projhints.open_jobs(store)))
     rcards = "".join(defhints.reprint_card(store, j, "hints") for j in rest(defhints.reprint_jobs(store)))
     bcards = "".join(_buy.card(store, j, "hints") for j in rest(_buy.open_jobs(store)))
+    from . import fmbook as _fmbook
+
+    bcards += _fmbook.cards(store, "hints")
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
     other_n = hint_count(store) - new_n
     older = defhints.older_without_cause(store)
@@ -939,7 +942,7 @@ def page_hints(store: Store, n: int = 0) -> str:
            "padding:5px 13px;color:inherit;text-decoration:none;background:var(--card);font-size:14px}.tdtab b{margin-left:2px}"
            ".tdtab:first-child{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}"
            ".tdempty{font-size:16px;padding:18px 0}#neu{margin-top:6px}")
-    return layout(t("Zu erledigen"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}{fcss}{css}</style>{body}', fjs)
+    return layout(t("Zu erledigen"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}{_fmbook.CSS}{fcss}{css}</style>{body}', fjs)
 
 FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt"),
            "hidden": N_("🙈 Ausgeblendet")}

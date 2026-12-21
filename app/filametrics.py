@@ -1,4 +1,4 @@
-"""Filametrics (Filament-Datenbank) über die REST-API anbinden – vorerst nur lesend.
+"""Filametrics (Filament-Datenbank) über die REST-API anbinden – lesend; Abbuchen steht in app/fmbook.py.
 
 * Schlüssel (``ak_…``): Stack-Variable ``FILAMETRICS_API_KEY`` oder Feld unter Einstellungen → Filametrics.
   Das Feld speichert ihn in ``<DATA_DIR>/filametrics.key``, nicht in der Datenbank. So landet er weder im
@@ -112,12 +112,19 @@ class Client:
     def __init__(self, session: Any, key: str, base: str | None = None) -> None:
         self.session, self.key, self.base = session, key, base or BASE_URL
         self.calls = 0
+        self.writes = 0
         self.rate: dict[str, str] = {}
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        return await self.request("GET", path, params)
+
+    async def request(self, method: str, path: str, params: dict[str, Any] | None = None,
+                      json_body: dict[str, Any] | None = None) -> Any:
         self.calls += 1
         headers = {"Authorization": f"Bearer {self.key}", "Accept": "application/json"}
-        async with self.session.get(self.base + path, params=params or {}, headers=headers) as r:
+        if method != "GET":
+            self.writes += 1
+        async with self.session.request(method, self.base + path, params=params or {}, headers=headers, json=json_body) as r:
             self.rate = {k: v for k, v in r.headers.items() if k.lower().startswith("x-ratelimit") or k.lower() == "retry-after"}
             if r.status >= 400:
                 try:
@@ -188,7 +195,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "2"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "3"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -277,7 +284,28 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
         "g": max(0.0, w) if w is not None else None, "start": start, "cost": _num(f.get("cost")),
         "loc": str(loc.get("name") or "").strip(), "printer": str((pr or {}).get("model") or "").strip() if pr else "",
         "used": used_g(f.get("weight_history"), _ts(f.get("created_at")), now - USE_DAYS * 86400),
+        "hist": hist_short(f.get("weight_history")),
     }
+
+
+HIST_KEEP = 40
+
+
+def hist_short(hist: Any) -> list[list[float | None]]:
+    """Letzte Einträge des Gewichtsverlaufs als [Zeit, Änderung] – für den Vergleich mit der Waage (app/fmbook.py)."""
+    out = []
+    for h in hist if isinstance(hist, list) else []:
+        if not isinstance(h, dict):
+            continue
+        ts = _ts(h.get("created_at"))
+        if ts is None:
+            continue
+        ch = _num(h.get("change"))
+        if ch is None:
+            b, a = _num(h.get("before_weight")), _num(h.get("after_weight"))
+            ch = (a - b) if a is not None and b is not None else None
+        out.append([ts, ch])
+    return sorted(out, key=lambda x: x[0])[-HIST_KEEP:]
 
 
 # ---- Cache --------------------------------------------------------------------
@@ -395,6 +423,9 @@ async def sync(store: Store, session: Any, data_dir: Path, force: bool = False, 
             res["rolls"] = await full_sync(store, client, now)
             await fetch_usage(store, client)
         store.set_setting("fm_error", None)
+        from . import fmbook  # Verbrauch zurückschreiben (Probelauf oder echt)
+
+        res["book"] = await fmbook.run(store, client)
     except ApiError as exc:
         log.warning("Filametrics: %s", exc)
         res = {"ok": False, "error": exc.code or str(exc.status), "detail": exc.detail}
@@ -567,6 +598,8 @@ def last_error(store: Store) -> dict[str, Any] | None:
 
 
 def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n: str | None = None) -> str:
+    from . import fmbook
+
     key = get_key(data_dir)
     from_env = bool(env_key())
     u = usage(store)
@@ -609,12 +642,10 @@ def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n
         key_ctl = (f'<span class="fctl"><input id="s_fmkey" name="fm_key" type="password" autocomplete="off" spellcheck="false" maxlength="220" '
                    f'placeholder="{e(ph)}" style="flex:1 1 220px;max-width:340px">{del_box}</span>'
                    f'<small class="fhint muted">{e(t("Erstellst du in Filametrics unter Einstellungen → API Keys. printlog speichert ihn in einer eigenen Datei im Datenordner, nicht in der Datenbank, und nimmt ihn nie ins Backup mit."))}</small>')
-    write_note = (t("Braucht Filametrics Pro.") if u.get("tier") == "free" else
-                  t("Kommt im nächsten Schritt: erst als Probelauf, der nur aufschreibt, was er abbuchen würde."))
     mode_opts = "".join(f'<option value="{k}"{" selected" if k == mode(store) else ""}>{e(t(v))}</option>' for k, v in MODES.items())
     checked = last_check(store)
     return f"""<h2 style="margin-top:0">Filametrics</h2>
-<p class="muted">{e(t("printlog liest deine Rollen aus der Filament-Datenbank Filametrics: Bestand, Farben, Hersteller und Verbrauch. Daraus zeigt Aufträge → 🧵 Filament, was da ist und was du nachbestellen solltest. printlog schreibt nichts zurück."))}</p>
+<p class="muted">{e(t("printlog liest deine Rollen aus der Filament-Datenbank Filametrics: Bestand, Farben, Hersteller und Verbrauch. Daraus zeigt Filament, was da ist und was du nachbestellen solltest. Zurückschreiben (Verbrauch abbuchen) ist eine eigene Einstellung unten."))}</p>
 {banner}
 <input type="hidden" name="fm_form" value="1">
 <div class="fbox">
@@ -636,9 +667,7 @@ def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n
 </div>
 <h2>{e(t("Zurückschreiben"))}</h2>
 <div class="fbox">
-<div class="frow mrow off"><span class="flbl">{e(t("Verbrauch abbuchen"))}</span><span class="fctl"><label class="mwork" style="margin-left:0">
-<input type="checkbox" disabled> {e(t("Nach jedem Druck in Filametrics abbuchen"))}</label></span>
-<small class="fhint muted">{e(write_note)}</small></div>
+{fmbook.settings_rows(store, str(u.get("tier") or ""))}
 </div>"""
 
 
@@ -650,6 +679,10 @@ async def save_form(store: Store, data_dir: Path, form: Any, session: Any) -> st
         store.set_setting("fm_lead_days", lead)
     if form.get("fm_mode") in MODES:
         store.set_setting("fm_mode", str(form["fm_mode"]))
+    if form.get("fm_write"):
+        from . import fmbook
+
+        fmbook.set_mode(store, str(form["fm_write"]))
     mg = str(form.get("fm_min_g") or "").strip()
     if mg.isdigit() and int(mg) <= 100000:
         store.set_setting("fm_min_g", mg)
