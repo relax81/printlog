@@ -1,6 +1,6 @@
 {
- "number": 202,
- "commit": "8b11c28",
- "date": 1797873255,
- "subject": "Fix roll picker dialogs always showing: drop stale .rpk display rule, wrap split suggestion, summary as button (#202)"
+ "number": 203,
+ "commit": "4598b67",
+ "date": 1797878222,
+ "subject": "Use real per-slot grams from the Bambu integration (incl. AMS 3H names); estimate from spool remainders only as fallback; recompute estimated prints (#203)"
 }
