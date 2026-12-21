@@ -451,6 +451,12 @@ async function find(box,q){var out=box.querySelector('.rpkr');q=(q||'').trim();
   var sw=document.createElement('i');sw.className='fbsw';sw.style.background=x.color||'transparent';b.appendChild(sw);
   b.appendChild(document.createTextNode(x.label+(x.g!=null?' · '+Math.round(x.g)+' g':'')+(x.eur_kg?' · '+x.eur_kg.toFixed(2)+' €/kg':'')));
   b.onclick=function(){pick(box,x.id)};out.appendChild(b)})}
+document.addEventListener('click',function(ev){var o=ev.target.closest&&ev.target.closest('.rpkopen');
+ if(o){ev.preventDefault();var d=o.nextElementSibling;if(d&&d.showModal){d.showModal();var i=d.querySelector('input[type=search]');if(i)i.focus()}return}
+ var c=ev.target.closest&&ev.target.closest('.rpkclose');if(c){ev.preventDefault();c.closest('dialog').close();return}
+ if(ev.target.matches&&ev.target.matches('dialog.rpk'))ev.target.close()});
+document.addEventListener('close',function(ev){var v=ev.target.querySelector&&ev.target.querySelector('video');
+ if(v&&v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop()});v.srcObject=null;v.hidden=true}},true);
 document.addEventListener('input',function(ev){var i=ev.target;if(!i.matches||!i.matches('.rpk input[type=search]'))return;
  var box=i.closest('.rpk');clearTimeout(box._t);box._t=setTimeout(function(){find(box,i.value)},250)});
 document.addEventListener('click',async function(ev){var b=ev.target.closest&&ev.target.closest('.rpkscan');if(!b)return;
@@ -465,17 +471,28 @@ document.addEventListener('click',async function(ev){var b=ev.target.closest&&ev
 })();"""
 
 
+PICKER_CSS = (".rpkopen{margin-right:6px}dialog.rpk{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);"
+              "padding:16px 18px;width:min(720px,94vw);max-height:86vh;box-shadow:0 20px 60px rgba(0,0,0,.5)}"
+              "dialog.rpk::backdrop{background:rgba(0,0,0,.55)}.rpkh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}"
+              ".rpk .fctl{display:flex;gap:8px}.rpk input[type=search]{flex:1 1 auto;min-width:0}"
+              ".rpk .rpkr{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:58vh;overflow-y:auto}"
+              ".rpk .rpkr .btn{text-align:left;width:100%;justify-content:flex-start}")
+
+
 def picker_html(action: str | None = None, fields: dict[str, str] | None = None) -> str:
-    """„Andere Rolle…“: Suche in allen Rollen (Text, ID oder eingefügte Adresse) und QR-Scan der Rollen-Aufkleber.
-    Mit ``action`` und ``fields`` ein eigenes Formular, sonst innerhalb eines vorhandenen Formulars."""
+    """„Andere Rolle…“: Knopf, der ein Fenster mit der Suche in allen Rollen öffnet (Text, ID oder eingefügte Adresse,
+    dazu QR-Scan der Rollen-Aufkleber). Mit ``action`` und ``fields`` ein eigenes Formular, sonst innerhalb eines
+    vorhandenen Formulars."""
     hid = "".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k, v in (fields or {}).items())
-    inner = (f'<div class="rpkb"><span class="fctl"><input type="search" autocomplete="off" placeholder="{e(t("Marke, Farbe, Ort oder ID suchen"))}">'
+    inner = (f'<div class="rpkh"><b>🧵 {e(t("Andere Rolle…"))}</b><button type="button" class="btn sm rpkclose">✕ {e(t("Schließen"))}</button></div>'
+             f'<span class="fctl"><input type="search" autocomplete="off" placeholder="{e(t("Marke, Farbe, Ort oder ID suchen"))}">'
              f'<button type="button" class="btn sm rpkscan" title="{e(t("QR-Code der Rolle scannen"))}">📷 {e(t("Scannen"))}</button></span>'
-             f'<video hidden playsinline muted style="max-width:100%;width:320px;border-radius:8px;margin-top:6px"></video>'
-             f'<div class="rpkr mhopts"></div></div>')
+             f'<video hidden playsinline muted style="max-width:100%;width:360px;border-radius:8px;margin-top:8px"></video>'
+             f'<div class="rpkr"></div>')
     body = f'<form method="post" action="{e(action)}">{hid}{inner}</form>' if action else inner
-    return (f'<details class="rpk" data-none="{e(t("Nichts gefunden"))}" data-noscan="{e(t("Scannen geht hier nicht. Füge die Adresse vom QR-Code oder die ID ein."))}">'
-            f'<summary class="btn sm">{e(t("Andere Rolle…"))}</summary>{body}</details><script>{PICKER_JS}</script>')
+    return (f'<button type="button" class="btn sm rpkopen">{e(t("Andere Rolle…"))}</button>'
+            f'<dialog class="rpk" data-none="{e(t("Nichts gefunden"))}" data-noscan="{e(t("Scannen geht hier nicht. Füge die Adresse vom QR-Code oder die ID ein."))}">'
+            f'{body}</dialog><style>{PICKER_CSS}</style><script>{PICKER_JS}</script>')
 
 
 def job_box(store: Store, job: dict[str, Any]) -> str:
