@@ -1,6 +1,6 @@
 {
- "number": 203,
- "commit": "4598b67",
- "date": 1797878222,
- "subject": "Use real per-slot grams from the Bambu integration (incl. AMS 3H names); estimate from spool remainders only as fallback; recompute estimated prints (#203)"
+ "number": 204,
+ "commit": "8d4d3ea",
+ "date": 1797880095,
+ "subject": "Rebuild roll split and booking log when a print's material grams change (#204)"
 }
