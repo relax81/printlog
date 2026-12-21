@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS fm_book (
     tries     INTEGER NOT NULL DEFAULT 0,
     error     TEXT,
     move_to   TEXT,
-    UNIQUE (job_id, idx)
+    part      INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (job_id, idx, part)
 );
 CREATE TABLE IF NOT EXISTS material_prices (
     key        TEXT PRIMARY KEY,          -- Filamentname (z. B. "Bambu PLA Matte") oder Typ ("PLA")
@@ -420,6 +421,7 @@ class Store:
         "cost_buy": "REAL",           # Einkaufspreis des Filaments laut Filametrics-Rolle (app/buy.py)
         "buy_gain": "REAL",           # Kundenpreis − Einkauf (Einkaufsvorteil)
         "buy_detail": "TEXT",         # JSON je Material {brand, g, buy, cust}
+        "buy_split": "TEXT",          # JSON {Material-Index: [{roll, g}]}: ein Material aus mehreren Rollen (AMS-Backup)
         "buy_pick": "TEXT",           # JSON {Material-Index: Rollen-ID | none} aus der Glocke „Welche Rolle?“
         "buy_hint": "TEXT",           # '1' = Glocke fragt, '' = beantwortet/eindeutig
         "proj_hint": "TEXT",          # Hinweis „zum Projekt?“: Projekt-ID der offenen Frage, '' = geprüft (app/projhints.py)
@@ -512,6 +514,17 @@ class Store:
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(fm_book)")}
         if "move_to" not in have:  # Abbuchen auf eine andere Rolle umbuchen (app/fmbook.py)
             self._conn.execute("ALTER TABLE fm_book ADD COLUMN move_to TEXT")
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(fm_book)")}
+        if "part" not in have:  # ein Material kann aus mehreren Rollen kommen: UNIQUE (Druck, Material, Teil)
+            cols = "id, job_id, idx, mode, state, reason, roll_id, roll, grams, created, done_ts, before_g, after_g, tries, error, move_to"
+            self._conn.executescript(
+                "ALTER TABLE fm_book RENAME TO fm_book_old;"
+                "CREATE TABLE fm_book (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, idx INTEGER NOT NULL, "
+                "mode TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, roll_id TEXT, roll TEXT, grams REAL, created REAL NOT NULL, "
+                "done_ts REAL, before_g REAL, after_g REAL, tries INTEGER NOT NULL DEFAULT 0, error TEXT, move_to TEXT, "
+                "part INTEGER NOT NULL DEFAULT 0, UNIQUE (job_id, idx, part));"
+                f"INSERT INTO fm_book ({cols}) SELECT {cols} FROM fm_book_old;"
+                "DROP TABLE fm_book_old;")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(printer_rates)")}
         for col in ("maint_per_year", "hours_per_year"):
             if col not in have:

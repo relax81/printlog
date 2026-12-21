@@ -1113,6 +1113,30 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         """Suche in den Filametrics-Rollen (Cache): Text, ID oder eingefügte Adresse. Für „Andere Rolle…“."""
         return web.json_response(_buy.search_rolls(store, request.query.get("q", "")))
 
+    @routes.post("/api/jobs/{job_id:\\d+}/buysplit")
+    async def api_buysplit(request: web.Request) -> web.Response:
+        """Ein Material aus mehreren Rollen (AMS-Backup): Felder g_<Rollen-ID> = Gramm, i = Material-Nr."""
+        job_id = _job_id(request)
+        if not store.get(job_id):
+            raise web.HTTPNotFound()
+        form = await request.post()
+        parts = []
+        for k in form.keys():
+            if str(k).startswith("g_"):
+                try:
+                    g = float(str(form.get(k) or "").replace(",", "."))
+                except ValueError:
+                    continue
+                if g > 0:
+                    parts.append((str(k)[2:], g))
+        i = str(form.get("i") or "")
+        if i.isdigit() and parts and _buy.answer_split(store, job_id, int(i), parts):
+            _fmbook_kick()
+        back = str(form.get("back") or "")
+        if not re.fullmatch(r"(hints|job\?id=\d+)", back):
+            back = f"job?id={job_id}"
+        raise web.HTTPSeeOther("../../../" + back)
+
     @routes.post("/api/jobs/{job_id:\\d+}/buypick")
     async def api_buypick(request: web.Request) -> web.Response:
         """Glocke „Welche Rolle war im Drucker?“ beantworten: i = Material-Nr., roll = Rollen-ID oder none."""
