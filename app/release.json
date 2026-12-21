@@ -1,6 +1,6 @@
 {
- "number": null,
- "commit": "f7c25f4",
- "date": 1797812466,
- "subject": "Version v183 [skip ci]"
+ "number": 184,
+ "commit": "89b592f",
+ "date": 1797814703,
+ "subject": "Print list: click an order row to expand it (#184)"
 }
