@@ -52,6 +52,27 @@ AFTER_PRINT_S = 3 * 60  # nach Druckende kurz warten (Filametrics' eigene Drucke
 # fm_error, fm_lead_days, fm_min_g
 
 
+# ---- Link zur Rolle in der Filametrics-App ----------------------------------
+
+APP_URL = os.environ.get("FILAMETRICS_APP_URL", "https://app.myfilametrics.com").rstrip("/")
+_ID_RE = re.compile(r"[0-9A-Za-z-]{4,64}")
+
+
+def roll_url(roll_id: Any) -> str:
+    """Adresse der Rolle in der Filametrics-App (…/filament/<ID>), leer bei unbrauchbarer ID."""
+    rid = str(roll_id or "").strip()
+    return f"{APP_URL}/filament/{rid}" if _ID_RE.fullmatch(rid) else ""
+
+
+def roll_link(roll_id: Any, text: str = "↗") -> str:
+    """Kleiner Link „↗“ (neuer Tab) zur Rolle in Filametrics."""
+    url = roll_url(roll_id)
+    if not url:
+        return ""
+    return (f' <a class="fmlink" href="{e(url)}" target="_blank" rel="noopener" '
+            f'title="{e(t("In Filametrics öffnen"))}">{e(text)}</a>')
+
+
 # ---- Schlüssel ----------------------------------------------------------------
 
 def key_path(data_dir: Path) -> Path:
@@ -515,13 +536,15 @@ def groups(store: Store) -> dict[tuple[str, str], dict[str, Any]]:
         g = r.get("g") or 0.0
         k = (family(r.get("type") or ""), color_word(r["color"]) if r.get("color") else "")
         x = out.setdefault(k, {"type": k[0], "word": k[1], "g": 0.0, "n": 0, "used": 0.0, "brands": {}, "colors": {},
-                               "names": {}, "in_printer": 0.0, "rolls": [], "printers": {}})
+                               "names": {}, "in_printer": 0.0, "rolls": [], "items": [], "printers": {}})
         x["used"] += r.get("used") or 0.0
         if g <= 0:
             continue
         x["g"] += g
         x["n"] += 1
         x["rolls"].append(g)
+        x["items"].append({"id": r.get("id"), "g": g, "color": r.get("color") or "",
+                           "label": " · ".join(v for v in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if v)})
         if r.get("brand"):
             x["brands"][r["brand"]] = x["brands"].get(r["brand"], 0.0) + g
         if r.get("color"):

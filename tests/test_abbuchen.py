@@ -286,3 +286,24 @@ def test_web_einstellung_tab_druckseite_und_antwort() -> None:
     r = _rows(s)[0]
     assert (r["state"], r["roll_id"], r["grams"]) == ("pending", "b", 40.5)
     assert "Was soll abgebucht werden" not in hints
+
+
+def test_links_zur_rolle_in_filametrics() -> None:
+    from app import buy
+    from app import filneed as fn
+
+    assert fm.roll_url("abc-123-def") == "https://app.myfilametrics.com/filament/abc-123-def"
+    assert fm.roll_url("../x") == "" and fm.roll_link(None) == ""
+    s = _store("book", [_roll("rolle-a"), _roll("rolle-b")])
+    jid = _job(s)
+    fb.process(s)
+    url = "https://app.myfilametrics.com/filament/rolle-b"
+    assert url in fb.cards(s) and 'target="_blank"' in fb.cards(s)
+    fb.answer(s, _rows(s)[0]["id"], "rolle-b", None)
+    assert url in fb.job_box(s, s.get(jid)) and url in fb.page_tab(s)
+    # Glocke „Welche Rolle?“ (Einkaufspreis) und Bestand
+    buy.remember_rolls(s, [_roll("rolle-a"), {**_roll("rolle-b"), "cost": 25}])
+    s.set_setting(buy.MEM_KEY, None)  # gemerkte Rolle vergessen, damit die Glocke fragt
+    j2 = s.get(_job(s))
+    assert "https://app.myfilametrics.com/filament/rolle-a" in buy.card(s, {**j2, "buy_hint": "1"}, "hints")
+    assert url in fn.stock_page(s)

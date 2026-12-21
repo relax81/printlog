@@ -267,6 +267,8 @@ Under **Settings**:
   only for prints that finish after switching. With 0 g, estimated grams (multicolour without per-slot values), an
   unclear roll or too little left on the roll, the bell asks instead. If Filametrics already shows a decrease since the
   print started (e.g. you weighed), printlog does not deduct again.
+  Rolls in the log, the scale comparison, the job page, the bell and *Stock* (click "n rolls") link to the roll in the
+  Filametrics app (↗, new tab).
 
 #### 6. Optional extras
 
@@ -596,6 +598,8 @@ Unter **Einstellungen**:
   den Verbrauch über die API, jeden Druck höchstens einmal und nur für Drucke, die nach dem Umschalten fertig werden.
   Bei 0 g, geschätzten Gramm (Mehrfarbig ohne Werte pro Fach), unklarer Rolle oder zu wenig Rest fragt stattdessen die
   Glocke. Zeigt Filametrics seit Druckstart schon eine Abnahme (z. B. gewogen), bucht printlog nicht noch einmal.
+  Rollen im Protokoll, im Waage-Vergleich, auf der Druckseite, in der Glocke und im *Bestand* („n Rollen“ anklicken)
+  verlinken auf die Rolle in der Filametrics-App (↗, neuer Tab).
 
 #### 6. Optional
 

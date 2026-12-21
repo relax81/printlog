@@ -26,6 +26,7 @@ from typing import Any
 
 from .db import Store
 from .i18n import t
+from .filametrics import roll_link
 from .ui import e, fmt_num
 
 COLOR_DIST = 48  # größter Abstand (RGB) für „gleiche Farbe“
@@ -330,7 +331,7 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             label = " · ".join(x for x in (r["brand"], r["name"] or r["color_name"], r["loc"]) if x)
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
-                     f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button></form>')
+                     f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button>{roll_link(r["id"])}</form>')
         opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                  f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
                  f'<button class="btn sm">{e(t("Keine davon / egal"))}</button></form>')
@@ -340,7 +341,7 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             f'<p class="muted" style="margin:4px 0 8px">{e(job.get("task_name") or "")} · '
             f'{e(t("Für den Einkaufspreis. Die Antwort merkt sich printlog für diesen Drucker und diese Farbe."))}</p>'
             f'{rows}</div></div><style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);'
-            f'vertical-align:-2px;margin-right:6px}}.bq{{margin:6px 0}}</style>')
+            f'vertical-align:-2px;margin-right:6px}}.bq{{margin:6px 0}}.bq form{{display:inline-flex;align-items:center;gap:2px}}.fmlink{{text-decoration:none;font-weight:600}}</style>')
 
 
 # ---- Statistik „Einkaufsvorteil“ ----------------------------------------------

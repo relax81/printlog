@@ -1609,7 +1609,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         back = str(form.get("back") or "")
         back = back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament"
         flag = "fm=ok" if res.get("ok") else f"fm={res.get('error') or 'net'}"
-        raise web.HTTPSeeOther(f"{back}{'&' if '?' in back else '?'}{flag}")
+        raise web.HTTPSeeOther(f"../{back}{'&' if '?' in back else '?'}{flag}")  # Route liegt unter /filametrics/
 
     @routes.post("/filament/hold")
     async def filament_hold(request: web.Request) -> web.Response:
