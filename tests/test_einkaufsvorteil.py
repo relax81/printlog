@@ -153,3 +153,43 @@ def test_einstellungen_zeigen_zuordnung() -> None:
     _leif(s)
     html = fm.printer_map_rows(s)
     assert "Automatisch (Bamboss)" in html and 'name="fm_map_h2s"' in html
+
+
+def test_suche_nach_text_id_und_qr_adresse() -> None:
+    s = _store()
+    _leif(s)
+    assert [x["id"] for x in buy.search_rolls(s, "bone")] == ["bone"]
+    assert [x["id"] for x in buy.search_rolls(s, "regal beige")] == ["shelf"]
+    assert buy.search_rolls(s, "x") == []
+    uid = "12345678-1234-1234-1234-123456789abc"
+    from app import filametrics as fm
+    fm.save_rolls(s, fm.rolls(s) + [{**_roll(uid, 20), "loc": "Stange #1", "name": "Silver"}])
+    assert [x["id"] for x in buy.search_rolls(s, f"https://app.example/filament/{uid}")] == [uid]
+
+
+def test_nichts_im_drucker_fragt_nur_neue_drucke_und_andere_rolle_gilt() -> None:
+    s = _store()
+    s.set_setting("fm_buy_ask_since", f"{NOW - 7200:.0f}")
+    buy.remember_rolls(s, [_roll("a", 18, color="#00FF00")])  # keine passende Rolle
+    from app import filametrics as fm
+    fm.save_rolls(s, [_roll("a", 18, color="#00FF00")])
+    j = _job(s)
+    assert j["buy_hint"] == "1" and buy.count(s) == 1 and "Andere Rolle" in buy.card(s, j, "hints")
+    assert buy.answer(s, j["id"], 0, "a")  # eine Rolle aus der Datenbank von Hand gewählt
+    j = s.get(j["id"])
+    assert j["cost_buy"] == 1.8 and buy.count(s) == 0
+    old = _job(s)  # Druck von vor dem Start der Funktion: keine Frage
+    s._conn.execute("UPDATE jobs SET end_ts = ? WHERE id = ?", (NOW - 9 * 86400, old["id"]))
+    s._conn.commit()
+    assert not buy.ask_when_missing(s, s.get(old["id"]))
+
+
+def test_rolle_nachtraeglich_aendern_zeigt_box() -> None:
+    s = _store()
+    _leif(s)
+    j = _job(s, color="#E3E0D3FF")
+    assert j["cost_buy"] == 0.9
+    html = buy.job_box(s, s.get(j["id"]))
+    assert "Andere Rolle" in html and "BambuLab" in html
+    assert buy.answer(s, j["id"], 0, "jb")  # schwarze JAYO-Rolle (10 €/kg) statt Bone White
+    assert s.get(j["id"])["cost_buy"] == 1.0

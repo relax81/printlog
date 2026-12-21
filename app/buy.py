@@ -255,25 +255,43 @@ def picks(job: dict[str, Any]) -> dict[int, str]:
     return {int(k): str(v) for k, v in d.items() if str(k).isdigit()} if isinstance(d, dict) else {}
 
 
+def ask_since(store: Store) -> float | None:
+    try:
+        return float(store.settings().get("fm_buy_ask_since") or "")
+    except ValueError:
+        return None
+
+
+def ask_when_missing(store: Store, job: dict[str, Any]) -> bool:
+    """Soll die Glocke auch fragen, wenn im Drucker keine passende Rolle liegt? Nur für Drucke ab dem Start dieser
+    Funktion (sonst fragt printlog für die ganze Historie) und nicht, wenn der Drucker keinem Lagerort zugeordnet sein soll."""
+    since = ask_since(store)
+    if since is None or (job.get("end_ts") or job.get("start_ts") or 0) < since:
+        return False
+    return location_map(store).get(job.get("printer") or "") != ""
+
+
 def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
             rolls: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Je Material: {"roll": Rolle|None, "ask": [Rollen]} – ask gefüllt, wenn die Glocke fragen soll."""
+    """Je Material: {"roll": Rolle|None, "ask": [Rollen], "missing": bool} – die Glocke fragt, wenn ask gefüllt ist
+    oder missing (nichts im Drucker gefunden, Auswahl nur über „Andere Rolle…“)."""
     rolls = rolls if rolls is not None else all_rolls(store)
     mem, pk = _mem(store), picks(job)
     out = []
     for i, m in enumerate(materials):
-        res: dict[str, Any] = {"roll": None, "ask": []}
+        res: dict[str, Any] = {"roll": None, "ask": [], "missing": False}
         out.append(res)
         if m.get("grams", 0) <= 0:
             continue
         chosen = pk.get(i)
         if chosen == "none":
             continue
-        if chosen and chosen in rolls:
-            res["roll"] = rolls[chosen]
+        if chosen:  # von dir gewählt (auch eine Rolle ohne Preis: dann bleibt der Einkauf leer)
+            res["roll"] = rolls.get(chosen)
             continue
         cands, in_printer = candidates(store, job.get("printer") or "", m, rolls)
         if not cands:
+            res["missing"] = bool(_family(m.get("type") or "")) and ask_when_missing(store, job)
             continue
         remembered = mem.get(mem_key(job.get("printer") or "", m))
         hit = next((r for r in cands if r["id"] == remembered), None)
@@ -298,7 +316,7 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
     buy = cust = 0.0
     detail, asks, n = [], False, 0
     for m, r in zip(materials, res):
-        if r["ask"]:
+        if r["ask"] or r["missing"]:
             asks = True
         roll = r["roll"]
         if not roll:
@@ -314,6 +332,7 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
         if c is not None:
             cust += c
         detail.append({"brand": roll["brand"] or "?", "type": roll["type"], "g": round(g, 2), "buy": round(b, 4),
+                       "roll": roll["id"], "label": " · ".join(x for x in (roll["brand"], roll["name"] or roll["color_name"]) if x),
                        "cust": round(c, 4) if c is not None else None})
     covered = [d for d in detail if d["cust"] is not None]
     return {"cost_buy": round(buy, 4) if n else None,
@@ -332,7 +351,7 @@ def questions(store: Store, job: dict[str, Any], rolls: dict[str, dict[str, Any]
     from .costing import parse_materials
 
     mats = parse_materials(job.get("materials"))
-    return [(i, mats[i], r["ask"]) for i, r in enumerate(resolve(store, job, mats, rolls)) if r["ask"]]
+    return [(i, mats[i], r["ask"]) for i, r in enumerate(resolve(store, job, mats, rolls)) if r["ask"] or r["missing"]]
 
 
 def open_jobs(store: Store) -> list[dict[str, Any]]:
@@ -347,33 +366,158 @@ def count(store: Store) -> int:
     return len(open_jobs(store))
 
 
-def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
-    """Rolle für Material ``idx`` wählen (``none`` = ohne Einkaufspreis) und den Druck neu rechnen."""
-    from .costing import compute, parse_materials
+def known_roll(store: Store, roll_id: str) -> bool:
+    from . import filametrics
+
+    return roll_id in all_rolls(store) or any(r["id"] == roll_id for r in filametrics.rolls(store))
+
+
+def set_pick(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
+    """Rolle für Material ``idx`` festlegen (``none`` = ohne Einkaufspreis) und den Druck neu rechnen."""
+    from .costing import compute
 
     job = store.get(job_id)
-    if not job:
-        return False
-    if roll_id != "none" and roll_id not in all_rolls(store):
+    if not job or (roll_id != "none" and not known_roll(store, roll_id)):
         return False
     pk = picks(job)
     pk[idx] = roll_id
     store.update(job_id, buy_pick=json.dumps({str(k): v for k, v in pk.items()}))
+    job = store.get(job_id) or job
+    store.update(job_id, **compute(job, store))
+    store.refresh_projects()
+    return True
+
+
+def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
+    """Rolle wählen (Glocke oder Druckseite, auch nachträglich): Einkaufspreis und, falls schon notiert oder
+    abgebucht, das Abbuchen gelten dann für diese Rolle."""
+    from . import fmbook
+    from .costing import parse_materials
+
+    if not set_pick(store, job_id, idx, roll_id):
+        return False
+    job = store.get(job_id) or {}
     mats = parse_materials(job.get("materials"))
     if roll_id != "none" and 0 <= idx < len(mats):
         mem = _mem(store)
         mem[mem_key(job.get("printer") or "", mats[idx])] = roll_id
         store.set_setting(MEM_KEY, json.dumps(mem))
-    job = store.get(job_id) or job
-    store.update(job_id, **compute(job, store))
-    store.refresh_projects()
-    from . import fmbook  # dieselbe Rolle gilt fürs Abbuchen
-
-    fmbook.reconsider(store, job_id)
+    fmbook.reconsider(store, job_id)  # dieselbe Rolle gilt fürs Abbuchen
+    if roll_id != "none":
+        fmbook.change(store, job_id, idx, roll_id)
     return True
 
 
-ALGO = "2"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+# ---- Rolle suchen („Andere Rolle…“) -------------------------------------------
+
+UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def roll_label(r: dict[str, Any]) -> str:
+    return " · ".join(x for x in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if x)
+
+
+def search_rolls(store: Store, q: str, limit: int = 12) -> list[dict[str, Any]]:
+    """Rollen aus dem Filametrics-Cache nach Text (Marke, Name, Farbe, Material, Ort) oder ID, auch aus einer
+    eingefügten oder gescannten Filametrics-Adresse (QR-Code der Rolle)."""
+    from . import filametrics
+
+    q = (q or "").strip().lower()
+    m = UUID_RE.search(q)
+    if m:
+        q = m.group(0).lower()
+    toks = q.split()
+    if not toks or (not m and len(q) < 2):
+        return []
+    prices = all_rolls(store)
+    hits = []
+    for r in filametrics.rolls(store):
+        hay = " ".join(str(r.get(k) or "") for k in ("id", "brand", "name", "color_name", "type", "loc", "printer")).lower()
+        if all(tk in hay for tk in toks):
+            hits.append(r)
+    hits.sort(key=lambda r: ((r.get("g") or 0) <= 1, (r.get("brand") or "").lower(), (r.get("name") or "").lower()))
+    return [{"id": r["id"], "label": roll_label(r), "color": r.get("color") or "", "g": r.get("g"),
+             "eur_kg": (prices.get(r["id"]) or {}).get("eur_kg")} for r in hits[:limit]]
+
+
+PICKER_JS = """(function(){if(window.__rpk)return;window.__rpk=1;
+function pick(box,id){var f=box.closest('form')||box.querySelector('form');if(!f)return;
+ var b=document.createElement('input');b.type='hidden';b.name='roll';b.value=id;f.appendChild(b);f.submit()}
+async function find(box,q){var out=box.querySelector('.rpkr');q=(q||'').trim();
+ if(q.length<2&&!/[0-9a-f]{8}-[0-9a-f]{4}/i.test(q)){out.textContent='';return}
+ var r=await fetch('api/rolls/search?q='+encodeURIComponent(q));var d=await r.json();out.textContent='';
+ if(!d.length){var n=document.createElement('span');n.className='muted';n.textContent=box.dataset.none;out.appendChild(n);return}
+ d.forEach(function(x){var b=document.createElement('button');b.type='button';b.className='btn';
+  var sw=document.createElement('i');sw.className='fbsw';sw.style.background=x.color||'transparent';b.appendChild(sw);
+  b.appendChild(document.createTextNode(x.label+(x.g!=null?' · '+Math.round(x.g)+' g':'')+(x.eur_kg?' · '+x.eur_kg.toFixed(2)+' €/kg':'')));
+  b.onclick=function(){pick(box,x.id)};out.appendChild(b)})}
+document.addEventListener('input',function(ev){var i=ev.target;if(!i.matches||!i.matches('.rpk input[type=search]'))return;
+ var box=i.closest('.rpk');clearTimeout(box._t);box._t=setTimeout(function(){find(box,i.value)},250)});
+document.addEventListener('click',async function(ev){var b=ev.target.closest&&ev.target.closest('.rpkscan');if(!b)return;
+ ev.preventDefault();var box=b.closest('.rpk'),inp=box.querySelector('input[type=search]');
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices){alert(box.dataset.noscan);return}
+ var v=box.querySelector('video');if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop()});v.srcObject=null;v.hidden=true;return}
+ try{var st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=st;v.hidden=false;await v.play();
+  var det=new BarcodeDetector({formats:['qr_code']});
+  (async function loop(){while(v.srcObject){try{var c=await det.detect(v);if(c.length){var m=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(c[0].rawValue||'');
+    if(m){st.getTracks().forEach(function(t){t.stop()});v.srcObject=null;v.hidden=true;inp.value=m[0];find(box,m[0]);return}}}catch(e){}
+   await new Promise(function(r){setTimeout(r,250)})}})()}catch(e){alert(box.dataset.noscan)}});
+})();"""
+
+
+def picker_html(action: str | None = None, fields: dict[str, str] | None = None) -> str:
+    """„Andere Rolle…“: Suche in allen Rollen (Text, ID oder eingefügte Adresse) und QR-Scan der Rollen-Aufkleber.
+    Mit ``action`` und ``fields`` ein eigenes Formular, sonst innerhalb eines vorhandenen Formulars."""
+    hid = "".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k, v in (fields or {}).items())
+    inner = (f'<div class="rpkb"><span class="fctl"><input type="search" autocomplete="off" placeholder="{e(t("Marke, Farbe, Ort oder ID suchen"))}">'
+             f'<button type="button" class="btn sm rpkscan" title="{e(t("QR-Code der Rolle scannen"))}">📷 {e(t("Scannen"))}</button></span>'
+             f'<video hidden playsinline muted style="max-width:100%;width:320px;border-radius:8px;margin-top:6px"></video>'
+             f'<div class="rpkr mhopts"></div></div>')
+    body = f'<form method="post" action="{e(action)}">{hid}{inner}</form>' if action else inner
+    return (f'<details class="rpk" data-none="{e(t("Nichts gefunden"))}" data-noscan="{e(t("Scannen geht hier nicht. Füge die Adresse vom QR-Code oder die ID ein."))}">'
+            f'<summary class="btn sm">{e(t("Andere Rolle…"))}</summary>{body}</details><script>{PICKER_JS}</script>')
+
+
+def job_box(store: Store, job: dict[str, Any]) -> str:
+    """Druckseite → Material: welche Rolle für den Einkaufspreis (und Abbuchen) gilt, nachträglich änderbar."""
+    from .costing import parse_materials
+
+    if not store._conn.execute("SELECT 1 FROM fm_buy LIMIT 1").fetchone():
+        return ""
+    mats = parse_materials(job.get("materials"))
+    res = resolve(store, job, mats)
+    try:
+        det = json.loads(job.get("buy_detail") or "[]")
+    except ValueError:
+        det = []
+    by_roll = {d.get("roll"): d for d in det if d.get("roll")}
+    act = f"api/jobs/{job['id']}/buypick"
+    back = f"job?id={job['id']}"
+    rows = ""
+    for i, (m, r) in enumerate(zip(mats, res)):
+        if (m.get("grams") or 0) <= 0:
+            continue
+        roll = r["roll"]
+        if roll:
+            d = by_roll.get(roll["id"]) or {}
+            cur = (f'{_swatch(roll["color"])}{e(roll_label(roll))} <b>{e(fmt_num(roll["eur_kg"], 2, "€"))}/kg</b>'
+                   + (f' <span class="muted">· {e(t("Einkauf {v}", v=fmt_num(d["buy"], 2, "€")))}</span>' if d.get("buy") is not None else ""))
+        else:
+            cur = f'<span class="muted">{e(t("Keine Rolle erkannt"))}</span>'
+        none = (f'<form method="post" action="{act}" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
+                f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
+                f'<button class="btn sm">{e(t("Ohne Rolle"))}</button></form>')
+        rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b> '
+                 f'<span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span> · {cur}</div>'
+                 f'<div class="mhopts">{picker_html(act, {"back": back, "i": str(i)})}{none}</div></div>')
+    if not rows:
+        return ""
+    return (f'<details class="bjb"><summary>🧵 {e(t("Rolle für Einkaufspreis und Abbuchen"))}</summary>{rows}</details>'
+            f'<style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);vertical-align:-2px;'
+            f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpk{{display:inline-block;margin-right:6px}}.rpkb{{margin-top:6px}}</style>')
+
+
+ALGO = "3"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
 
 
 def refresh_open(store: Store, days: int = 14) -> int:
@@ -394,6 +538,8 @@ def refresh_open(store: Store, days: int = 14) -> int:
             n += 1
     if redo:
         store.set_setting("fm_buy_algo", ALGO)
+        if ask_since(store) is None:  # ab jetzt fragt die Glocke auch, wenn im Drucker nichts gefunden wird
+            store.set_setting("fm_buy_ask_since", f"{time.time() - 86400:.0f}")
     if n:
         store.refresh_projects()
     return n
@@ -417,9 +563,12 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
                      f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button>{roll_link(r["id"])}</form>')
+        opts += picker_html(act, {"back": back, "i": str(i)})
         opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                  f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
                  f'<button class="btn sm">{e(t("Keine davon / egal"))}</button></form>')
+        if not cands:
+            opts = f'<span class="muted">{e(t("Keine passende Rolle im Drucker gefunden."))}</span> ' + opts
         rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b>'
                  f' <span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span></div><div class="mhopts">{opts}</div></div>')
     return (f'<div class="mhint ord" id="bh{job["id"]}"><div class="mhq"><div class="mhh"><b>🧵 {e(t("Welche Rolle war im Drucker?"))}</b></div>'

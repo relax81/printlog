@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS fm_book (
     after_g   REAL,
     tries     INTEGER NOT NULL DEFAULT 0,
     error     TEXT,
+    move_to   TEXT,
     UNIQUE (job_id, idx)
 );
 CREATE TABLE IF NOT EXISTS material_prices (
@@ -508,6 +509,9 @@ class Store:
         for col, typ in self.NEW_COLUMNS.items():
             if col not in have:
                 self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(fm_book)")}
+        if "move_to" not in have:  # Abbuchen auf eine andere Rolle umbuchen (app/fmbook.py)
+            self._conn.execute("ALTER TABLE fm_book ADD COLUMN move_to TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(printer_rates)")}
         for col in ("maint_per_year", "hours_per_year"):
             if col not in have:
