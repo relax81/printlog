@@ -1,6 +1,6 @@
 {
- "number": 184,
- "commit": "89b592f",
- "date": 1797814703,
- "subject": "Print list: click an order row to expand it (#184)"
+ "number": 185,
+ "commit": "d1b9cec",
+ "date": 1797816577,
+ "subject": "Filametrics: read rolls, show stock and reorder warnings (#185)"
 }
