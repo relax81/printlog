@@ -1,6 +1,6 @@
 {
- "number": 193,
- "commit": "ea06950",
- "date": 1797824919,
- "subject": "Purchase price and purchasing advantage from Filametrics (#193)"
+ "number": 194,
+ "commit": "1948a1e",
+ "date": 1797826254,
+ "subject": "Write filament usage back to Filametrics (dry run or real deduction) (#194)"
 }
