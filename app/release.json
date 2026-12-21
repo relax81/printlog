@@ -1,6 +1,6 @@
 {
- "number": 200,
- "commit": "2b3738c",
- "date": 1797866627,
- "subject": "Spool search opens in a dialog (#200)"
+ "number": 201,
+ "commit": "5aef66c",
+ "date": 1797867607,
+ "subject": "AMS backup: split a material across several spools (#201)"
 }
