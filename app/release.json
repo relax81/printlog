@@ -1,6 +1,6 @@
 {
- "number": 201,
- "commit": "5aef66c",
- "date": 1797867607,
- "subject": "AMS backup: split a material across several spools (#201)"
+ "number": 202,
+ "commit": "8b11c28",
+ "date": 1797873255,
+ "subject": "Fix roll picker dialogs always showing: drop stale .rpk display rule, wrap split suggestion, summary as button (#202)"
 }
