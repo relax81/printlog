@@ -1108,6 +1108,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             back = f"job?id={job_id}"
         raise web.HTTPSeeOther("../../../" + back)
 
+    @routes.get("/api/rolls/search")
+    async def api_rolls_search(request: web.Request) -> web.Response:
+        """Suche in den Filametrics-Rollen (Cache): Text, ID oder eingefügte Adresse. Für „Andere Rolle…“."""
+        return web.json_response(_buy.search_rolls(store, request.query.get("q", "")))
+
     @routes.post("/api/jobs/{job_id:\\d+}/buypick")
     async def api_buypick(request: web.Request) -> web.Response:
         """Glocke „Welche Rolle war im Drucker?“ beantworten: i = Material-Nr., roll = Rollen-ID oder none."""
@@ -1117,7 +1122,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         form = await request.post()
         i = str(form.get("i") or "")
         if i.isdigit():
-            _buy.answer(store, job_id, int(i), str(form.get("roll") or "none"))
+            if _buy.answer(store, job_id, int(i), str(form.get("roll") or "none")):
+                _fmbook_kick()  # schon abgebucht? Dann gleich umbuchen
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|job\?id=\d+)", back):
             back = f"job?id={job_id}"

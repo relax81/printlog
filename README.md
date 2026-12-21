@@ -261,7 +261,10 @@ Under **Settings**:
   printer to a Filametrics location (automatic by name, names may differ slightly); only rolls in that location count,
   never shelf rolls. AMS slots are ignored, material + colour decide and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
   "Which spool was in the printer?" and remembers the answer per printer and colour. *Statistics → Money → Purchasing
-  advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls.
+  advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls. If no matching spool is
+  found (e.g. you forgot to load it in Filametrics), the bell asks too. "Other spool…" searches all spools (text, ID,
+  pasted spool address or a 📷 scan of the spool's QR code). On a print's Material section the spool can be changed
+  later; if the usage was already booked, printlog rebooks it (old spool +g, new spool −g).
   **Deduct usage** (off by default): *Log only (dry run)* notes after each print which roll printlog would deduct how many
   grams from, without writing anything; *Filament → ⚖ Deduct* compares that with your own weigh-ins in Filametrics (between
   two weigh-ins of a roll). *Really deduct* (Filametrics Pro) books the usage via the API, each print at most once and
@@ -593,7 +596,10 @@ Unter **Einstellungen**:
   printlog-Drucker mit einem Filametrics-Lagerort (automatisch nach dem Namen, er darf leicht abweichen); nur Rollen
   dieses Lagerorts zählen, nie Regal-Rollen. AMS-Fächer zählen nicht, Material + Farbe entscheiden und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
   Glocke „Welche Rolle war im Drucker?“ und merkt sich die Antwort pro Drucker und Farbe. *Statistik → Geld →
-  Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe.
+  Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe. Wird keine passende Rolle gefunden (z. B. nicht
+  in Filametrics eingelegt), fragt die Glocke ebenfalls. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
+  Rollen-Adresse oder 📷 Scan des QR-Codes der Rolle). Im Abschnitt Material eines Drucks lässt sich die Rolle
+  nachträglich ändern; war der Verbrauch schon abgebucht, bucht printlog um (alte Rolle +g, neue Rolle −g).
   **Verbrauch abbuchen** (standardmäßig aus): *Nur protokollieren (Probelauf)* notiert nach jedem Druck, wie viel Gramm
   printlog von welcher Rolle abbuchen würde, ohne etwas zu schreiben; *Filament → ⚖ Abbuchen* vergleicht das mit deinen
   eigenen Wiegungen in Filametrics (zwischen zwei Wiegungen einer Rolle). *Wirklich abbuchen* (Filametrics Pro) bucht

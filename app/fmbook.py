@@ -65,6 +65,7 @@ STATES = {
     "skip": N_("Nicht abgebucht"),
     "error": N_("Fehler"),
     "unsure": N_("Unklar"),
+    "move": N_("Wird umgebucht"),
 }
 
 def ensure(store: Store) -> None:
@@ -282,7 +283,29 @@ def answer(store: Store, book_id: int, roll_id: str, grams: float | None) -> boo
         mem = buy._mem(store)
         mem[buy.mem_key(job.get("printer") or "", mats[row["idx"]])] = roll["id"]
         store.set_setting(buy.MEM_KEY, json.dumps(mem))
+    buy.set_pick(store, row["job_id"], row["idx"], roll["id"])  # derselbe Druck, dieselbe Rolle auch beim Einkaufspreis
     return True
+
+
+def change(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
+    """Rolle eines Materials nachträglich ändern (Druckseite). Noch nicht abgebucht: neue Rolle eintragen. Schon
+    abgebucht: Umbuchen vormerken (Gramm zurück auf die alte, runter von der neuen Rolle, beim nächsten Abgleich)."""
+    ensure(store)
+    row = store._conn.execute("SELECT * FROM fm_book WHERE job_id = ? AND idx = ?", (job_id, idx)).fetchone()
+    if not row:
+        return False
+    row = dict(row)
+    if row["state"] in ("ask", "error", "pending", "log"):
+        return answer(store, row["id"], roll_id, None)
+    if row["state"] == "booked" and row["mode"] == "book" and row["roll_id"] != roll_id:
+        from . import filametrics as fm
+
+        if not any(r["id"] == roll_id for r in fm.rolls(store)):
+            return False
+        with store._lock, store._conn:
+            store._conn.execute("UPDATE fm_book SET state = 'move', move_to = ?, tries = 0, error = NULL WHERE id = ?", (roll_id, row["id"]))
+        return True
+    return False
 
 
 def retry(store: Store, book_id: int) -> bool:
@@ -353,6 +376,7 @@ async def send(store: Store, client: Any, now: float | None = None) -> dict[str,
     rows = [dict(r) for r in store._conn.execute(
         "SELECT b.*, j.start_ts FROM fm_book b JOIN jobs j ON j.id = b.job_id WHERE b.state = 'pending' AND b.mode = 'book' "
         "AND b.tries < ? ORDER BY b.created, b.id", (MAX_TRIES,))]
+    out["moved"] = await _moves(store, client, now, out)
     for row in rows:
         bid, rid = row["id"], row["roll_id"]
 
@@ -405,6 +429,61 @@ async def send(store: Store, client: Any, now: float | None = None) -> dict[str,
         upd(state="booked", after_g=round(new_w, 1), done_ts=now or time.time(), error=None)
         out["booked"] += 1
     return out
+
+
+async def _moves(store: Store, client: Any, now: float | None, out: dict[str, int]) -> int:
+    """Schon abgebuchte Gramm auf eine andere Rolle umbuchen: alte Rolle +g, neue Rolle −g (je ein Abruf lesen, ein
+    Abruf schreiben). Gelingt nur das erste Schreiben, steht die Zeile auf ``unsure`` und wird nie von selbst wiederholt."""
+    from .filametrics import ApiError, _num
+    from . import filametrics as fm
+
+    n = 0
+    for row in [dict(r) for r in store._conn.execute("SELECT * FROM fm_book WHERE state = 'move' AND mode = 'book' AND tries < ?", (MAX_TRIES,))]:
+        bid, old, new, g = row["id"], row["roll_id"], row["move_to"], row["grams"] or 0
+
+        def upd(**f: Any) -> None:
+            with store._lock, store._conn:
+                store._conn.execute(f"UPDATE fm_book SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), bid))
+
+        if not old or not new or g <= 0:
+            upd(state="booked", move_to=None)
+            continue
+        try:
+            fo, fn = await client.get(f"/api/filaments/{old}"), await client.get(f"/api/filaments/{new}")
+        except ApiError as exc:
+            upd(tries=row["tries"] + 1, error=f"{exc.status} {exc.code}".strip())
+            out["errors"] += 1
+            continue
+        except Exception as exc:  # noqa: BLE001 – nur gelesen
+            upd(tries=row["tries"] + 1, error=str(exc)[:200])
+            out["errors"] += 1
+            continue
+        wo, wn = _num((fo or {}).get("weight")), _num((fn or {}).get("weight"))
+        if wo is None or wn is None or wn < g:
+            upd(state="booked", move_to=None, error=t("Umbuchen nicht möglich: neue Rolle hat zu wenig oder kein Gewicht."))
+            continue
+        upd(state="sending", tries=row["tries"] + 1)
+        try:
+            await client.request("PATCH", f"/api/filaments/{old}/change-weight", json_body=change_body(wo + g))
+        except ApiError as exc:  # klare Ablehnung: nichts geändert
+            upd(state="booked", move_to=None, error=f"{exc.status} {exc.code} {exc.detail}".strip()[:200])
+            out["errors"] += 1
+            continue
+        except Exception as exc:  # noqa: BLE001
+            upd(state="unsure", error=str(exc)[:200])
+            out["errors"] += 1
+            continue
+        try:
+            await client.request("PATCH", f"/api/filaments/{new}/change-weight", json_body=change_body(wn - g))
+        except Exception as exc:  # noqa: BLE001 – alte Rolle ist schon korrigiert: Leif schaut nach
+            upd(state="unsure", error=(t("Alte Rolle zurückgebucht, neue nicht: ") + str(exc))[:200])
+            out["errors"] += 1
+            continue
+        info = next((r for r in fm.rolls(store) if r["id"] == new), None)
+        upd(state="booked", roll_id=new, move_to=None, before_g=wn, after_g=round(wn - g, 1), done_ts=now or time.time(), error=None,
+            roll=json.dumps({"label": _label(info), "color": info.get("color") or "", "type": info.get("type") or ""}, ensure_ascii=False) if info else None)
+        n += 1
+    return n
 
 
 async def run(store: Store, client: Any) -> dict[str, int]:
@@ -514,6 +593,8 @@ def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
     job = store.get(row["job_id"]) or {}
     mats = parse_materials(job.get("materials"))
     m = mats[row["idx"]] if 0 <= row["idx"] < len(mats) else {}
+    from . import buy
+
     rolls = fm.rolls(store)
     cands, _ = candidates(store, job.get("printer") or "", m, rolls) if m else ([], False)
     if row.get("roll_id") and not any(c["id"] == row["roll_id"] for c in cands):
@@ -528,7 +609,8 @@ def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
         opts = f'<span class="muted">{e(t("Keine passende Rolle in Filametrics."))}</span>'
     return (f'<form method="post" action="{act}" class="fbq"><input type="hidden" name="back" value="{e(back)}">'
             f'<div class="frow" style="margin:6px 0"><span class="ig"><input class="num" name="g" inputmode="decimal" value="{e(g)}" style="width:80px"><i>g</i></span></div>'
-            f'<div class="mhopts">{opts}<button class="btn sm" name="roll" value="none">{e(t("Nicht abbuchen"))}</button></div></form>')
+            f'<div class="mhopts">{opts}<button class="btn sm" name="roll" value="none">{e(t("Nicht abbuchen"))}</button></div>'
+            f'{buy.picker_html()}</form>')
 
 
 def card(store: Store, row: dict[str, Any], back: str) -> str:
