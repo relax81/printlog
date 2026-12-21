@@ -114,6 +114,7 @@ def test_route_aufnehmen() -> None:
 
     s = _store()
     m = mdl.create_model(s, "Vase")
+    n = mdl.create_model(s, "Vase Deckel")
     tmp = Path(tempfile.mkdtemp())
 
     async def run() -> tuple[int, str]:
@@ -122,8 +123,53 @@ def test_route_aufnehmen() -> None:
         setup_routes(app, s, tmp / "img", None)
         async with TestClient(TestServer(app)) as c:
             r = await c.post("/collection/add", data={"mid": str(m), "back": "orders?archiv=1"}, allow_redirects=False)
+            r2 = await c.post("/collection/add", data=[("mid", str(m)), ("mid", str(n)), ("one", "1"), ("card_name", "Vasen-Set")],
+                              allow_redirects=False)
+            assert r2.status == 303
             return r.status, r.headers.get("Location", "")
 
     st, loc = asyncio.run(run())
     assert st == 303 and loc.endswith("orders?archiv=1")
     assert mdl.model(s, m)["collected"] == 1
+    assert [c["name"] for c in coll.cards(s)] == ["Vasen-Set"]
+
+
+def test_glocke_fragt_nur_bei_offenem_auftrag() -> None:
+    s = _store()
+    s.set_setting("models_ready", "1")
+    img = Path("/nonexistent")
+    drache = mdl.create_model(s, "Drache")
+    _job(s, "Drache", None, drache)
+    # ähnlicher Name, kein offener Auftrag: keine Frage, still entschieden
+    j = _job(s, "Drache gross", None, None, ago=60)
+    assert mdl.recognize(s, j, img) is None
+    assert not s.get(j)["model_hint"] and s.get(j)["model_id"]
+    # mit offenem Auftrag für das Modell fragt die Glocke wie bisher
+    oid = od.create_order(s, None, "Drachen")
+    od.add_item(s, oid, drache, None, 2)
+    k = _job(s, "Drache gross v2", None, None, ago=30)
+    assert mdl.recognize(s, k, img) is not None and s.get(k)["model_hint"] == 1
+    # Auftrag erledigt → offene Frage verschwindet beim nächsten Durchlauf still
+    with s._lock, s._conn:
+        s._conn.execute("UPDATE orders SET closed = 1 WHERE id = ?", (oid,))
+    mdl.recheck_hints(s)
+    assert not s.get(k)["model_hint"]
+
+
+def test_teile_zu_einer_karte() -> None:
+    s = _store()
+    kopf, beine = mdl.create_model(s, "Ritter_Kopf"), mdl.create_model(s, "Ritter_Beine")
+    _job(s, "Ritter_Kopf", None, kopf, cost=0.1, cost_filament=0.2)
+    _job(s, "Ritter_Beine", None, beine, cost=0.1, cost_filament=0.3)
+    assert coll.common_name(["Ritter_Kopf", "Ritter_Beine"]) == "Ritter"
+    cid = coll.make_card(s, [kopf, beine])
+    c = coll.card(s, cid)
+    assert c["name"] == "Ritter" and [m["id"] for m in c["models"]] == [kopf, beine]
+    html = idx.page(s)
+    assert "🧩 Ritter" in html and "2 Teile" in html and "1× komplett gedruckt" in html
+    assert f'data-href="model?id={kopf}"' not in html  # Teile stehen in der Karte, nicht einzeln
+    assert coll.count(s) == 1
+    oid = coll.card_again(s, cid)
+    assert sorted(i["model_id"] for i in od.order(s, oid)["items"]) == [kopf, beine]
+    coll.split_card(s, cid)
+    assert coll.card(s, cid) is None and coll.count(s) == 2

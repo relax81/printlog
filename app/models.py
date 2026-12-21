@@ -236,6 +236,8 @@ def recognize(store: Store, job_id: int, image_dir: Path, silent: bool = False, 
         if fields:
             store.update(job_id, **fields)
         return None
+    if not silent and state in ("tentative", "suggest", "critical") and not order_relevant(store, job, cands):
+        silent = True  # Rückfrage nur, wenn davon ein offener Auftrag abhängt; sonst still entscheiden
     if silent and state in ("tentative", "critical"):
         state, model_id = "auto", best[0]
     elif silent and state == "suggest":
@@ -354,9 +356,44 @@ def recognize_pending(store: Store, image_dir: Path) -> list[str]:
     return hints
 
 
+def open_item_models(store: Store) -> set[int]:
+    """Modelle in Positionen offener Aufträge (nicht abgerechnet, nicht erledigt)."""
+    return {r[0] for r in store._conn.execute(
+        "SELECT i.model_id FROM order_items i JOIN orders o ON o.id = i.order_id "
+        "WHERE i.model_id IS NOT NULL AND o.billed_job IS NULL AND COALESCE(o.closed, 0) = 0")}
+
+
+def order_relevant(store: Store, job: dict[str, Any], cands: list[tuple[int, int, list[str]]] | list[list[Any]]) -> bool:
+    """Hängt an der Modellfrage ein offener Auftrag? Dann fragt die Glocke, sonst entscheidet printlog still
+    (Modelle sind nur noch der interne Fingerabdruck; sichtbar ist die Sammlung)."""
+    if store.settings().get("model_ask") == "always" or job.get("order_item_id"):
+        return True
+    mids = open_item_models(store)
+    if not mids:
+        return False
+    return any(c[0] in mids for c in cands if c and c[1] >= SUGGEST) or bool(job.get("model_id") and job["model_id"] in mids)
+
+
 def recheck_hints(store: Store) -> None:
     """Offene Vorschläge mit den aktuellen Regeln neu bewerten. Passt kein Modell mehr (z. B. nur noch „gleicher
-    Anfang, anderer Zusatz“), bekommt der Druck still sein eigenes Modell; der Hinweis verschwindet."""
+    Anfang, anderer Zusatz“), bekommt der Druck still sein eigenes Modell; der Hinweis verschwindet. Hängt kein offener
+    Auftrag an der Frage, entscheidet printlog still: vorläufig/kritisch → bestes Modell, Vorschlag → eigenes Modell."""
+    for r in store._conn.execute("SELECT id FROM jobs WHERE kind IS NULL AND model_hint = 1").fetchall():
+        job = _job(store, r["id"])
+        if not job:
+            continue
+        cands = [c for c in candidates(store, job) if c[1] >= SUGGEST]
+        if order_relevant(store, job, cands):
+            continue
+        st = job.get("model_state")
+        if st == "tentative" and job.get("model_id"):
+            store.update(job["id"], model_state="auto", model_hint=None)
+        elif st == "critical" and cands:
+            store.update(job["id"], model_id=cands[0][0], model_state="auto", model_hint=None)
+            unhide(store, cands[0][0])
+            apply_design(store, cands[0][0])
+        else:
+            make_new(store, job["id"], reject=False)
     rows = store._conn.execute(
         "SELECT id FROM jobs WHERE kind IS NULL AND model_hint = 1 AND model_state IN ('suggest', 'critical')").fetchall()
     for r in rows:
@@ -525,6 +562,8 @@ def merge(store: Store, src: int, dst: int) -> None:
             store._conn.execute("UPDATE models SET fav = 1 WHERE id = ?", (dst,))
         if a.get("collected") and not b.get("collected"):
             store._conn.execute("UPDATE models SET collected = 1 WHERE id = ?", (dst,))
+        if a.get("card_id") and not b.get("card_id"):
+            store._conn.execute("UPDATE models SET card_id = ? WHERE id = ?", (a["card_id"], dst))
         if not b.get("design_min") and a.get("design_min"):
             store._conn.execute("UPDATE models SET design_min = ?, design_mode = ?, spread_n = ? WHERE id = ?",
                                 (a["design_min"], a.get("design_mode"), a.get("spread_n"), dst))

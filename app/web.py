@@ -1490,11 +1490,31 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         from . import collection as _coll
 
         form = await request.post()
-        _coll.set_collected(store, [int(str(v)) for v in form.getall("mid", []) if str(v).isdigit()])
+        mids = [int(str(v)) for v in form.getall("mid", []) if str(v).isdigit()]
+        if str(form.get("one") or "") == "1" and len(mids) >= 2:
+            _coll.make_card(store, mids, str(form.get("card_name") or ""))
+        else:
+            _coll.set_collected(store, mids)
         back = str(form.get("back") or "")
         if re.fullmatch(r"(order\?id=\d+|orders\?archiv=1(&c=\d+)?|ideas)", back):
             raise web.HTTPSeeOther(f"../{back}")
         raise web.HTTPSeeOther("../ideas")
+
+    @routes.post("/collection/card/{cid:\\d+}")
+    async def collection_card(request: web.Request) -> web.Response:
+        """Gebündelte Karte: do=again (neuer Auftrag mit allen Teilen) | split (auflösen)."""
+        from . import collection as _coll
+
+        cid = int(request.match_info["cid"])
+        form = await request.post()
+        do = str(form.get("do") or "")
+        if do == "again":
+            oid = _coll.card_again(store, cid)
+            if oid:
+                raise web.HTTPSeeOther(f"../../order?id={oid}&saved=1")
+        elif do == "split":
+            _coll.split_card(store, cid)
+        raise web.HTTPSeeOther("../../ideas")
 
     @routes.get("/filament")
     async def filament_page(request: web.Request) -> web.Response:
