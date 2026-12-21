@@ -345,6 +345,13 @@ async def full_sync(store: Store, client: Client, now: float | None = None) -> i
     raw = await client.pages("/api/filaments/", {"trash": "false", "return_weight_history": "true"})
     items = [x for x in (roll(f, now) for f in raw) if x]
     save_rolls(store, items)
+    try:  # Einkaufspreise merken und junge Drucke damit nachrechnen (app/buy.py)
+        from . import buy
+
+        buy.remember_rolls(store, items, now)
+        buy.refresh_open(store)
+    except Exception:  # noqa: BLE001
+        log.exception("Einkaufspreise nicht übernommen")
     store.set_setting("fm_sync_ts", f"{now:.0f}")
     store.set_setting("fm_seen", _iso(now))
     store.set_setting("fm_fmt", ROLL_FMT)

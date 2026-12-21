@@ -122,6 +122,12 @@ CREATE TABLE IF NOT EXISTS customers (
     note       TEXT,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fm_buy (
+    id    TEXT PRIMARY KEY,
+    data  TEXT NOT NULL,
+    gone  INTEGER NOT NULL DEFAULT 0,
+    seen  REAL
+);
 CREATE TABLE IF NOT EXISTS material_prices (
     key        TEXT PRIMARY KEY,          -- Filamentname (z. B. "Bambu PLA Matte") oder Typ ("PLA")
     kind       TEXT NOT NULL,             -- name | type
@@ -391,6 +397,11 @@ class Store:
         "order_cands": "TEXT",        # JSON [Positions-ID, …]: passende Positionen für den Hinweis
         "bed_type": "TEXT",           # Druckplatte laut Bambu-Integration, z. B. textured_plate (app/beds.py)
         "bed_temp": "REAL",           # Soll-Betttemperatur beim Druck in °C
+        "cost_buy": "REAL",           # Einkaufspreis des Filaments laut Filametrics-Rolle (app/buy.py)
+        "buy_gain": "REAL",           # Kundenpreis − Einkauf (Einkaufsvorteil)
+        "buy_detail": "TEXT",         # JSON je Material {brand, g, buy, cust}
+        "buy_pick": "TEXT",           # JSON {Material-Index: Rollen-ID | none} aus der Glocke „Welche Rolle?“
+        "buy_hint": "TEXT",           # '1' = Glocke fragt, '' = beantwortet/eindeutig
         "proj_hint": "TEXT",          # Hinweis „zum Projekt?“: Projekt-ID der offenen Frage, '' = geprüft (app/projhints.py)
         "fresh": "INTEGER",           # Karte „Neu gedruckt“: NULL = noch nicht durchgesehen, 1 = durchgesehen (app/fresh.py)
         "reprint_hint": "TEXT",       # Hinweis „Nachdruck von …?“: ID des Fehldrucks, '' = geprüft (app/defhints.py)
@@ -2155,7 +2166,7 @@ class Store:
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
                       "orders", "order_items", "plate_info", "plate_cells", "plate_colors", "job_alloc",
-                      "plate_layout", "ideas", "idea_customers", "shipments", "cards")
+                      "plate_layout", "ideas", "idea_customers", "shipments", "cards", "fm_buy")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).

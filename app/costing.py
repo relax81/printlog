@@ -164,6 +164,13 @@ def compute(job: dict[str, Any], store: Store) -> dict[str, Any]:
     elif job.get("weight_g"):
         filament_g = round(job["weight_g"] * factor, 2)
 
+    from . import buy
+
+    try:
+        buyf = buy.apply(store, job, materials, factor, prices)
+    except Exception:  # noqa: BLE001 – der Einkaufspreis ist Zugabe und darf die Kosten nie verhindern
+        buyf = {"cost_buy": None, "buy_gain": None, "buy_detail": None, "buy_hint": None}
+
     parts = [c for c in (job.get("cost"), cost_printer, cost_filament) if c is not None]
     # Zubehör und einmalige Posten (extras.refresh legt cost_extras fest) zählen zu den Kosten.
     extras = job.get("cost_extras")
@@ -174,6 +181,7 @@ def compute(job: dict[str, Any], store: Store) -> dict[str, Any]:
         "cost_filament": cost_filament,
         "filament_g": filament_g,
         "cost_total": round(sum(parts), 4) if parts else None,
+        **buyf,
     }
 
 

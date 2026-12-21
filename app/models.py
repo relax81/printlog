@@ -701,7 +701,9 @@ def hint_count(store: Store) -> int:
     from .projhints import OPEN_SQL as PH_SQL
 
     n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
-    return n + orders.question_count(store) + defhints.count(store)
+    from . import buy
+
+    return n + orders.question_count(store) + defhints.count(store) + buy.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -880,7 +882,7 @@ def _img(job: dict[str, Any]) -> str:
 def page_hints(store: Store, n: int = 0) -> str:
     """Seite „Zu erledigen“ hinter Glocke und Leiste: oben die Karte „Neu gedruckt“ (alle Fragen zu diesem Druck),
     darunter weitere Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen, und Zubehör zum Nachkaufen."""
-    from . import defhints, extras, fresh, orders, parts, projhints
+    from . import buy as _buy, defhints, extras, fresh, orders, parts, projhints
     from .ui import layout
 
     queued = set(r[0] for r in store._conn.execute(f"SELECT id FROM jobs WHERE {fresh.QUEUED_SQL}")) if fresh.count(store) else set()
@@ -896,6 +898,7 @@ def page_hints(store: Store, n: int = 0) -> str:
     tcards = "".join(parts.card(store, j, "hints") for j in rest(parts.questions(store)))
     pcards = "".join(projhints.card(store, j, "hints") for j in rest(projhints.open_jobs(store)))
     rcards = "".join(defhints.reprint_card(store, j, "hints") for j in rest(defhints.reprint_jobs(store)))
+    bcards = "".join(_buy.card(store, j, "hints") for j in rest(_buy.open_jobs(store)))
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
     other_n = hint_count(store) - new_n
     older = defhints.older_without_cause(store)
@@ -913,7 +916,7 @@ def page_hints(store: Store, n: int = 0) -> str:
                      f'<span class="muted">{e(t("{n} frei", n=fmt_input(round(free, 2))))}</span>{buy}</li>')
         stock = (f'<h2 id="kaufen">🧰 {e(t("Zubehör bald nachkaufen"))}</h2><p class="muted">{e(t("Zählt nicht in der Glocke mit."))}</p>'
                  f'<ul class="lowl">{rows}</ul><p><a href="storage">{e(t("Zum Lager"))} →</a></p>')
-    others = rcards + fcards + ocards + tcards + pcards + cards
+    others = rcards + fcards + ocards + tcards + pcards + bcards + cards
     tabs = ""
     for href, label, cnt, on in (("#neu", "🆕 " + t("Neu gedruckt"), new_n, bool(fbody)),
                                  ("#weitere", "❓ " + t("Weitere Fragen"), other_n, bool(others)),
@@ -928,7 +931,7 @@ def page_hints(store: Store, n: int = 0) -> str:
     if others:
         body += (f'<h2 id="weitere">❓ {e(t("Weitere Fragen"))}</h2>'
                  f'<div class="mhl">{rcards}</div><div class="mhl">{fcards}</div>{more}<div class="mhl">{ocards}</div>'
-                 f'<div class="mhl">{tcards}</div><div class="mhl">{pcards}</div><div class="mhl">{cards}</div>')
+                 f'<div class="mhl">{tcards}</div><div class="mhl">{pcards}</div><div class="mhl">{bcards}</div><div class="mhl">{cards}</div>')
     if not fbody and not others:
         body += f'<p class="muted tdempty">✓ {e(t("Alles erledigt."))}</p>'
     body += stock
