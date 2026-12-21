@@ -39,6 +39,14 @@ USE_DAYS = 90  # Verbrauch aus dem Gewichtsverlauf der letzten 90 Tage
 INITIAL_S = 2 * 3600  # Wiegen kurz nach dem Anlegen ist Ersterfassung, kein Verbrauch
 FULL_EVERY_S = 24 * 3600
 POLL_S = {"pro": 15 * 60, "free": 60 * 60}
+# Wann printlog nachfragt (Einstellung fm_mode). Filametrics kann printlog nicht von selbst Bescheid geben.
+MODES = {
+    "events": N_("Bei Bedarf (empfohlen)"),
+    "interval": N_("Regelmäßig"),
+    "manual": N_("Nur von Hand"),
+}
+PAGE_FRESH_S = 5 * 60  # Filament-Seite: höchstens alle 5 min nachfragen
+AFTER_PRINT_S = 3 * 60  # nach Druckende kurz warten (Filametrics' eigene Drucker-Anbindung bucht ab)
 
 # Einstellungen (Tabelle settings): fm_sync_ts, fm_seen (ISO-Zeit für activity?since), fm_usage (JSON),
 # fm_error, fm_lead_days, fm_min_g
@@ -298,6 +306,7 @@ async def sync(store: Store, session: Any, data_dir: Path, force: bool = False, 
         return {"ok": False, "error": "nokey", "calls": 0}
     now = now or time.time()
     client = Client(session, key)
+    store.set_setting("fm_poll_ts", f"{now:.0f}")
     cfg = store.settings()
     res: dict[str, Any] = {"ok": True, "calls": 0}
     try:
@@ -329,19 +338,65 @@ def poll_every(store: Store) -> int:
     return POLL_S.get(tier(store), POLL_S["free"])
 
 
+def mode(store: Store) -> str:
+    m = store.settings().get("fm_mode") or "events"
+    return m if m in MODES else "events"
+
+
+def last_check(store: Store) -> float:
+    cfg = store.settings()
+    return max(float(cfg.get("fm_poll_ts") or 0), float(cfg.get("fm_sync_ts") or 0))
+
+
+def due(store: Store, now: float | None = None) -> str | None:
+    """Warum jetzt abgeglichen werden soll (für die Hintergrundschleife), sonst None."""
+    now = now or time.time()
+    m = mode(store)
+    if m == "manual":
+        return None
+    last = last_check(store)
+    if not last or now - float(store.settings().get("fm_sync_ts") or 0) >= FULL_EVERY_S:
+        return "daily"
+    if m == "interval":
+        return "interval" if now - last >= poll_every(store) else None
+    # Bei Bedarf: ein Druck ist seit der letzten Nachfrage zu Ende gegangen (und ein paar Minuten her)
+    r = store._conn.execute("SELECT MAX(end_ts) AS t FROM jobs WHERE end_ts > ? AND end_ts <= ?",
+                            (last, now - AFTER_PRINT_S)).fetchone()
+    return "print" if r and r["t"] else None
+
+
+def page_due(store: Store, now: float | None = None) -> bool:
+    """Filament-Seite geöffnet: kurz nachfragen, wenn die letzte Nachfrage älter als 5 min ist."""
+    now = now or time.time()
+    return mode(store) != "manual" and now - last_check(store) >= PAGE_FRESH_S
+
+
+_running = asyncio.Lock()
+
+
+async def sync_once(store: Store, session: Any, data_dir: Path, force: bool = False) -> dict[str, Any]:
+    """Nie zwei Abgleiche gleichzeitig (Seite + Hintergrund). Ohne eigene Sitzung eine kurze öffnen."""
+    async with _running:
+        if session is not None:
+            return await sync(store, session, data_dir, force=force)
+        import aiohttp
+
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as s:
+            return await sync(store, s, data_dir, force=force)
+
+
 async def loop(store: Store, session: Any, data_dir: Path) -> None:
-    """Hintergrund: abgleichen, solange ein Schlüssel da ist. Nach Fehlern länger warten."""
+    """Hintergrund: je nach Modus abgleichen, solange ein Schlüssel da ist. Nach Fehlern länger warten."""
     await asyncio.sleep(20)
     while True:
         wait = 60.0
-        if get_key(data_dir):
-            last = float(store.settings().get("fm_sync_ts") or 0)
-            last_poll = float(store.settings().get("fm_poll_ts") or 0)
-            if time.time() - max(last, last_poll) >= poll_every(store):
-                store.set_setting("fm_poll_ts", f"{time.time():.0f}")
-                res = await sync(store, session, data_dir)
+        try:
+            if get_key(data_dir) and due(store):
+                res = await sync_once(store, session, data_dir)
                 if not res.get("ok") and res.get("error") in ("RATE_LIMITED", "net"):
                     wait = 300.0
+        except Exception:  # noqa: BLE001
+            log.exception("Filametrics-Abgleich fehlgeschlagen")
         await asyncio.sleep(wait)
 
 
@@ -473,7 +528,8 @@ def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n
                    f'<small class="fhint muted">{e(t("Erstellst du in Filametrics unter Einstellungen → API Keys. printlog speichert ihn in einer eigenen Datei im Datenordner, nicht in der Datenbank, und nimmt ihn nie ins Backup mit."))}</small>')
     write_note = (t("Braucht Filametrics Pro.") if u.get("tier") == "free" else
                   t("Kommt im nächsten Schritt: erst als Probelauf, der nur aufschreibt, was er abbuchen würde."))
-    every = t("alle 15 Minuten") if tier(store) == "pro" else t("stündlich")
+    mode_opts = "".join(f'<option value="{k}"{" selected" if k == mode(store) else ""}>{e(t(v))}</option>' for k, v in MODES.items())
+    checked = last_check(store)
     return f"""<h2 style="margin-top:0">Filametrics</h2>
 <p class="muted">{e(t("printlog liest deine Rollen aus der Filament-Datenbank Filametrics: Bestand, Farben, Hersteller und Verbrauch. Daraus zeigt Aufträge → 🧵 Filament, was da ist und was du nachbestellen solltest. printlog schreibt nichts zurück."))}</p>
 {banner}
@@ -482,8 +538,11 @@ def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n
 <div class="frow"><span class="flbl">{e(t("Verbindung"))}</span><span>{state}</span></div>
 <div class="frow"><label class="flbl" for="s_fmkey">{e(t("API-Schlüssel"))}</label>{key_ctl}</div>
 {calls}
-<div class="frow"><span class="flbl">{e(t("Abgleich"))}</span><span class="fctl"><button type="submit" name="fm_sync" value="1" class="btn sm">↻ {e(t("Speichern und jetzt abgleichen"))}</button></span>
-<small class="fhint muted">{e(t("Automatisch {every}. Dabei fragt printlog nur, ob sich in Filametrics etwas geändert hat (ein Abruf). Die Rollen holt es nur dann neu, sonst einmal am Tag.", every=every))}</small></div>
+<div class="frow"><label class="flbl" for="s_fmmode">{e(t("Abgleich"))}</label><select id="s_fmmode" name="fm_mode">{mode_opts}</select>
+<small class="fhint muted">{e(t("Bei Bedarf: beim Öffnen der Filament-Seite (höchstens alle 5 Minuten), ein paar Minuten nach jedem Druckende und einmal am Tag. Regelmäßig: alle 15 Minuten mit Pro, stündlich mit Free. Nur von Hand: nur über „Jetzt abgleichen“."))}
+{e(t("Filametrics kann printlog nicht von selbst Bescheid geben, printlog muss nachfragen. Eine Nachfrage ist ein Abruf: Hat sich etwas geändert, holt printlog die Rollen neu (2–3 Abrufe). Angezeigt wird immer der gespeicherte Stand."))}</small></div>
+<div class="frow"><span class="flbl">{e(t("Zuletzt geprüft"))}</span><span class="fctl">{e(fmt_ts(checked) if checked else "–")}
+<button type="submit" name="fm_sync" value="1" class="btn sm">↻ {e(t("Jetzt abgleichen"))}</button></span></div>
 </div>
 <h2>{e(t("Nachbestellen"))}</h2>
 <div class="fbox">
@@ -506,6 +565,8 @@ async def save_form(store: Store, data_dir: Path, form: Any, session: Any) -> st
     lead = str(form.get("fm_lead_days") or "").strip()
     if lead.isdigit() and 1 <= int(lead) <= 365:
         store.set_setting("fm_lead_days", lead)
+    if form.get("fm_mode") in MODES:
+        store.set_setting("fm_mode", str(form["fm_mode"]))
     mg = str(form.get("fm_min_g") or "").strip()
     if mg.isdigit() and int(mg) <= 100000:
         store.set_setting("fm_min_g", mg)
@@ -521,15 +582,6 @@ async def save_form(store: Store, data_dir: Path, form: Any, session: Any) -> st
         clear(store)  # evtl. anderes Konto: alten Bestand nicht mischen
         run = True
     if run:
-        own = session is None
-        if own:
-            import aiohttp
-
-            session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
-        try:
-            res = await sync(store, session, data_dir, force=True)
-        finally:
-            if own:
-                await session.close()
+        res = await sync_once(store, session, data_dir, force=True)
         msg = f"ok&fmn={res.get('rolls', 0)}" if res.get("ok") else str(res.get("error") or "net")
     return msg

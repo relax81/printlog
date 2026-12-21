@@ -197,3 +197,53 @@ def test_einstellungen_speichern_und_abgleichen() -> None:
     assert fm.lead_days(store) == 30 and fm.min_g(store) == 250
     assert "Verbunden" in page and "ak_…abcd" in page and KEY not in page
     assert "fm=removed" in l3 and not fm.get_key(d) and fm.rolls(store) == [] and not fm.connected(store)
+
+
+def test_abgleich_nach_bedarf_statt_fest_alle_15_minuten() -> None:
+    store, d = _store()
+    assert fm.mode(store) == "events" and fm.due(store, NOW) == "daily"  # noch nie abgeglichen
+    store.set_setting("fm_sync_ts", f"{NOW:.0f}")
+    store.set_setting("fm_poll_ts", f"{NOW:.0f}")
+    store.set_setting("fm_usage", json.dumps({"tier": "pro"}))
+    assert fm.due(store, NOW + 3 * 3600) is None  # nichts passiert: keine Nachfrage
+    store._conn.execute("INSERT INTO jobs (printer, state, start_ts, end_ts, created_at) VALUES ('h2s', 'done', ?, ?, ?)",
+                        (NOW + 600, NOW + 3600, NOW))
+    store._conn.commit()
+    assert fm.due(store, NOW + 3600 + 60) is None  # Druck gerade zu Ende: kurz warten
+    assert fm.due(store, NOW + 3600 + 240) == "print"
+    store.set_setting("fm_poll_ts", f"{NOW + 3600 + 240:.0f}")
+    assert fm.due(store, NOW + 2 * 3600) is None  # schon nachgefragt
+    assert fm.due(store, NOW + 25 * 3600) == "daily"
+    assert fm.page_due(store, NOW + 3600 + 300) is False and fm.page_due(store, NOW + 3600 + 600) is True
+    store.set_setting("fm_mode", "interval")
+    assert fm.due(store, NOW + 3600 + 240 + 901) == "interval"
+    store.set_setting("fm_mode", "manual")
+    assert fm.due(store, NOW + 30 * 3600) is None and not fm.page_due(store, NOW + 30 * 3600)
+
+
+def test_filamentseite_fragt_beim_oeffnen_und_hat_knopf() -> None:
+    from app.web import setup_routes
+
+    store, d = _store()
+    fm.set_key(d, KEY)
+    api = FakeApi([_fil(1, "PLA", "#FFFFFF", 750)])
+
+    async def run(_session: ClientSession) -> tuple[str, str, int]:
+        app = web.Application()
+        (d / "images").mkdir(exist_ok=True)
+        setup_routes(app, store, d / "images", None)
+        async with TestClient(TestServer(app)) as c:
+            html = await (await c.get("/filament")).text()  # Seite sofort, Nachfrage danach per Skript
+            assert not api.hits
+            chk = await (await c.post("/filametrics/check")).json()
+            html2 = await (await c.get("/filament")).text()  # gleich danach: nicht nochmal fragen
+            n = len(api.hits)
+            r = await c.post("/filametrics/sync", data={"back": "filament?d=7"}, allow_redirects=False)
+            assert chk["ok"] and chk["changed"]
+            assert "data-check" not in html2 and "fnlive ok" in html2
+            return html, r.headers["Location"], len(api.hits) - n
+
+    html, loc, extra = asyncio.run(_with_api(api, run))
+    assert "data-check" in html and "filametrics/check" in html and "filametrics/sync" in html
+    assert fm.connected(store)
+    assert loc == "filament?d=7&fm=ok" and extra == 2  # Knopf: Rollen + Abrufzähler

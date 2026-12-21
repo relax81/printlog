@@ -1481,12 +1481,42 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.get("/filament")
     async def filament_page(request: web.Request) -> web.Response:
+        from . import filametrics as _fmx
         from . import filneed as _fn
 
         q = request.query
         d = q.get("d")
         return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
-                                q.get("sim") != "0"))
+                                q.get("sim") != "0", fm_msg=q.get("fm"),
+                                fm_check=not demo and bool(_fmx.get_key(image_dir.parent)) and _fmx.page_due(store)))
+
+    @routes.post("/filametrics/check")
+    async def filametrics_check(request: web.Request) -> web.Response:
+        """Filament-Seite geöffnet: im Hintergrund nachfragen. changed = Seite neu laden."""
+        from . import filametrics as _fmx
+
+        if demo or not _fmx.get_key(image_dir.parent):
+            return web.json_response({"ok": False, "changed": False})
+        before = store.settings().get("fm_sync_ts")
+        try:
+            res = await asyncio.wait_for(_fmx.sync_once(store, request.app.get("session"), image_dir.parent), 25)
+        except Exception:  # noqa: BLE001
+            res = {"ok": False}
+        return web.json_response({"ok": bool(res.get("ok")), "changed": store.settings().get("fm_sync_ts") != before,
+                                  "text": t("Aktuell · gerade geprüft") if res.get("ok") else _fmx.error_text(str(res.get("error") or "net"))})
+
+    @routes.post("/filametrics/sync")
+    async def filametrics_sync(request: web.Request) -> web.Response:
+        from . import filametrics as _fmx
+
+        form = await request.post()
+        res = {"ok": False, "error": "nokey"}
+        if not demo:
+            res = await _fmx.sync_once(store, request.app.get("session"), image_dir.parent, force=True)
+        back = str(form.get("back") or "")
+        back = back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament"
+        flag = "fm=ok" if res.get("ok") else f"fm={res.get('error') or 'net'}"
+        raise web.HTTPSeeOther(f"{back}{'&' if '?' in back else '?'}{flag}")
 
     @routes.get("/ideas/share")
     async def ideas_share(request: web.Request) -> web.Response:
