@@ -1,6 +1,6 @@
 {
- "number": 197,
- "commit": "1525186",
- "date": 1797864536,
- "subject": "Other spool search with QR scan, change spool later and rebook (#197)"
+ "number": 199,
+ "commit": "3f0f5d5",
+ "date": 1797864627,
+ "subject": "Cache the bell count between page loads, recount only after database changes (#199)"
 }
