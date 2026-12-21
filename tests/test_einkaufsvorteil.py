@@ -1,0 +1,105 @@
+"""Einkaufspreis aus Filametrics-Rollen, Zuordnung zum Drucker, Glocke „Welche Rolle?“, Statistik Einkaufsvorteil."""
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from pathlib import Path
+
+from app import buy, costing
+from app.db import Store
+
+NOW = time.time()
+
+
+def _store() -> Store:
+    s = Store(Path(tempfile.mkdtemp()) / "t.db")
+    s.set_setting("printers", json.dumps([{"key": "h2s", "name": "Bambu Lab H2S"}]))
+    s._conn.execute("INSERT INTO material_prices (key, kind, eur_per_kg) VALUES ('PLA', 'type', 25)")
+    s._conn.commit()
+    return s
+
+
+def _roll(i: str, cost: float, printer: str = "H2S", color: str = "#FF0000", brand: str = "BrandA", g: float = 800) -> dict:
+    return {"id": i, "type": "PLA", "brand": brand, "name": "Basic", "color_name": "Red", "color": color, "g": g, "start": 1000,
+            "cost": cost, "printer": printer, "loc": "", "used": 0}
+
+
+def _job(s: Store, grams: float = 100, color: str = "#FF0000FF") -> dict:
+    mats = [{"slot": "1", "name": "PLA Basic", "type": "PLA", "color": color, "grams": grams}]
+    s._conn.execute("INSERT INTO jobs (printer, state, start_ts, end_ts, created_at, materials, status) "
+                    "VALUES ('h2s', 'done', ?, ?, ?, ?, 'fertig')", (NOW - 7200, NOW - 3600, NOW, json.dumps(mats)))
+    s._conn.commit()
+    jid = s._conn.execute("SELECT MAX(id) FROM jobs").fetchone()[0]
+    s.update(jid, **costing.compute(s.get(jid), s))
+    return s.get(jid)
+
+
+def test_preis_pro_kg_und_ohne_preis() -> None:
+    assert buy.eur_per_kg(_roll("a", 18)) == 18.0
+    assert buy.eur_per_kg({"cost": None, "start": 1000}) is None
+    assert buy.eur_per_kg({"cost": 10, "start": 0}) is None
+
+
+def test_druckername_darf_abweichen() -> None:
+    assert buy.printer_match(["h2s", "Bambu Lab H2S"], ["H2S"])
+    assert buy.printer_match(["h2s"], ["", "AMS am Bambulab H2S Kabelbox"])
+    assert buy.printer_match(["x1c", "X1 Carbon"], ["X1C"])
+    assert not buy.printer_match(["h2s"], ["P1S"])
+
+
+def test_eindeutige_rolle_im_drucker_gibt_einkauf_und_vorteil() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 18.1, printer="P1S", color="#0000FF")])
+    j = _job(s)
+    assert j["cost_buy"] == 1.8 and j["buy_hint"] in (None, "")
+    assert j["buy_gain"] == 0.7  # 100 g × (25 − 18) €/kg
+    assert json.loads(j["buy_detail"])[0]["brand"] == "BrandA"
+
+
+def test_ohne_rolle_kein_wert() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18, color="#00FF00")])
+    j = _job(s)
+    assert j["cost_buy"] is None and j["buy_gain"] is None
+
+
+def test_zwei_preise_fragt_die_glocke_und_merkt_die_antwort() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24, brand="BrandB")])
+    j = _job(s)
+    assert j["buy_hint"] == "1" and j["cost_buy"] is None
+    assert buy.count(s) == 1 and "BrandB" in buy.card(s, j, "hints")
+    assert buy.answer(s, j["id"], 0, "b")
+    j = s.get(j["id"])
+    assert j["cost_buy"] == 2.4 and j["buy_hint"] == "" and buy.count(s) == 0
+    j2 = _job(s)  # gleiche Farbe im selben Drucker: Antwort gilt weiter
+    assert j2["cost_buy"] == 2.4 and j2["buy_hint"] in (None, "")
+
+
+def test_keine_davon() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24)])
+    j = _job(s)
+    assert buy.answer(s, j["id"], 0, "none")
+    assert s.get(j["id"])["cost_buy"] is None and buy.count(s) == 0
+
+
+def test_rolle_bleibt_im_verlauf_auch_wenn_sie_verschwindet() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18)])
+    buy.remember_rolls(s, [])  # Rolle aus Filametrics verschwunden
+    assert buy.all_rolls(s)["a"]["gone"] and buy.all_rolls(s)["a"]["eur_kg"] == 18
+    assert _job(s)["cost_buy"] is None  # aber nicht mehr als Kandidat für neue Drucke
+
+
+def test_nachrechnen_nach_abgleich_und_statistik() -> None:
+    s = _store()
+    j = _job(s)
+    assert j["cost_buy"] is None
+    buy.remember_rolls(s, [_roll("a", 18)])
+    assert buy.refresh_open(s) == 1
+    assert s.get(j["id"])["buy_gain"] == 0.7
+    html = buy.stats_card(s, NOW - 86400, NOW + 86400)
+    assert "BrandA" in html and "0,70" in html.replace(".", ",") or "0.70" in html
+    assert buy.stats_card(s, NOW + 86400, NOW + 2 * 86400) == ""

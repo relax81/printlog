@@ -256,6 +256,11 @@ Under **Settings**:
   in the background, with a status dot), a few minutes after a print ends and once a day; the rolls are fetched again
   only after a change. Alternatively regularly (15 min Pro, hourly Free) or manually. The key is kept in its own file in
   the data folder, never in the database or a backup. Alternatively set `FILAMETRICS_API_KEY` in the stack.
+  **Purchase price:** each roll's price ÷ starting weight (€/kg) is kept next to your fixed customer price per material.
+  printlog works out which roll was in the printer (printer names may differ slightly, AMS slots are ignored, type +
+  colour decide) and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
+  "Which spool was in the printer?" and remembers the answer per printer and colour. *Statistics → Money → Purchasing
+  advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls.
 
 #### 6. Optional extras
 
@@ -574,6 +579,11 @@ Unter **Einstellungen**:
   oder nur von Hand. Der
   Schlüssel liegt in einer eigenen Datei im Datenordner, nie in der Datenbank oder einem Backup. Alternativ
   `FILAMETRICS_API_KEY` im Stack setzen.
+  **Einkaufspreis:** Rollenpreis ÷ Startgewicht (€/kg) steht neben deinem festen Kundenpreis pro Material. printlog
+  ermittelt, welche Rolle im Drucker lag (Druckernamen dürfen leicht abweichen, AMS-Fächer zählen nicht, Typ + Farbe
+  entscheiden) und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
+  Glocke „Welche Rolle war im Drucker?“ und merkt sich die Antwort pro Drucker und Farbe. *Statistik → Geld →
+  Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe.
 
 #### 6. Optional
 

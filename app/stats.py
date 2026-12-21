@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import beds
+from . import buy as _buy
 from . import moneyflow as _money
 from . import statrange as _rng
 from . import stats_flow as _flow
@@ -470,7 +471,7 @@ def page_stats(store: Store, period: str = "", power: str = "material", query: d
         ("pr", "Printers" if is_en() else "Drucker",  # „Drucker“ heißt sonst „Printer“
          f'{_flow.printers_card(store)}{printers_card}{power_card}'),
         ("fd", t("Fehldrucke"), defects),
-        ("geld", t("Geld"), revenue),
+        ("geld", t("Geld"), revenue + _buy.stats_card(store, since.timestamp(), until.timestamp())),
     ]
     tabs = "".join(f'<button type="button" role="tab" data-tab="{k}" class="{"on" if i == 0 else ""}">{e(lbl)}</button>'
                    for i, (k, lbl, _) in enumerate(panes))

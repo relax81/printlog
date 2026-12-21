@@ -2803,5 +2803,17 @@ EN: dict[str, str] = {
     'auflösen': 'split',
     'Karte auflösen? Die Teile bleiben einzeln in der Sammlung.': 'Split the card? The parts stay in the collection as separate cards.',
     'Teile gedruckt': 'parts printed',
+    'Kundenpreis Filament': 'Filament at customer price',
+    'Einkauf': 'Purchase',
+    'laut Filametrics-Rollenpreisen': 'from Filametrics roll prices',
+    'Einkaufsvorteil': 'Purchasing advantage',
+    'Welche Rolle war im Drucker?': 'Which spool was in the printer?',
+    'Für den Einkaufspreis. Die Antwort merkt sich printlog für diesen Drucker und diese Farbe.': 'For the purchase price. printlog remembers the answer for this printer and colour.',
+    'Kundenpreis €/kg': 'Customer price €/kg',
+    'Einkauf €/kg': 'Purchase €/kg',
+    'Vorteil': 'Advantage',
+    'Nach Hersteller': 'By brand',
+    'Nach Monat': 'By month',
+    'Nur Drucke, bei denen printlog die Rolle erkennen konnte. Vorteil = (Kundenpreis − Einkauf) × Gramm.': 'Only prints where printlog could identify the spool. Advantage = (customer price − purchase) × grams.',
+    'Keine davon / egal': 'None of these / skip',
 }
-

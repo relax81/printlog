@@ -1,0 +1,399 @@
+"""Einkaufspreis und Einkaufsvorteil.
+
+Der feste Preis pro Material (Einstellungen → Filamente) bleibt der Kundenpreis. Daneben kennt printlog den echten
+Einkaufspreis aus Filametrics (``cost`` ÷ ``starting_weight`` der Rolle, €/kg). Pro Druck ergibt sich:
+
+* ``cost_buy``   was das verbrauchte Filament eingekauft gekostet hat,
+* ``buy_gain``   Kundenpreis − Einkauf (der Extra-Gewinn durch guten Einkauf),
+* ``buy_detail`` je Material {Hersteller, Gramm, Kunde, Einkauf} für die Statistik „Einkaufsvorteil“.
+
+Welche Rolle gemeint ist, findet printlog so heraus: Rollen, die laut Filametrics im Drucker liegen (Drucker-Name
+darf leicht abweichen), mit gleichem Typ und ähnlicher Farbe. Die AMS-Fächer in Filametrics sind nicht die echten,
+darum zählt nur Drucker + Typ + Farbe. Gibt es dabei Rollen mit verschiedenen Preisen, fragt die Glocke
+„Welche Rolle?“ (``jobs.buy_hint = '1'``). Die Antwort steht in ``jobs.buy_pick`` und wird für Drucker + Typ + Farbe
+gemerkt, solange die Rolle noch da ist. Ohne Treffer bleibt der Einkauf leer. Es gibt keine zusätzlichen API-Abrufe:
+die Rollen kommen aus dem Abgleich in app/filametrics.py (Tabelle ``fm_buy`` behält auch Rollen, die später
+leer oder gelöscht sind).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections import defaultdict
+from typing import Any
+
+from .db import Store
+from .i18n import t
+from .ui import e, fmt_num
+
+COLOR_DIST = 48  # größter Abstand (RGB) für „gleiche Farbe“
+PRICE_EPS = 0.5  # €/kg: kleinere Unterschiede zählen als gleicher Preis
+MEM_KEY = "fm_buy_mem"
+
+
+# ---- Rollen merken (aus dem Filametrics-Abgleich) -----------------------------
+
+def eur_per_kg(r: dict[str, Any]) -> float | None:
+    """Einkaufspreis €/kg einer Rolle (``cost`` ÷ Startgewicht), sonst None."""
+    cost, start = r.get("cost"), r.get("start")
+    try:
+        if cost is not None and start and float(start) > 0 and float(cost) > 0:
+            return round(float(cost) / float(start) * 1000, 2)
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def remember_rolls(store: Store, rolls: list[dict[str, Any]], now: float | None = None) -> int:
+    """Rollen mit Preis in ``fm_buy`` ablegen (bleiben, auch wenn sie später aus Filametrics verschwinden)."""
+    now = now or time.time()
+    n = 0
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE fm_buy SET gone = 1")
+        for r in rolls:
+            p = eur_per_kg(r)
+            if p is None or not r.get("id"):
+                continue
+            d = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
+                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": p,
+                 "printer": r.get("printer") or "", "loc": r.get("loc") or "", "g": r.get("g")}
+            store._conn.execute(
+                "INSERT INTO fm_buy (id, data, gone, seen) VALUES (?, ?, 0, ?) ON CONFLICT(id) DO UPDATE SET "
+                "data = excluded.data, gone = 0, seen = excluded.seen",
+                (str(r["id"]), json.dumps(d, ensure_ascii=False), now))
+            n += 1
+    return n
+
+
+def all_rolls(store: Store) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for r in store._conn.execute("SELECT id, data, gone FROM fm_buy"):
+        try:
+            d = json.loads(r["data"])
+        except ValueError:
+            continue
+        d["id"], d["gone"] = r["id"], bool(r["gone"])
+        out[r["id"]] = d
+    return out
+
+
+# ---- Abgleich Material / Drucker ---------------------------------------------
+
+def _rgb(c: Any) -> tuple[int, int, int] | None:
+    s = str(c or "").strip().lstrip("#")[:6]
+    if not re.fullmatch(r"[0-9A-Fa-f]{6}", s):
+        return None
+    return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def color_dist(a: Any, b: Any) -> float | None:
+    x, y = _rgb(a), _rgb(b)
+    if not x or not y:
+        return None
+    return sum((p - q) ** 2 for p, q in zip(x, y)) ** 0.5
+
+
+def _family(mtype: str) -> str:
+    return re.split(r"[ +]", (mtype or "").strip().upper())[0]
+
+
+def _pnorm(s: Any) -> str:
+    """Druckername zum Vergleichen: ohne Hersteller, Leer- und Sonderzeichen („Bambu Lab H2S“ → „h2s“)."""
+    x = re.sub(r"bambu\s*lab|bambulab|bambu|\bprinter\b|\bdrucker\b", " ", str(s or "").lower())
+    return re.sub(r"[^a-z0-9]", "", x)
+
+
+def printer_match(names: list[str], roll_texts: list[str]) -> bool:
+    """Gehört der Drucker (Kurzname, Anzeigename …) zu Ort/Drucker der Rolle? Namen dürfen leicht abweichen."""
+    a = {_pnorm(x) for x in names if _pnorm(x)}
+    b = {_pnorm(x) for x in roll_texts if _pnorm(x)}
+    for x in a:
+        for y in b:
+            if x == y:
+                return True
+            s, l = (x, y) if len(x) <= len(y) else (y, x)
+            if len(s) >= 2 and (l.startswith(s) or (len(s) >= 3 and s in l)):
+                return True
+    return False
+
+
+def printer_names_of(store: Store, key: str) -> list[str]:
+    from . import printers as pcfg
+    from .ui import printer_names
+
+    out = [key]
+    for c in pcfg.load(store):
+        if c["key"] == key:
+            out.append(c.get("name") or "")
+    out.append(printer_names(store).get(key, ""))
+    return [x for x in out if x]
+
+
+def _distinct(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ein Vertreter je Preis (Unterschiede unter PRICE_EPS zählen als gleich)."""
+    out: list[dict[str, Any]] = []
+    for r in sorted(rolls, key=lambda x: x["eur_kg"]):
+        if not out or abs(r["eur_kg"] - out[-1]["eur_kg"]) > PRICE_EPS:
+            out.append(r)
+    return out
+
+
+def candidates(store: Store, printer: str, m: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None
+               ) -> tuple[list[dict[str, Any]], bool]:
+    """(Rollen in Frage, im Drucker?) für ein Material des Drucks. Leer = unbekannt."""
+    rolls = rolls if rolls is not None else all_rolls(store)
+    fam = _family(m.get("type") or "")
+    if not fam or not _rgb(m.get("color")):
+        return [], False
+    pool = []
+    for r in rolls.values():
+        if r["gone"] or _family(r["type"]) != fam or (r.get("g") is not None and r["g"] <= 1):
+            continue
+        d = color_dist(m.get("color"), r["color"])
+        if d is not None and d <= COLOR_DIST:
+            pool.append(r)
+    names = printer_names_of(store, printer)
+    loaded = [r for r in pool if (r["printer"] or r["loc"]) and printer_match(names, [r["printer"], r["loc"]])]
+    return (loaded, True) if loaded else (pool, False)
+
+
+def _mem(store: Store) -> dict[str, str]:
+    try:
+        d = json.loads(store.settings().get(MEM_KEY) or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def mem_key(printer: str, m: dict[str, Any]) -> str:
+    s = str(m.get("color") or "").strip().lstrip("#").upper()[:6]
+    return f"{printer}|{_family(m.get('type') or '')}|{s}"
+
+
+def picks(job: dict[str, Any]) -> dict[int, str]:
+    try:
+        d = json.loads(job.get("buy_pick") or "{}")
+    except ValueError:
+        return {}
+    return {int(k): str(v) for k, v in d.items() if str(k).isdigit()} if isinstance(d, dict) else {}
+
+
+def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
+            rolls: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Je Material: {"roll": Rolle|None, "ask": [Rollen]} – ask gefüllt, wenn die Glocke fragen soll."""
+    rolls = rolls if rolls is not None else all_rolls(store)
+    mem, pk = _mem(store), picks(job)
+    out = []
+    for i, m in enumerate(materials):
+        res: dict[str, Any] = {"roll": None, "ask": []}
+        out.append(res)
+        if m.get("grams", 0) <= 0:
+            continue
+        chosen = pk.get(i)
+        if chosen == "none":
+            continue
+        if chosen and chosen in rolls:
+            res["roll"] = rolls[chosen]
+            continue
+        cands, in_printer = candidates(store, job.get("printer") or "", m, rolls)
+        if not cands:
+            continue
+        remembered = mem.get(mem_key(job.get("printer") or "", m))
+        hit = next((r for r in cands if r["id"] == remembered), None)
+        if hit:
+            res["roll"] = hit
+            continue
+        dist = _distinct(cands)
+        if len(dist) == 1:
+            res["roll"] = dist[0]
+        else:
+            res["ask"] = sorted(cands, key=lambda r: (r["eur_kg"], r["id"]))
+    return out
+
+
+def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], factor: float,
+          prices: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Felder cost_buy / buy_gain / buy_detail / buy_hint für costing.compute."""
+    empty = {"cost_buy": None, "buy_gain": None, "buy_detail": None, "buy_hint": None}
+    if not materials or not store._conn.execute("SELECT 1 FROM fm_buy LIMIT 1").fetchone():
+        return empty
+    res = resolve(store, job, materials)
+    buy = cust = 0.0
+    detail, asks, n = [], False, 0
+    for m, r in zip(materials, res):
+        if r["ask"]:
+            asks = True
+        roll = r["roll"]
+        if not roll:
+            continue
+        g = m["grams"] * factor
+        price = (prices.get(m["name"] or "") or {}).get("eur_per_kg")
+        if price is None:
+            price = (prices.get(m["type"] or "") or {}).get("eur_per_kg")
+        b = g / 1000 * roll["eur_kg"]
+        c = g / 1000 * price if price is not None else None
+        buy += b
+        n += 1
+        if c is not None:
+            cust += c
+        detail.append({"brand": roll["brand"] or "?", "type": roll["type"], "g": round(g, 2), "buy": round(b, 4),
+                       "cust": round(c, 4) if c is not None else None})
+    covered = [d for d in detail if d["cust"] is not None]
+    return {"cost_buy": round(buy, 4) if n else None,
+            "buy_gain": round(sum(d["cust"] - d["buy"] for d in covered), 4) if covered else None,
+            "buy_detail": json.dumps(detail, ensure_ascii=False) if detail else None,
+            "buy_hint": "1" if asks else ("" if job.get("buy_hint") is not None else None)}
+
+
+# ---- Glocke: „Welche Rolle?“ --------------------------------------------------
+
+OPEN_SQL = "jobs.kind IS NULL AND jobs.state = 'done' AND jobs.buy_hint = '1'"
+
+
+def questions(store: Store, job: dict[str, Any]) -> list[tuple[int, dict[str, Any], list[dict[str, Any]]]]:
+    from .costing import parse_materials
+
+    mats = parse_materials(job.get("materials"))
+    return [(i, mats[i], r["ask"]) for i, r in enumerate(resolve(store, job, mats)) if r["ask"]]
+
+
+def open_jobs(store: Store) -> list[dict[str, Any]]:
+    return [j for j in (dict(r) for r in store._conn.execute(
+        f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")) if questions(store, j)]
+
+
+def count(store: Store) -> int:
+    return len(open_jobs(store))
+
+
+def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
+    """Rolle für Material ``idx`` wählen (``none`` = ohne Einkaufspreis) und den Druck neu rechnen."""
+    from .costing import compute, parse_materials
+
+    job = store.get(job_id)
+    if not job:
+        return False
+    if roll_id != "none" and roll_id not in all_rolls(store):
+        return False
+    pk = picks(job)
+    pk[idx] = roll_id
+    store.update(job_id, buy_pick=json.dumps({str(k): v for k, v in pk.items()}))
+    mats = parse_materials(job.get("materials"))
+    if roll_id != "none" and 0 <= idx < len(mats):
+        mem = _mem(store)
+        mem[mem_key(job.get("printer") or "", mats[idx])] = roll_id
+        store.set_setting(MEM_KEY, json.dumps(mem))
+    job = store.get(job_id) or job
+    store.update(job_id, **compute(job, store))
+    store.refresh_projects()
+    return True
+
+
+def refresh_open(store: Store, days: int = 14) -> int:
+    """Nach einem Abgleich: junge Drucke ohne Einkauf oder mit offener Frage neu rechnen (Rollen können neu sein)."""
+    from .costing import compute
+
+    since = time.time() - days * 86400
+    n = 0
+    for r in store._conn.execute(
+            "SELECT * FROM jobs WHERE kind IS NULL AND state = 'done' AND materials IS NOT NULL "
+            "AND (cost_buy IS NULL OR buy_hint = '1') AND COALESCE(end_ts, start_ts) >= ?", (since,)).fetchall():
+        j = dict(r)
+        new = compute(j, store)
+        if any(new.get(k) != j.get(k) for k in ("cost_buy", "buy_hint")):
+            store.update(j["id"], **{k: new[k] for k in ("cost_buy", "buy_gain", "buy_detail", "buy_hint")})
+            n += 1
+    if n:
+        store.refresh_projects()
+    return n
+
+
+def _swatch(col: Any) -> str:
+    c = "#" + str(col or "").lstrip("#")[:6] if _rgb(col) else "transparent"
+    return f'<i class="bsw" style="background:{e(c)}"></i>'
+
+
+def card(store: Store, job: dict[str, Any], back: str) -> str:
+    qs = questions(store, job)
+    if not qs:
+        return ""
+    act = f"api/jobs/{job['id']}/buypick"
+    rows = ""
+    for i, m, cands in qs:
+        opts = ""
+        for r in cands[:8]:
+            label = " · ".join(x for x in (r["brand"], r["name"] or r["color_name"], r["loc"]) if x)
+            opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
+                     f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
+                     f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button></form>')
+        opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
+                 f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
+                 f'<button class="btn sm">{e(t("Keine davon / egal"))}</button></form>')
+        rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b>'
+                 f' <span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span></div><div class="mhopts">{opts}</div></div>')
+    return (f'<div class="mhint ord" id="bh{job["id"]}"><div class="mhq"><div class="mhh"><b>🧵 {e(t("Welche Rolle war im Drucker?"))}</b></div>'
+            f'<p class="muted" style="margin:4px 0 8px">{e(job.get("task_name") or "")} · '
+            f'{e(t("Für den Einkaufspreis. Die Antwort merkt sich printlog für diesen Drucker und diese Farbe."))}</p>'
+            f'{rows}</div></div><style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);'
+            f'vertical-align:-2px;margin-right:6px}}.bq{{margin:6px 0}}</style>')
+
+
+# ---- Statistik „Einkaufsvorteil“ ----------------------------------------------
+
+def stats_data(store: Store, since: float, until: float) -> dict[str, Any]:
+    from datetime import datetime
+
+    brands: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    months: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    tot: dict[str, float] = defaultdict(float)
+    for r in store._conn.execute(
+            "SELECT start_ts, buy_detail, filament_g FROM jobs WHERE kind IS NULL AND state = 'done' AND buy_detail IS NOT NULL "
+            "AND start_ts >= ? AND start_ts < ?", (since, until)):
+        try:
+            det = json.loads(r["buy_detail"])
+        except ValueError:
+            continue
+        mon = datetime.fromtimestamp(r["start_ts"]).strftime("%Y-%m")
+        for d in det:
+            if d.get("cust") is None:
+                continue
+            for acc in (brands[d["brand"]], months[mon], tot):
+                acc["g"] += d["g"]
+                acc["buy"] += d["buy"]
+                acc["cust"] += d["cust"]
+    return {"tot": tot, "brands": brands, "months": months}
+
+
+def stats_card(store: Store, since: float, until: float) -> str:
+    d = stats_data(store, since, until)
+    tot = d["tot"]
+    if not tot["g"]:
+        return ""
+
+    def kg(v: float, g: float) -> str:
+        return fmt_num(v / g * 1000, 2, "€") if g else "–"
+
+    def rows(src: dict[str, dict[str, float]], by_name: bool) -> str:
+        items = sorted(src.items(), key=lambda kv: (-(kv[1]["cust"] - kv[1]["buy"])) if by_name else kv[0])
+        return "".join(
+            f'<tr><td>{e(k)}</td><td class="n">{e(fmt_num(v["g"], 0, "g"))}</td><td class="n">{e(kg(v["cust"], v["g"]))}</td>'
+            f'<td class="n">{e(kg(v["buy"], v["g"]))}</td>'
+            f'<td class="n"><b>{e(fmt_num(v["cust"] - v["buy"], 2, "€"))}</b></td></tr>' for k, v in items)
+
+    def head(first: str) -> str:
+        return (f'<thead><tr><th>{e(first)}</th><th class="n">{t("Menge")}</th><th class="n">{t("Kundenpreis €/kg")}</th>'
+            f'<th class="n">{t("Einkauf €/kg")}</th><th class="n">{t("Vorteil")}</th></tr></thead>')
+
+    gain = tot["cust"] - tot["buy"]
+    pct = f' · {fmt_num(gain / tot["cust"] * 100, 0, "%")}' if tot["cust"] else ""
+    kp = (f'<div class="rvk"><div><span>{t("Kundenpreis Filament")}</span><b>{fmt_num(tot["cust"], 2, "€")}</b>'
+          f'<small>{fmt_num(tot["g"] / 1000, 2)} kg</small></div>'
+          f'<div><span>{t("Einkauf")}</span><b>{fmt_num(tot["buy"], 2, "€")}</b><small>{t("laut Filametrics-Rollenpreisen")}</small></div>'
+          f'<div class="{"pos" if gain >= 0 else "neg"}"><span>{t("Einkaufsvorteil")}</span><b>{fmt_num(gain, 2, "€")}</b>'
+          f'<small>{e(pct.lstrip(" ·"))}</small></div></div>')
+    return (f'<h2>{e(t("Einkaufsvorteil"))}</h2><div class="card">{kp}'
+            f'<div class="grid2"><div><h3>{e(t("Nach Hersteller"))}</h3><table class="stack">{head(t("Hersteller"))}<tbody>{rows(d["brands"], True)}</tbody></table></div>'
+            f'<div><h3>{e(t("Nach Monat"))}</h3><table class="stack">{head(t("Monat"))}<tbody>{rows(d["months"], False)}</tbody></table></div></div>'
+            f'<p class="muted" style="font-size:13px;margin:8px 0 0">{e(t("Nur Drucke, bei denen printlog die Rolle erkennen konnte. Vorteil = (Kundenpreis − Einkauf) × Gramm."))}</p></div>')
