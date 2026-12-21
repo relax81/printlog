@@ -481,7 +481,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         data_msg = {k: q[k] for k in ("restored", "reset", "migrated") if archive.safety_path(data_dir, q.get(k, ""))}
         if q.get("unmigrated", "").isdigit():
             data_msg["unmigrated"] = q["unmigrated"]
-        fm = {"data_dir": None if demo else data_dir, "msg": q.get("fm"), "n": q.get("fmn")}
+        fm = {"data_dir": None if demo else data_dir, "msg": q.get("fm"), "n": q.get("fmn"),
+              "sc": None if demo else request.config_dict.get("scanner")}
         return _html(page_settings(store, q.get("saved"), q.get("logo"), live, q.get("pmsg"),
                                    archive.safety_files(data_dir), data_msg, fm))
 
@@ -573,11 +574,57 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
             fm_msg = await _fmx.save_form(store, data_dir, form, request.app.get("session"))
             fm_q = f"&fm={fm_msg}" if fm_msg else ""
+        if form.get("sc_form") and not demo:
+            from . import scanner as _scn
+
+            _scn.save_form(store, data_dir, form)
+            if request.config_dict.get("scanner"):
+                request.config_dict["scanner"].reload()
         n = recompute_all(store)
         tab = str(form.get("tab") or "")
         anchor = f"#{tab}" if re.fullmatch(r"[a-z]{1,12}", tab) else ""
         pmsg_q = f"&pmsg={quote(pmsg)}" if pmsg else ""
         raise web.HTTPSeeOther(f"settings?saved={n}{logo_msg}{pmsg_q}{fm_q}{anchor}")
+
+    # ---- Scanner (MQTT): Protokoll, Testscan, Rückgängig --------------------------
+
+    local_scanner: list[Any] = []
+
+    def _scanner(request: web.Request) -> Any:
+        from . import scanner as _scn
+
+        if demo:
+            raise web.HTTPNotFound()
+        sc = request.config_dict.get("scanner")
+        if sc is None:  # ohne Hintergrund (z. B. Tests): nur Testscan und Protokoll
+            if not local_scanner:
+                local_scanner.append(_scn.Scanner(store, data_dir))
+            sc = local_scanner[0]
+        return sc
+
+    @routes.get("/scanner")
+    async def scanner_log(request: web.Request) -> web.Response:
+        from . import scanner as _scn
+
+        sc = _scanner(request)
+        return _html(_scn.log_page(store, sc, request.query.get("msg")))
+
+    @routes.post("/scanner/test")
+    async def scanner_test(request: web.Request) -> web.Response:
+        from . import scanner as _scn
+
+        sc = _scanner(request)
+        form = await request.post()
+        code = str(form.get("code") or "").strip()
+        if code:
+            await sc.handle(_scn.WEB_DEVICE, code)
+        raise web.HTTPSeeOther("../scanner")
+
+    @routes.post("/scanner/undo/{lid:\\d+}")
+    async def scanner_undo(request: web.Request) -> web.Response:
+        sc = _scanner(request)
+        err = await sc.undo(int(request.match_info["lid"]))
+        raise web.HTTPSeeOther("../../scanner?msg=" + (err or "undone"))
 
     @routes.post("/backup")
     async def backup(request: web.Request) -> web.Response:

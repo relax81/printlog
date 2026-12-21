@@ -117,6 +117,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   accessories and finished prints; every location and accessory has a fixed ID (L-XXXX, A-XXXX).
 - **QR labels** – print a label per location; scanning it opens *What are you taking out?* to book out stock, record a
   customer pick-up (paid, open or gift) or take accessories.
+- **Barcode scanner (MQTT)** – scan a Filametrics roll or spool, an accessory (A-…) or a print (PL-…), then the
+  destination (Filametrics location or printer, or a printlog location L-…); printlog moves it and answers with a
+  green, violet or red LED. Dry run by default, a log with undo.
 
 **Evaluation**
 
@@ -278,6 +281,17 @@ Under **Settings**:
   print started (e.g. you weighed), printlog does not deduct again.
   Rolls in the log, the scale comparison, the job page, the bell and *Stock* (click "n rolls") link to the roll in the
   Filametrics app (↗, new tab).
+- **Barcode scanner** (optional) – a handheld scanner (e.g. NETUM C750) pairs over Bluetooth with an ESP32 running
+  [scanbridge](https://github.com/slastra/scanbridge), which publishes every scan to your MQTT broker (e.g. the Mosquitto
+  add-on in Home Assistant). *Settings → Scanner*: broker, port, user, password (or the stack variable
+  `SCANNER_MQTT_PASSWORD`), topic prefix (default `scanbridge`) and mode: *Dry run* (default: recognise, answer and log,
+  move nothing), *Live* or *Off*. Scan the item first, then within 60 seconds the destination. Filament rolls are only
+  moved in Filametrics (`PATCH location_id`, needs Pro; a spool QR moves the roll on it), accessories and prints only in
+  printlog. Anything unclear is refused (red LED, reason in the log) and never booked later. *Scanner log* (from the
+  settings tab) lists every scan with reason, undoes a move, and has a *Test scan* field. Only one program may answer
+  scans. Test by hand: `mosquitto_sub -t 'scanbridge/+/verdict' -v` and
+  `mosquitto_pub -t scanbridge/test/scan -m '{"seq":1,"id":"test","code":"L-XXXX"}'`. Details in
+  [docs/reference.md](docs/reference.md#barcode-scanner-mqtt).
 
 #### 6. Optional extras
 
@@ -304,6 +318,7 @@ Environment variables (in `.env` or the Portainer stack); everything else is set
 | `SAFETY_KEEP` | `5` | Automatic backups kept before a restore or reset. |
 | `IMAGE_DELAY_S` | `60` | Seconds before fetching the cover image after a start. |
 | `FILAMETRICS_API_KEY` | empty | Optional Filametrics API key; overrides the key field under *Settings → Filametrics*. |
+| `SCANNER_MQTT_PASSWORD` | empty | Optional MQTT password for the barcode scanner; overrides the field under *Settings → Scanner*. |
 | `ENERGY_ENTITY` | empty | Only for upgrades from very old versions. |
 | `LOG_LEVEL` | `INFO` | Python log level. |
 
@@ -451,6 +466,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Zubehör und fertige Drucke; jeder Lagerort und jedes Zubehör hat eine feste Kennung (L-XXXX, A-XXXX).
 - **QR-Etiketten** – pro Lagerort ein Etikett drucken; der Scan öffnet *Was nimmst du raus?*, um Vorrat abzugeben, eine
   Abholung zu verbuchen (bezahlt, offen oder Geschenk) oder Zubehör zu entnehmen.
+- **Barcode-Scanner (MQTT)** – eine Filametrics-Rolle oder -Spule, Zubehör (A-…) oder einen Druck (PL-…) scannen, dann
+  das Ziel (Filametrics-Lagerort oder -Drucker bzw. printlog-Lagerort L-…); printlog verschiebt und antwortet mit grüner,
+  violetter oder roter LED. Standard Probelauf, Protokoll mit Rückgängig.
 
 **Auswertung**
 
@@ -619,6 +637,18 @@ Unter **Einstellungen**:
   Glocke. Zeigt Filametrics seit Druckstart schon eine Abnahme (z. B. gewogen), bucht printlog nicht noch einmal.
   Rollen im Protokoll, im Waage-Vergleich, auf der Druckseite, in der Glocke und im *Bestand* („n Rollen“ anklicken)
   verlinken auf die Rolle in der Filametrics-App (↗, neuer Tab).
+- **Barcode-Scanner** (optional) – ein Handscanner (z. B. NETUM C750) koppelt per Bluetooth mit einem ESP32 mit
+  [scanbridge](https://github.com/slastra/scanbridge), der jeden Scan an deinen MQTT-Broker schickt (z. B. das
+  Mosquitto-Add-on in Home Assistant). *Einstellungen → Scanner*: Broker, Port, Benutzer, Passwort (oder Stack-Variable
+  `SCANNER_MQTT_PASSWORD`), Topic-Präfix (Standard `scanbridge`) und Modus: *Probelauf* (Standard: erkennen, antworten,
+  protokollieren, nichts verschieben), *Scharf* oder *Aus*. Erst den Gegenstand scannen, innerhalb von 60 Sekunden das
+  Ziel. Filament-Rollen werden nur in Filametrics verschoben (`PATCH location_id`, braucht Pro; der QR einer Spule
+  verschiebt die Rolle darauf), Zubehör und Drucke nur in printlog. Unklares wird abgelehnt (rote LED, Grund im
+  Protokoll) und nie später nachgebucht. Das *Scanner-Protokoll* (Link im Tab) zeigt jeden Scan mit Grund, macht
+  Verschiebungen rückgängig und hat ein Feld *Testscan*. Es darf nur ein Programm auf Scans antworten. Test von Hand:
+  `mosquitto_sub -t 'scanbridge/+/verdict' -v` und
+  `mosquitto_pub -t scanbridge/test/scan -m '{"seq":1,"id":"test","code":"L-XXXX"}'`. Details in
+  [docs/reference.md](docs/reference.md#barcode-scanner-mqtt).
 
 #### 6. Optional
 
@@ -646,6 +676,7 @@ Umgebungsvariablen (in `.env` oder im Portainer-Stack); alles andere stellst du 
 | `SAFETY_KEEP` | `5` | So viele automatische Sicherungen vor Einspielen/Zurücksetzen bleiben. |
 | `IMAGE_DELAY_S` | `60` | Sekunden bis zum Abruf des Vorschaubilds nach dem Start. |
 | `FILAMETRICS_API_KEY` | leer | Optionaler Filametrics-API-Schlüssel; geht dem Feld unter *Einstellungen → Filametrics* vor. |
+| `SCANNER_MQTT_PASSWORD` | leer | Optionales MQTT-Passwort für den Barcode-Scanner; geht dem Feld unter *Einstellungen → Scanner* vor. |
 | `ENERGY_ENTITY` | leer | Nur für Updates von sehr alten Ständen. |
 | `LOG_LEVEL` | `INFO` | Log-Level. |
 

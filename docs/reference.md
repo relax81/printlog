@@ -100,3 +100,51 @@ Special cases:
   `into={id}` to add to an existing parcel) – ship several items in one parcel
 
 There is no authentication in printlog itself. Keep it on your local network or put it behind a reverse proxy with access control.
+
+## Barcode scanner (MQTT)
+
+printlog connects to an MQTT broker (MQTT 5, no TLS) as set under *Settings → Scanner* and subscribes to
+`<prefix>/+/scan` (QoS 1) and `<prefix>/+/health`. The default prefix `scanbridge` matches the
+[scanbridge](https://github.com/slastra/scanbridge) firmware. Only one program may answer scans.
+
+**Scan** (`<prefix>/<device>/scan`): `{"seq": 41, "id": "<device>", "code": "<scanned text>", "uptime_ms": 11840}`.
+A plain-text payload counts as the code. A repeated `seq` from the same device is ignored (QoS 1 redelivery).
+
+**Codes**
+
+| Code | Kind |
+|---|---|
+| `https://app.myfilametrics.com/qrcodes/<uuid>` | Filametrics QR, resolved via `GET /api/qr-codes/{uuid}` (cached): roll (item), spool (item: the roll on it, `GET /api/spools/{id}`), location or printer (destination) |
+| `A-XXXX` | printlog accessory (item) |
+| `PL-XXXX` | printlog print (item) |
+| `L-XXXX` | printlog location (destination) |
+
+printlog addresses such as `…/go?q=L-XXXX&s=1` (the label QR codes) work too. Scan the item, then the destination
+within 60 seconds. A Filametrics roll is moved with `PATCH /api/filaments/{id}` (`location_id`) after reading its current
+location for undo; accessories and prints are moved in printlog. Filament never goes to a printlog location and vice versa.
+
+**Verdict** (to the device's MQTT 5 response topic with its correlation data, otherwise `<prefix>/<device>/verdict`):
+
+```json
+{"seq": 41, "result": "ok", "reason": "moved", "dry": false,
+ "color": "#00c800", "brightness": 40, "blink": 2, "sustain": 3000}
+```
+
+`result` is `ok`, `wait` (item recognised, waiting for the destination) or `error`; `reason` is one of `moved`, `dry`,
+`same`, `wait`, `unknown`, `not_found`, `no_item`, `timeout`, `fm_target`, `pl_target`, `empty_spool`, `fm_nokey`,
+`fm_net`, `fm_api`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
+the next scan); other hardware (LED strip, buzzer) can use `result` and `reason`. In *Off* mode printlog does not
+connect; in *Dry run* it answers as if it had moved (`"dry": true`) but changes nothing.
+
+**Health** (`<prefix>/<device>/health`): `battery_pct` (scanner) and `bridge_mv` (ESP) are shown under *Settings → Scanner*.
+
+Test without hardware:
+
+```sh
+mosquitto_sub -h <broker> -u <user> -P <password> -t 'scanbridge/+/verdict' -v
+mosquitto_pub -h <broker> -u <user> -P <password> -t scanbridge/test/scan -m '{"seq":1,"id":"test","code":"A-XXXX"}'
+mosquitto_pub -h <broker> -u <user> -P <password> -t scanbridge/test/scan -m '{"seq":2,"id":"test","code":"L-XXXX"}'
+```
+
+Or use *Test scan* on the scanner log page (`/scanner`).
+
