@@ -241,8 +241,10 @@ Under **Settings**:
 - **Margins**, **Labour time** (hourly rates), **Receipt & PDF** (logo, QR codes and the address they open),
   **View** (language, colour scheme), **Automation** (assign prints to orders, HA notification) and **Data & backup**.
 - **Filametrics** (optional) – API key from Filametrics (*Settings → API Keys*, `ak_…`), lead time and minimum stock for
-  reorder warnings. printlog only reads your rolls: every 15 minutes with Pro, hourly with Free (one request asking what
-  changed; the rolls are fetched again only after a change, otherwise once a day). The key is kept in its own file in
+  reorder warnings. printlog only reads your rolls and keeps them in its database, so pages never wait for the API. By
+  default it asks Filametrics what changed only when needed: when you open the filament page (at most every 5 minutes,
+  in the background, with a status dot), a few minutes after a print ends and once a day; the rolls are fetched again
+  only after a change. Alternatively regularly (15 min Pro, hourly Free) or manually. The key is kept in its own file in
   the data folder, never in the database or a backup. Alternatively set `FILAMETRICS_API_KEY` in the stack.
 
 #### 6. Optional extras
@@ -546,8 +548,11 @@ Unter **Einstellungen**:
 - **Margen**, **Arbeitszeit** (Stundensätze), **Bon & PDF** (Logo, QR-Codes und die Adresse, die sie öffnen),
   **Ansicht** (Sprache, Farbschema), **Automatik** (Drucke Aufträgen zuordnen, Nachricht an HA) und **Daten & Backup**.
 - **Filametrics** (optional) – API-Schlüssel aus Filametrics (*Einstellungen → API Keys*, `ak_…`), Vorwarnzeit und
-  Mindestbestand für die Nachbestell-Warnung. printlog liest nur deine Rollen: mit Pro alle 15 Minuten, mit Free
-  stündlich (ein Abruf fragt, was sich geändert hat; die Rollen holt es nur danach neu, sonst einmal am Tag). Der
+  Mindestbestand für die Nachbestell-Warnung. printlog liest nur deine Rollen und merkt sie sich in seiner Datenbank,
+  Seiten warten also nie auf die API. Standardmäßig fragt es nur bei Bedarf nach, was sich geändert hat: beim Öffnen
+  der Filament-Seite (höchstens alle 5 Minuten, im Hintergrund, mit Statuspunkt), ein paar Minuten nach Druckende und
+  einmal am Tag; die Rollen holt es nur nach einer Änderung neu. Alternativ regelmäßig (15 min Pro, stündlich Free)
+  oder nur von Hand. Der
   Schlüssel liegt in einer eigenen Datei im Datenordner, nie in der Datenbank oder einem Backup. Alternativ
   `FILAMETRICS_API_KEY` im Stack setzen.
 

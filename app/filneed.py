@@ -432,6 +432,13 @@ CSS = """
 .fnidea summary{padding:9px 16px}.fnidea .fnsw{width:28px;height:28px}.fnidea .fnsw:after{inset:9px}
 .fnnote{color:var(--muted);font-size:13px;margin-top:16px;line-height:1.5}
 .fnnote a{color:var(--fg)}
+.fnfm{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-4px 2px 12px;font-size:13.5px;color:var(--muted)}
+.fnfm a{font-size:13px}
+.fnlive{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.fnlive i{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.fnlive.ok i{background:var(--ok,#2e9e5b)}.fnlive.old i{background:var(--warn,#c8851a)}.fnlive.err i{background:var(--bad,#d0453a)}
+.fnlive.chk i{border:2px solid var(--accent);border-right-color:transparent;background:none;width:8px;height:8px;animation:fnspin .8s linear infinite}
+@keyframes fnspin{to{transform:rotate(360deg)}}
 .fnro{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;margin-bottom:6px}
 .fnrc{display:grid;grid-template-columns:30px 1fr;gap:2px 12px;align-items:center;background:var(--card);border:1px solid var(--line);
  border-left:4px solid var(--st);border-radius:12px;padding:10px 12px}
@@ -470,7 +477,8 @@ def _spool_icons(col: str, n: int) -> str:
     return one * min(n, 4) + (f"<em>×{n}</em>" if n > 4 else "")
 
 
-def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True, similar: bool = True) -> str:
+def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ideas: bool = True, similar: bool = True,
+         fm_msg: str | None = None, fm_check: bool = False) -> str:
     from . import ideas as _ideas
     from .plates import known_colors
     from .ui import layout, page_head
@@ -634,14 +642,37 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         notes.append(t("⏸️ Wartende Aufträge ohne Datum zählen zu „Danach“."))
     notes.append(t("Grobe Schätzung aus Slicer-Daten, MakerWorld-Profilen und früheren Drucken. Reihenfolge und Drucker wie im Kalender → Drucker."))
     notes_html = [e(n) for n in notes]
+    fm_bar = ""
     if fm_on:
-        from .ui import fmt_ts
+        notes_html.append(e(t("Bestand aus Filametrics. Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA).")))
+    if fm_on or fm_check:
+        from .ui import DEMO, fmt_ts
 
-        notes_html.append(e(t("Bestand aus Filametrics, Stand {when}. Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA).",
-                              when=fmt_ts(float(store.settings().get("fm_sync_ts") or 0))))
-                          + f' <a href="settings#filametrics">{e(t("Einstellungen"))}</a>')
-    elif not r["stock"]:
+        err = _fm.last_error(store)
+        if fm_check:
+            cls, state = "chk", e(t("Wird geprüft …"))
+        elif err:
+            cls, state = "err", e(_fm.error_text(str(err.get("code") or err.get("status") or "")))
+        elif time.time() - _fm.last_check(store) < 15 * 60 or fm_msg == "ok":
+            cls, state = "ok", e(t("Aktuell · geprüft {when}", when=fmt_ts(_fm.last_check(store))))
+        else:
+            cls, state = "old", e(t("Stand von {when}", when=fmt_ts(_fm.last_check(store))))
+        state = f'<span class="fnlive {cls}" title="{e(t("Bestand aus Filametrics"))}"><i></i><span>{state}</span></span>'
+        btn = ("" if DEMO.get() else
+               f'<form method="post" action="filametrics/sync" style="display:inline"><input type="hidden" name="back" value="{e(q())}">'
+               f'<button type="submit" class="btn sm">↻ {e(t("Jetzt abgleichen"))}</button></form>')
+        fm_bar = (f'<div class="fnfm"{" data-check=1" if fm_check else ""}>📦 {state}{btn}'
+                  f'<a href="settings#filametrics" class="muted">{e(t("Einstellungen"))}</a></div>')
+    if not fm_on and not fm_check and not r["stock"]:
         notes_html.append(e(t("Bestand: noch nicht angebunden.")) + f' <a href="settings#filametrics">{e(t("Filametrics verbinden"))}</a>')
     head_html = page_head(t("Aufträge"), "", mid=_ideas.seg(store, "filament")).replace("<h1>", '<h1 class="hx">', 1)
-    body = f'{head_html}{bar}{hero}{warn_html}{body_rows}<p class="fnnote">{"<br>".join(notes_html)}</p>'
-    return layout(t("Filament"), "orders", f"<style>{_ideas.CSS}{CSS}</style>{body}")
+    body = f'{head_html}{bar}{fm_bar}{hero}{warn_html}{body_rows}<p class="fnnote">{"<br>".join(notes_html)}</p>'
+    return layout(t("Filament"), "orders", f"<style>{_ideas.CSS}{CSS}</style>{body}", FM_JS if fm_check else "")
+
+
+# Filament-Seite: gespeicherten Stand sofort zeigen, im Hintergrund bei Filametrics nachfragen, bei Änderung neu laden
+FM_JS = """
+(function(){const b=document.querySelector('.fnfm[data-check]');if(!b)return;const s=b.querySelector('.fnlive');
+fetch('filametrics/check',{method:'POST'}).then(r=>r.json()).then(d=>{if(d.changed){location.reload();return}
+s.className='fnlive '+(d.ok?'ok':'err');s.querySelector('span').textContent=d.text}).catch(()=>{s.className='fnlive err'})})();
+"""
