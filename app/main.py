@@ -142,7 +142,9 @@ async def _start_background(app: web.Application) -> None:
         asyncio.create_task(sweeper()),
         asyncio.create_task(backup_loop(store, IMAGE_DIR)),
         asyncio.create_task(filametrics.loop(store, session, DATA_DIR)),
+        asyncio.create_task(app["scanner"].loop()),
     ]
+    app["scanner"].session = session
     app["session"] = session
 
 
@@ -171,6 +173,8 @@ def create_app() -> web.Application:
     app = web.Application(client_max_size=60 * 1024**2)  # Foto-Uploads
     app["store"] = store
     app["ha"] = ha
+    from . import scanner
+    app["scanner"] = scanner.Scanner(store, DATA_DIR)
     setup_routes(app, store, IMAGE_DIR, ha)
     # Demo-Modus: gleiche Oberfläche mit Beispieldaten, eigene Datenbank unter DATA_DIR/demo
     app.router.add_get("/demo", _to_demo)

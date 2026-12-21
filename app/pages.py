@@ -3918,6 +3918,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <small class="fhint muted">{t("Fragt printlog bei einem Druck nach dem Modell, kann es dir zusätzlich eine Nachricht schicken: Dienst eintragen, z. B. notify.mobile_app_handy, oder persistent_notification für eine Meldung in Home Assistant. Leer = nur die Glocke oben.")}</small></div>
 </div>"""),
         pane("filametrics", "Filametrics", _fm_pane(store, fm or {})),
+        pane("scanner", t("Scanner"), _sc_pane(store, fm or {})),
         pane("backup", t("Daten &amp; Backup"), _data_pane(store, names, backup_html, safety or [], data_msg or {})),
         pane("windows", "Windows", f"""<h2 style="margin-top:0">{t("Ordner-Links (Windows)")}</h2>
 <p>{t("Bei jedem Druck kannst du einen lokalen Ordner oder eine Datei eintragen. „📋 Kopieren“ geht immer (dann Win+E, Strg+L, einfügen). Damit „📂 Öffnen“ direkt funktioniert, richte einmalig pro Windows-PC das Link-Protokoll ein:")}</p>
@@ -3955,6 +3956,14 @@ def _fm_pane(store: Store, fm: dict[str, Any]) -> str:
         return (f'<h2 style="margin-top:0">Filametrics</h2><p class="muted">'
                 + e(t("Im Demo-Modus aus. Der Bestand unter Aufträge → 🧵 Filament kommt hier aus Beispieldaten.")) + "</p>")
     return _fm.settings_pane(store, fm.get("data_dir"), fm.get("msg"), fm.get("n"))
+
+
+def _sc_pane(store: Store, fm: dict[str, Any]) -> str:
+    from . import scanner as _sc
+
+    if DEMO.get():
+        return f'<h2 style="margin-top:0">{e(t("Scanner"))}</h2><p class="muted">' + e(t("Im Demo-Modus aus.")) + "</p>"
+    return _sc.settings_pane(store, fm.get("data_dir"), fm.get("sc"))
 
 
 SETTINGS_CSS = """
