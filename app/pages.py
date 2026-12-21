@@ -1077,7 +1077,7 @@ def results(store: Store, f: dict[str, str | None]) -> str:
     sort_sel = (f'<label class="sortsel" title="{e(t("Reihenfolge der Liste"))}">{I_SORT}<span>{e(t("Sortiert:"))}</span>'
                 f'<b>{e(t(SORT_OPTIONS[sort]))}</b><span class="car">▾</span>'
                 f'<select aria-label="{e(t("Reihenfolge der Liste"))}">{sort_opts}</select></label>')
-    mini = f'<div class="mini">{day_note}<span class="calc">{per_printer}</span><span class="muted">{per_mat}</span>{sort_sel}</div>'
+    mini = f'<div class="mini">{day_note}<span class="calc hidepriv">{per_printer}</span><span class="muted">{per_mat}</span>{sort_sel}</div>'
 
     banner = ""
     if jobs and not store.printer_rates_set() and not store.material_prices():
@@ -1114,7 +1114,7 @@ def results(store: Store, f: dict[str, str | None]) -> str:
     if not any(v for k, v in q.items() if k not in ("sort", "group")):
         fresh = _fresh.strip(store)
         fresh = f'<style>{_fresh.CSS}</style>{fresh}' if fresh else ""
-    return f'{marker}{banner}{fresh}<div class="kpis jk">{kpi_html}</div>{mini}{listing}'
+    return f'{marker}{banner}{fresh}<div class="kpis jk hidepriv">{kpi_html}</div>{mini}{listing}'
 
 
 # ---- Offene Posten (Ansicht „Offen“ in der Druckliste) -------------------------

@@ -71,7 +71,7 @@ from .pages import (
 from .customer import page_customer
 from .stats import page_calendar, page_stats
 from . import energy as _energy
-from .ui import HINTS, SHOW_RAW, STATIC_DIR, THEME, THEMES, fmt_num, parse_num, printer_names
+from .ui import HINTS, PRIV, SHOW_RAW, STATIC_DIR, THEME, THEMES, fmt_num, parse_num, printer_names
 
 log = logging.getLogger("printlog.web")
 
@@ -276,6 +276,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         theme = THEME.set(cfg.get("theme") if cfg.get("theme") in THEMES else "auto")
         hints = HINTS.set(mdl.hint_count(store) if request.method == "GET" else None)
         raw = SHOW_RAW.set(cfg.get("show_raw") != "0")
+        priv = PRIV.set(request.cookies.get("pl_priv") == "1")
         try:
             return await handler(request)
         finally:
@@ -286,6 +287,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 except Exception:  # noqa: BLE001
                     log.exception("Designkosten neu verteilen fehlgeschlagen")
             HINTS.reset(hints)
+            PRIV.reset(priv)
             SHOW_RAW.reset(raw)
             THEME.reset(theme)
             LANG.reset(token)
