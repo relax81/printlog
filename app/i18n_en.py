@@ -2862,4 +2862,5 @@ EN: dict[str, str] = {
     'Erst in Filametrics nachsehen, ob schon abgebucht wurde. Trotzdem noch einmal abbuchen?': 'Check in Filametrics first whether it was already deducted. Deduct again anyway?',
     'seit {when}': 'since {when}',
     'Würde nachfragen': 'Would ask',
+    'In Filametrics öffnen': 'Open in Filametrics',
 }

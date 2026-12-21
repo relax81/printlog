@@ -246,7 +246,7 @@ def test_filamentseite_fragt_beim_oeffnen_und_hat_knopf() -> None:
     html, loc, extra = asyncio.run(_with_api(api, run))
     assert "data-check" in html and "filametrics/check" in html and "filametrics/sync" in html
     assert fm.connected(store)
-    assert loc == "filament?d=7&fm=ok" and extra == 2  # Knopf: Rollen + Abrufzähler
+    assert loc == "../filament?d=7&fm=ok" and extra == 2  # Knopf: Rollen + Abrufzähler
 
 
 def test_bestand_tab_rollen_gleichzeitig_und_warnung_am_auftrag() -> None:

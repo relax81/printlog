@@ -31,6 +31,7 @@ from typing import Any
 
 from .db import Store
 from .i18n import N_, t, tn
+from .filametrics import roll_link
 from .ui import e, fmt_num, fmt_ts
 
 log = logging.getLogger("printlog.fmbook")
@@ -474,6 +475,7 @@ CSS = """
 .fbst.ask,.fbst.unsure{background:color-mix(in srgb,#d08a00 16%,var(--card));border-color:#d08a00}
 .fbst.error{background:color-mix(in srgb,#c0392b 14%,var(--card));border-color:#c0392b}
 .fbmode{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:4px 0 14px}
+.fmlink{text-decoration:none;font-weight:600;margin-left:2px}.fbopt{display:inline-flex;align-items:center;gap:2px}
 .fbq form{display:inline}.fbq .ig{display:inline-flex}.fbjl{margin:8px 0 0;font-size:14px}
 @media (max-width:700px){.fbk thead{display:none}.fbk tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}
 .fbk td{display:inline-block;border:0;padding:2px 6px}}
@@ -525,8 +527,8 @@ def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
     g = f'{row["grams"]:g}' if row.get("grams") else ""
     opts = ""
     for r in cands[:8]:
-        opts += (f'<button class="btn" name="roll" value="{e(r["id"])}">{_sw(r.get("color"))}{e(_label(r))}'
-                 f' <span class="muted">{e(fmt_num(r.get("g"), 0, "g") if r.get("g") is not None else "?")}</span></button>')
+        opts += (f'<span class="fbopt"><button class="btn" name="roll" value="{e(r["id"])}">{_sw(r.get("color"))}{e(_label(r))}'
+                 f' <span class="muted">{e(fmt_num(r.get("g"), 0, "g") if r.get("g") is not None else "?")}</span></button>{roll_link(r["id"])}</span>')
     if not cands:
         opts = f'<span class="muted">{e(t("Keine passende Rolle in Filametrics."))}</span>'
     return (f'<form method="post" action="{act}" class="fbq"><input type="hidden" name="back" value="{e(back)}">'
@@ -563,7 +565,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
     lines = ""
     for r in rows:
         ri = r["rollinfo"]
-        roll = f'{_sw(ri.get("color"))}{e(ri.get("label") or "")}' if ri else f'<span class="muted">{e(t("Rolle offen"))}</span>'
+        roll = f'{_sw(ri.get("color"))}{e(ri.get("label") or "")}{roll_link(r.get("roll_id"))}' if ri else f'<span class="muted">{e(t("Rolle offen"))}</span>'
         extra = ""
         if r["state"] == "ask" and r["mode"] == "book":
             extra = ask_form(store, r, f"job?id={job['id']}")
@@ -594,7 +596,7 @@ def page_tab(store: Store) -> str:
         tot_s = sum(x["scale"] for x in cmp_rows)
         pct = (tot_p - tot_s) / tot_s * 100 if tot_s else 0
         trs = "".join(
-            f'<tr><td>{_sw(x["color"])}{e(x["label"])}<br><small>{e(fmt_ts(x["from"]))} – {e(fmt_ts(x["to"]))}</small></td>'
+            f'<tr><td>{_sw(x["color"])}{e(x["label"])}{roll_link(x["roll_id"])}<br><small>{e(fmt_ts(x["from"]))} – {e(fmt_ts(x["to"]))}</small></td>'
             f'<td class="n">{x["n"]}</td><td class="n">{e(fmt_num(x["printlog"], 1, "g"))}</td><td class="n">{e(fmt_num(x["scale"], 1, "g"))}</td>'
             f'<td class="n"><b>{e(("+" if x["diff"] > 0 else "") + fmt_num(x["diff"], 1, "g"))}</b>'
             + (f'<br><small>{e(("+" if x["diff"] > 0 else "") + fmt_num(x["diff"] / x["scale"] * 100, 0, "%"))}</small>' if x["scale"] else "")
@@ -613,7 +615,7 @@ def page_tab(store: Store) -> str:
         ri = r["rollinfo"]
         why = reason_text(r)
         trs += (f'<tr><td><a href="job?id={r["job_id"]}">{e(r.get("task_name") or "–")}</a><br><small>{e(fmt_ts(r.get("end_ts")))}</small></td>'
-                f'<td>{_sw(ri.get("color")) + e(ri.get("label") or "") if ri else "<small>" + e(t("Rolle offen")) + "</small>"}</td>'
+                f'<td>{_sw(ri.get("color")) + e(ri.get("label") or "") + roll_link(r.get("roll_id")) if ri else "<small>" + e(t("Rolle offen")) + "</small>"}</td>'
                 f'<td class="n">{e(fmt_num(r["grams"], 1, "g"))}</td>'
                 f'<td>{state_pill(r)}' + (f'<br><small>{e(why)}</small>' if why else "")
                 + (f'<br><small>{e(r["error"])}</small>' if r["state"] in ("error", "unsure") and r.get("error") else "")

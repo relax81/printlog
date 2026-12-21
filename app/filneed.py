@@ -838,6 +838,12 @@ s.className='fnlive '+(d.ok?'ok':'err');s.querySelector('span').textContent=d.te
 # ---- Tab Bestand ----------------------------------------------------------------
 
 STOCK_CSS = """
+.fsrl{position:relative;display:inline-block}.fsrl summary{cursor:pointer;list-style:none;text-decoration:underline dotted}
+.fsrl summary::-webkit-details-marker{display:none}
+.fsrl ul{position:absolute;right:0;top:calc(100% + 4px);z-index:20;margin:0;padding:6px 0;list-style:none;min-width:280px;max-width:90vw;
+ background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);text-align:left}
+.fsrl li{display:flex;align-items:center;gap:8px;padding:5px 12px;font-size:13px;color:var(--fg)}.fsrl li span{flex:1}
+.fsrl li .fnsw{width:12px;height:12px;flex:0 0 auto}.fmlink{text-decoration:none;font-weight:600}
 .fsk{display:flex;flex-direction:column;gap:6px}
 .fsr{display:grid;grid-template-columns:34px minmax(130px,230px) 1fr 150px;gap:4px 16px;align-items:center;background:var(--card);
  border:1px solid var(--line);border-radius:12px;padding:10px 14px}
@@ -855,6 +861,19 @@ STOCK_CSS = """
 .fsm{min-width:0}.fsm .fnlbl{margin-top:4px}
 @media (max-width:700px){.fsr{grid-template-columns:32px 1fr auto;padding:9px 12px}.fsm{grid-column:1/-1}}
 """
+
+
+def _roll_list(g: dict[str, Any]) -> str:
+    """„n Rollen“ zum Aufklappen: jede Rolle mit Restgewicht und Link in die Filametrics-App."""
+    from .filametrics import roll_link
+
+    label = e(tn(g["n"], "{n} Rolle", "{n} Rollen"))
+    items = sorted(g.get("items") or [], key=lambda x: -x["g"])
+    if not items:
+        return label
+    lis = "".join(f'<li><i class="fnsw" style="background:{e(x["color"] or "transparent")}"></i><span>{e(x["label"] or "–")}</span>'
+                  f'<b>{_gfmt(x["g"])}</b>{roll_link(x["id"])}</li>' for x in items)
+    return f'<details class="fsrl"><summary>{label}</summary><ul>{lis}</ul></details>'
 
 
 def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) -> str:
@@ -915,7 +934,7 @@ def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) 
             lines.append(f'<div class="fsr{"" if g["per_month"] > 0 else " idle"}">{sw}<span class="fnn"><b>{e(t(g["word"]) if g["word"] else t("Farbe offen"))}</b>'
                          f'<small>{e(sub)}</small></span><span class="fsm"><span class="fsbar">{segs}</span>'
                          f'<span class="fnlbl">{" · ".join(f"<span>{x}</span>" for x in lbl)}</span></span>'
-                         f'<span class="v"><b>{_gfmt(g["g"])}</b><br>{e(tn(g["n"], "{n} Rolle", "{n} Rollen"))}</span></div>')
+                         f'<span class="v"><b>{_gfmt(g["g"])}</b><br>{_roll_list(g)}</span></div>')
         secs.append(f'<div class="fnsec">{e(mt)} · {_gfmt(sum(g["g"] for g in rows))}</div><div class="fsk">{"".join(lines)}</div>')
     note = e(t("Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA). Verbrauch = Abnahmen im Gewichtsverlauf der letzten 90 Tage."))
     body = (f'{head(store, "stock")}{fm_bar(store, "filament?tab=stock", fm_msg, fm_check)}{hero}{reorder_box(store, warn, DEFAULT_DAYS)}{hold_panel(store, "filament?tab=stock")}'
