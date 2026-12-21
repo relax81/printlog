@@ -191,6 +191,33 @@ def _due_jobs(store: Store, now: float) -> list[dict[str, Any]]:
         "AND end_ts <= ? AND id NOT IN (SELECT job_id FROM fm_book) ORDER BY end_ts", (start, checked, now))]
 
 
+def _refresh_stale(store: Store) -> None:
+    """Noch nicht abgebuchte Protokollzeilen, deren Gramm nicht mehr zu den Materialien des Drucks passen (neu berechnet
+    oder von Hand geändert), neu aufbauen."""
+    from . import buy
+    from .costing import parse_materials
+
+    start = since(store) or 0
+    stale: list[int] = []
+    for jid, in store._conn.execute("SELECT DISTINCT b.job_id FROM fm_book b JOIN jobs j ON j.id = b.job_id "
+                                    "WHERE j.end_ts >= ? AND b.state IN ('ask', 'pending', 'log') AND b.job_id NOT IN "
+                                    "(SELECT job_id FROM fm_book WHERE state IN ('booked', 'sending', 'unsure', 'move'))",
+                                    (start,)).fetchall():
+        job = store.get(jid)
+        if not job:
+            continue
+        mats = parse_materials(job.get("materials"))
+        f = buy.job_factor(job)
+        want = {i: round((m.get("grams") or 0) * f, 1) for i, m in enumerate(mats)}
+        have: dict[int, float] = {}
+        for r in store._conn.execute("SELECT idx, grams FROM fm_book WHERE job_id = ?", (jid,)):
+            have[r["idx"]] = have.get(r["idx"], 0.0) + (r["grams"] or 0.0)
+        if set(want) != set(have) and not (not mats and have) or any(abs(have.get(i, 0) - g) > 0.6 for i, g in want.items()):
+            stale.append(jid)
+    for jid in stale:
+        buy.materials_changed(store, jid)
+
+
 def process(store: Store, now: float | None = None) -> int:
     """Neue Drucke ins Protokoll aufnehmen. Gibt die Zahl neuer Zeilen zurück. Ruft keine API auf."""
     from . import filametrics as fm
@@ -200,6 +227,7 @@ def process(store: Store, now: float | None = None) -> int:
     if m == "off" or not since(store):
         return 0
     now = now or time.time()
+    _refresh_stale(store)
     rolls = fm.rolls(store)
     n = 0
     for job in _due_jobs(store, now):
@@ -352,6 +380,34 @@ def _redo(store: Store, job_id: int, idx: int) -> bool:
                 "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (job_id, idx, p.get("part", 0), mode_, state, p["reason"] or None, r["id"] if r else None,
+                 json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""}, ensure_ascii=False) if r else None,
+                 p["grams"], now))
+    return True
+
+
+def rebuild(store: Store, job_id: int) -> bool:
+    """Materialien des Drucks haben sich geändert (z. B. echte Gramm statt Schätzung): Protokoll neu aufbauen.
+    Ist schon etwas abgebucht oder unterwegs, bleibt alles, wie es ist."""
+    from . import filametrics as fm
+
+    ensure(store)
+    rows = [dict(r) for r in store._conn.execute("SELECT * FROM fm_book WHERE job_id = ?", (job_id,))]
+    if not rows or any(r["state"] in ("booked", "sending", "unsure", "move") for r in rows):
+        return False
+    job = store.get(job_id)
+    if not job:
+        return False
+    mode_ = rows[0]["mode"]
+    now = time.time()
+    with store._lock, store._conn:
+        store._conn.execute("DELETE FROM fm_book WHERE job_id = ?", (job_id,))
+        for p in plan(store, job, fm.rolls(store)):
+            r = p["roll"]
+            state = "ask" if p["reason"] else ("log" if mode_ == "log" else "pending")
+            store._conn.execute(
+                "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (job_id, p["idx"], p.get("part", 0), mode_, state, p["reason"] or None, r["id"] if r else None,
                  json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""}, ensure_ascii=False) if r else None,
                  p["grams"], now))
     return True

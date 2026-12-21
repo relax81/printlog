@@ -87,3 +87,19 @@ def test_aufteilen_schon_abgebucht_bleibt_unveraendert() -> None:
     buy.answer_split(s, jid, 0, [("small", 88.0), ("big", 246.4)])
     rows = fb.entries(s, jid)
     assert len(rows) == 1 and rows[0]["state"] == "booked" and rows[0]["roll_id"] == "big"
+
+
+def test_neue_gramm_bauen_aufteilung_und_protokoll_neu() -> None:
+    """Echte Gramm ersetzen die Schätzung: 88 + Rest, Protokoll neu, nicht mehr „geschätzt“."""
+    s, jid = _setup()
+    fb.process(s)
+    assert buy.answer_split(s, jid, 0, [("small", 88.0), ("big", 142.0)])
+    mats = json.dumps([{"slot": "AMS 3H Tray 5", "name": "PLA", "type": "PLA", "color": "#042F56FF", "grams": 310.9}])
+    s.update(jid, materials=mats)
+    fb.process(s)  # erkennt die veralteten Zeilen von selbst
+    j = s.get(jid)
+    assert {x["roll"]: x["g"] for x in buy.splits(j)[0]} == {"small": 88.0, "big": 222.9}
+    rows = fb.entries(s, jid)
+    assert sorted((r["part"], r["grams"]) for r in rows) == [(0, 88.0), (1, 222.9)]
+    assert all(r["reason"] != "est" for r in rows)
+

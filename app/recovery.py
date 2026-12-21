@@ -124,6 +124,8 @@ class Recovery:
                 if fresh.get("materials") == job.get("materials"):  # inzwischen nicht von Hand geändert
                     upd = {"materials": json.dumps(new, ensure_ascii=False), "material_notes": None}
                     self.store.update(job["id"], **upd, **compute({**fresh, **upd}, self.store))
+                    from . import buy
+                    buy.materials_changed(self.store, job["id"])
                     n += 1
                     log.info("Job %s: %d Filamente aus den Spulen-Restmengen geschätzt", job["id"], len(new))
         self.store.set_setting(SPLIT_KEY, json.dumps(sorted(tried)[-500:]))
