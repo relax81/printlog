@@ -1,6 +1,6 @@
 {
- "number": 194,
- "commit": "1948a1e",
- "date": 1797826254,
- "subject": "Write filament usage back to Filametrics (dry run or real deduction) (#194)"
+ "number": 195,
+ "commit": "b5722fb",
+ "date": 1797834430,
+ "subject": "Link rolls to Filametrics, fix 404 after sync on the filament page (#195)"
 }
