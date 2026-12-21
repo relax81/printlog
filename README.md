@@ -74,186 +74,13 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   idle printers and plates that would miss the due date.
 - **Ideas** – a wish list of models with picture, raw cost, cost and price, linked customers and one tap to make an order.
   Add ideas with the bookmark button or the [Android share app](android/README.md).
-- **Filament** – rough estimate of the filament needed per colour for the next days (open orders as planned on the
-  printer timeline, ideas separately), including how many spools you need when several printers print the same colour
-  at once. Similar shades (e.g. two whites) share a row and open up per shade. With [Filametrics](https://myfilametrics.com)
-  connected (optional, read-only), each colour shows your stock and a **Reorder** box lists colours that are short for the
-  planned orders or will run out within your lead time, based on usage in the last 90 days.
-
-**Costs, customers and money**
-
-- **Real costs per print** – electricity (smart plug or fixed wattage), filament per slot (€/kg by type or exact
-  product), printer depreciation + maintenance per 1000 print hours. The *raw cost* (filament + power) shows in small print.
-- **Labour & accessories** – preparation, post-processing and design time with their own hourly rates; accessories
-  (key rings, magnets …) from an inventory, reserved and booked out on hand-over.
-- **Prices** – two named margins, a margin per customer or a fixed final price; profit and effective hourly rate.
-- **Customers** – partial payments and hand-overs with date, gifts, *No billing* for own use, a customer page with key
-  figures and a history of prints and payments; a tap on *Gifts* breaks their costs down into power, filament, printer,
-  accessories and labour.
-- **Open items and payments** – what is still to be paid or handed over, per customer; *Payment for all* splits one amount
-  over several items (rest open, tip, credit or discount); a payment history with receipts.
-- **Shipping** – send items as a parcel instead of handing them over: several items (also from different orders) in one
-  parcel, delivery address, phone and email per customer, approximate print weight (without packaging), list or photo gallery of the contents, carrier and tracking number with a link to the tracking page,
-  delivery status (overview under *Prints → Parcels*), and a small API so a tracking
-  integration (e.g. in Home Assistant) can update it.
-- **Split** – share the pieces of one print between customers, an order and your stock.
-- **Sharing** – receipt image for the customer, internal receipt with calculation and QR code, a small label, and a PDF
-  report for a print, an order or a model.
-- **Discreet mode** – one click blurs all internal figures when a customer is watching; the cost tiles above the print list disappear completely. The app remembers the setting after a reload.
-
-**Storage**
-
-- **Accessories, stock and locations** – an inventory with photos, stock and value; locations (box, shelf, drawer) for
-  accessories and finished prints; every location and accessory has a fixed ID (L-XXXX, A-XXXX).
-- **QR labels** – print a label per location; scanning it opens *What are you taking out?* to book out stock, record a
-  customer pick-up (paid, open or gift) or take accessories.
-
-**Evaluation**
-
-- **Statistics** in four tabs (*Overview, Printers, Failed prints, Money*) for any time range, optionally against the
-  previous year: print hours, filament, success rate, *where the money goes* from raw cost to profit, *printer paid off*,
-  average power per printer, material and build plate, profit per print hour and a customer ranking.
-- **Calendar** with prints, hours and costs per day.
-
-**Everything else**
-
-- **Data & backup** – full ZIP backup and restore, CSV export, scheduled backups to a folder, guarded reset.
-- **Phone** – own phone layout, installable as an app (PWA).
-- **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints, without touching your data.
-- **Version line** at the bottom of every page (`printlog v150 · commit · build time`).
-
-### Screenshots
-
-| | |
-|---|---|
-| <a href="docs/screenshots/en/open-items.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/open-items.png"><img src="docs/screenshots/en/open-items.png" alt="Open: still to be paid or handed over"></picture></a><br>**Open: still to be paid or handed over** | <a href="docs/screenshots/en/print-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/print-detail.png"><img src="docs/screenshots/en/print-detail.png" alt="Print page with costs and selling prices"></picture></a><br>**Print page with costs and selling prices** |
-| <a href="docs/screenshots/en/hints.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/hints.png"><img src="docs/screenshots/en/hints.png" alt="To do: every new print on one card"></picture></a><br>**To do: every new print on one card** | <a href="docs/screenshots/en/failed-print.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/failed-print.png"><img src="docs/screenshots/en/failed-print.png" alt="Failed print: cause, charge and reprint"></picture></a><br>**Failed print: cause, charge and reprint** |
-| <a href="docs/screenshots/en/orders.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/orders.png"><img src="docs/screenshots/en/orders.png" alt="Orders board with priorities and waiting"></picture></a><br>**Orders board with priorities and waiting** | <a href="docs/screenshots/en/order-new.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-new.png"><img src="docs/screenshots/en/order-new.png" alt="New order from slicer file, screenshot or link"></picture></a><br>**New order from slicer file, screenshot or link** |
-| <a href="docs/screenshots/en/order-plates.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/order-plates.png"><img src="docs/screenshots/en/order-plates.png" alt="Plates per set: done, running, open, from stock"></picture></a><br>**Plates per set: done, running, open, from stock** | <a href="docs/screenshots/en/printer-timeline.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/printer-timeline.png"><img src="docs/screenshots/en/printer-timeline.png" alt="Printer timeline with queued plates"></picture></a><br>**Printer timeline with queued plates** |
-| <a href="docs/screenshots/en/calc.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/calc.png"><img src="docs/screenshots/en/calc.png" alt="Calculate up front and compare printers"></picture></a><br>**Calculate up front and compare printers** | <a href="docs/screenshots/en/ideas.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/ideas.png"><img src="docs/screenshots/en/ideas.png" alt="Ideas: wish list with raw cost, cost and price"></picture></a><br>**Ideas: wish list with raw cost, cost and price** |
-| <a href="docs/screenshots/en/statistics.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/statistics.png"><img src="docs/screenshots/en/statistics.png" alt="Statistics"></picture></a><br>**Statistics** | <a href="docs/screenshots/en/stats-money.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/stats-money.png"><img src="docs/screenshots/en/stats-money.png" alt="Statistics: money and customer ranking"></picture></a><br>**Statistics: money and customer ranking** |
-| <a href="docs/screenshots/en/customers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/customers.png"><img src="docs/screenshots/en/customers.png" alt="Customers"></picture></a><br>**Customers** | <a href="docs/screenshots/en/pay-all.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/pay-all.png"><img src="docs/screenshots/en/pay-all.png" alt="Payment for all: one amount for several items"></picture></a><br>**Payment for all: one amount for several items** |
-| <a href="docs/screenshots/en/stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/stock.png"><img src="docs/screenshots/en/stock.png" alt="Storage: prints & stock with value"></picture></a><br>**Storage: prints & stock with value** | <a href="docs/screenshots/en/take-out.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/take-out.png"><img src="docs/screenshots/en/take-out.png" alt="Scan a location: what are you taking out?"></picture></a><br>**Scan a location: what are you taking out?** |
-| <a href="docs/screenshots/en/models.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/models.png"><img src="docs/screenshots/en/models.png" alt="Models with order cards"></picture></a><br>**Models with order cards** | <a href="docs/screenshots/en/gallery.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/gallery.png"><img src="docs/screenshots/en/gallery.png" alt="Gallery"></picture></a><br>**Gallery** |
-
-| Phone: prints | Phone: print page | Phone: open items | Phone: stock |
-|---|---|---|---|
-| <a href="docs/screenshots/en/phone-list.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-list.png"><img src="docs/screenshots/en/phone-list.png" alt="Phone: prints"></picture></a> | <a href="docs/screenshots/en/phone-detail.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-detail.png"><img src="docs/screenshots/en/phone-detail.png" alt="Phone: print page"></picture></a> | <a href="docs/screenshots/en/phone-open.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-open.png"><img src="docs/screenshots/en/phone-open.png" alt="Phone: open items"></picture></a> | <a href="docs/screenshots/en/phone-stock.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en-dark/phone-stock.png"><img src="docs/screenshots/en/phone-stock.png" alt="Phone: stock"></picture></a> |
-
-| Receipt for the customer | Internal receipt with calculation | PDF report |
-|---|---|---|
-| <a href="docs/screenshots/en/receipt-customer.png"><img src="docs/screenshots/en/receipt-customer.png" alt="Receipt for the customer"></a> | <a href="docs/screenshots/en/receipt-internal.png"><img src="docs/screenshots/en/receipt-internal.png" alt="Internal receipt with calculation"></a> | <a href="docs/screenshots/en/cost-sheet.png"><img src="docs/screenshots/en/cost-sheet.png" alt="PDF report"></a> |
-
-*All screenshots show made-up sample data from the built-in demo mode. Light or dark images follow your GitHub theme.
-Click an image to enlarge it. To redo them, see [`docs/screenshots/capture.js`](docs/screenshots/capture.js).*
-
-### How it works
-
-```
- Bambu printer ──► Home Assistant ──(event "printlog")──► printlog container ──► SQLite + images
-                    │  Bambu Lab integration                 │  web UI on port 8095
-                    │  smart plug (optional)                 │  reads states/history/images via HA API
-                    └─ one automation per printer (blueprint)
-```
-
-1. The **Bambu Lab integration** in Home Assistant exposes print status, task name, weight per AMS slot and the cover image.
-2. An **automation per printer** (from the included blueprint) fires a `printlog` event at print start, at print end,
-   and once more after the cool-down with the final meter reading.
-3. The **printlog container** listens on Home Assistant's WebSocket API, stores each print and calculates its costs.
-
-Home Assistant stays lean: it only sends events. All logic and evaluation happen in the container. Details on the event,
-special cases and the HTTP API: [docs/reference.md](docs/reference.md).
-
-### Requirements
-
-| What | Notes |
-|---|---|
-| Home Assistant | Recent version (the blueprint needs 2024.10 or newer). |
-| [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) | Installed via HACS. Provides `…_print_status`, `…_print_weight`, `…_task_name`, the AMS tray sensors and `image.…_cover_image`. |
-| Smart plug per printer *(optional)* | Needs an **energy** sensor (kWh, total) and ideally a **power** sensor (W). Shelly, Tasmota, Zigbee plugs etc. all work. Without a plug, set a fixed wattage per printer in printlog. |
-| Electricity price | Set it in printlog (*Settings → Electricity*), or *(optional)* an entity holding €/kWh. |
-| Docker | Docker Compose or Portainer on any host that can reach Home Assistant. |
-
-Other printer brands are not supported: printlog relies on the Bambu Lab integration (status names, AMS weights, cover
-image). Feeding it from Prusa, Klipper or OctoPrint would need your own automation that fires the
-[printlog event](docs/reference.md#the-printlog-event); a fork is the way to go.
-
-### Installation
-
-#### 1. Prepare Home Assistant
-
-1. Install the **Bambu Lab** integration via HACS and add your printers.
-2. *(Optional)* Add a smart plug for each printer.
-3. *(Optional, if you don't enter the price in printlog)* Create a number helper for the price (€/kWh, step 0.001).
-   printlog reads `input_number.strompreis` by default; set `PRICE_ENTITY` or pick it in the blueprint for another name.
-4. Create a **long-lived access token**: your user profile → *Security* → *Long-lived access tokens* → *Create token*.
-
-#### 2. Run the container
-
-**Docker Compose**
-
-```bash
-git clone https://github.com/relax81/printlog.git
-cd printlog
-cp .env.example .env      # set HA_URL and HA_TOKEN
-docker compose up -d --build
-```
-
-Open `http://<docker-host>:8095`. `http://<docker-host>:8095/health` returns `200` once printlog is connected to Home Assistant.
-
-**Portainer (Git stack)**: *Stacks → Add stack → Repository*, this repo, branch `main`, compose path `docker-compose.yml`,
-environment variables `HA_URL` and `HA_TOKEN`. Update later with *Pull and redeploy* (or GitOps polling).
-
-#### 3. Install the blueprint
-
-Pick one language, both work the same:
-[`printlog_printer.yaml`](blueprints/automation/printlog/printlog_printer.yaml) (English) or
-[`printlog_drucker.yaml`](blueprints/automation/printlog/printlog_drucker.yaml) (German).
-Import it under *Settings → Automations & scenes → Blueprints → Import blueprint* with the file's GitHub URL, or copy it to
-`/config/blueprints/automation/printlog/` and reload automations.
-
-#### 4. Create one automation per printer
-
-*Blueprints → "printlog: record prints (Bambu Lab)" → Create automation*:
-
-| Input | What to pick |
-|---|---|
-| **Short name** | Short unique key, lowercase, e.g. `x1c`. Prints are stored under it, so don't change it later. |
-| **Print status** | The printer's `sensor.…_print_status`. All other printer entities are found by the same name prefix. |
-| **AMS units** | For each AMS its *tray 1* sensor (`sensor.…_tray_1`), in order AMS 1, AMS 2 … Empty without AMS. |
-| **External spool** | `sensor.…_external_spool` *(optional)* |
-| **Energy meter** / **Power** | The plug's kWh and W sensors *(optional; power detects the end of the cool-down)* |
-| **Electricity price** | Your price entity *(optional)* |
-| *Fine-tuning* | Standby threshold (30 W), maximum cool-down (5 min), meter delay (70 s). Defaults fit Shelly plugs. |
-
-Repeat for every printer. Start a print: it shows up in printlog within a minute, the cover image shortly after.
-
-#### 5. Finish the setup in printlog
-
-Under **Settings**:
-
-- **Printer** – purchase price, *Depreciate over* (your target in print hours), maintenance per 1000 print hours, fixed
-  wattage for printers without a plug. The Home Assistant entities are filled in from the first event (✓ live value,
-  ⚠ entity missing). A printer counts as paid off once customers have paid its purchase price, even before the hour
-  target; what they pay beyond that can go towards the other printers (evenly or by remaining amount).
-- **Electricity** – price per kWh, stored with each print (optionally retroactive from a date).
-- **Filament** – €/kg per type, optionally per product, and your own filaments with brand.
-- **Margins**, **Labour time** (hourly rates), **Receipt & PDF** (logo, QR codes and the address they open),
-  **View** (language, colour scheme), **Automation** (assign prints to orders, HA notification) and **Data & backup**.
-- **Filametrics** (optional) – API key from Filametrics (*Settings → API Keys*, `ak_…`), lead time and minimum stock for
-  reorder warnings. printlog only reads your rolls and keeps them in its database, so pages never wait for the API. By
-  default it asks Filametrics what changed only when needed: when you open the filament page (at most every 5 minutes,
-  in the background, with a status dot), a few minutes after a print ends and once a day; the rolls are fetched again
-  only after a change. Alternatively regularly (15 min Pro, hourly Free) or manually. The key is kept in its own file in
-  the data folder, never in the database or a backup. Alternatively set `FILAMETRICS_API_KEY` in the stack.
-
-#### 6. Optional extras
-
-- **Reverse proxy** (Nginx Proxy Manager, Traefik, Caddy …): point a hostname to `<docker-host>:8095`, enable WebSockets.
-- **Home Assistant dashboard**: embed printlog with a *Webpage* card; use HTTPS if HA runs on HTTPS.
-- **Windows folder links**: *Settings → Windows* offers a double-click setup that registers a `printlog-open:` link to open
-  a print's folder in Explorer (3D files only inside a project folder you choose; a link never starts programs).
-- **Android share app** for ideas: see [`android/README.md`](android/README.md).
+- **Filament** (own menu item) – *Needed*: rough estimate of the filament needed per colour for the next days (open
+  orders as planned on the printer timeline, ideas separately), including how many spools you need when several printers
+  print the same colour at once. Similar shades (e.g. two whites) share a row and open up per shade. *Stock*: with
+  [Filametrics](https://myfilametrics.com) connected (optional, read-only) everything you have per material and colour with
+  usage and range, plus a **Reorder** box for colours that are short for the planned orders, lack enough rolls for
+  printing on several printers at once, or run out within your lead time. An open order warns when the stock does not
+  cover its plates.
 
 ### Configuration
 
@@ -376,12 +203,13 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.
 - **Ideen** – eine Merkliste von Modellen mit Bild, Rohkosten, Kosten und Preis, verknüpften Kunden und einem Tipp zum
   Auftrag. Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
-- **Filament** – grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht wird (offene Aufträge so
-  eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind, wenn mehrere Drucker
-  gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und lassen sich
-  pro Ton aufklappen. Mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur lesend) steht bei jeder
-  Farbe der Bestand, und ein Kasten **Nachbestellen** zeigt Farben, die für die geplanten Aufträge fehlen oder nach dem
-  Verbrauch der letzten 90 Tage innerhalb deiner Vorwarnzeit leer sind.
+- **Filament** (eigener Menüpunkt) – *Bedarf*: grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht
+  wird (offene Aufträge so eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind,
+  wenn mehrere Drucker gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und
+  lassen sich pro Ton aufklappen. *Bestand*: mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur
+  lesend) alles, was du hast, pro Material und Farbe mit Verbrauch und Reichweite, dazu ein Kasten **Nachbestellen** für
+  Farben, die für die geplanten Aufträge fehlen, für gleichzeitiges Drucken auf mehreren Druckern zu wenige Rollen haben
+  oder innerhalb deiner Vorwarnzeit leer sind. Ein offener Auftrag warnt, wenn der Bestand für seine Platten nicht reicht.
 
 **Kosten, Kunden und Geld**
 

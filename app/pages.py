@@ -4010,7 +4010,7 @@ SETTINGS_CSS = """
 .spane{display:none}.spane.on{display:block}
 .psep{height:1px;background:var(--line);margin:26px 0 6px}
 /* Breiter als das Handy: Reiter brechen lieber um, statt hinten abgeschnitten zu werden */
-@media (min-width:701px){.stabs{flex-wrap:wrap;width:auto;overflow:visible}.stabs button{padding:8px 10px}}
+@media (min-width:701px){.stabs{width:max-content;max-width:calc(100vw - 40px)}.stabs button{padding:8px 10px}}
 .sbar{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px;padding:12px 0;
   background:linear-gradient(transparent,var(--bg) 30%)}
 .spane[data-pane=windows].on~.sbar{display:none}

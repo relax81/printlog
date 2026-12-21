@@ -247,3 +247,25 @@ def test_filamentseite_fragt_beim_oeffnen_und_hat_knopf() -> None:
     assert "data-check" in html and "filametrics/check" in html and "filametrics/sync" in html
     assert fm.connected(store)
     assert loc == "filament?d=7&fm=ok" and extra == 2  # Knopf: Rollen + Abrufzähler
+
+
+def test_bestand_tab_rollen_gleichzeitig_und_warnung_am_auftrag() -> None:
+    from app import orders as od
+
+    store, d = _order_store()  # Legs (Big) und Neck (Small) drucken Weiß gleichzeitig → 2 Rollen nötig
+    assert fn.order_warning(store, 1) == ""  # ohne Filametrics kein Hinweis
+    fm.save_rolls(store, [
+        {"id": "a", "type": "PLA", "color": "#FFFFFF", "g": 900.0, "used": 300.0, "brand": "B1", "loc": "Big", "printer": "H2S"},
+        {"id": "b", "type": "PLA", "color": "#FFFFFF", "g": 40.0, "used": 0.0, "brand": "B1"},  # Rest zählt nicht als Rolle
+        {"id": "c", "type": "PLA", "color": "#000000", "g": 2.0, "used": 0.0, "brand": "B2"},
+        {"id": "d", "type": "PETG", "color": "#D8322B", "g": 5000.0, "used": 0.0},
+    ])
+    store.set_setting("fm_sync_ts", f"{NOW:.0f}")
+    w = {x["word"]: x for x in fn.reorder(store, fn.estimate(store, 7))}
+    assert w["Weiß"]["state"] == "rolls" and w["Weiß"]["parallel"] == 2 and w["Weiß"]["rolls_ok"] == 1
+    oid = od.all_orders(store)[0]["id"]
+    html = fn.order_warning(store, oid)
+    assert "Filament knapp" in html and "Schwarz" in html and "passende Rollen da: 1" in html
+    page = fn.stock_page(store)
+    assert "auf Lager" in page and "PETG" in page and "Big" in page and 'tab=stock" class="on"' in page
+    assert "in 90 Tagen nicht benutzt" in page
