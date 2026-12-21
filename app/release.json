@@ -1,6 +1,6 @@
 {
- "number": 196,
- "commit": "640491d",
- "date": 1797863410,
- "subject": "Assign printers to Filametrics locations, only offer loaded spools (#196)"
+ "number": 198,
+ "commit": "7ca523c",
+ "date": 1797864396,
+ "subject": "Speed up bell counter: read Filametrics rolls and printer names once instead of per roll and job (#198)"
 }
