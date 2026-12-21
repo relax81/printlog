@@ -95,7 +95,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Split** – share the pieces of one print between customers, an order and your stock.
 - **Sharing** – receipt image for the customer, internal receipt with calculation and QR code, a small label, and a PDF
   report for a print, an order or a model.
-- **Discreet mode** – one click blurs all internal figures when a customer is watching.
+- **Discreet mode** – one click blurs all internal figures when a customer is watching; the cost tiles above the print list disappear completely. The app remembers the setting after a reload.
 
 **Storage**
 
@@ -387,7 +387,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Aufteilen** – die Stück eines Drucks auf Kunden, einen Auftrag und den Vorrat verteilen.
 - **Teilen** – Bon-Bild für Kunden, interner Bon mit Kalkulation und QR-Code, ein kleines Etikett und ein PDF-Bericht
   für Druck, Auftrag oder Modell.
-- **Diskret-Modus** – ein Klick verwischt alle internen Zahlen, wenn ein Kunde zuschaut.
+- **Diskret-Modus** – ein Klick verwischt alle internen Zahlen, wenn ein Kunde zuschaut; die Kostenkacheln über der Druckliste verschwinden ganz. Die Einstellung bleibt nach dem Neuladen erhalten.
 
 **Lager**
 

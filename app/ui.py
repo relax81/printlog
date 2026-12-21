@@ -22,6 +22,8 @@ THEMES = {"auto": N_("Automatisch (wie das Gerät)"), "light": N_("Hell"), "dark
 THEME: contextvars.ContextVar[str] = contextvars.ContextVar("printlog_theme", default="auto")
 # Einstellung „Rohkosten anzeigen“ (Filament + Strom klein unter den Kosten); aus = Klasse „noraw“ am <html>
 SHOW_RAW: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_show_raw", default=True)
+# Diskret-Modus (Auge) aus dem Cookie pl_priv: Klasse „priv“ gleich vom Server, damit er Neuladen sicher übersteht
+PRIV: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_priv", default=False)
 # Offene Hinweise (Glocke im Kopf); None = Glocke nicht zeigen
 HINTS: contextvars.ContextVar[int | None] = contextvars.ContextVar("printlog_hints", default=None)
 
@@ -277,6 +279,7 @@ padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:non
 .eye .c{display:none}.priv .eye{color:var(--accent)}.priv .eye .o{display:none}.priv .eye .c{display:inline}
 .priv .calc{filter:blur(7px);pointer-events:none;user-select:none;-webkit-user-select:none}
 .priv .pop{display:none!important}
+.priv .hidepriv{display:none!important}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:9}
 #zoom img{max-width:92vw;max-height:92vh;border-radius:10px;background:#fff}
 @media (max-width:640px){body{padding:12px}.cal{gap:4px}.cal .d{min-height:56px;padding:5px;text-align:center}
@@ -304,8 +307,14 @@ document.addEventListener('click',ev=>{document.querySelectorAll('nav details.mo
 function bgClose(bg,fn){let down=null;bg.addEventListener('pointerdown',ev=>{down=ev.target});
   bg.addEventListener('click',ev=>{if(ev.target===bg&&down===bg)fn();down=null})}
 
+// Diskret-Modus (Auge): gemerkt in localStorage und Cookie (Server setzt die Klasse beim nächsten Laden gleich mit),
+// andere offene Tabs und per Zurück wiederhergestellte Seiten ziehen nach.
+function plPriv(on){document.documentElement.classList.toggle('priv',on)}
 document.getElementById('eye').onclick=()=>{const on=document.documentElement.classList.toggle('priv');
- try{localStorage.setItem('pl_priv',on?'1':'0')}catch(_){}};
+ try{localStorage.setItem('pl_priv',on?'1':'0')}catch(_){}
+ document.cookie='pl_priv='+(on?'1':'0')+';path=/;max-age=31536000;SameSite=Lax'};
+addEventListener('storage',ev=>{if(ev.key==='pl_priv')plPriv(ev.newValue==='1')});
+addEventListener('pageshow',ev=>{if(ev.persisted)try{const v=localStorage.getItem('pl_priv');if(v)plPriv(v==='1')}catch(_){}});
 const zd=document.getElementById('zoom');
 if(zd){zd.onclick=()=>zd.style.display='none'}
 function z(src){zd.querySelector('img').src=src;zd.style.display='flex'}
@@ -413,7 +422,8 @@ if(db){try{if(sessionStorage.getItem('pl_demobar')==='0')db.remove()}catch(_){}
 def theme_attr() -> str:
     th = THEME.get()
     attr = f' data-theme="{th}"' if th in ("light", "dark") else ""
-    return attr + ("" if SHOW_RAW.get() else ' class="noraw"')
+    cls = " ".join(c for c, on in (("noraw", not SHOW_RAW.get()), ("priv", PRIV.get())) if on)
+    return attr + (f' class="{cls}"' if cls else "")
 
 
 def bell() -> str:
@@ -484,7 +494,7 @@ def layout(title: str, active: str, body: str, script: str = "") -> str:
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="theme-color" content="#16181f"><meta name="apple-mobile-web-app-title" content="Printlog">
 <script>if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{{}})</script>
-<script>try{{if(localStorage.getItem('pl_priv')==='1')document.documentElement.classList.add('priv')}}catch(_){{}}</script>
+<script>try{{const v=localStorage.getItem('pl_priv');if(v)document.documentElement.classList.toggle('priv',v==='1')}}catch(_){{}}</script>
 <style>{CSS}</style></head><body><div class="page">
 <div class="top"><h1 class="logo"><a href="./" title="Printlog">{LOGO_SVG}</a>{demo_pill}</h1><nav>{links}</nav>
 <span class="tact">{bell()}{gear(page)}<button type="button" class="eye" id="eye" title="{e(t("Kalkulation aus-/einblenden (Diskret-Modus)"))}" aria-label="{e(t("Kalkulation aus- oder einblenden"))}">{EYE_SVG}</button></span></div>
