@@ -333,11 +333,14 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
     grp = _fm.groups(store)
     need: dict[Key, dict[str, Any]] = {}
     for x in est.get("rows") or []:
-        if not x["color"] or not family(x["type"]) or x["soon"] + x["later"] <= 0:
+        if not x["color"] or not family(x["type"]) or x["soon"] + x["later"] + x["ideas"] <= 0:
             continue
         k = (family(x["type"]), color_word(x["color"]))
-        n = need.setdefault(k, {"soon": 0.0, "all": 0.0, "parallel": 0, "src": []})
+        n = need.setdefault(k, {"soon": 0.0, "all": 0.0, "parallel": 0, "src": [], "ideas": 0.0})
         n["src"] += x.get("src") or []
+        n["ideas"] += x["ideas"]
+        if x["soon"] + x["later"] <= 0:
+            continue
         n["soon"] += x["soon"]
         n["all"] += x["soon"] + x["later"]
         n["parallel"] = max(n["parallel"], x.get("parallel") or 0)
@@ -348,7 +351,7 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         g = grp.get(k) or {}
         have, per_month = g.get("g", 0.0), g.get("per_month", 0.0)
-        n = need.get(k) or {"soon": 0.0, "all": 0.0, "parallel": 0, "src": []}
+        n = need.get(k) or {"soon": 0.0, "all": 0.0, "parallel": 0, "src": [], "ideas": 0.0}
         if per_month <= 0 and n["all"] <= 0:
             continue
         rolls_ok = _fm.usable(g) if g else 0
@@ -369,7 +372,7 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have,
                     "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
                     "reach": reach, "state": state, "brands": [b for b, _ in brands], "parallel": n["parallel"],
-                    "rolls_ok": rolls_ok, "src": n["src"]})
+                    "rolls_ok": rolls_ok, "src": n["src"], "ideas": n["ideas"]})
     rank = {"missing": 0, "short": 1, "rolls": 2, "reorder": 3}
     out.sort(key=lambda x: (rank[x["state"]], x["reach"] if x["reach"] is not None else 9e9, x["rest"]))
     return out
@@ -423,15 +426,23 @@ def warn_card(w: dict[str, Any], days: int) -> str:
     kv = [f'📦 <b>{_gfmt(w["stock"])}</b> ({e(tn(w["n"], "{n} Rolle", "{n} Rollen"))})']
     if w["planned"] > 0:
         kv.append(f'📋 {_gfmt(w["planned"])} {e(t("verplant"))}')
+    if w.get("ideas", 0) > 0:
+        kv.append(f'💡 +{_gfmt(w["ideas"])} {e(t("aus Ideen (nicht fix)"))}')
     if w["per_month"] > 0:
         kv.append(e(_per_month(w["per_month"])))
     if w["reach"] is not None and w["state"] == "reorder":
         kv.append(f'<b>{e(t("reicht ~{n} Tage", n=int(w["reach"])))}</b>')
     why = ""
-    if w.get("src"):
-        why = (f'<details class="fnwhy"><summary>{e(t("Wofür? ({n} Posten)", n=len(w["src"])))}</summary>'
-               f'<div class="fnsrc">{"".join(f"<div>{ln}</div>" for ln in src_lines(w["src"]))}'
-               f'<div class="w">{e(t("Zählt alle offenen Aufträge und Ideen, nicht nur die nächsten {n} Tage.", n=days))}</div></div></details>')
+    fixed = [y for y in w.get("src") or [] if "idea" not in y]
+    idea = [y for y in w.get("src") or [] if "idea" in y]
+    if fixed or idea:
+        body = "".join(f"<div>{ln}</div>" for ln in src_lines(fixed))
+        if idea:
+            body += (f'<div class="w">💡 {e(t("Ideen, noch nicht fix – zählen nicht für die Warnung:"))}</div>'
+                     + "".join(f"<div>{ln}</div>" for ln in src_lines(idea)))
+        body += f'<div class="w">{e(t("Zählt alle offenen Aufträge, nicht nur die nächsten {n} Tage.", n=days))}</div>'
+        why = (f'<details class="fnwhy"><summary>{e(t("Wofür? ({n} Posten)", n=len(fixed) + len(idea)))}</summary>'
+               f'<div class="fnsrc">{body}</div></details>')
     return (f'<div class="fnrc" style="--st:{ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
             f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w, days))}</span></span>'
             f'<span class="kv">{" · ".join(kv)}</span>{why}</div>')

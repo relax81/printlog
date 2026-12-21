@@ -2743,6 +2743,8 @@ EN: dict[str, str] = {
     'reicht für diesen Auftrag, aber nicht für alle offenen ({g} verplant, {have} da)': 'enough for this order, but not for all open ones ({g} planned, {have} in stock)',
     '{n} Drucker gleichzeitig laut Zeitstrahl, passende Rollen da: {have}': '{n} printers at once on the timeline, matching rolls in stock: {have}',
     'Wofür? ({n} Posten)': 'What for? ({n} items)',
-    'Zählt alle offenen Aufträge und Ideen, nicht nur die nächsten {n} Tage.': 'Counts all open orders and ideas, not just the next {n} days.',
+    'Zählt alle offenen Aufträge, nicht nur die nächsten {n} Tage.': 'Counts all open orders, not just the next {n} days.',
+    'aus Ideen (nicht fix)': 'from ideas (not firm)',
+    'Ideen, noch nicht fix – zählen nicht für die Warnung:': 'Ideas, not firm yet – not counted for the warning:',
 }
 
