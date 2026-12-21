@@ -1,6 +1,6 @@
 {
- "number": 205,
- "commit": "da8d073",
- "date": 1797892346,
- "subject": "Add barcode scanner over MQTT (scanbridge) (#205)"
+ "number": 206,
+ "commit": "3ad9b19",
+ "date": 1797896295,
+ "subject": "Scanner settings: live connection status, recalc only on cost changes (#206)"
 }
