@@ -685,7 +685,27 @@ def open_hints(store: Store) -> list[dict[str, Any]]:
         "CASE model_state WHEN 'critical' THEN 0 WHEN 'suggest' THEN 1 ELSE 2 END, start_ts DESC")]
 
 
+_HINT_CACHE: dict[int, tuple[int, float, int]] = {}
+_HINT_TTL_S = 300.0
+
+
 def hint_count(store: Store) -> int:
+    """Glockenzahl, zwischengespeichert: neu gezählt wird nur, wenn sich in der Datenbank etwas geändert hat
+    (``total_changes`` zählt jede geschriebene Zeile dieser Verbindung) oder nach 5 Minuten zur Sicherheit.
+    Ein Seitenwechsel ohne Änderung kostet so keine Abfragen."""
+    import time
+
+    key, now = int(store._conn.total_changes), time.time()
+    hit = _HINT_CACHE.get(id(store))
+    if hit and hit[0] == key and now - hit[1] < _HINT_TTL_S:
+        return hit[2]
+    n = _hint_count(store)
+    # Die Zählung selbst kann schreiben (Startpunkt) – danach den Stand erneut lesen.
+    _HINT_CACHE[id(store)] = (int(store._conn.total_changes), now, n)
+    return n
+
+
+def _hint_count(store: Store) -> int:
     """Zahl an der Glocke = alles auf „Zu erledigen“: neue Drucke (je eine Karte) + weitere Fragen.
 
     Fragen zu einem Druck, der noch in „Neu gedruckt“ wartet, stehen in seiner Karte und zählen nicht doppelt.
