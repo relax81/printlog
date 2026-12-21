@@ -191,9 +191,11 @@ actions:
         {% set w = 'sensor.' ~ prefix ~ '_print_weight' %}
         {% set attrs = states[w].attributes if states[w] else {} %}
         {% set ns = namespace(items=[]) %}
-        {% for k, v in attrs.items() if k is match('AMS \\d+ Tray \\d+$') %}
-          {% set n = k.split(' ')[1] | int %}
-          {% set e = 'sensor.' ~ ams[n - 1] ~ '_tray_' ~ k.split(' ')[3] if 0 < n <= ams | length else '' %}
+        {% for k, v in attrs.items() if k is match('AMS \\w+ Tray \\d+$') %}
+          {% set lab = k.split(' ')[1] | lower %}
+          {% set hit = ams | select('search', 'ams_?' ~ lab ~ '$') | list %}
+          {% set base = hit[0] if hit else (ams[lab | int - 1] if 0 < lab | int <= ams | length else (ams[0] if ams | length == 1 else '')) %}
+          {% set e = 'sensor.' ~ base ~ '_tray_' ~ k.split(' ')[3] if base else '' %}
           {% set ns.items = ns.items + [{'slot': k, 'name': states(e) if e else none,
              'type': state_attr(e, 'type') if e else none,
              'color': state_attr(e, 'color') if e else none, 'grams': v}] %}

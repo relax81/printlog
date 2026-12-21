@@ -36,12 +36,15 @@ MAPPING = [{"ams": 32, "tray": 4}, {"ams": 32, "tray": 1}, {"ams": 32, "tray": 0
 class FakeHA:
     connected = True
 
-    def __init__(self, mapping=MAPPING, trays=TRAYS):
-        self.mapping, self.trays = mapping, trays
+    def __init__(self, mapping=MAPPING, trays=TRAYS, weight_attrs=None):
+        self.mapping, self.trays, self.weight_attrs = mapping, trays, weight_attrs
 
     async def get_history_attrs(self, entity_ids, start_ts, end_ts):
         out = {}
         for e in entity_ids:
+            if e.endswith("_print_weight"):
+                out[e] = [(START - 30, "282.9", self.weight_attrs)] if self.weight_attrs else []
+                continue
             if e.endswith("_task_name"):
                 out[e] = [(START - 30, "Bear", {"ams_mapping": self.mapping})]
                 continue
@@ -137,3 +140,20 @@ def test_knopf_unter_bearbeiten() -> None:
     assert len(json.loads(store.get(jid)["materials"])) == 5 and "≈ geschätzt" in after
     _, loc, _ = asyncio.run(run(FakeHA(mapping=[])))
     assert "split=0" in loc
+
+
+def test_echte_gramm_der_integration_gehen_vor() -> None:
+    """Integration 3.x meldet die Gramm pro Fach selbst ("AMS 3H Tray 5"), das schlägt die Schätzung aus den Restmengen."""
+    ha = FakeHA(weight_attrs={"unit_of_measurement": "g", "AMS 3H Tray 5": 310.87, "AMS 3H Tray 6": 23.5})
+    mats = asyncio.run(spools.split(ha, CFG, START, END, 334.37))
+    assert [m["slot"] for m in mats] == ["AMS 3H Tray 5", "AMS 3H Tray 6"]
+    assert [m["grams"] for m in mats] == [310.87, 23.5]
+    assert mats[1]["type"] == "PETG" and mats[1]["name"] == "Generic PETG" and not mats[1].get("est")
+    assert spools.unit_base({"ams": ["x_ams_1", "x_ams_2"]}, "2") == "x_ams_2"
+    assert spools.unit_base({"ams": [UNIT]}, "3H") == UNIT
+
+
+def test_geschaetzte_drucke_werden_neu_berechnet() -> None:
+    assert spools.needs_split([{"slot": "AMS 1 Tray 5", "est": True}, {"slot": "AMS 1 Tray 6", "est": True}])
+    assert not spools.needs_split([{"slot": "AMS 3H Tray 5", "grams": 1}, {"slot": "AMS 3H Tray 6", "grams": 2}])
+    assert not spools.needs_split([{"slot": "a", "est": True, "manual": True}, {"slot": "b", "est": True}])

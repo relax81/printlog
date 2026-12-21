@@ -48,7 +48,7 @@ ENERGY_LOOKBACK_S = 15 * 60     # Plug meldet etwa minütlich; so weit zurück s
 SEEN_KEY = "ha_seen_ts"
 BED_KEY = "bed_tried"             # Job-IDs, deren Druckplatte schon im HA-Verlauf gesucht wurde
 BED_LOOKBACK_S = 10 * 24 * 3600  # so weit reicht der Recorder standardmäßig
-SPLIT_KEY = "split_tried"         # Job-IDs, deren Filamentaufteilung schon versucht wurde          # zuletzt mit HA verbunden (Unix-Zeit)
+SPLIT_KEY = "split_tried2"         # Job-IDs, deren Filamentaufteilung schon versucht wurde          # zuletzt mit HA verbunden (Unix-Zeit)
 
 OVERLAP_S = 5 * 60               # Sicherheitsabstand vor der letzten Verbindung
 FIRST_LOOKBACK_S = 60 * 60       # ohne bekannte letzte Verbindung
@@ -117,6 +117,8 @@ class Recovery:
                 log.exception("Aufteilung der Filamente für Job %s fehlgeschlagen", job["id"])
                 continue
             tried.add(job["id"])
+            if new and mats[0].get("est") and all(m.get("est") for m in new):
+                new = None  # schon geschätzt: nur durch echte Werte ersetzen
             if new:
                 fresh = self.store.get(job["id"]) or job
                 if fresh.get("materials") == job.get("materials"):  # inzwischen nicht von Hand geändert
@@ -298,12 +300,11 @@ class Recovery:
         attrs = weight.get("attributes", {})
         items = []
         for slot, grams in attrs.items():
-            m = re.fullmatch(r"AMS (\d+) Tray (\d+)", slot)
+            m = spools.SLOT_RE.match(slot)
             if not m:
                 continue
-            n, tray = int(m.group(1)), m.group(2)
-            ams = cfg.get("ams") or []
-            entity = f"sensor.{ams[n - 1]}_tray_{tray}" if n <= len(ams) else None
+            base = spools.unit_base(cfg, m.group(1))
+            entity = f"sensor.{base}_tray_{m.group(2)}" if base else None
             items.append(await self._slot(slot, entity, grams))
         for slot, grams in attrs.items():
             if "xternal" in slot:
