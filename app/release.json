@@ -1,6 +1,6 @@
 {
- "number": 199,
- "commit": "3f0f5d5",
- "date": 1797864627,
- "subject": "Cache the bell count between page loads, recount only after database changes (#199)"
+ "number": 200,
+ "commit": "2b3738c",
+ "date": 1797866627,
+ "subject": "Spool search opens in a dialog (#200)"
 }
