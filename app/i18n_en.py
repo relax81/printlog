@@ -2663,6 +2663,5 @@ EN: dict[str, str] = {
     '{n} laufen': '{n} running',
     '{n} fertig': '{n} done',
     'Vereinbart': 'Agreed',
-    'ganzer Auftrag': 'whole order',
     'Auftrag öffnen': 'Open order',
 }

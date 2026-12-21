@@ -1787,7 +1787,7 @@ def _order_prices(g: dict[str, Any], mg: list[tuple[str, float]]) -> str:
         return f'<div class="jp"><span class="cu">{t("🎁 Geschenk")}</span><b></b><small></small></div>'
     if g.get("agreed_price") is not None:
         return (f'<div class="jp"><span class="fp">{t("Vereinbart")}</span><b class="fp">{fmt_num(g["agreed_price"], 2, "€")}</b>'
-                f'<small>{t("ganzer Auftrag")}</small></div>')
+                '<small></small></div>')
     if g.get("customer_nobill") or g.get("bill_cost") is None:
         return '<div class="jp muted">–</div>'
     return _prices({**g, "cost_total": g["bill_cost"], "final_price": None, "split": None}, mg)
