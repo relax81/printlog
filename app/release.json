@@ -1,6 +1,6 @@
 {
- "number": 195,
- "commit": "b5722fb",
- "date": 1797834430,
- "subject": "Link rolls to Filametrics, fix 404 after sync on the filament page (#195)"
+ "number": 196,
+ "commit": "640491d",
+ "date": 1797863410,
+ "subject": "Assign printers to Filametrics locations, only offer loaded spools (#196)"
 }
