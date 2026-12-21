@@ -2659,4 +2659,9 @@ EN: dict[str, str] = {
     '{n} Druck im gewählten Zeitraum': '{n} print in the selected period',
     '{n} Drucke im gewählten Zeitraum': '{n} prints in the selected period',
     'Diese Drucke ansehen →': 'Show these prints →',
+    '{n} läuft': '{n} running',
+    '{n} laufen': '{n} running',
+    '{n} fertig': '{n} done',
+    'Vereinbart': 'Agreed',
+    'Auftrag öffnen': 'Open order',
 }

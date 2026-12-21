@@ -370,6 +370,12 @@ JOBS_CSS = BDG_CSS + """
 .xp:before{content:"▸";font-size:11px}.jr.open .xp:before{content:"▾"}
 .jr.kid{background:color-mix(in srgb,var(--fg) 2.5%,var(--bg));box-shadow:inset 3px 0 0 color-mix(in srgb,var(--accent) 45%,var(--line));padding-top:9px;padding-bottom:9px}
 .jr.kid[hidden]{display:none}
+.jr.ogrp{background:linear-gradient(90deg,color-mix(in srgb,var(--run) 10%,transparent),transparent 55%);box-shadow:inset 3px 0 0 var(--run);cursor:pointer}
+.jr.kid[data-parent^="o"]{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--run) 45%,var(--line))}
+.otag{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;vertical-align:2px;color:var(--run);
+ border:1px solid color-mix(in srgb,var(--run) 40%,transparent);background:color-mix(in srgb,var(--run) 10%,transparent)}
+.tags .otg2{color:var(--run);border-color:color-mix(in srgb,var(--run) 40%,transparent)}
+.mcard.proj.ogrp{box-shadow:inset 3px 0 0 var(--run)}
 .jr.kid>:nth-child(2){padding-left:22px;position:relative}
 .jr.kid>:nth-child(2):before{content:"";position:absolute;left:4px;top:-2px;width:11px;height:14px;border-left:2px solid var(--line);border-bottom:2px solid var(--line);border-radius:0 0 0 6px}
 .jr.kid .t,.jr.kid .ph{width:46px;height:46px;justify-self:end}.jr.kid .jn{font-size:15px}
@@ -596,6 +602,8 @@ function bind(){
   if(oc&&cnt){cnt.textContent=oc.dataset.n;cnt.hidden=oc.dataset.n==='0'}
   document.querySelectorAll('.jr[data-href]').forEach(r=>r.onclick=ev=>{
     if(ev.target.closest('a,button,input,select,label'))return;location.href=r.dataset.href});
+  document.querySelectorAll('.jr[data-go]').forEach(r=>r.onclick=ev=>{
+    if(document.body.classList.contains('selmode')||ev.target.closest('a,button,input,select,label'))return;location.href=r.dataset.go});
   markPicked();
   let op=[];try{op=JSON.parse(sessionStorage.getItem('pl_open')||'[]')}catch(_){}
   document.querySelectorAll('.xp').forEach(b=>{const pid=b.dataset.pid;if(op.includes(pid))setOpen(pid,true,false);
@@ -618,7 +626,7 @@ addEventListener('scroll',()=>document.querySelectorAll('.cb.open,.cb:hover').fo
 addEventListener('resize',()=>document.querySelectorAll('.cb.open').forEach(placePop));
 document.addEventListener('click',ev=>{if(!ev.target.closest('.cb'))document.querySelectorAll('.cb.open').forEach(x=>x.classList.remove('open'))});
 // Projekt auf-/zuklappen (gemerkt für diese Sitzung)
-function setOpen(pid,on,save){const row=document.querySelector('.jr.proj[data-href="job?id='+pid+'"]');if(!row)return;
+function setOpen(pid,on,save){const b=document.querySelector('.xp[data-pid="'+pid+'"]'),row=b&&b.closest('.jr');if(!row)return;
   row.classList.toggle('open',on);row.querySelector('.xp').setAttribute('aria-expanded',on);
   document.querySelectorAll('.jr.kid[data-parent="'+pid+'"]').forEach(k=>k.hidden=!on);
   if(save){let op=[];try{op=JSON.parse(sessionStorage.getItem('pl_open')||'[]')}catch(_){}
@@ -632,7 +640,7 @@ if(gb)gb.onclick=()=>{const gi=form.querySelector('input[name=group]');gi.value=
   gb.classList.toggle('on',!!gi.value);document.cookie='pl_group='+(gi.value||'none')+';path=/;max-age=31536000;SameSite=Lax';refresh()};
 // Mehrfachauswahl: Zeilen/Karten antippen, dann gesammelt in den Papierkorb
 const picked=new Set(),sb=document.getElementById('selbar'),selBtn=form.querySelector('.selbtn'),toast=document.getElementById('toast');
-const ITEMS='.jr[data-href],.gcard,.mcard';
+const ITEMS='.jr[data-href],.gcard,.mcard:not(.ogrp)';
 function idOf(el){const m=(el.dataset.href||el.getAttribute('href')||'').match(/id=(\\d+)/);return m?m[1]:null}
 function markPicked(){document.querySelectorAll(ITEMS).forEach(el=>el.classList.toggle('picked',picked.has(idOf(el))));
   sb.querySelector('.n').textContent=picked.size;sb.querySelector('.del').disabled=!picked.size;sb.querySelector('.pjbtn').disabled=!picked.size;sb.querySelectorAll('.kbtn').forEach(b=>b.disabled=!picked.size)}
@@ -1093,16 +1101,22 @@ def results(store: Store, f: dict[str, str | None]) -> str:
         # Nach Tagen nur bei zeitlicher Reihenfolge; „Neueste“ ordnet Projekte am Tag ihres letzten Drucks ein.
         grouped = bool(f.get("group")) and sort in ("new", "old")
         rows, cards = [], []
+        # Mehrere Drucke eines offenen Auftrags stehen als eine aufklappbare Auftragszeile da.
+        jobs, okids = group_orders(store, jobs)
         for label, day_jobs in _by_day(jobs, "last_ts" if sort == "new" else "start_ts") if grouped else [(None, jobs)]:
             if label:
                 rows.append(f'<div class="jday"><b>{label[0]}</b><span>{label[1]}</span></div>')
                 cards.append(f'<div class="mday"><b>{label[0]}</b><span>{label[1]}</span></div>')
             for j in day_jobs:
+                if j.get("kind") == "ordergrp":
+                    rows.append(_order_rows(j, okids[j["id"]], names, mg, grouped, photos))
+                    cards.append(_order_card(j, okids[j["id"]], names))
+                    continue
                 if j.get("kind") == "project":
                     rows.append(_project_rows(j, kids.get(j["id"], []), names, mg, grouped, j["id"] in via, photos.get(j["id"])))
                 else:
                     rows.append(_job_row(j, names, mg, grouped, photo=photos.get(j["id"])))
-            cards += [_mobile_card(j, names, photos.get(j["id"]), kids.get(j["id"])) for j in day_jobs]
+                cards.append(_mobile_card(j, names, photos.get(j["id"]), kids.get(j["id"])))
         empty = f'<p class="muted" style="padding:14px 18px;margin:0">{t("Keine Drucke gefunden.")}</p>'
         listing = f"""<div class="jt"><div class="jh"><div></div><div>{t("Auftrag · Material · Kunde")}</div><div>{t("Drucker · Start")}</div>
 <div class="r">{t("Verbrauch")}</div><div class="r">{t("Kosten")}</div><div>{t("Verkaufspreise")}</div><div class="r">{t("Status")}</div></div>
@@ -1701,6 +1715,133 @@ def group_projects(store: Store, jobs: list[dict[str, Any]], sort: str | None = 
     return tops, kids, via
 
 
+_SUM_KEYS = ("cost", "cost_filament", "cost_printer", "cost_total", "cost_extras", "cost_work", "kwh", "filament_g")
+
+
+def group_orders(store: Store, tops: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """Drucke eines offenen Auftrags bündeln: stehen zwei oder mehr davon in der Liste, kommt an die Stelle des ersten
+    eine aufklappbare Auftragszeile (``kind`` = "ordergrp", ``id`` = "o<Auftrag>"), darunter die Drucke.
+    Ein einzelner Auftragsdruck bleibt eine normale Zeile und bekommt den Auftrag als Schild (``_order``)."""
+    by: dict[int, list[dict[str, Any]]] = {}
+    for j in tops:
+        if not j.get("kind") and j.get("in_order"):
+            by.setdefault(int(j["in_order"]), []).append(j)
+    if not by:
+        return tops, {}
+    marks = ",".join("?" * len(by))
+    info = {r["id"]: dict(r) for r in store._conn.execute(
+        "SELECT o.id, o.title, o.code, o.gift, o.agreed_price, o.customer_id, c.name AS customer_name, "
+        "c.margin_pct AS customer_margin, COALESCE(c.work_margin, (SELECT CAST(sw.value AS INTEGER) FROM settings sw "
+        "WHERE sw.key = 'work_margin_default'), 1) AS customer_work, COALESCE(c.no_billing, 0) AS customer_nobill "
+        f"FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.id IN ({marks})", list(by)).fetchall()}
+    out: list[dict[str, Any]] = []
+    gkids: dict[str, list[dict[str, Any]]] = {}
+    done: set[int] = set()
+    for j in tops:
+        oid = int(j["in_order"]) if not j.get("kind") and j.get("in_order") else None
+        o = info.get(oid) if oid else None
+        if not o:
+            out.append(j)
+            continue
+        ks = by[oid]
+        if len(ks) < 2:
+            j["_order"] = (oid, o.get("title") or t("Auftrag"))
+            out.append(j)
+            continue
+        if oid in done:
+            continue
+        done.add(oid)
+        g: dict[str, Any] = {**o, "id": f"o{oid}", "oid": oid, "kind": "ordergrp", "title": o.get("title") or t("Auftrag")}
+        for key in _SUM_KEYS:
+            vals = [k[key] for k in ks if k.get(key) is not None]
+            g[key] = sum(vals) if vals else None
+        g["weight_g"] = None
+        # Preisbasis wie beim Abrechnen: Fehldrucke, die der Kunde nicht zahlt, zählen nicht
+        base = [k["cost_total"] for k in ks if k.get("cost_total") is not None and not no_charge(k)]
+        g["bill_cost"] = sum(base) if base else None
+        starts = [k["start_ts"] for k in ks if k.get("start_ts")]
+        g["start_ts"] = min(starts) if starts else None
+        g["last_ts"] = max((k.get("last_ts") or k.get("start_ts") or 0 for k in ks), default=None) or None
+        gkids[g["id"]] = ks
+        out.append(g)
+    return out, gkids
+
+
+def _order_status(kids: list[dict[str, Any]]) -> str:
+    """Stand der Drucke einer Auftragszeile, z. B. „2 laufen“ und „1 fertig“."""
+    run = sum(1 for k in kids if k["state"] in ("running", "closing"))
+    bad = sum(1 for k in kids if k.get("is_scrap") or partial(k))
+    ok = sum(1 for k in kids if k["state"] not in ("running", "closing") and not k.get("is_scrap") and not partial(k))
+    out = ""
+    if run:
+        out += f'<span class="bdg st-run">{tn(run, "{n} läuft", "{n} laufen")}</span>'
+    if ok:
+        out += f'<span class="bdg st-ok">{tn(ok, "{n} fertig", "{n} fertig")}</span>'
+    if bad:
+        out += f'<span class="bdg st-bad">{tn(bad, "{n} Fehldruck", "{n} Fehldrucke")}</span>'
+    return out
+
+
+def _order_prices(g: dict[str, Any], mg: list[tuple[str, float]]) -> str:
+    if g.get("gift"):
+        return f'<div class="jp"><span class="cu">{t("🎁 Geschenk")}</span><b></b><small></small></div>'
+    if g.get("agreed_price") is not None:
+        return (f'<div class="jp"><span class="fp">{t("Vereinbart")}</span><b class="fp">{fmt_num(g["agreed_price"], 2, "€")}</b>'
+                '<small></small></div>')
+    if g.get("customer_nobill") or g.get("bill_cost") is None:
+        return '<div class="jp muted">–</div>'
+    return _prices({**g, "cost_total": g["bill_cost"], "final_price": None, "split": None}, mg)
+
+
+def _order_rows(g: dict[str, Any], kids: list[dict[str, Any]], names: dict[str, str], mg: list[tuple[str, float]],
+                grouped: bool, photos: dict[Any, str]) -> str:
+    """Auftragszeile in der Tabelle (mehrere Drucke eines offenen Auftrags), darunter aufklappbar seine Drucke."""
+    href = f'order?id={g["oid"]}'
+    tags = []
+    if g.get("customer_name"):
+        tags.append(f'<span class="tag">{"🏠" if g.get("customer_nobill") else "👤"} {e(g["customer_name"])}</span>')
+    if g.get("gift"):
+        tags.append(f'<span class="tag">🎁 {t("Geschenk")}</span>')
+    when = span_text(kids)
+    if grouped and len({datetime.fromtimestamp(k["start_ts"]).date() for k in kids if k.get("start_ts")}) <= 1 and g.get("start_ts"):
+        when = datetime.fromtimestamp(g["start_ts"]).strftime("%H:%M")
+    hours = print_hours(kids)
+    toggle = (f'<button type="button" class="xp" data-pid="{g["id"]}" aria-expanded="false" '
+              f'title="{e(t("Drucke ein- oder ausblenden"))}">{tn(len(kids), "{n} Druck", "{n} Drucke")}</button>')
+    run = any(k["state"] in ("running", "closing") for k in kids)
+    cls = "jr proj ogrp" + (" run" if run else "")
+    row = (f'<div class="{cls}" data-go="{href}" data-kind="order" data-name="{e(g["title"])}" data-cust="{g.get("customer_id") or ""}">'
+           f'{mosaic(kids)}'
+           f'<div><span class="otag">📋 {t("Auftrag")}</span><a class="jn" href="{href}">{e(g["title"])}</a>{_pid(g)}{toggle}'
+           f'{project_chips(kids)}<div class="tags">{"".join(tags)}</div></div>'
+           f'<div class="jc">{printers_html(kids, names)}<span>{when}{" · " + fmt_hours(hours) if hours else ""}</span></div>'
+           f'<div class="jc r"><b>{fmt_num(g.get("filament_g"), 1, "g")}</b><span>{fmt_num(g.get("kwh"), 3, "kWh")}</span></div>'
+           f'<div class="calc">{_cost_box(g)}</div>{_order_prices(g, mg)}<div class="js">{_order_status(kids)}</div></div>')
+    out = [row]
+    for i, k in enumerate(kids):
+        out.append(_job_row(k, names, mg, grouped, last=i == len(kids) - 1, hidden=True, photo=photos.get(k["id"]),
+                            group=g))
+    return "".join(out)
+
+
+def _order_card(g: dict[str, Any], kids: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """Handy-Karte einer Auftragszeile: Tippen öffnet den Auftrag."""
+    meta = [e(x) for x in dict.fromkeys(names.get(k["printer"], k.get("printer_name") or k["printer"]) for k in kids)]
+    meta.append(span_text(kids))
+    if g.get("customer_name"):
+        meta.append(e(g["customer_name"]))
+    if g.get("code"):
+        meta.append(_pid(g))
+    run = sum(1 for k in kids if k["state"] in ("running", "closing"))
+    st = (f'<div class="s s-läuft">{tn(run, "{n} läuft", "{n} laufen")}</div>' if run
+          else f'<div class="s s-fertig">{t("fertig")}</div>')
+    return (f'<a class="mcard proj ogrp" href="order?id={g["oid"]}" data-kind="order" data-name="{e(g["title"])}" '
+            f'data-cust="{g.get("customer_id") or ""}">{mosaic(kids)}'
+            f'<div><div class="mt">{e(g["title"])}</div><div class="mp">📋 {t("Auftrag")} · {tn(len(kids), "{n} Druck", "{n} Drucke")}</div></div>'
+            f'<div class="mr"><b class="calc">{fmt_num(g.get("cost_total"), 2, "€")}</b>{st}</div>'
+            f'<div class="mm">{project_chips(kids)}<div class="meta"><div>{"".join(f"<span>{m}</span>" for m in meta if m)}</div></div></div></a>')
+
+
 def mosaic(kids: list[dict[str, Any]], cls: str = "t", count: bool = True, photo: str | None = None) -> str:
     """Vorschaubild eines Projekts: das eigene Foto, sonst bis zu vier Bilder seiner Drucke, unten rechts die Anzahl."""
     imgs: list[str] = [photo] if photo else []
@@ -1820,10 +1961,16 @@ def _project_rows(p: dict[str, Any], kids: list[dict[str, Any]], names: dict[str
 
 
 def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float]], grouped: bool = False,
-             parent: dict[str, Any] | None = None, last: bool = False, hidden: bool = False, photo: str | None = None) -> str:
+             parent: dict[str, Any] | None = None, last: bool = False, hidden: bool = False, photo: str | None = None,
+             group: dict[str, Any] | None = None) -> str:
     href = f'job?id={j["id"]}'
     grams = j["filament_g"] if j.get("filament_g") is not None else j["weight_g"]
-    tags = [] if parent else [cust_chip(j)]
+    # Unter einer Auftragszeile steht der Kunde schon im Kopf (nur ein abweichender Kunde bleibt sichtbar).
+    same = group is not None and j.get("customer_id") == group.get("customer_id")
+    tags = [] if parent or same else [cust_chip(j)]
+    if j.get("_order") and not group:
+        oid, otitle = j["_order"]
+        tags.insert(0, f'<a class="tag otg2" href="order?id={oid}" title="{e(t("Auftrag öffnen"))}">📋 {e(otitle)}</a>')
     q = j.get("quantity")
     if q and q > 1:
         tags.append(f'<span class="tag">{_pcs(q)}</span>')
@@ -1858,6 +2005,9 @@ def _job_row(j: dict[str, Any], names: dict[str, str], mg: list[tuple[str, float
         cls += " scrap"
     prices = _prices(j, mg)
     attrs = f' data-name="{e(j["task_name"] or "")}" data-cust="{j.get("customer_id") or ""}"'
+    if group:
+        cls += " kid" + (" last" if last else "")
+        attrs += f' data-parent="{group["id"]}"' + (" hidden" if hidden else "")
     if parent:
         cls += " kid" + (" last" if last else "")
         attrs += f' data-parent="{parent["id"]}"' + (" hidden" if hidden else "")
