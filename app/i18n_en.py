@@ -2886,4 +2886,10 @@ EN: dict[str, str] = {
     'Wird umgebucht': 'Being rebooked',
     'Umbuchen nicht möglich: neue Rolle hat zu wenig oder kein Gewicht.': 'Cannot rebook: the new spool has too little or no weight.',
     'Alte Rolle zurückgebucht, neue nicht: ': 'Old spool credited back, new one not: ',
+    'Aufteilen…': 'Split…',
+    'Aus mehreren Rollen': 'From several spools',
+    'Insgesamt {g}. Trag ein, wie viel von welcher Rolle kam (z. B. AMS-Backup: erst die kleine Rolle leer).': 'Total {g}. Enter how much came from which spool (e.g. AMS backup: the small spool ran out first).',
+    'Aufteilung speichern': 'Save split',
+    'Vorschlag wie beim AMS-Backup: die kleinste Rolle zuerst leer.': 'Suggestion like the AMS backup: the smallest spool runs out first.',
+    'übrig': 'left',
 }

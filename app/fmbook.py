@@ -114,7 +114,7 @@ def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[s
     if not fam or not buy._rgb(m.get("color")):
         return [], False
     pool = [r for r in rolls if buy._family(r.get("type") or "") == fam and (r.get("g") is None or r["g"] > 1)
-            and (buy.color_dist(m.get("color"), r.get("color")) or 999) <= buy.COLOR_DIST]
+            and buy._dist(m.get("color"), r.get("color")) <= buy.COLOR_DIST]
     return sorted(pool, key=lambda r: -(r.get("g") or 0)), False
 
 
@@ -148,10 +148,24 @@ def plan(store: Store, job: dict[str, Any], rolls: list[dict[str, Any]]) -> list
     if job.get("status") == "abgebrochen" and job.get("progress") is not None:
         factor = max(0.0, min(1.0, job["progress"] / 100.0))
     if not mats:
-        return [{"idx": 0, "grams": 0.0, "roll": None, "reason": "zero"}]
+        return [{"idx": 0, "part": 0, "grams": 0.0, "roll": None, "reason": "zero"}]
     out = []
+    from . import buy
+
+    sp_all = buy.splits(job)
+    by_id = {r["id"]: r for r in rolls}
     for i, m in enumerate(mats):
         g = round((m.get("grams") or 0) * factor, 1)
+        sp = sp_all.get(i)
+        if sp and g > 0:  # ein Material aus mehreren Rollen (AMS-Backup): je Rolle eine Buchung
+            tot = sum(x["g"] for x in sp) or 1.0
+            for k, x in enumerate(sp):
+                roll = by_id.get(x["roll"])
+                gp = round(g * x["g"] / tot, 1)
+                why = ("est" if m.get("est") and not m.get("manual") else
+                       "gone" if roll is None else "noweight" if roll.get("g") is None else "low" if roll["g"] < gp else "")
+                out.append({"idx": i, "part": k, "grams": gp, "roll": roll, "reason": why, "mat": m})
+            continue
         roll, why = find_roll(store, job, i, m, rolls)
         if g <= 0:
             why = "zero"
@@ -161,7 +175,7 @@ def plan(store: Store, job: dict[str, Any], rolls: list[dict[str, Any]]) -> list
             why = "noweight"
         elif roll and roll["g"] < g:
             why = "low"
-        out.append({"idx": i, "grams": g, "roll": roll, "reason": why, "mat": m})
+        out.append({"idx": i, "part": 0, "grams": g, "roll": roll, "reason": why, "mat": m})
     return out
 
 
@@ -194,9 +208,9 @@ def process(store: Store, now: float | None = None) -> int:
             state = "ask" if p["reason"] else ("log" if m == "log" else "pending")
             with store._lock, store._conn:
                 cur = store._conn.execute(
-                    "INSERT OR IGNORE INTO fm_book (job_id, idx, mode, state, reason, roll_id, roll, grams, created) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (job["id"], p["idx"], m, state, p["reason"] or None, r["id"] if r else None,
+                    "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (job["id"], p["idx"], p.get("part", 0), m, state, p["reason"] or None, r["id"] if r else None,
                      json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""}, ensure_ascii=False) if r else None,
                      p["grams"], now))
                 n += cur.rowcount
@@ -211,12 +225,12 @@ def reconsider(store: Store, job_id: int) -> None:
     job = store.get(job_id)
     if not job:
         return
-    rows = {r["idx"]: dict(r) for r in store._conn.execute(
+    rows = {(r["idx"], r["part"]): dict(r) for r in store._conn.execute(
         "SELECT * FROM fm_book WHERE job_id = ? AND state = 'ask' AND reason IN ('noroll', 'multi')", (job_id,))}
     if not rows:
         return
     for p in plan(store, job, fm.rolls(store)):
-        row = rows.get(p["idx"])
+        row = rows.get((p["idx"], p.get("part", 0)))
         if not row or p["reason"] in ("noroll", "multi") or not p["roll"]:
             continue
         r = p["roll"]
@@ -231,7 +245,7 @@ def reconsider(store: Store, job_id: int) -> None:
 def entries(store: Store, job_id: int | None = None, limit: int = 200) -> list[dict[str, Any]]:
     ensure(store)
     sql = ("SELECT b.*, j.task_name, j.printer, j.start_ts, j.end_ts FROM fm_book b LEFT JOIN jobs j ON j.id = b.job_id "
-           + ("WHERE b.job_id = ? " if job_id is not None else "") + "ORDER BY COALESCE(j.end_ts, b.created) DESC, b.idx LIMIT ?")
+           + ("WHERE b.job_id = ? " if job_id is not None else "") + "ORDER BY COALESCE(j.end_ts, b.created) DESC, b.idx, b.part LIMIT ?")
     args: tuple[Any, ...] = (job_id, limit) if job_id is not None else (limit,)
     out = []
     for r in store._conn.execute(sql, args):
@@ -284,6 +298,9 @@ def answer(store: Store, book_id: int, roll_id: str, grams: float | None) -> boo
         mem[buy.mem_key(job.get("printer") or "", mats[row["idx"]])] = roll["id"]
         store.set_setting(buy.MEM_KEY, json.dumps(mem))
     buy.set_pick(store, row["job_id"], row["idx"], roll["id"])  # derselbe Druck, dieselbe Rolle auch beim Einkaufspreis
+    with store._lock, store._conn:  # war das Material aufgeteilt, ist es jetzt eine Rolle: andere Teile entfallen
+        store._conn.execute("DELETE FROM fm_book WHERE job_id = ? AND idx = ? AND id <> ? AND state IN ('ask', 'log', 'pending', 'error')",
+                            (row["job_id"], row["idx"], book_id))
     return True
 
 
@@ -291,10 +308,12 @@ def change(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
     """Rolle eines Materials nachträglich ändern (Druckseite). Noch nicht abgebucht: neue Rolle eintragen. Schon
     abgebucht: Umbuchen vormerken (Gramm zurück auf die alte, runter von der neuen Rolle, beim nächsten Abgleich)."""
     ensure(store)
-    row = store._conn.execute("SELECT * FROM fm_book WHERE job_id = ? AND idx = ?", (job_id, idx)).fetchone()
-    if not row:
+    rows = [dict(r) for r in store._conn.execute("SELECT * FROM fm_book WHERE job_id = ? AND idx = ? ORDER BY part", (job_id, idx))]
+    if not rows:
         return False
-    row = dict(row)
+    if len(rows) > 1 or rows[0].get("part"):  # war aus mehreren Rollen, jetzt eine: Buchungen neu anlegen
+        return _redo(store, job_id, idx)
+    row = rows[0]
     if row["state"] in ("ask", "error", "pending", "log"):
         return answer(store, row["id"], roll_id, None)
     if row["state"] == "booked" and row["mode"] == "book" and row["roll_id"] != roll_id:
@@ -306,6 +325,41 @@ def change(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
             store._conn.execute("UPDATE fm_book SET state = 'move', move_to = ?, tries = 0, error = NULL WHERE id = ?", (roll_id, row["id"]))
         return True
     return False
+
+
+def _redo(store: Store, job_id: int, idx: int) -> bool:
+    """Noch nicht abgebuchte Zeilen dieses Materials löschen und nach dem aktuellen Stand (eine Rolle oder Aufteilung)
+    neu anlegen. Ist schon etwas abgebucht, bleibt alles, wie es ist (dann Rollen einzeln umbuchen)."""
+    from . import filametrics as fm
+
+    ensure(store)
+    rows = [dict(r) for r in store._conn.execute("SELECT * FROM fm_book WHERE job_id = ? AND idx = ?", (job_id, idx))]
+    if not rows or any(r["state"] in ("booked", "sending", "unsure", "move") for r in rows):
+        return False
+    job = store.get(job_id)
+    if not job:
+        return False
+    mode_ = rows[0]["mode"]
+    now = time.time()
+    with store._lock, store._conn:
+        store._conn.execute("DELETE FROM fm_book WHERE job_id = ? AND idx = ?", (job_id, idx))
+        for p in plan(store, job, fm.rolls(store)):
+            if p["idx"] != idx:
+                continue
+            r = p["roll"]
+            state = "ask" if p["reason"] else ("log" if mode_ == "log" else "pending")
+            store._conn.execute(
+                "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (job_id, idx, p.get("part", 0), mode_, state, p["reason"] or None, r["id"] if r else None,
+                 json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""}, ensure_ascii=False) if r else None,
+                 p["grams"], now))
+    return True
+
+
+def change_split(store: Store, job_id: int, idx: int) -> bool:
+    """Nach einer bestätigten Aufteilung: Buchungen dieses Materials je Rolle neu anlegen (nur, was noch nicht abgebucht ist)."""
+    return _redo(store, job_id, idx)
 
 
 def retry(store: Store, book_id: int) -> bool:

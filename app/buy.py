@@ -255,6 +255,66 @@ def picks(job: dict[str, Any]) -> dict[int, str]:
     return {int(k): str(v) for k, v in d.items() if str(k).isdigit()} if isinstance(d, dict) else {}
 
 
+SAME_DIST = 12  # Farben so nah beieinander gelten als „gleiche Farbe“ (AMS-Backup nimmt die nächste Rolle derselben Farbe)
+
+
+def splits(job: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
+    """Material → Rollen mit Gramm, wenn ein Material aus mehreren Rollen kam (``jobs.buy_split``)."""
+    try:
+        d = json.loads(job.get("buy_split") or "{}")
+    except ValueError:
+        return {}
+    out: dict[int, list[dict[str, Any]]] = {}
+    for k, v in (d.items() if isinstance(d, dict) else []):
+        if str(k).isdigit() and isinstance(v, list):
+            parts = [{"roll": str(x["roll"]), "g": float(x["g"])} for x in v
+                     if isinstance(x, dict) and x.get("roll") and float(x.get("g") or 0) > 0]
+            if parts:
+                out[int(k)] = parts
+    return out
+
+
+def _dist(a: Any, b: Any) -> float:
+    d = color_dist(a, b)
+    return 999.0 if d is None else d
+
+
+def job_factor(job: dict[str, Any]) -> float:
+    if job.get("status") == "abgebrochen" and job.get("progress") is not None:
+        return max(0.0, min(1.0, job["progress"] / 100.0))
+    return 1.0
+
+
+def suggest_split(total: float, cands: list[dict[str, Any]]) -> list[tuple[dict[str, Any], float]] | None:
+    """Vorschlag wie beim AMS-Backup: Rollen gleicher Farbe, die kleinste zuerst ganz leer, der Rest von der nächsten.
+    Nur wenn die kleinste allein nicht reicht (sonst weiß printlog nicht, welche zuerst dran war) und die Rollen
+    zusammen reichen. Ähnliche, aber nicht gleiche Farben: kein Vorschlag, die Glocke fragt."""
+    if total <= 0 or len(cands) < 2:
+        return None
+    base = cands[0]
+    same = [r for r in cands if r.get("g") is not None and _dist(base.get("color"), r.get("color")) <= SAME_DIST]
+    if len(same) < 2:
+        return None
+    parts, need = [], total
+    for r in sorted(same, key=lambda x: x["g"]):
+        take = min(float(r["g"]), need)
+        if take > 0.4:
+            parts.append((r, round(take, 1)))
+        need -= take
+        if need <= 0.5:
+            break
+    if need > 0.5 or len(parts) < 2:
+        return None
+    return parts
+
+
+def _book_on(store: Store) -> bool:
+    """Beim Abbuchen muss die Rolle auch bei gleichem Preis feststehen."""
+    from . import fmbook
+
+    return fmbook.mode(store) != "off"
+
+
 def ask_since(store: Store) -> float | None:
     try:
         return float(store.settings().get("fm_buy_ask_since") or "")
@@ -276,18 +336,26 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
     """Je Material: {"roll": Rolle|None, "ask": [Rollen], "missing": bool} – die Glocke fragt, wenn ask gefüllt ist
     oder missing (nichts im Drucker gefunden, Auswahl nur über „Andere Rolle…“)."""
     rolls = rolls if rolls is not None else all_rolls(store)
-    mem, pk = _mem(store), picks(job)
+    mem, pk, sp_all = _mem(store), picks(job), splits(job)
     out = []
+    book_on = _book_on(store)
     for i, m in enumerate(materials):
-        res: dict[str, Any] = {"roll": None, "ask": [], "missing": False}
+        res: dict[str, Any] = {"roll": None, "ask": [], "missing": False, "parts": []}
         out.append(res)
         if m.get("grams", 0) <= 0:
+            continue
+        sp = sp_all.get(i)
+        if sp:  # aus mehreren Rollen (von dir bestätigt)
+            tot = sum(x["g"] for x in sp) or 1.0
+            res["parts"] = [{"id": x["roll"], "roll": rolls.get(x["roll"]), "frac": x["g"] / tot, "g": x["g"]} for x in sp]
+            res["roll"] = res["parts"][0]["roll"]
             continue
         chosen = pk.get(i)
         if chosen == "none":
             continue
         if chosen:  # von dir gewählt (auch eine Rolle ohne Preis: dann bleibt der Einkauf leer)
             res["roll"] = rolls.get(chosen)
+            res["parts"] = [{"id": chosen, "roll": res["roll"], "frac": 1.0}]
             continue
         cands, in_printer = candidates(store, job.get("printer") or "", m, rolls)
         if not cands:
@@ -297,10 +365,12 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
         hit = next((r for r in cands if r["id"] == remembered), None)
         if hit:
             res["roll"] = hit
+            res["parts"] = [{"id": hit["id"], "roll": hit, "frac": 1.0}]
             continue
         dist = _distinct(cands)
-        if len(dist) == 1:
-            res["roll"] = dist[0]
+        if len(cands) == 1 or (len(dist) == 1 and not book_on):
+            res["roll"] = dist[0] if len(dist) == 1 else cands[0]
+            res["parts"] = [{"id": res["roll"]["id"], "roll": res["roll"], "frac": 1.0}]
         else:
             res["ask"] = sorted(cands, key=lambda r: (r["eur_kg"], r["id"]))
     return out
@@ -318,22 +388,23 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
     for m, r in zip(materials, res):
         if r["ask"] or r["missing"]:
             asks = True
-        roll = r["roll"]
-        if not roll:
-            continue
-        g = m["grams"] * factor
         price = (prices.get(m["name"] or "") or {}).get("eur_per_kg")
         if price is None:
             price = (prices.get(m["type"] or "") or {}).get("eur_per_kg")
-        b = g / 1000 * roll["eur_kg"]
-        c = g / 1000 * price if price is not None else None
-        buy += b
-        n += 1
-        if c is not None:
-            cust += c
-        detail.append({"brand": roll["brand"] or "?", "type": roll["type"], "g": round(g, 2), "buy": round(b, 4),
-                       "roll": roll["id"], "label": " · ".join(x for x in (roll["brand"], roll["name"] or roll["color_name"]) if x),
-                       "cust": round(c, 4) if c is not None else None})
+        for part in r["parts"]:
+            roll = part["roll"]
+            if not roll:
+                continue
+            g = m["grams"] * factor * part["frac"]
+            b = g / 1000 * roll["eur_kg"]
+            c = g / 1000 * price if price is not None else None
+            buy += b
+            n += 1
+            if c is not None:
+                cust += c
+            detail.append({"brand": roll["brand"] or "?", "type": roll["type"], "g": round(g, 2), "buy": round(b, 4),
+                           "roll": roll["id"], "label": " · ".join(x for x in (roll["brand"], roll["name"] or roll["color_name"]) if x),
+                           "cust": round(c, 4) if c is not None else None})
     covered = [d for d in detail if d["cust"] is not None]
     return {"cost_buy": round(buy, 4) if n else None,
             "buy_gain": round(sum(d["cust"] - d["buy"] for d in covered), 4) if covered else None,
@@ -381,10 +452,46 @@ def set_pick(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
         return False
     pk = picks(job)
     pk[idx] = roll_id
-    store.update(job_id, buy_pick=json.dumps({str(k): v for k, v in pk.items()}))
+    sp = splits(job)
+    sp.pop(idx, None)
+    store.update(job_id, buy_pick=json.dumps({str(k): v for k, v in pk.items()}),
+                 buy_split=json.dumps({str(k): v for k, v in sp.items()}))
     job = store.get(job_id) or job
     store.update(job_id, **compute(job, store))
     store.refresh_projects()
+    return True
+
+
+def set_split(store: Store, job_id: int, idx: int, parts: list[tuple[str, float]]) -> bool:
+    """Material ``idx`` aus mehreren Rollen (Rolle, Gramm) – wie beim AMS-Backup – und den Druck neu rechnen."""
+    from .costing import compute
+
+    job = store.get(job_id)
+    parts = [(r, g) for r, g in parts if g and g > 0]
+    if not job or not parts or any(not known_roll(store, r) for r, _ in parts):
+        return False
+    merged: dict[str, float] = {}
+    for r, g in parts:
+        merged[r] = merged.get(r, 0.0) + g
+    sp = splits(job)
+    sp[idx] = [{"roll": r, "g": round(g, 1)} for r, g in merged.items()]
+    pk = picks(job)
+    pk.pop(idx, None)
+    store.update(job_id, buy_split=json.dumps({str(k): v for k, v in sp.items()}),
+                 buy_pick=json.dumps({str(k): v for k, v in pk.items()}))
+    job = store.get(job_id) or job
+    store.update(job_id, **compute(job, store))
+    store.refresh_projects()
+    return True
+
+
+def answer_split(store: Store, job_id: int, idx: int, parts: list[tuple[str, float]]) -> bool:
+    """Aufteilung bestätigen (Glocke oder Druckseite): Einkaufspreis gewichtet, Abbuchen je Rolle."""
+    from . import fmbook
+
+    if not set_split(store, job_id, idx, parts):
+        return False
+    fmbook.change_split(store, job_id, idx)
     return True
 
 
@@ -474,7 +581,7 @@ document.addEventListener('click',async function(ev){var b=ev.target.closest&&ev
 PICKER_CSS = (".rpkopen{margin-right:6px}dialog.rpk{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);"
               "padding:16px 18px;width:min(720px,94vw);max-height:86vh;box-shadow:0 20px 60px rgba(0,0,0,.5)}"
               "dialog.rpk::backdrop{background:rgba(0,0,0,.55)}.rpkh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}"
-              ".rpk .fctl{display:flex;gap:8px}.rpk input[type=search]{flex:1 1 auto;min-width:0}"
+              "dialog.rpk form{display:block!important}.rpk .fctl{display:flex;gap:8px}.rpk input[type=search]{flex:1 1 auto;min-width:0}"
               ".rpk .rpkr{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:58vh;overflow-y:auto}"
               ".rpk .rpkr .btn{text-align:left;width:100%;justify-content:flex-start}")
 
@@ -502,7 +609,8 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
     if not store._conn.execute("SELECT 1 FROM fm_buy LIMIT 1").fetchone():
         return ""
     mats = parse_materials(job.get("materials"))
-    res = resolve(store, job, mats)
+    rolls_all = all_rolls(store)
+    res = resolve(store, job, mats, rolls_all)
     try:
         det = json.loads(job.get("buy_detail") or "[]")
     except ValueError:
@@ -515,7 +623,15 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
         if (m.get("grams") or 0) <= 0:
             continue
         roll = r["roll"]
-        if roll:
+        if len(r["parts"]) > 1:
+            segs = []
+            for x in r["parts"]:
+                ro = x["roll"]
+                segs.append(f'{e(fmt_num(m["grams"] * job_factor(job) * x["frac"], 0, "g"))} '
+                            f'{e(roll_label(ro)) if ro else e(str(x["id"])[:8])}'
+                            + (f' <b>{e(fmt_num(ro["eur_kg"], 2, "€"))}/kg</b>' if ro else ""))
+            cur = "⛓ " + " + ".join(segs)
+        elif roll:
             d = by_roll.get(roll["id"]) or {}
             cur = (f'{_swatch(roll["color"])}{e(roll_label(roll))} <b>{e(fmt_num(roll["eur_kg"], 2, "€"))}/kg</b>'
                    + (f' <span class="muted">· {e(t("Einkauf {v}", v=fmt_num(d["buy"], 2, "€")))}</span>' if d.get("buy") is not None else ""))
@@ -524,9 +640,11 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
         none = (f'<form method="post" action="{act}" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
                 f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
                 f'<button class="btn sm">{e(t("Ohne Rolle"))}</button></form>')
+        cands, _ = candidates(store, job.get("printer") or "", m, rolls_all)
+        split_ui = split_html(job, i, m, cands, m["grams"] * job_factor(job), back, splits(job).get(i))
         rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b> '
                  f'<span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span> · {cur}</div>'
-                 f'<div class="mhopts">{picker_html(act, {"back": back, "i": str(i)})}{none}</div></div>')
+                 f'<div class="mhopts">{split_ui}{picker_html(act, {"back": back, "i": str(i)})}{none}</div></div>')
     if not rows:
         return ""
     return (f'<details class="bjb"><summary>🧵 {e(t("Rolle für Einkaufspreis und Abbuchen"))}</summary>{rows}</details>'
@@ -567,6 +685,46 @@ def _swatch(col: Any) -> str:
     return f'<i class="bsw" style="background:{e(c)}"></i>'
 
 
+def split_html(job: dict[str, Any], idx: int, m: dict[str, Any], cands: list[dict[str, Any]], total: float, back: str,
+               current: list[dict[str, Any]] | None = None) -> str:
+    """„Aufteilen“: ein Material kam aus mehreren Rollen (AMS-Backup). Vorschlag mit einem Tipp übernehmen oder im Fenster
+    die Gramm je Rolle eintragen."""
+    if len(cands) < 2 and not current:
+        return ""
+    act = f"api/jobs/{job['id']}/buysplit"
+    sug = suggest_split(total, cands)
+    pre: dict[str, float] = {x["roll"]: x["g"] for x in (current or [])}
+    if not pre and sug:
+        pre = {r["id"]: g for r, g in sug}
+    hid = f'<input type="hidden" name="back" value="{e(back)}"><input type="hidden" name="i" value="{idx}">'
+    out = ""
+    if sug:
+        txt = " + ".join(f'{e(fmt_num(g, 0, "g"))} {e(r["brand"])} {e(r["name"] or r["color_name"])} <span class="muted">({e(fmt_num(r["g"], 0, "g"))} {e(t("übrig"))})</span>'
+                         for r, g in sug)
+        hidden = "".join(f'<input type="hidden" name="g_{e(r["id"])}" value="{g}">' for r, g in sug)
+        out += (f'<form method="post" action="{act}">{hid}{hidden}<button class="btn primary" title="{e(t("Vorschlag wie beim AMS-Backup: die kleinste Rolle zuerst leer."))}">'
+                f'⛓ {txt}</button></form>')
+    rows = ""
+    seen = {r["id"] for r in cands}
+    allr = list(cands) + [{"id": rid, "brand": "", "name": rid[:8], "color_name": "", "color": "", "g": None, "loc": ""}
+                          for rid in pre if rid not in seen]
+    for r in allr[:8]:
+        v = pre.get(r["id"])
+        rows += (f'<label class="bspr">{_swatch(r.get("color"))}<span>{e(roll_label(r))}'
+                 f'{(" · " + e(fmt_num(r["g"], 0, "g")) + " " + e(t("übrig"))) if r.get("g") is not None else ""}</span>'
+                 f'<span class="ig"><input class="num" name="g_{e(r["id"])}" inputmode="decimal" value="{"" if v is None else f"{v:g}"}" '
+                 f'style="width:80px"><i>g</i></span></label>')
+    out += (f'<button type="button" class="btn sm rpkopen">{e(t("Aufteilen…"))}</button>'
+            f'<dialog class="rpk"><form method="post" action="{act}">{hid}'
+            f'<div class="rpkh"><b>⛓ {e(t("Aus mehreren Rollen"))}</b><button type="button" class="btn sm rpkclose">✕ {e(t("Schließen"))}</button></div>'
+            f'<p class="muted" style="margin:0 0 8px">{e(m.get("name") or m.get("type") or "")} · '
+            f'{e(t("Insgesamt {g}. Trag ein, wie viel von welcher Rolle kam (z. B. AMS-Backup: erst die kleine Rolle leer).", g=fmt_num(total, 0, "g")))}</p>'
+            f'{rows}<p><button class="btn primary">{e(t("Aufteilung speichern"))}</button></p></form></dialog>'
+            f'<style>{PICKER_CSS}.bspr{{display:flex;align-items:center;gap:10px;margin:6px 0}}.bspr>span:first-of-type{{flex:1}}</style>'
+            f'<script>{PICKER_JS}</script>')
+    return out
+
+
 def card(store: Store, job: dict[str, Any], back: str) -> str:
     qs = questions(store, job)
     if not qs:
@@ -580,6 +738,8 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
                      f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button>{roll_link(r["id"])}</form>')
+        total = m["grams"] * job_factor(job)
+        opts += split_html(job, i, m, cands, total, back)
         opts += picker_html(act, {"back": back, "i": str(i)})
         opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                  f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'

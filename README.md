@@ -264,7 +264,10 @@ Under **Settings**:
   advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls. If no matching spool is
   found (e.g. you forgot to load it in Filametrics), the bell asks too. "Other spool…" searches all spools (text, ID,
   pasted spool address or a 📷 scan of the spool's QR code). On a print's Material section the spool can be changed
-  later; if the usage was already booked, printlog rebooks it (old spool +g, new spool −g).
+  later; if the usage was already booked, printlog rebooks it (old spool +g, new spool −g). **AMS backup:** if a
+  material came from two spools of the same colour, the bell offers a split ("88 g from the small spool + the rest from
+  the next") with one tap, or "Split…" to enter grams per spool. The purchase price is weighted, booking is done per
+  spool. Similar but not identical colours or an unclear order are always asked, never guessed.
   **Deduct usage** (off by default): *Log only (dry run)* notes after each print which roll printlog would deduct how many
   grams from, without writing anything; *Filament → ⚖ Deduct* compares that with your own weigh-ins in Filametrics (between
   two weigh-ins of a roll). *Really deduct* (Filametrics Pro) books the usage via the API, each print at most once and
@@ -600,6 +603,10 @@ Unter **Einstellungen**:
   in Filametrics eingelegt), fragt die Glocke ebenfalls. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
   Rollen-Adresse oder 📷 Scan des QR-Codes der Rolle). Im Abschnitt Material eines Drucks lässt sich die Rolle
   nachträglich ändern; war der Verbrauch schon abgebucht, bucht printlog um (alte Rolle +g, neue Rolle −g).
+  **AMS-Backup:** Kam ein Material aus zwei Rollen derselben Farbe, schlägt die Glocke eine Aufteilung vor („88 g von der
+  kleinen Rolle + der Rest von der nächsten“) und übernimmt sie mit einem Tipp, oder „Aufteilen…“ für Gramm je Rolle.
+  Der Einkaufspreis wird gewichtet, abgebucht wird je Rolle. Ähnliche, aber nicht gleiche Farben oder eine unklare
+  Reihenfolge fragt sie immer, nie raten.
   **Verbrauch abbuchen** (standardmäßig aus): *Nur protokollieren (Probelauf)* notiert nach jedem Druck, wie viel Gramm
   printlog von welcher Rolle abbuchen würde, ohne etwas zu schreiben; *Filament → ⚖ Abbuchen* vergleicht das mit deinen
   eigenen Wiegungen in Filametrics (zwischen zwei Wiegungen einer Rolle). *Wirklich abbuchen* (Filametrics Pro) bucht
