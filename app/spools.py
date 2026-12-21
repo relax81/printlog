@@ -15,6 +15,7 @@ die Aufteilung ist also eine Schätzung (Kennzeichen ``est``).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import printers as pcfg
@@ -36,6 +37,57 @@ def tray_entity(cfg: dict[str, Any], ams_id: int, tray: int) -> tuple[str | None
     else:
         return None, ""
     return f"sensor.{units[n]}_tray_{tray + 1}", f"AMS {n + 1} Tray {tray + 1}"
+
+
+SLOT_RE = re.compile(r"AMS (\w+?) Tray (\d+)$")
+
+
+def unit_base(cfg: dict[str, Any], label: str) -> str | None:
+    """AMS-Einheit zum Kennzeichen im Attributnamen (``1``, ``3H`` …): Namensende ``ams_1`` / ``ams3h``, sonst
+    die Nummer als Position, bei nur einer Einheit diese."""
+    units = cfg.get("ams") or []
+    lab = label.lower()
+    for u in units:
+        if re.search(rf"ams_?{re.escape(lab)}$", u.lower()):
+            return u
+    if lab.isdigit() and 0 < int(lab) <= len(units):
+        return units[int(lab) - 1]
+    return units[0] if len(units) == 1 else None
+
+
+async def real_split(ha: Any, cfg: dict[str, Any], start_ts: float, end_ts: float) -> list[dict[str, Any]] | None:
+    """Gramm pro Fach, wie sie die Bambu-Integration selbst meldet (Attribute von ``…_print_weight``, Namen wie
+    ``AMS 1 Tray 2`` oder ``AMS 3H Tray 5``). Das sind die Werte des Slicers, also keine Schätzung."""
+    w = pcfg.sensor(cfg, "print_weight")
+    if not w:
+        return None
+    hist = await ha.get_history_attrs([w], start_ts - 600, end_ts + 60)
+    found: dict[str, Any] | None = None
+    for _, _, attrs in hist.get(w, []):
+        if any(SLOT_RE.match(k) for k in attrs):
+            found = attrs  # letzter Stand dieses Drucks
+    if not found:
+        return None
+    items = [(k, SLOT_RE.match(k), v) for k, v in found.items()]
+    items = [(k, m, v) for k, m, v in items if m]
+    ents = {}
+    for k, m, v in items:
+        base = unit_base(cfg, m.group(1))
+        if base is None:
+            return None
+        ents[k] = f"sensor.{base}_tray_{m.group(2)}"
+    th = await ha.get_history_attrs(list(ents.values()), start_ts - BEFORE_S, end_ts + SETTLE_S)
+    out = []
+    for k, m, v in items:
+        try:
+            g = float(v)
+        except (TypeError, ValueError):
+            return None
+        info = at(th.get(ents[k], []), start_ts) or at(th.get(ents[k], []), end_ts + SETTLE_S)
+        state, attrs = info if info else (None, {})
+        name = state if state not in (None, "unknown", "unavailable", "Empty") else attrs.get("name")
+        out.append({"slot": k, "name": name, "type": attrs.get("type"), "color": attrs.get("color"), "grams": round(g, 2)})
+    return out or None
 
 
 def mapping(attrs: dict[str, Any]) -> list[tuple[int, int]]:
@@ -92,12 +144,20 @@ def allocate(total: float, used: list[float | None]) -> list[float]:
 
 def needs_split(materials: list[dict[str, Any]]) -> bool:
     """Nur die Ersatzangabe der Automation (aktives Fach mit der ganzen Menge)."""
-    return len(materials) == 1 and materials[0].get("slot") == "aktiv" and not materials[0].get("manual")
+    if any(m.get("manual") for m in materials):
+        return False
+    return (len(materials) == 1 and materials[0].get("slot") == "aktiv") or (len(materials) > 1 and all(m.get("est") for m in materials))
 
 
 async def split(ha: Any, cfg: dict[str, Any], start_ts: float, end_ts: float,
                 total: float) -> list[dict[str, Any]] | None:
     """Materialliste mit geschätzten Gramm pro Fach, None = nicht möglich."""
+    try:
+        real = await real_split(ha, cfg, start_ts, end_ts)
+    except Exception:  # noqa: BLE001 – die Schätzung bleibt als Rückfall
+        real = None
+    if real:
+        return real
     task = pcfg.sensor(cfg, "task_name")
     if not task or not total or total <= 0:
         return None
