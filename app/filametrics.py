@@ -620,6 +620,35 @@ def last_error(store: Store) -> dict[str, Any] | None:
         return None
 
 
+def printer_map_rows(store: Store) -> str:
+    """Pro printlog-Drucker eine Auswahl: Lagerort aus Filametrics (oder automatisch nach dem Namen)."""
+    from . import buy
+    from . import printers as pcfg
+
+    locs = buy.known_locations(store)
+    cur = buy.location_map(store)
+    rows = ""
+    for c in pcfg.load(store):
+        k = c["key"]
+        auto = buy.auto_location(store, k)
+        sel = cur.get(k)
+        opts = (f'<option value="__auto__"{" selected" if sel is None else ""}>'
+                f'{e(t("Automatisch ({loc})", loc=auto) if auto else t("Automatisch (nichts gefunden)"))}</option>')
+        for x in locs:
+            lbl = x["name"] + (f" ({x['printer']})" if x["printer"] else "")
+            opts += f'<option value="{e(x["name"])}"{" selected" if sel == x["name"] else ""}>{e(lbl)}</option>'
+        opts += f'<option value="__none__"{" selected" if sel == "" else ""}>{e(t("Keiner (nichts zuordnen)"))}</option>'
+        n = 0
+        loc = buy.printer_location(store, k)
+        if loc:
+            n = sum(1 for r in rolls(store) if r.get("loc") == loc and (r.get("g") or 0) > 0)
+        info = (e(tn(n, "{n} Rolle eingelegt", "{n} Rollen eingelegt")) if loc else e(t("keine Rollen zugeordnet")))
+        rows += (f'<div class="frow"><label class="flbl" for="s_fmmap_{e(k)}">{e(c.get("name") or k)}</label>'
+                 f'<span class="fctl"><select id="s_fmmap_{e(k)}" name="fm_map_{e(k)}">{opts}</select>'
+                 f' <span class="muted">{info}</span></span></div>')
+    return rows or f'<p class="muted" style="margin:0">{e(t("Noch kein Drucker eingerichtet."))}</p>'
+
+
 def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n: str | None = None) -> str:
     from . import fmbook
 
@@ -681,6 +710,9 @@ def settings_pane(store: Store, data_dir: Path | None, msg: str | None = None, n
 <div class="frow"><span class="flbl">{e(t("Zuletzt geprüft"))}</span><span class="fctl">{e(fmt_ts(checked) if checked else "–")}
 <button type="submit" name="fm_sync" value="1" class="btn sm">↻ {e(t("Jetzt abgleichen"))}</button></span></div>
 </div>
+<h2>{e(t("Drucker zuordnen"))}</h2>
+<p class="muted" style="margin-top:0">{e(t("Welcher Filametrics-Lagerort gehört zu welchem printlog-Drucker? Daraus weiß printlog, welche Rollen beim Druck eingelegt waren (für den Einkaufspreis und das Abbuchen). Die Fächer im AMS spielen keine Rolle, es zählen Drucker, Material und Farbe."))}</p>
+<div class="fbox">{printer_map_rows(store)}</div>
 <h2>{e(t("Nachbestellen"))}</h2>
 <div class="fbox">
 <div class="frow"><label class="flbl" for="s_fmlead">{e(t("Vorwarnzeit"))}</label><span class="fctl"><span class="ig"><input class="num" id="s_fmlead" name="fm_lead_days" inputmode="numeric" value="{lead_days(store)}"><i>{e(t("Tage"))}</i></span></span>
@@ -706,6 +738,18 @@ async def save_form(store: Store, data_dir: Path, form: Any, session: Any) -> st
         from . import fmbook
 
         fmbook.set_mode(store, str(form["fm_write"]))
+    from . import buy
+
+    known = {x["name"] for x in buy.known_locations(store)}
+    for fk in list(form.keys()):
+        if str(fk).startswith("fm_map_"):
+            pk, v = str(fk)[7:], str(form.get(fk) or "")
+            if v == "__auto__":
+                buy.set_location(store, pk, None)
+            elif v == "__none__":
+                buy.set_location(store, pk, "")
+            elif v in known:
+                buy.set_location(store, pk, v)
     mg = str(form.get("fm_min_g") or "").strip()
     if mg.isdigit() and int(mg) <= 100000:
         store.set_setting("fm_min_g", mg)

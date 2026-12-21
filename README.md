@@ -257,8 +257,9 @@ Under **Settings**:
   only after a change. Alternatively regularly (15 min Pro, hourly Free) or manually. The key is kept in its own file in
   the data folder, never in the database or a backup. Alternatively set `FILAMETRICS_API_KEY` in the stack.
   **Purchase price:** each roll's price ÷ starting weight (€/kg) is kept next to your fixed customer price per material.
-  printlog works out which roll was in the printer (printer names may differ slightly, AMS slots are ignored, type +
-  colour decide) and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
+  printlog works out which roll was in the printer: *Settings → Filametrics → Assign printers* links each printlog
+  printer to a Filametrics location (automatic by name, names may differ slightly); only rolls in that location count,
+  never shelf rolls. AMS slots are ignored, material + colour decide and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
   "Which spool was in the printer?" and remembers the answer per printer and colour. *Statistics → Money → Purchasing
   advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls.
   **Deduct usage** (off by default): *Log only (dry run)* notes after each print which roll printlog would deduct how many
@@ -588,8 +589,9 @@ Unter **Einstellungen**:
   Schlüssel liegt in einer eigenen Datei im Datenordner, nie in der Datenbank oder einem Backup. Alternativ
   `FILAMETRICS_API_KEY` im Stack setzen.
   **Einkaufspreis:** Rollenpreis ÷ Startgewicht (€/kg) steht neben deinem festen Kundenpreis pro Material. printlog
-  ermittelt, welche Rolle im Drucker lag (Druckernamen dürfen leicht abweichen, AMS-Fächer zählen nicht, Typ + Farbe
-  entscheiden) und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
+  ermittelt, welche Rolle im Drucker lag: *Einstellungen → Filametrics → Drucker zuordnen* verknüpft jeden
+  printlog-Drucker mit einem Filametrics-Lagerort (automatisch nach dem Namen, er darf leicht abweichen); nur Rollen
+  dieses Lagerorts zählen, nie Regal-Rollen. AMS-Fächer zählen nicht, Material + Farbe entscheiden und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
   Glocke „Welche Rolle war im Drucker?“ und merkt sich die Antwort pro Drucker und Farbe. *Statistik → Geld →
   Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe.
   **Verbrauch abbuchen** (standardmäßig aus): *Nur protokollieren (Probelauf)* notiert nach jedem Druck, wie viel Gramm

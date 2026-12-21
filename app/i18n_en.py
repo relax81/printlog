@@ -2863,4 +2863,13 @@ EN: dict[str, str] = {
     'seit {when}': 'since {when}',
     'Würde nachfragen': 'Would ask',
     'In Filametrics öffnen': 'Open in Filametrics',
+    'Drucker zuordnen': 'Assign printers',
+    'Welcher Filametrics-Lagerort gehört zu welchem printlog-Drucker? Daraus weiß printlog, welche Rollen beim Druck eingelegt waren (für den Einkaufspreis und das Abbuchen). Die Fächer im AMS spielen keine Rolle, es zählen Drucker, Material und Farbe.': 'Which Filametrics location belongs to which printlog printer? printlog uses this to know which spools were loaded during a print (for the purchase price and booking usage). AMS slots do not matter; printer, material and colour decide.',
+    'Automatisch ({loc})': 'Automatic ({loc})',
+    'Automatisch (nichts gefunden)': 'Automatic (nothing found)',
+    'Keiner (nichts zuordnen)': 'None (do not assign)',
+    '{n} Rolle eingelegt': '{n} spool loaded',
+    '{n} Rollen eingelegt': '{n} spools loaded',
+    'keine Rollen zugeordnet': 'no spools assigned',
+    'Noch kein Drucker eingerichtet.': 'No printer set up yet.',
 }

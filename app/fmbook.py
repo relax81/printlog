@@ -106,20 +106,15 @@ def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[s
     """(Rollen, im Drucker?) – zuerst Rollen, die laut Filametrics im Drucker liegen; sonst alle passenden."""
     from . import buy
 
+    loaded = buy.loaded_rolls(store, printer, m, rolls)
+    if loaded:
+        return loaded, True
     fam = buy._family(m.get("type") or "")
     if not fam or not buy._rgb(m.get("color")):
         return [], False
-    pool = []
-    for r in rolls:
-        if buy._family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
-            continue
-        d = buy.color_dist(m.get("color"), r.get("color"))
-        if d is not None and d <= buy.COLOR_DIST:
-            pool.append(r)
-    names = buy.printer_names_of(store, printer)
-    loaded = [r for r in pool if (r.get("printer") or r.get("loc"))
-              and buy.printer_match(names, [r.get("printer") or "", r.get("loc") or ""])]
-    return (loaded, True) if loaded else (sorted(pool, key=lambda r: -(r.get("g") or 0)), False)
+    pool = [r for r in rolls if buy._family(r.get("type") or "") == fam and (r.get("g") is None or r["g"] > 1)
+            and (buy.color_dist(m.get("color"), r.get("color")) or 999) <= buy.COLOR_DIST]
+    return sorted(pool, key=lambda r: -(r.get("g") or 0)), False
 
 
 def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], rolls: list[dict[str, Any]]

@@ -141,23 +141,90 @@ def _distinct(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+MAP_KEY = "fm_printer_map"  # JSON {printlog-Kurzname: Filametrics-Lagerort | ""}; fehlt der Drucker, gilt der Namensabgleich
+LOOSE_DIST = 100  # Rolle im Drucker darf farblich weiter weg liegen (AMS meldet Farben grob)
+NEAR_GAP = 25  # weitere Rollen zählen mit, wenn sie kaum weiter weg liegen als die beste
+
+
+def location_map(store: Store) -> dict[str, str]:
+    try:
+        d = json.loads(store.settings().get(MAP_KEY) or "{}")
+    except ValueError:
+        return {}
+    return {str(k): str(v) for k, v in d.items()} if isinstance(d, dict) else {}
+
+
+def set_location(store: Store, key: str, loc: str | None) -> None:
+    """Lagerort in Filametrics für einen printlog-Drucker festlegen; None = automatisch, "" = keiner (nichts zuordnen)."""
+    d = location_map(store)
+    if loc is None:
+        d.pop(key, None)
+    else:
+        d[key] = loc
+    store.set_setting(MAP_KEY, json.dumps(d, ensure_ascii=False))
+
+
+def known_locations(store: Store) -> list[dict[str, str]]:
+    """Lagerorte aus dem Rollen-Cache (ohne zusätzlichen Abruf): {"name", "printer"}; Orte mit Drucker zuerst."""
+    from . import filametrics
+
+    seen: dict[str, str] = {}
+    for r in filametrics.rolls(store):
+        if r.get("loc"):
+            seen[r["loc"]] = seen.get(r["loc"]) or r.get("printer") or ""
+    return sorted(({"name": n, "printer": p} for n, p in seen.items()), key=lambda x: (not x["printer"], x["name"].casefold()))
+
+
+def auto_location(store: Store, key: str) -> str | None:
+    """Lagerort, der nach dem Namen zum Drucker passt (Drucker-Modell oder Ortsname), sonst None."""
+    names = printer_names_of(store, key)
+    hits = [x["name"] for x in known_locations(store) if x["printer"] and printer_match(names, [x["printer"], x["name"]])]
+    return hits[0] if len(hits) == 1 else None
+
+
+def printer_location(store: Store, key: str) -> str | None:
+    """Gewählter Lagerort des Druckers: Einstellung, sonst automatisch; "" = ausdrücklich keiner."""
+    m = location_map(store)
+    return m[key] if key in m else auto_location(store, key)
+
+
+def in_printer(store: Store, key: str, r: dict[str, Any]) -> bool:
+    """Liegt die Rolle laut Filametrics im Drucker? Mit gewähltem Lagerort exakt, sonst nach dem Namen."""
+    m = location_map(store)
+    if key in m:
+        return bool(m[key]) and r.get("loc") == m[key]
+    if not (r.get("printer") or r.get("loc")):
+        return False
+    return printer_match(printer_names_of(store, key), [r.get("printer") or "", r.get("loc") or ""])
+
+
+def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rollen, die laut Filametrics im Drucker liegen, gleiche Materialfamilie, nach Farbnähe: die beste und alle,
+    die kaum weiter weg liegen. Rollen im Regal kommen nie in Frage."""
+    fam = _family(m.get("type") or "")
+    if not fam or not _rgb(m.get("color")):
+        return []
+    scored = []
+    for r in rolls:
+        if r.get("gone") or _family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
+            continue
+        if not in_printer(store, printer, r):
+            continue
+        d = color_dist(m.get("color"), r.get("color"))
+        if d is not None and d <= LOOSE_DIST:
+            scored.append((d, r))
+    if not scored:
+        return []
+    best = min(d for d, _ in scored)
+    return [r for d, r in sorted(scored, key=lambda x: x[0]) if d <= best + NEAR_GAP]
+
+
 def candidates(store: Store, printer: str, m: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None
                ) -> tuple[list[dict[str, Any]], bool]:
     """(Rollen in Frage, im Drucker?) für ein Material des Drucks. Leer = unbekannt."""
     rolls = rolls if rolls is not None else all_rolls(store)
-    fam = _family(m.get("type") or "")
-    if not fam or not _rgb(m.get("color")):
-        return [], False
-    pool = []
-    for r in rolls.values():
-        if r["gone"] or _family(r["type"]) != fam or (r.get("g") is not None and r["g"] <= 1):
-            continue
-        d = color_dist(m.get("color"), r["color"])
-        if d is not None and d <= COLOR_DIST:
-            pool.append(r)
-    names = printer_names_of(store, printer)
-    loaded = [r for r in pool if (r["printer"] or r["loc"]) and printer_match(names, [r["printer"], r["loc"]])]
-    return (loaded, True) if loaded else (pool, False)
+    c = loaded_rolls(store, printer, m, list(rolls.values()))
+    return c, bool(c)
 
 
 def _mem(store: Store) -> dict[str, str]:
@@ -295,20 +362,27 @@ def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
     return True
 
 
+ALGO = "2"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+
+
 def refresh_open(store: Store, days: int = 14) -> int:
-    """Nach einem Abgleich: junge Drucke ohne Einkauf oder mit offener Frage neu rechnen (Rollen können neu sein)."""
+    """Nach einem Abgleich: junge Drucke ohne Einkauf oder mit offener Frage neu rechnen (Rollen können neu sein).
+    Hat sich die Zuordnung geändert (``ALGO``), einmal alle Drucke."""
     from .costing import compute
 
-    since = time.time() - days * 86400
+    redo = store.settings().get("fm_buy_algo") != ALGO
+    since = 0 if redo else time.time() - days * 86400
     n = 0
     for r in store._conn.execute(
             "SELECT * FROM jobs WHERE kind IS NULL AND state = 'done' AND materials IS NOT NULL "
-            "AND (cost_buy IS NULL OR buy_hint = '1') AND COALESCE(end_ts, start_ts) >= ?", (since,)).fetchall():
+            "AND (? OR cost_buy IS NULL OR buy_hint = '1') AND COALESCE(end_ts, start_ts, 0) >= ?", (1 if redo else 0, since)).fetchall():
         j = dict(r)
         new = compute(j, store)
         if any(new.get(k) != j.get(k) for k in ("cost_buy", "buy_hint")):
             store.update(j["id"], **{k: new[k] for k in ("cost_buy", "buy_gain", "buy_detail", "buy_hint")})
             n += 1
+    if redo:
+        store.set_setting("fm_buy_algo", ALGO)
     if n:
         store.refresh_projects()
     return n
