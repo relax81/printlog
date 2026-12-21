@@ -43,7 +43,7 @@ def test_auftragsdrucke_gebuendelt() -> None:
     html = pages.results(store, {})
     # eine Auftragszeile, darunter die drei Drucke eingeklappt
     assert html.count('class="jr proj ogrp') == 1
-    assert f'data-go="order?id={oid}"' in html and "Geister-Set" in html
+    assert f'class="otag" href="order?id={oid}"' in html and "Geister-Set" in html
     assert html.count(f'data-parent="o{oid}"') == 3
     assert "2 laufen" in html and "1 fertig" in html
     # der lose Druck bleibt eine eigene Zeile und steht oben (neuester)

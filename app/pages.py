@@ -374,6 +374,11 @@ JOBS_CSS = BDG_CSS + """
 .jr.kid[data-parent^="o"]{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--run) 45%,var(--line))}
 .otag{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;vertical-align:2px;color:var(--run);
  border:1px solid color-mix(in srgb,var(--run) 40%,transparent);background:color-mix(in srgb,var(--run) 10%,transparent)}
+.jr.ogrp .xp{color:var(--run);border-color:color-mix(in srgb,var(--run) 55%,var(--line));background:color-mix(in srgb,var(--run) 12%,transparent);
+ font-size:14px;padding:2px 12px}
+.jr.ogrp .xp:before{font-size:13px}
+.jr.ogrp:hover .xp{background:color-mix(in srgb,var(--run) 22%,transparent)}
+a.otag{text-decoration:none}a.otag:hover{background:color-mix(in srgb,var(--run) 20%,transparent)}
 .tags .otg2{color:var(--run);border-color:color-mix(in srgb,var(--run) 40%,transparent)}
 .mcard.proj.ogrp{box-shadow:inset 3px 0 0 var(--run)}
 .jr.kid>:nth-child(2){padding-left:22px;position:relative}
@@ -602,8 +607,10 @@ function bind(){
   if(oc&&cnt){cnt.textContent=oc.dataset.n;cnt.hidden=oc.dataset.n==='0'}
   document.querySelectorAll('.jr[data-href]').forEach(r=>r.onclick=ev=>{
     if(ev.target.closest('a,button,input,select,label'))return;location.href=r.dataset.href});
-  document.querySelectorAll('.jr[data-go]').forEach(r=>r.onclick=ev=>{
-    if(document.body.classList.contains('selmode')||ev.target.closest('a,button,input,select,label'))return;location.href=r.dataset.go});
+  // Auftragszeile: Klick auf die Zeile klappt die Drucke auf/zu, nur Titel und Pille „Auftrag“ führen zum Auftrag
+  document.querySelectorAll('.jr.ogrp').forEach(r=>r.onclick=ev=>{
+    if(document.body.classList.contains('selmode')||ev.target.closest('a,button,input,select,label'))return;
+    const b=r.querySelector('.xp');setOpen(b.dataset.pid,!r.classList.contains('open'),true)});
   markPicked();
   let op=[];try{op=JSON.parse(sessionStorage.getItem('pl_open')||'[]')}catch(_){}
   document.querySelectorAll('.xp').forEach(b=>{const pid=b.dataset.pid;if(op.includes(pid))setOpen(pid,true,false);
@@ -1810,9 +1817,9 @@ def _order_rows(g: dict[str, Any], kids: list[dict[str, Any]], names: dict[str, 
               f'title="{e(t("Drucke ein- oder ausblenden"))}">{tn(len(kids), "{n} Druck", "{n} Drucke")}</button>')
     run = any(k["state"] in ("running", "closing") for k in kids)
     cls = "jr proj ogrp" + (" run" if run else "")
-    row = (f'<div class="{cls}" data-go="{href}" data-kind="order" data-name="{e(g["title"])}" data-cust="{g.get("customer_id") or ""}">'
+    row = (f'<div class="{cls}" title="{e(t("Klicken zum Auf- und Zuklappen"))}" data-kind="order" data-name="{e(g["title"])}" data-cust="{g.get("customer_id") or ""}">'
            f'{mosaic(kids)}'
-           f'<div><span class="otag">📋 {t("Auftrag")}</span><a class="jn" href="{href}">{e(g["title"])}</a>{_pid(g)}{toggle}'
+           f'<div><a class="otag" href="{href}" title="{e(t("Auftrag öffnen"))}">📋 {t("Auftrag")}</a><a class="jn" href="{href}">{e(g["title"])}</a>{_pid(g)}{toggle}'
            f'{project_chips(kids)}<div class="tags">{"".join(tags)}</div></div>'
            f'<div class="jc">{printers_html(kids, names)}<span>{when}{" · " + fmt_hours(hours) if hours else ""}</span></div>'
            f'<div class="jc r"><b>{fmt_num(g.get("filament_g"), 1, "g")}</b><span>{fmt_num(g.get("kwh"), 3, "kWh")}</span></div>'

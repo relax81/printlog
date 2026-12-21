@@ -2664,4 +2664,5 @@ EN: dict[str, str] = {
     '{n} fertig': '{n} done',
     'Vereinbart': 'Agreed',
     'Auftrag öffnen': 'Open order',
+    'Klicken zum Auf- und Zuklappen': 'Click to expand or collapse',
 }
