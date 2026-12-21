@@ -3779,7 +3779,8 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
         for n, ty in sorted(seen.items())
     )
 
-    banner = f'<div class="banner">{t("Gespeichert. {n} Drucke wurden neu berechnet.", n=e(saved))}</div>' if saved else ""
+    banner = (f'<div class="banner">{t("Gespeichert. {n} Drucke wurden neu berechnet.", n=e(saved))}</div>' if saved and saved.isdigit()
+              else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     cfg = store.settings()
     wdflt = "0" if cfg.get("work_margin_default") == "0" else "1"
     margin_rows = "".join(
@@ -3941,7 +3942,7 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <div class="stabs" role="tablist">{tabs}</div>
 {panes_html}
 <div class="sbar"><button class="primary" type="submit">{t("Speichern")}</button>
-<span class="muted">{t("Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div>
+<span class="muted">{t("Geänderte Preise gelten danach für alle Drucke (werden neu berechnet).")}</span></div>
 </form>
 <form id="csvf" action="export.csv" method="get"></form>
 <form id="impf" action="import" method="post" enctype="multipart/form-data"></form>

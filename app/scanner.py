@@ -153,7 +153,9 @@ def set_password(data_dir: Path, pw: str | None) -> None:
     tmp.replace(p)
 
 
-def save_form(store: Store, data_dir: Path, form: Any) -> None:
+def save_form(store: Store, data_dir: Path, form: Any) -> bool:
+    """Speichert den Tab Scanner. True = Verbindung betroffen (neu verbinden)."""
+    before = (config(store), get_password(data_dir))
     if form.get("sc_mode") in MODES:
         store.set_setting("sc_mode", str(form["sc_mode"]))
     host = str(form.get("sc_host") or "").strip()
@@ -168,6 +170,7 @@ def save_form(store: Store, data_dir: Path, form: Any) -> None:
             set_password(data_dir, None)
         elif str(form.get("sc_pw") or ""):
             set_password(data_dir, str(form["sc_pw"])[:200])
+    return before != (config(store), get_password(data_dir))
 
 
 # ---- Codes erkennen -----------------------------------------------------------------
@@ -230,6 +233,7 @@ class Scanner:
         self.state: dict[str, Any] = {"up": False, "error": "", "since": 0.0}
         self.client: mqtt.Client | None = None
         self._changed = asyncio.Event()
+        self.settled = asyncio.Event()  # Verbindung steht oder ist gescheitert (nicht mehr „Verbindet …“)
         self._lock = asyncio.Lock()
         self.fm_client: Any = None  # Tests setzen hier einen Ersatz ein
         _ensure(store)
@@ -416,7 +420,16 @@ class Scanner:
     # -- MQTT --
     def reload(self) -> None:
         """Einstellungen geändert: Verbindung neu aufbauen."""
+        self.settled.clear()
+        self.state = {"up": False, "error": "", "since": 0.0}
         self._changed.set()
+
+    async def wait_settled(self, timeout: float) -> None:
+        """Nach dem Speichern kurz warten, damit die Seite gleich „Verbunden“ oder den Fehler zeigen kann."""
+        try:
+            await asyncio.wait_for(self.settled.wait(), timeout)
+        except asyncio.TimeoutError:
+            pass
 
     async def on_message(self, topic: str, payload: bytes, props: dict[int, Any]) -> None:
         cfg = config(self.store)
@@ -460,6 +473,7 @@ class Scanner:
             cfg = config(self.store)
             if cfg["mode"] == "off" or not cfg["host"]:
                 self.state = {"up": False, "error": "", "since": 0.0}
+                self.settled.set()
                 await self._wait_change(3600)
                 continue
             self.client = mqtt.Client(cfg["host"], cfg["port"], f"printlog-{os.getpid()}", cfg["user"],
@@ -469,6 +483,7 @@ class Scanner:
             def up() -> None:
                 nonlocal wait
                 self.state = {"up": True, "error": "", "since": time.time()}
+                self.settled.set()
                 wait = 5.0
 
             run = asyncio.create_task(self.client.run(topics, self.on_message, up))
@@ -482,6 +497,7 @@ class Scanner:
             exc = run.exception() if not run.cancelled() else None
             self.state = {"up": False, "error": (exc.code if isinstance(exc, mqtt.MqttError) else "net") if exc else "closed",
                           "since": time.time(), "detail": str(exc or "")[:200]}
+            self.settled.set()
             if exc and not isinstance(exc, mqtt.MqttError):
                 log.warning("MQTT: %s", exc)
             await self._wait_change(wait)
@@ -546,11 +562,25 @@ def status_html(sc: Scanner | None, store: Store) -> str:
         return f'<span class="muted">{e(t("Kein Broker eingetragen"))}</span>'
     st = (sc.state if sc else {}) or {}
     if st.get("up"):
-        return "✓ " + e(t("Verbunden seit {when}", when=fmt_ts(st.get("since"))))
+        return '<span class="scok">✓ ' + e(t("Verbunden seit {when}", when=fmt_ts(st.get("since")))) + "</span>"
     if st.get("error"):
         code = str(st["error"])
-        return f'⚠ {e(t(ERRORS[code]) if code in ERRORS else code)} <span class="muted">({e(fmt_ts(st.get("since")))})</span>'
-    return f'<span class="muted">{e(t("Verbindet …"))}</span>'
+        return (f'<span class="bad" title="{e(st.get("detail") or "")}">⚠ {e(t(ERRORS[code]) if code in ERRORS else code)}</span>'
+                f' <span class="muted">({e(fmt_ts(st.get("since")))}, {e(t("versucht es weiter"))})</span>')
+    return f'<span class="muted" data-busy="1">⏳ {e(t("Verbindet …"))}</span>'
+
+
+def status_json(sc: Scanner | None, store: Store) -> dict[str, Any]:
+    """Für die Live-Anzeige im Tab Scanner (fragt alle 2 s, solange „Verbindet …“ oder ein Fehler da steht)."""
+    html = status_html(sc, store)
+    st = (sc.state if sc else {}) or {}
+    return {"state": html, "devices": devices_html(sc), "up": bool(st.get("up"))}
+
+
+STATUS_JS = """<script>(()=>{const s=document.getElementById('scstate'),d=document.getElementById('scdev');if(!s)return;
+let n=0;const tick=()=>{if(++n>90)return;fetch('api/scanner/status',{cache:'no-store'}).then(r=>r.json()).then(j=>{
+s.innerHTML=j.state;if(d)d.innerHTML=j.devices;setTimeout(tick,j.up?20000:2000)}).catch(()=>setTimeout(tick,5000))};
+setTimeout(tick,1500)})()</script>"""
 
 
 def devices_html(sc: Scanner | None) -> str:
@@ -581,10 +611,10 @@ def settings_pane(store: Store, data_dir: Path | None, sc: Scanner | None) -> st
 <p class="muted">{e(t("Ein Handscanner schickt über einen ESP32 mit scanbridge jeden Scan per MQTT an printlog. Erst den Gegenstand scannen (Filametrics-Rolle oder -Spule, Zubehör A-…, Druck PL-…), dann innerhalb von 60 Sekunden das Ziel (Filametrics-Lagerort oder -Drucker bzw. printlog-Lagerort L-…). Die LED am ESP zeigt grün (erledigt), violett (wartet auf das Ziel) oder rot (abgelehnt)."))}</p>
 <input type="hidden" name="sc_form" value="1">
 <div class="fbox">
-<div class="frow"><span class="flbl">{e(t("Verbindung"))}</span><span>{status_html(sc, store)}</span></div>
+<div class="frow"><span class="flbl">{e(t("Verbindung"))}</span><span id="scstate">{status_html(sc, store)}</span></div>
 <div class="frow"><label class="flbl" for="s_scmode">{e(t("Modus"))}</label><select id="s_scmode" name="sc_mode">{mode_opts}</select>
 <small class="fhint muted">{e(t("Probelauf: printlog erkennt alles, meldet zurück und schreibt ins Protokoll, verschiebt aber nichts. Scharf: verschiebt wirklich (Filament in Filametrics, Zubehör und Drucke in printlog). Aus: keine Verbindung zum Broker."))}</small></div>
-<div class="frow"><span class="flbl">{e(t("Scanner"))}</span><span>{devices_html(sc)}</span></div>
+<div class="frow"><span class="flbl">{e(t("Scanner"))}</span><span id="scdev">{devices_html(sc)}</span></div>
 <div class="frow"><span class="flbl">{e(t("Protokoll"))}</span><span class="fctl"><a class="btn sm" href="scanner">{e(t("Protokoll öffnen"))}</a></span></div>
 </div>
 <h2>MQTT</h2>
@@ -595,7 +625,8 @@ def settings_pane(store: Store, data_dir: Path | None, sc: Scanner | None) -> st
 <div class="frow"><label class="flbl" for="s_scpw">{e(t("Passwort"))}</label>{pw_ctl}</div>
 <div class="frow"><label class="flbl" for="s_scprefix">{e(t("Topic-Präfix"))}</label><input id="s_scprefix" name="sc_prefix" value="{e(cfg["prefix"])}" maxlength="60" spellcheck="false">
 <small class="fhint muted">{e(t("printlog liest <Präfix>/+/scan und <Präfix>/+/health und antwortet auf <Präfix>/<Gerät>/verdict. Es darf nur ein Programm auf Scans antworten."))}</small></div>
-</div>"""
+</div>
+<style>#scstate .scok{{color:#1a9e55;font-weight:600}}#scstate .bad{{color:#d33;font-weight:600}}</style>{STATUS_JS}"""
 
 
 LOG_CSS = """

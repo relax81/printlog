@@ -486,9 +486,20 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return _html(page_settings(store, q.get("saved"), q.get("logo"), live, q.get("pmsg"),
                                    archive.safety_files(data_dir), data_msg, fm))
 
+    # Einstellungen ohne Einfluss auf Kosten: Speichern rechnet dann nichts neu
+    no_cost = re.compile(r"(sc_|qr_|backup_|bon_logo|fm_(sync_ts|poll_ts|seen|usage|error|mode|lead_days|min_g|hold|write))"
+                         r"|(language|theme|detail_tab|show_raw|trash_days|hint_notify|order_auto|stock_price)$")
+
+    def _cost_state() -> tuple[Any, ...]:
+        c = store._conn
+        return (tuple(tuple(r) for r in c.execute("SELECT * FROM printer_rates ORDER BY 1")),
+                tuple(tuple(r) for r in c.execute("SELECT * FROM material_prices ORDER BY 1, 2")),
+                tuple(sorted((k, v) for k, v in store.settings().items() if not no_cost.match(k))))
+
     @routes.post("/settings")
     async def save_settings(request: web.Request) -> web.Response:
         form = await request.post()
+        cost_before = _cost_state()
         pmsg = _save_printers(store, form)
         for printer in printer_names(store):
             store.set_printer_rate(
@@ -577,14 +588,15 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if form.get("sc_form") and not demo:
             from . import scanner as _scn
 
-            _scn.save_form(store, data_dir, form)
-            if request.config_dict.get("scanner"):
-                request.config_dict["scanner"].reload()
-        n = recompute_all(store)
+            sc_obj = request.config_dict.get("scanner")
+            if _scn.save_form(store, data_dir, form) and sc_obj:
+                sc_obj.reload()
+                await sc_obj.wait_settled(4)  # meist schon verbunden oder abgelehnt, wenn die Seite neu lädt
+        n = recompute_all(store) if _cost_state() != cost_before else 0
         tab = str(form.get("tab") or "")
         anchor = f"#{tab}" if re.fullmatch(r"[a-z]{1,12}", tab) else ""
         pmsg_q = f"&pmsg={quote(pmsg)}" if pmsg else ""
-        raise web.HTTPSeeOther(f"settings?saved={n}{logo_msg}{pmsg_q}{fm_q}{anchor}")
+        raise web.HTTPSeeOther(f"settings?saved={n or 'ok'}{logo_msg}{pmsg_q}{fm_q}{anchor}")
 
     # ---- Scanner (MQTT): Protokoll, Testscan, Rückgängig --------------------------
 
@@ -608,6 +620,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
         sc = _scanner(request)
         return _html(_scn.log_page(store, sc, request.query.get("msg")))
+
+    @routes.get("/api/scanner/status")
+    async def scanner_status(request: web.Request) -> web.Response:
+        from . import scanner as _scn
+
+        return web.json_response(_scn.status_json(_scanner(request), store), headers={"Cache-Control": "no-store"})
 
     @routes.post("/scanner/test")
     async def scanner_test(request: web.Request) -> web.Response:
