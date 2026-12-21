@@ -103,3 +103,53 @@ def test_nachrechnen_nach_abgleich_und_statistik() -> None:
     html = buy.stats_card(s, NOW - 86400, NOW + 86400)
     assert "BrandA" in html and "0,70" in html.replace(".", ",") or "0.70" in html
     assert buy.stats_card(s, NOW + 86400, NOW + 2 * 86400) == ""
+
+
+def _leif(s: Store) -> None:
+    from app import filametrics as fm
+
+    rolls = [
+        {**_roll("bone", 9, printer="H2S", color="#E3E0D3", brand="BambuLab", g=670), "loc": "Bamboss", "name": "PLA Matte Bone White"},
+        {**_roll("jw", 10, printer="H2S", color="#FFFFFF", brand="JAYO", g=544), "loc": "Bamboss", "name": "PLA White"},
+        {**_roll("jb", 10, printer="H2S", color="#000000", brand="JAYO", g=1100), "loc": "Bamboss", "name": "PLA+ Black"},
+        {**_roll("shelf", 9, printer="", color="#E8E0D0", brand="BambuLab"), "loc": "Regal #1", "name": "PLA Basic Beige"},
+        {**_roll("h3c", 9, printer="H3C", color="#FFFFFF", brand="BambuLab"), "loc": "H3C", "name": "Matte Ivory White"},
+    ]
+    fm.save_rolls(s, rolls)
+    buy.remember_rolls(s, rolls)
+
+
+def test_nur_rollen_aus_dem_drucker_nie_regal() -> None:
+    s = _store()
+    s.set_setting("printers", json.dumps([{"key": "h2s", "name": "H2S Bamboss"}, {"key": "h3c", "name": "H3C"}]))
+    _leif(s)
+    m = {"type": "PLA", "color": "#E3E0D3FF", "grams": 100}
+    c = buy.loaded_rolls(s, "h2s", m, list(buy.all_rolls(s).values()))
+    assert [r["id"] for r in c] == ["bone"]  # Regal- und H3C-Rollen kommen nicht vor
+    assert buy.auto_location(s, "h2s") == "Bamboss" and buy.auto_location(s, "h3c") == "H3C"
+    m2 = {"type": "PLA", "color": "#F5F1E6FF", "grams": 100}  # zwischen Bone White und Weiß → beide im Drucker, nie das Regal
+    assert {r["id"] for r in buy.loaded_rolls(s, "h2s", m2, list(buy.all_rolls(s).values()))} == {"bone", "jw"}
+
+
+def test_zuordnung_per_einstellung_geht_vor_dem_namen() -> None:
+    s = _store()
+    s.set_setting("printers", json.dumps([{"key": "x", "name": "Werkstatt"}]))
+    _leif(s)
+    m = {"type": "PLA", "color": "#E3E0D3FF", "grams": 100}
+    allr = list(buy.all_rolls(s).values())
+    assert buy.loaded_rolls(s, "x", m, allr) == []  # Name passt zu nichts: keine Rolle, kein Raten
+    buy.set_location(s, "x", "Bamboss")
+    assert [r["id"] for r in buy.loaded_rolls(s, "x", m, allr)] == ["bone"]
+    buy.set_location(s, "x", "")
+    assert buy.loaded_rolls(s, "x", m, allr) == []
+    buy.set_location(s, "x", None)
+    assert "x" not in buy.location_map(s)
+
+
+def test_einstellungen_zeigen_zuordnung() -> None:
+    from app import filametrics as fm
+
+    s = _store()
+    _leif(s)
+    html = fm.printer_map_rows(s)
+    assert "Automatisch (Bamboss)" in html and 'name="fm_map_h2s"' in html
