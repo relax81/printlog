@@ -1,6 +1,6 @@
 {
- "number": 186,
- "commit": "8fefc18",
- "date": 1797817170,
- "subject": "Filametrics: sync on demand instead of a fixed interval (#186)"
+ "number": 187,
+ "commit": "b207b45",
+ "date": 1797818060,
+ "subject": "Filament as its own menu item with Stock and Needed tabs (#187)"
 }
