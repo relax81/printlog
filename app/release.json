@@ -1,6 +1,6 @@
 {
- "number": 185,
- "commit": "d1b9cec",
- "date": 1797816577,
- "subject": "Filametrics: read rolls, show stock and reorder warnings (#185)"
+ "number": 186,
+ "commit": "8fefc18",
+ "date": 1797817170,
+ "subject": "Filametrics: sync on demand instead of a fixed interval (#186)"
 }
