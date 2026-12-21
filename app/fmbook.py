@@ -341,7 +341,8 @@ def external_drops(hist: Any, after: float, own: list[float]) -> float:
 
 
 def change_body(new_weight: float) -> dict[str, Any]:
-    """Body für ``PATCH /api/filaments/{id}/change-weight`` (Schema FilamentWeightChange)."""
+    """Body für ``PATCH /api/filaments/{id}/change-weight`` (Schema FilamentWeightChange: neues Nettogewicht;
+    Filametrics trägt die Änderung selbst in den Gewichtsverlauf ein)."""
     return {"weight": round(new_weight, 1)}
 
 
@@ -367,7 +368,7 @@ async def send(store: Store, client: Any, now: float | None = None) -> dict[str,
             upd(state="ask", reason="noroll")
             continue
         try:
-            f = await client.get(f"/api/filaments/{rid}/", {"return_weight_history": "true"})
+            f = await client.get(f"/api/filaments/{rid}")
         except ApiError as exc:
             if exc.status == 404:
                 upd(state="ask", reason="gone")
