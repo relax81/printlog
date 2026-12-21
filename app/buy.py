@@ -188,14 +188,20 @@ def printer_location(store: Store, key: str) -> str | None:
     return m[key] if key in m else auto_location(store, key)
 
 
-def in_printer(store: Store, key: str, r: dict[str, Any]) -> bool:
-    """Liegt die Rolle laut Filametrics im Drucker? Mit gewähltem Lagerort exakt, sonst nach dem Namen."""
-    m = location_map(store)
+def in_printer(store: Store, key: str, r: dict[str, Any], ctx: dict[str, Any] | None = None) -> bool:
+    """Liegt die Rolle laut Filametrics im Drucker? Mit gewähltem Lagerort exakt, sonst nach dem Namen.
+    ``ctx`` hält Ortszuordnung und Druckernamen, damit sie nicht pro Rolle neu aus der DB gelesen werden."""
+    ctx = ctx if ctx is not None else {}
+    if "map" not in ctx:
+        ctx["map"] = location_map(store)
+    m = ctx["map"]
     if key in m:
         return bool(m[key]) and r.get("loc") == m[key]
     if not (r.get("printer") or r.get("loc")):
         return False
-    return printer_match(printer_names_of(store, key), [r.get("printer") or "", r.get("loc") or ""])
+    if key not in ctx:
+        ctx[key] = printer_names_of(store, key)
+    return printer_match(ctx[key], [r.get("printer") or "", r.get("loc") or ""])
 
 
 def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -205,10 +211,11 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
     if not fam or not _rgb(m.get("color")):
         return []
     scored = []
+    ctx: dict[str, Any] = {}
     for r in rolls:
         if r.get("gone") or _family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
             continue
-        if not in_printer(store, printer, r):
+        if not in_printer(store, printer, r, ctx):
             continue
         d = color_dist(m.get("color"), r.get("color"))
         if d is not None and d <= LOOSE_DIST:
@@ -320,16 +327,20 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
 OPEN_SQL = "jobs.kind IS NULL AND jobs.state = 'done' AND jobs.buy_hint = '1'"
 
 
-def questions(store: Store, job: dict[str, Any]) -> list[tuple[int, dict[str, Any], list[dict[str, Any]]]]:
+def questions(store: Store, job: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None
+              ) -> list[tuple[int, dict[str, Any], list[dict[str, Any]]]]:
     from .costing import parse_materials
 
     mats = parse_materials(job.get("materials"))
-    return [(i, mats[i], r["ask"]) for i, r in enumerate(resolve(store, job, mats)) if r["ask"]]
+    return [(i, mats[i], r["ask"]) for i, r in enumerate(resolve(store, job, mats, rolls)) if r["ask"]]
 
 
 def open_jobs(store: Store) -> list[dict[str, Any]]:
-    return [j for j in (dict(r) for r in store._conn.execute(
-        f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")) if questions(store, j)]
+    jobs = [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")]
+    if not jobs:
+        return []
+    rolls = all_rolls(store)  # einmal lesen, nicht pro Druck
+    return [j for j in jobs if questions(store, j, rolls)]
 
 
 def count(store: Store) -> int:
