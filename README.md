@@ -233,7 +233,7 @@ Import it under *Settings → Automations & scenes → Blueprints → Import blu
 | **AMS units** | For each AMS its *tray 1* sensor (`sensor.…_tray_1`), in order AMS 1, AMS 2 … Empty without AMS. |
 | **External spool** | `sensor.…_external_spool` *(optional)* |
 
-Grams per slot come straight from the integration (`…_print_weight` attributes such as `AMS 1 Tray 2` or `AMS 3H Tray 5`, the slicer's values). Only where it reports just the total, printlog estimates the split from the spools' remaining amounts (±10 g steps). Prints that were estimated are recalculated from the real values once, if Home Assistant's history still has them. After updating, re-import the blueprint so the automation understands names like `AMS 3H Tray 5`.
+Grams per slot come straight from the integration (`…_print_weight` attributes such as `AMS 1 Tray 2` or `AMS 3H Tray 5`, the slicer's values). Only where it reports just the total, printlog estimates the split from the spools' remaining amounts (±10 g steps). Prints that were estimated are recalculated from the real values once, if Home Assistant's history still has them; a split across several rolls and the booking log follow the new grams as long as nothing is booked yet. After updating, re-import the blueprint so the automation understands names like `AMS 3H Tray 5`.
 | **Energy meter** / **Power** | The plug's kWh and W sensors *(optional; power detects the end of the cool-down)* |
 | **Electricity price** | Your price entity *(optional)* |
 | *Fine-tuning* | Standby threshold (30 W), maximum cool-down (5 min), meter delay (70 s). Defaults fit Shelly plugs. |
@@ -570,7 +570,7 @@ importieren, oder die Datei nach `/config/blueprints/automation/printlog/` kopie
 | **AMS-Einheiten** | Pro AMS der Sensor von Fach 1 (`sensor.…_tray_1`), in der Reihenfolge AMS 1, AMS 2 … Ohne AMS leer lassen. |
 | **Externe Spule** | `sensor.…_external_spool` *(optional)* |
 
-Die Gramm pro Fach kommen direkt aus der Integration (Attribute von `…_print_weight`, z. B. `AMS 1 Tray 2` oder `AMS 3H Tray 5`, die Werte des Slicers). Nur wo sie bloß die Gesamtmenge meldet, schätzt printlog die Aufteilung aus den Restmengen der Spulen (±10-g-Schritte). Bisher geschätzte Drucke werden einmal mit den echten Werten neu berechnet, sofern der Verlauf in Home Assistant sie noch hat. Nach dem Update den Blueprint neu importieren, damit die Automation Namen wie `AMS 3H Tray 5` versteht.
+Die Gramm pro Fach kommen direkt aus der Integration (Attribute von `…_print_weight`, z. B. `AMS 1 Tray 2` oder `AMS 3H Tray 5`, die Werte des Slicers). Nur wo sie bloß die Gesamtmenge meldet, schätzt printlog die Aufteilung aus den Restmengen der Spulen (±10-g-Schritte). Bisher geschätzte Drucke werden einmal mit den echten Werten neu berechnet, sofern der Verlauf in Home Assistant sie noch hat. Ändern sich die Gramm eines Drucks, zieht auch die Aufteilung auf mehrere Rollen und das Abbuch-Protokoll mit (soweit noch nichts abgebucht ist). Nach dem Update den Blueprint neu importieren, damit die Automation Namen wie `AMS 3H Tray 5` versteht.
 | **Energiezähler** / **Leistung** | kWh- und W-Sensor der Steckdose *(optional; die Leistung erkennt das Ende der Abkühlphase)* |
 | **Strompreis** | Deine Preis-Entität *(optional)* |
 | *Feinheiten* | Standby-Leistung (30 W), Abkühlphase höchstens (5 min), Nachlauf für den Zähler (70 s). Die Standardwerte passen zu Shelly. |

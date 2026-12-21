@@ -997,6 +997,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         upd = {"materials": json.dumps(new, ensure_ascii=False), "material_notes": None}
         store.update(job["id"], **upd)
         store.update(job["id"], **compute(store.get(job["id"]) or job, store))
+        _buy.materials_changed(store, job["id"])
         store.refresh_projects()
         raise web.HTTPSeeOther(f"../../../job?id={job['id']}&saved=1#ed")
 

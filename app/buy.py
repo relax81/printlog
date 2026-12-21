@@ -462,6 +462,43 @@ def set_pick(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
     return True
 
 
+def materials_changed(store: Store, job_id: int) -> None:
+    """Die Gramm der Materialien haben sich geändert (neu berechnet): Aufteilungen auf Rollen mitziehen (die ersten
+    Rollen behalten ihre Gramm, die letzte bekommt den Rest), Preis neu rechnen, Abbuch-Protokoll neu aufbauen."""
+    from . import fmbook
+    from .costing import compute, parse_materials
+
+    job = store.get(job_id)
+    if not job:
+        return
+    mats = parse_materials(job.get("materials"))
+    sp = splits(job)
+    changed = False
+    for i, parts in list(sp.items()):
+        if i >= len(mats):
+            sp.pop(i)
+            changed = True
+            continue
+        need = float(mats[i].get("grams") or 0)
+        new, rest = [], need
+        for k, x in enumerate(parts):
+            g = rest if k == len(parts) - 1 else min(x["g"], rest)
+            if g > 0:
+                new.append({"roll": x["roll"], "g": round(g, 1)})
+                rest -= g
+        if new != parts:
+            sp[i] = new
+            changed = True
+    if changed:
+        store.update(job_id, buy_split=json.dumps({str(k): v for k, v in sp.items()}))
+        job = store.get(job_id) or job
+    store.update(job_id, **compute(job, store))
+    try:
+        fmbook.rebuild(store, job_id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def set_split(store: Store, job_id: int, idx: int, parts: list[tuple[str, float]]) -> bool:
     """Material ``idx`` aus mehreren Rollen (Rolle, Gramm) – wie beim AMS-Backup – und den Druck neu rechnen."""
     from .costing import compute
