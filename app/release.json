@@ -1,6 +1,6 @@
 {
- "number": 189,
- "commit": "db0798b",
- "date": 1797821156,
- "subject": "Filament reorder: list ideas separately, warnings only from firm orders (#189)"
+ "number": 190,
+ "commit": "c5d5d6f",
+ "date": 1797821859,
+ "subject": "Filament reorder: snooze warnings (later / only on demand) that return on new orders or further consumption (#190)"
 }
