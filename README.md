@@ -80,7 +80,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   [Filametrics](https://myfilametrics.com) connected (optional, read-only) everything you have per material and colour with
   usage and range, plus a **Reorder** box for colours that are short for the planned orders, lack enough rolls for
   printing on several printers at once, or run out within your lead time; each card unfolds to show which orders and plates
-  cause the need. Ideas are listed separately ("+ n g from ideas") and never trigger a warning. Colours are matched by hex value, or by colour name (English or German) when a roll has none. An open order warns when the stock does not
+  cause the need. Ideas are listed separately ("+ n g from ideas") and never trigger a warning.
+  Rarely used colours can be snoozed (💤 later, 30/90 days) or set to "only on demand"; a snoozed warning always comes back when a firm
+  order needs more or the stock drops further, and everything can be undone in the "Snoozed" list. Colours are matched by hex value, or by colour name (English or German) when a roll has none. An open order warns when the stock does not
   cover its plates.
 
 **Costs, customers and money**
@@ -386,7 +388,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   lesend) alles, was du hast, pro Material und Farbe mit Verbrauch und Reichweite, dazu ein Kasten **Nachbestellen** für
   Farben, die für die geplanten Aufträge fehlen, für gleichzeitiges Drucken auf mehreren Druckern zu wenige Rollen haben
   oder innerhalb deiner Vorwarnzeit leer sind; jede Karte zeigt aufgeklappt, welche Aufträge und Platten den Bedarf
-  auslösen. Ideen stehen getrennt dabei („+ n g aus Ideen“) und lösen nie eine Warnung aus. Farben werden über den Hex-Wert zugeordnet, ohne Hex über den Farbnamen (Englisch oder Deutsch). Ein offener Auftrag warnt, wenn der Bestand für seine Platten nicht reicht.
+  auslösen. Ideen stehen getrennt dabei („+ n g aus Ideen“) und lösen nie eine Warnung aus.
+  Selten gebrauchte Farben lassen sich zurückstellen (💤 später, 30/90 Tage) oder auf „nur bei Bedarf“ setzen; eine zurückgestellte
+  Warnung kommt immer wieder, wenn ein fester Auftrag mehr braucht oder der Bestand weiter sinkt. Alles lässt sich in der Liste „Zurückgestellt“ zurücknehmen. Farben werden über den Hex-Wert zugeordnet, ohne Hex über den Farbnamen (Englisch oder Deutsch). Ein offener Auftrag warnt, wenn der Bestand für seine Platten nicht reicht.
 
 **Kosten, Kunden und Geld**
 

@@ -2746,5 +2746,18 @@ EN: dict[str, str] = {
     'Zählt alle offenen Aufträge, nicht nur die nächsten {n} Tage.': 'Counts all open orders, not just the next {n} days.',
     'aus Ideen (nicht fix)': 'from ideas (not firm)',
     'Ideen, noch nicht fix – zählen nicht für die Warnung:': 'Ideas, not firm yet – not counted for the warning:',
+    '90 Tage': '90 days',
+    'Nur bei Bedarf': 'Only on demand',
+    'Kommt wieder, sobald ein Auftrag es braucht oder der Bestand weiter sinkt': 'Comes back as soon as an order needs it or the stock drops further',
+    'Warnt nur noch, wenn ein fester Auftrag es braucht': 'Only warns when a firm order needs it',
+    'nur bei Bedarf (warnt nur durch feste Aufträge)': 'only on demand (warns only through firm orders)',
+    'später, bis {when}': 'later, until {when}',
+    'später, bis der Bestand weiter sinkt': 'later, until the stock drops further',
+    'oder ein Auftrag mehr braucht': 'or an order needs more',
+    'Zurücknehmen': 'Undo',
+    'Nur bei Bedarf nachbestellen': 'Reorder only on demand',
+    'Zurückgestellt und „nur bei Bedarf“': 'Snoozed and “only on demand”',
+    'Nichts zurückgestellt.': 'Nothing snoozed.',
+    'Eine Warnung kommt immer zurück, wenn ein fester Auftrag mehr braucht als vorhanden oder der Bestand seit dem Zurückstellen weiter sinkt.': 'A warning always comes back when a firm order needs more than is in stock or the stock drops further after snoozing.',
 }
 
