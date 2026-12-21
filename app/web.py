@@ -1187,10 +1187,14 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                 f["fav"] = 1 if str(form["fav"]) == "1" else None
             if "hidden" in form:
                 f["hidden"] = 1 if str(form["hidden"]) == "1" else None
+            if "collected" in form:
+                f["collected"] = 1 if str(form["collected"]) == "1" else None
             mdl.save_model(store, mid, **f)
         back = str(form.get("back") or "")
         if re.fullmatch(r"models(\?[\w=&%-]*)?", back):
             raise web.HTTPSeeOther(f"../../{back}#m{target}")
+        if back == "ideas":
+            raise web.HTTPSeeOther("../../ideas")
         if re.fullmatch(r"(customer|model)\?id=\d+", back):
             raise web.HTTPSeeOther(f"../../{back}")
         if re.fullmatch(r"job\?id=\d+", back):
@@ -1477,7 +1481,20 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         q = request.query
         cid = q.get("c")
         return _html(_ideas.page(store, q.get("tag") or None, int(cid) if cid and cid.isdigit() else None,
-                                 "cust" if q.get("sort") == "cust" else "new", bool(q.get("archiv")), q.get("m") != "0"))
+                                 "cust" if q.get("sort") == "cust" else "new", bool(q.get("archiv")), q.get("m") != "0",
+                                 q.get("s") or ""))
+
+    @routes.post("/collection/add")
+    async def collection_add(request: web.Request) -> web.Response:
+        """„📚 Aufnehmen“: Modelle der angehakten Positionen in die Sammlung."""
+        from . import collection as _coll
+
+        form = await request.post()
+        _coll.set_collected(store, [int(str(v)) for v in form.getall("mid", []) if str(v).isdigit()])
+        back = str(form.get("back") or "")
+        if re.fullmatch(r"(order\?id=\d+|orders\?archiv=1(&c=\d+)?|ideas)", back):
+            raise web.HTTPSeeOther(f"../{back}")
+        raise web.HTTPSeeOther("../ideas")
 
     @routes.get("/filament")
     async def filament_page(request: web.Request) -> web.Response:
@@ -1697,7 +1714,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if do in ("gone", "open"):
             _ideas.update(store, iid, state=do)
             raise web.HTTPSeeOther("../ideas")
-        back = "../ideas" + ("?archiv=1" if it["state"] != "open" else "")
+        back = "../ideas" + ("?archiv=1" if it["state"] == "gone" else "")
         raise web.HTTPSeeOther(back)
 
     @routes.get("/orders")

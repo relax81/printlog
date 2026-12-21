@@ -459,7 +459,7 @@ def _orders(store: Store, cust_ids: list[int], pid: int | None, now: float, L: A
                        "GROUP BY model_id ORDER BY n DESC LIMIT 5").fetchall()
     with store._lock, conn:  # noqa: SLF001
         for r in top:
-            conn.execute("UPDATE models SET fav = 1 WHERE id = ?", (r["model_id"],))
+            conn.execute("UPDATE models SET fav = 1, collected = 1 WHERE id = ?", (r["model_id"],))
     day = lambda d: datetime.fromtimestamp(now + d * 86400).date().isoformat()  # noqa: E731
     used: set[int] = set()
 

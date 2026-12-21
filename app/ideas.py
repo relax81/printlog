@@ -21,7 +21,7 @@ from . import calc as _calc
 from . import orders as _od
 from . import plates as _plates
 from .db import Store, norm
-from .i18n import t, tn
+from .i18n import N_, t, tn
 from .ui import e, fmt_hours, fmt_num, layout, page_head
 
 log = logging.getLogger("printlog.ideas")
@@ -578,18 +578,48 @@ def _mini(c: dict[str, Any] | None) -> str:
     return f'<div class="imeta">{e(" · ".join(bits))}</div>'
 
 
-def card(it: dict[str, Any], c: dict[str, Any] | None, show_price: bool, small: bool = False) -> str:
+def card(it: dict[str, Any], c: dict[str, Any] | None, show_price: bool, small: bool = False,
+         st: dict[str, Any] | None = None) -> str:
+    """Ideen-Karte. ``st`` (Sammlung): Stand mit ``status`` (idea/order/done), ``real`` (echte Zahlen des Modells),
+    ``mid`` (Modell) und ``order`` (offener Auftrag) – dann mit Plakette und, sobald gedruckt, echten Zahlen."""
+    from . import collection as _coll
+
     img = (f'<img src="images/{e(it["image"])}" alt="" loading="lazy">' if it.get("image") else '<div class="noimg">💡</div>')
     src = f'<span class="isrc">{e(it["source"])}</span>' if it.get("source") else ""
     chips = "".join(kchip(x) for x in it["customers"]) + "".join(f'<span class="it">{e(x)}</span>' for x in it["tags"])
     note = f'<div class="inote">„{e(it["note"][:160])}“</div>' if it.get("note") and not small else ""
-    ov = (f'<div class="iov"><button type="button" class="ito" title="{e(t("Auftrag aus dieser Idee anlegen"))}">→ {e(t("Auftrag"))}</button></div>'
-          if it["state"] == "open" and not small else "")
+    r = (st or {}).get("real")
+    ov = ""
+    if it["state"] == "open" and not small:
+        ov = f'<div class="iov"><button type="button" class="ito" title="{e(t("Auftrag aus dieser Idee anlegen"))}">→ {e(t("Auftrag"))}</button></div>'
+    elif st and st.get("mid") and r and not small:
+        ov = (f'<div class="iov"><button type="button" class="oagain" data-model="{st["mid"]}" title="{e(t("Neuer Auftrag mit diesem Modell"))}">'
+              f'↻ {e(t("Nochmal"))}</button></div>')
+    bdg = _coll.badge(st["status"], r) if st and not small else ""
     s = norm(" ".join([it["title"], it.get("note") or "", it.get("source") or "", *it["tags"], *(x["name"] for x in it["customers"])]))
-    return (f'<div class="ic" tabindex="0" data-j="{_data_attr(it, c)}" data-s="{e(s)}"><div class="im">{img}{src}{ov}</div>'
-            f'<div class="bd"><b class="t">{e(it["title"])}</b>{meta_line(c) if not small else _mini(c)}'
-            f'{"" if small else cost_box(c, show_price)}<div class="ichips">{chips if not small else ""}</div>{note}'
+    if small:
+        body = f'{_mini(c)}'
+    elif r:
+        body = _coll.real_meta(r) + _coll.real_box(r, c) + _coll.history(store_ref(st), st["mid"], r, st.get("custs") or [])
+    else:
+        body = meta_line(c) + cost_box(c, show_price)
+    links = ""
+    if st and not small:
+        bits = []
+        if st.get("order"):
+            o = st["order"]
+            bits.append(f'<a class="iord" href="order?id={o["id"]}" onclick="event.stopPropagation()">📋 {e(o.get("title") or t("Auftrag"))}</a>')
+        if st.get("mid"):
+            bits.append(f'<a class="it" href="model?id={st["mid"]}" onclick="event.stopPropagation()">🧩 {e(t("Details"))}</a>')
+        links = f'<div class="ist2">{"".join(bits)}</div>' if bits else ""
+    return (f'<div class="ic" tabindex="0" data-j="{_data_attr(it, c)}" data-s="{e(s)}"><div class="im">{img}{src}{bdg}{ov}</div>'
+            f'<div class="bd"><b class="t">{e(it["title"])}</b>{body}'
+            f'<div class="ichips">{chips if not small else ""}</div>{links}{note}'
             f'<template class="icb">{cost_detail(c, show_price)}</template></div></div>')
+
+
+def store_ref(st: dict[str, Any] | None) -> Any:
+    return (st or {}).get("store")
 
 
 def cost_detail(c: dict[str, Any] | None, show_price: bool = True) -> str:
@@ -617,7 +647,13 @@ def seg(store: Store, on: str, n_orders: int | None = None) -> str:
     if n_orders is None:
         n_orders = sum(1 for o in _od.all_orders(store) if o["state"] != "archived")
     return (f'<span class="iseg"><a href="orders" class="{"on" if on == "orders" else ""}">📋 {e(t("Aufträge"))}<i>{n_orders}</i></a>'
-            f'<a href="ideas" class="{"on" if on == "ideas" else ""}">💡 {e(t("Ideen"))}<i>{count_open(store)}</i></a></span>')
+            f'<a href="ideas" class="{"on" if on == "ideas" else ""}">📚 {e(t("Sammlung"))}<i>{_coll_count(store)}</i></a></span>')
+
+
+def _coll_count(store: Store) -> int:
+    from . import collection as _coll
+
+    return _coll.count(store)
 
 
 def _dialogs(store: Store) -> str:
@@ -745,7 +781,9 @@ JS = r"""
   const open=j.state==='open';f.querySelector('.ito2').hidden=!open;f.querySelector('.igone').hidden=!open;
   f.querySelector('.irest').hidden=open;f.querySelector('.idel').hidden=open;
   custBox(f,j.cust);dlg.showModal()}
- document.querySelectorAll('.ic[data-j]').forEach(c=>{c.addEventListener('click',ev=>{if(ev.target.closest('a'))return;
+ document.querySelectorAll('.ic[data-href]').forEach(c=>{const go=ev=>{if(ev.target.closest('a,button'))return;location.href=c.dataset.href};
+  c.addEventListener('click',go);c.addEventListener('keydown',ev=>{if(ev.key==='Enter')go(ev)})});
+ document.querySelectorAll('.ic[data-j]').forEach(c=>{c.addEventListener('click',ev=>{if(ev.target.closest('a,.oagain'))return;
    if(ev.target.closest('.ito')){const j=JSON.parse(c.dataset.j);const f=document.createElement('form');f.method='post';f.action='ideas/'+j.id;
     f.innerHTML='<input name="do" value="order">';document.body.appendChild(f);f.submit();return}open(c)});
   c.addEventListener('keydown',ev=>{if(ev.key==='Enter')open(c)})});
@@ -774,34 +812,76 @@ JS = r"""
 """
 
 
+STATUS = {"": N_("Alle"), "idea": N_("💡 Ideen"), "order": N_("🖨 Im Auftrag"), "done": N_("✅ Gedruckt"), "fav": N_("★ Favoriten")}
+
+
 def page(store: Store, tag: str | None = None, customer_id: int | None = None, sort: str = "new", archive: bool = False,
-         show_price: bool = True) -> str:
+         show_price: bool = True, status: str = "") -> str:
+    """Sammlung (Aufträge → 📚 Sammlung): Ideen in jedem Stand + aufgenommene Modelle; Archiv = verworfene Ideen."""
+    from . import collection as _coll
+    from . import orders as _od2
+
     prm = _calc.params(store)
-    states = ("order", "gone") if archive else ("open",)
+    status = status if status in STATUS else ""
+    states = ("gone",) if archive else ("open", "order")
     ideas = all_ideas(store, states)
-    open_ideas = ideas if not archive else all_ideas(store)
     tag_count: dict[str, int] = {}
-    for it in open_ideas:
+    for it in ideas:
         for x in it["tags"]:
             tag_count[x] = tag_count.get(x, 0) + 1
+    # Stand jeder Idee: offen = 💡, beauftragt = 🖨, gedruckt (Modell mit guten Drucken) = ✅ mit echten Zahlen
+    via = _coll.idea_models(store)
+    favs = {r["id"] for r in store._conn.execute("SELECT id FROM models WHERE fav = 1")}
+    entries: list[dict[str, Any]] = []
+    for it in ideas:
+        mid = via.get(it["id"])
+        r = _coll.real(store, mid) if mid else None
+        o = _od2.order(store, it["order_id"]) if it.get("order_id") and it["state"] == "order" else None
+        active = o if o and o.get("state") != "archived" else None
+        stat = "idea" if it["state"] == "open" else ("done" if r else "order" if active else "done")
+        custs = _coll.customers_of(store, mid) if mid else []
+        st = {"status": stat, "real": r, "mid": mid, "order": active if stat != "idea" else None, "custs": custs, "store": store}
+        entries.append({"html": None, "it": it, "st": st, "status": stat, "fav": bool(mid and mid in favs),
+                        "custs": {c["id"] for c in it["customers"]} | {c["id"] for c in custs},
+                        "ts": max(it["created_at"], (r or {}).get("last") or 0), "tags": {norm(x) for x in it["tags"]},
+                        "first_cust": it["customers"][0] if it["customers"] else (custs[0] if custs else None)})
+    if not archive:
+        for m in _coll.collected_models(store, set(via.values())):
+            html, d = _coll.model_card(store, m)
+            entries.append({"html": html, "it": None, "st": None, "tags": set(), **d, "custs": set(d["custs"])})
+    counts = {k: sum(1 for x in entries if (x["fav"] if k == "fav" else x["status"] == k)) for k in STATUS if k}
+    total = len(entries)
+    if status == "fav":
+        entries = [x for x in entries if x["fav"]]
+    elif status:
+        entries = [x for x in entries if x["status"] == status]
     if tag:
-        ideas = [it for it in ideas if norm(tag) in {norm(x) for x in it["tags"]}]
+        entries = [x for x in entries if norm(tag) in x["tags"]]
     if customer_id:
-        ideas = [it for it in ideas if any(c["id"] == customer_id for c in it["customers"])]
+        entries = [x for x in entries if customer_id in x["custs"]]
+    entries.sort(key=lambda x: -x["ts"])
 
     def link(**kw: Any) -> str:
-        p = {"tag": tag, "c": customer_id, "sort": sort if sort != "new" else None, "m": None if show_price else "0",
-             "archiv": "1" if archive else None}
+        p = {"s": status or None, "tag": tag, "c": customer_id, "sort": sort if sort != "new" else None,
+             "m": None if show_price else "0", "archiv": "1" if archive else None}
         p.update(kw)
         from urllib.parse import urlencode
 
         qs = urlencode({k: v for k, v in p.items() if v not in (None, "")})
         return "ideas" + (f"?{qs}" if qs else "")
 
-    chips = f'<a href="{e(link(tag=None))}" class="{"" if tag else "on"}">{e(t("Alle"))}<small>{len(open_ideas)}</small></a>'
-    for x, n in sorted(tag_count.items(), key=lambda kv: (-kv[1], norm(kv[0])))[:12]:
-        chips += f'<a href="{e(link(tag=x))}" class="{"on" if tag and norm(tag) == norm(x) else ""}">{e(x)}<small>{n}</small></a>'
-    used = {c["id"]: c["name"] for it in open_ideas for c in it["customers"]}
+    schips = "".join(f'<a href="{e(link(s=k or None))}" class="{"on" if status == k else ""}">{e(t(v))}'
+                     f'<small>{total if not k else counts[k]}</small></a>' for k, v in STATUS.items() if not k or counts[k])
+    chips = "".join(f'<a href="{e(link(tag=None if tag and norm(tag) == norm(x) else x))}" class="{"on" if tag and norm(tag) == norm(x) else ""}">'
+                    f'#{e(x)}<small>{n}</small></a>'
+                    for x, n in sorted(tag_count.items(), key=lambda kv: (-kv[1], norm(kv[0])))[:12])
+    used: dict[int, str] = {}
+    for it in ideas:
+        for c in it["customers"]:
+            used[c["id"]] = c["name"]
+    for x in entries:
+        if x["first_cust"]:
+            used.setdefault(x["first_cust"]["id"], x["first_cust"]["name"])
     copts = "".join(f'<option value="{e(link(c=cid))}"{" selected" if cid == customer_id else ""}>{e(n)}</option>'
                     for cid, n in sorted(used.items(), key=lambda kv: norm(kv[1])))
     csel = (f'<select class="isel" onchange="location.href=this.value" aria-label="{e(t("Für wen"))}">'
@@ -811,35 +891,45 @@ def page(store: Store, tag: str | None = None, customer_id: int | None = None, s
             f'<option value="{e(link(sort="cust"))}"{" selected" if sort == "cust" else ""}>{e(t("Nach Kunde"))}</option></select>')
     mtog = f'<a class="isel" href="{e(link(m=None if not show_price else "0"))}">{e(t("Preis ausblenden") if show_price else t("Preis zeigen"))}</a>'
     tools = (f'<div class="itools"><input type="search" class="isrch" placeholder="{e(t("Suchen in Titel, Notiz, Tags …"))}" '
-             f'aria-label="{e(t("Suchen"))}" autocomplete="off"><div class="ifilt">{chips}</div><span class="sp"></span>{csel}{ssel}{mtog}</div>')
-    cs = {it["id"]: costs(store, it, prm) for it in ideas}
+             f'aria-label="{e(t("Suchen"))}" autocomplete="off"><div class="ifilt">{schips}</div><span class="sp"></span>{csel}{ssel}{mtog}</div>'
+             + (f'<div class="itools itags"><div class="ifilt">{chips}</div></div>' if chips else ""))
+    cs = {x["it"]["id"]: costs(store, x["it"], prm) for x in entries if x["it"]}
+
+    def render(x: dict[str, Any]) -> str:
+        return x["html"] or card(x["it"], cs[x["it"]["id"]], show_price, st=x["st"])
+
     if sort == "cust" and not archive:
         groups: dict[int | None, list[dict[str, Any]]] = {}
-        for it in ideas:
-            groups.setdefault(it["customers"][0]["id"] if it["customers"] else None, []).append(it)
-        names = {it["customers"][0]["id"]: it["customers"][0] for it in ideas if it["customers"]}
+        names: dict[int, dict[str, Any]] = {}
+        for x in entries:
+            fc = x["first_cust"]
+            groups.setdefault(fc["id"] if fc else None, []).append(x)
+            if fc:
+                names[fc["id"]] = fc
         order = sorted((k for k in groups if k is not None), key=lambda k: norm(names[k]["name"])) + ([None] if None in groups else [])
         grid = "".join(f'<div class="igh">{kchip(names[k]) if k else "🙋 " + e(t("Ohne Kunde"))}'
-                       f'<span class="muted" style="font-weight:500">{e(tn(len(groups[k]), "{n} Idee", "{n} Ideen"))}</span></div>'
-                       f'<div class="ig">{"".join(card(it, cs[it["id"]], show_price) for it in groups[k])}</div>' for k in order)
+                       f'<span class="muted" style="font-weight:500">{e(tn(len(groups[k]), "{n} Karte", "{n} Karten"))}</span></div>'
+                       f'<div class="ig">{"".join(render(x) for x in groups[k])}</div>' for k in order)
     else:
-        grid = f'<div class="ig">{"".join(card(it, cs[it["id"]], show_price) for it in ideas)}</div>'
-    if not ideas:
-        grid = (f'<div class="iempty muted">{e(t("Noch keine Ideen.") if not (tag or customer_id or archive) else t("Nichts gefunden."))}'
-                f'<br>{e(t("Mit ＋ Idee einen MakerWorld- oder Printables-Link merken."))}</div>') if not archive else \
-               f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
-    n_arch = int(store._conn.execute("SELECT COUNT(*) FROM ideas WHERE state != 'open'").fetchone()[0])
-    foot = (f'<p class="iarch muted"><a href="ideas">← {e(t("Zu den Ideen"))}</a></p>' if archive else
-            f'<p class="iarch muted">{e(t("Archiv: als Auftrag angelegt oder verworfen"))} · <a href="ideas?archiv=1">{e(t("{n} Ideen", n=n_arch))} →</a></p>')
+        grid = f'<div class="ig">{"".join(render(x) for x in entries)}</div>'
+    if not entries:
+        grid = (f'<div class="iempty muted">{e(t("Noch nichts in der Sammlung.") if not (tag or customer_id or status) else t("Nichts gefunden."))}'
+                f'<br>{e(t("Mit ＋ Idee einen MakerWorld- oder Printables-Link merken. Fertige Aufträge nimmst du mit 📚 Aufnehmen auf."))}</div>'
+                ) if not archive else f'<p class="muted">{e(t("Noch nichts im Archiv."))}</p>'
+    n_arch = int(store._conn.execute("SELECT COUNT(*) FROM ideas WHERE state = 'gone'").fetchone()[0])
+    foot = (f'<p class="iarch muted"><a href="ideas">← {e(t("Zur Sammlung"))}</a></p>' if archive else
+            f'<p class="iarch muted">{e(t("Verworfene Ideen"))} · <a href="ideas?archiv=1">{e(tn(n_arch, "{n} Idee", "{n} Ideen"))} →</a></p>')
     head = page_head(t("Aufträge"), f'<a class="btn" href="calc">🧮 {e(t("Kalkulieren"))}</a>'
                                     f'<a class="btn primary iaddb" href="ideas?add=">＋ {e(t("Idee"))}</a>',
                      mid=seg(store, "ideas")).replace("<h1>", '<h1 class="hx">', 1)
     if archive:
-        tools = f'<h3>{e(t("Archiv"))}</h3><div class="itools"><input type="search" class="isrch" placeholder="{e(t("Suchen"))}" autocomplete="off"></div>'
-    body = f'{head}{tools}{grid}{foot}<button type="button" class="ifab iaddb" aria-label="{e(t("Idee merken"))}">＋</button>{_dialogs(store)}'
+        tools = f'<h3>{e(t("Verworfene Ideen"))}</h3><div class="itools"><input type="search" class="isrch" placeholder="{e(t("Suchen"))}" autocomplete="off"></div>'
+    again = _od2.again_dialog(store) + _od2._custlist(store) if not archive else ""
+    body = f'{head}{tools}{grid}{foot}<button type="button" class="ifab iaddb" aria-label="{e(t("Idee merken"))}">＋</button>{_dialogs(store)}{again}'
     from .i18n import js
 
-    return layout(t("Ideen"), "orders", f'<style>{CSS}</style>{body}', js(JS.replace("__BMF__", json.dumps(_BOOKMARKLET))))
+    return layout(t("Sammlung"), "orders", f'<style>{CSS}{_coll.CSS}{_od2.CSS}</style>{body}',
+                  js(JS.replace("__BMF__", json.dumps(_BOOKMARKLET))) + (_od2.AGAIN_JS if not archive else ""))
 
 
 def customer_box(store: Store, customer_id: int) -> str:

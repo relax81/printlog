@@ -114,6 +114,12 @@ def page_model(store: Store, mid: int, image_dir: Path) -> str | None:
         al += f'<span class="al"><span>{e(a)}</span><button form="al{mid}_{i}" title="{e(t("Alias entfernen"))}">×</button></span>'
     if al:
         al = f'<div class="als" title="{e(t("Frühere Namen, an denen printlog neue Drucke weiter erkennt"))}">{al}</div>'
+    col = bool(m.get("collected"))
+    forms += (f'<form id="co{mid}" method="post" action="{act}" hidden><input type="hidden" name="collected" value="{"0" if col else "1"}">'
+              f'<input type="hidden" name="back" value="{here}"></form>')
+    coll_btn = (f'<button form="co{mid}" class="btn" title="{e(t("Karte aus der Sammlung nehmen. Drucke und Erkennung bleiben."))}">📚 {e(t("Aus Sammlung nehmen"))}</button>'
+                if col else
+                f'<button form="co{mid}" class="btn" title="{e(t("Als Karte in die Sammlung, wenn du es wieder drucken willst"))}">📚 {e(t("In Sammlung"))}</button>')
     hid_note = f'<span class="mhid">🙈 {e(t("ausgeblendet"))}</span>' if hid else ""
     hide_btn = (f'<button form="hd{mid}" class="btn" title="{e(t("Wieder in der Liste zeigen"))}">👁 {e(t("Einblenden"))}</button>' if hid else
                 f'<button form="hd{mid}" class="btn" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈 {e(t("Ausblenden"))}</button>')
@@ -125,7 +131,7 @@ def page_model(store: Store, mid: int, image_dir: Path) -> str | None:
             f'<div class="mphb"><button type="button" class="btn oagain" data-model="{mid}">↻ {e(t("Nochmal drucken"))}</button>'
             f'<a class="btn" href="export/model/{mid}.pdf" target="_blank" rel="noopener" title="{e(t("Bericht zum Archivieren: Fotos, Platten, Drucke, Links und QR-Codes"))}">📄 {e(t("Bericht"))}</a>'
             f'<button type="button" class="btn mmb" data-id="{mid}" data-name="{e(m["name"])}">⇢ {e(t("Zusammenlegen"))}</button>'
-            f'{hide_btn}</div></div>')
+            f'{coll_btn}{hide_btn}</div></div>')
     good = [j for j in jobs if j.get("state") == "done" and not j.get("is_scrap")]
     avg = report._avg([x for j in good for x in [report._full_cost(j)] if x is not None])
     tiles = "".join(f'<div><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in d["tiles"])
