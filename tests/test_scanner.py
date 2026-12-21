@@ -366,3 +366,25 @@ def test_einstellungen_und_protokollseite() -> None:
             assert zk.accessory(store, ring)["location_id"] == a
 
     run(go())
+
+
+def test_speichern_rechnet_nur_bei_kostenaenderung() -> None:
+    async def go() -> None:
+        store, tmp, _, _ = _setup("dry")
+        store.insert(printer="p1s", task_name="Teil", state="done", status="fertig", start_ts=1, end_ts=3601, created_at=1)
+        app = web.Application()
+        setup_routes(app, store, tmp / "img", None)
+        async with TestClient(TestServer(app)) as client:
+            await client.post("/settings", data={"tab": "ansicht"})  # legt beim ersten Mal die Druckerliste an
+            r = await client.post("/settings", data={"tab": "scanner", "sc_form": "1", "sc_mode": "dry", "sc_host": "b.lan"},
+                                  allow_redirects=False)
+            assert "saved=ok" in r.headers["Location"]
+            html = await (await client.get("/" + r.headers["Location"].lstrip("/"))).text()
+            assert "Gespeichert." in html and "neu berechnet." not in html
+            r = await client.post("/settings", data={"tab": "margen", "margin1_name": "Gewinn", "margin1_pct": "20"},
+                                  allow_redirects=False)
+            assert "saved=1" in r.headers["Location"]
+            j = await (await client.get("/api/scanner/status")).json()
+            assert "Verbindet" in j["state"] and "devices" in j
+
+    run(go())

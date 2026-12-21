@@ -280,7 +280,7 @@ EN: dict[str, str] = {
     'Margen': 'Margins',
     'Bon &amp; PDF': 'Receipt &amp; PDF',
     'Ansicht': 'View',
-    'Preise gelten danach für alle Drucke (werden neu berechnet).': 'Prices then apply to all prints (they are recalculated).',
+    'Geänderte Preise gelten danach für alle Drucke (werden neu berechnet).': 'Changed prices then apply to all prints (they are recalculated).',
     'Drucker und Home Assistant': 'Printers and Home Assistant',
     'Welche Entitäten aus Home Assistant zu welchem Drucker gehören. printlog braucht sie, um nach einem Neustart verpasste Drucke nachzuholen und Material und Strom zuzuordnen. Mit dem Blueprint „printlog: Druck erfassen“ (siehe README) trägt die Automation ihre Entitäten beim nächsten Druck selbst ein und legt neue Drucker an. ✓ zeigt den aktuellen Wert aus Home Assistant.': 'Which Home Assistant entities belong to which printer. printlog needs them to catch up on missed prints after a restart and to assign material and electricity. With the printlog blueprint (see README) the automation fills in its entities on the next print and creates new printers by itself. ✓ shows the current value from Home Assistant.',
     '＋ Drucker von Hand hinzufügen': '＋ Add printer manually',
@@ -2938,4 +2938,5 @@ EN: dict[str, str] = {
     'Passwort entfernen': 'Remove password',
     'Wohin': 'Where to',
     'Noch keine Scans.': 'No scans yet.',
+    'versucht es weiter': 'keeps trying',
 }

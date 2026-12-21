@@ -27,7 +27,7 @@ _PROP_TYPES = {
 RESPONSE_TOPIC, CORRELATION = 0x08, 0x09
 
 CONNACK_REASONS = {
-    0x84: "protocol", 0x85: "client id", 0x86: "login", 0x87: "not authorized", 0x88: "unavailable", 0x8A: "banned",
+    0x84: "protocol", 0x85: "client id", 0x86: "login", 0x87: "login", 0x88: "unavailable", 0x8A: "banned",
 }
 
 
