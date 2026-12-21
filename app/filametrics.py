@@ -151,6 +151,63 @@ def _hex(c: Any) -> str:
     return f"#{s}" if re.fullmatch(r"[0-9A-F]{6}", s) else ""
 
 
+# Farbnamen (Englisch und Deutsch, so wie sie in Filament-Datenbanken stehen) → typischer Farbton.
+# Reihenfolge zählt: Zusammensetzungen („dark blue“) vor einfachen Wörtern.
+_NAME_HEX: list[tuple[str, str]] = [
+    (r"dark ?gr[ea]y|dunkel ?gr[aeu]u|charcoal|graphite|anthracite|anthrazit", "#404040"),
+    (r"light ?gr[ea]y|hell ?grau|silver|silber|ash", "#BFBFBF"),
+    (r"dark ?blue|navy|dunkel ?blau|marine", "#0A2989"),
+    (r"dark ?green|dunkel ?gr[uü]n|olive|forest|oliv|tannen", "#1B5E20"),
+    (r"dark ?red|dunkel ?rot|burgundy|bordeaux|wine|maroon|weinrot", "#8B1A1A"),
+    (r"teal|petrol|peacock", "#0F5F6A"),
+    (r"turquoise|t[uü]rkis|cyan|aqua|mint", "#20D0C0"),
+    (r"pink|rosa|magenta|rose|fuchsia|flamingo", "#FFB6C1"),
+    (r"purple|violet|lila|lavender|lavendel|amethyst|indigo", "#8030C0"),
+    (r"beige|cream|creme|ivory|elfenbein|sand|champagne|skin|hautfarbe|nude|khaki", "#E8D8B0"),
+    (r"brown|braun|coffee|kaffee|chocolate|schoko|wood|holz|bronze|copper|kupfer|caramel|karamell", "#7A4A21"),
+    (r"orange|apricot|aprikose|tangerine|mandarine|coral|korall", "#FF8000"),
+    (r"yellow|gelb|gold|lemon|zitrone|amber|bernstein", "#FFE000"),
+    (r"blue|blau|sky|azure|cobalt|kobalt", "#2060E0"),
+    (r"green|gr[uü]n|lime|limette|jade|emerald|smaragd|neon ?g", "#30C030"),
+    (r"red|rot|scarlet|crimson|cherry|kirsch|ruby|rubin|tomate", "#E02020"),
+    (r"white|wei(ß|ss)|snow|schnee|bone|knochen", "#FFFFFF"),
+    (r"gr[ea]y|grau|stone|stein|cement|beton", "#808080"),
+    (r"black|schwarz|onyx|jet|nacht|midnight", "#000000"),
+]
+
+
+def name_hex(*names: Any) -> str:
+    """Farbton (#RRGGBB) aus einem Farbnamen wie „Sky Blue“ oder „Dunkelgrün“; leer, wenn keiner erkannt wird."""
+    for n in names:
+        txt = str(n or "").lower()
+        if not txt:
+            continue
+        for pat, hx in _NAME_HEX:
+            if re.search(pat, txt):
+                return hx
+    return ""
+
+
+ROLL_FMT = "2"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+
+
+def _find_hex(o: Any, depth: int = 0) -> str:
+    """Sucht in der Antwort nach einem Hex-Farbwert, egal wie das Feld heißt (primary_color, color_hex, …)."""
+    if depth > 4:
+        return ""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if "color" in str(k).lower() or str(k).lower() in ("hex", "rgb"):
+                if isinstance(v, str) and _hex(v):
+                    return _hex(v)
+        for k, v in o.items():
+            if isinstance(v, dict) and str(k) != "weight_history":
+                h = _find_hex(v, depth + 1)
+                if h:
+                    return h
+    return ""
+
+
 def _num(v: Any) -> float | None:
     try:
         return float(v) if v is not None else None
@@ -204,11 +261,19 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
     loc = f.get("location") if isinstance(f.get("location"), dict) else {}
     pr = loc.get("printer") if isinstance(loc.get("printer"), dict) else None
     now = now or time.time()
+    col = ""
+    for c in (m.get("primary_color"), m.get("color_hex"), m.get("hex"), f.get("primary_color"), f.get("color_hex")):
+        col = _hex(c)
+        if col:
+            break
+    col = col or _find_hex(f)
+    if not col:  # Hex fehlt → aus dem Namen ableiten (Englisch oder Deutsch)
+        col = name_hex(m.get("color_name"), f.get("color_name"), f.get("color"), m.get("name"))
     w = _num(f.get("weight"))
     start = _num(f.get("starting_weight"))
     return {
         "id": str(f["id"]), "type": mat_type(m), "brand": str(brand or "").strip(), "name": str(m.get("name") or "").strip(),
-        "color_name": str(m.get("color_name") or "").strip(), "color": _hex(m.get("primary_color")),
+        "color_name": str(m.get("color_name") or "").strip(), "color": col,
         "g": max(0.0, w) if w is not None else None, "start": start, "cost": _num(f.get("cost")),
         "loc": str(loc.get("name") or "").strip(), "printer": str((pr or {}).get("model") or "").strip() if pr else "",
         "used": used_g(f.get("weight_history"), _ts(f.get("created_at")), now - USE_DAYS * 86400),
@@ -282,6 +347,7 @@ async def full_sync(store: Store, client: Client, now: float | None = None) -> i
     save_rolls(store, items)
     store.set_setting("fm_sync_ts", f"{now:.0f}")
     store.set_setting("fm_seen", _iso(now))
+    store.set_setting("fm_fmt", ROLL_FMT)
     return len(items)
 
 
@@ -311,7 +377,7 @@ async def sync(store: Store, session: Any, data_dir: Path, force: bool = False, 
     res: dict[str, Any] = {"ok": True, "calls": 0}
     try:
         last = float(cfg.get("fm_sync_ts") or 0)
-        full = force or not cfg.get("fm_seen") or now - last > FULL_EVERY_S
+        full = force or not cfg.get("fm_seen") or now - last > FULL_EVERY_S or cfg.get("fm_fmt") != ROLL_FMT
         if not full:
             seen = str(cfg.get("fm_seen"))
             if await changed_since(client, seen):
