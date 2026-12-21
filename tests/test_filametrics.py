@@ -286,6 +286,6 @@ def test_nachbestellen_zeigt_herkunft_des_bedarfs() -> None:
     fm.save_rolls(store, [{"id": "c", "type": "PLA", "color": "#000000", "g": 2.0, "used": 0.0, "brand": "B2"}])
     store.set_setting("fm_sync_ts", f"{NOW:.0f}")
     w = fn.reorder(store, fn.estimate(store, 7))
-    assert w and all(x["src"] for x in w)
+    assert w and all(x["src"] and x["ideas"] >= 0 for x in w)
     page = fn.stock_page(store)
     assert 'class="fnwhy"' in page and "Wofür?" in page and "order?id=" in page
