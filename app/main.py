@@ -16,7 +16,7 @@ from .db import Store
 from .demo import create_demo_app
 from .ha import HomeAssistant
 from .logic import Processor
-from . import defhints, models, orders, parts, projhints
+from . import defhints, filametrics, models, orders, parts, projhints
 from .recovery import Recovery
 from .web import purge_expired, setup_routes
 
@@ -141,6 +141,7 @@ async def _start_background(app: web.Application) -> None:
         asyncio.create_task(ha.listen(recovery.handle, on_connect)),
         asyncio.create_task(sweeper()),
         asyncio.create_task(backup_loop(store, IMAGE_DIR)),
+        asyncio.create_task(filametrics.loop(store, session, DATA_DIR)),
     ]
     app["session"] = session
 

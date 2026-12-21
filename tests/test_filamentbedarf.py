@@ -88,13 +88,14 @@ def test_seite_und_umschalter() -> None:
 def test_bestand_spalte_erst_mit_quelle() -> None:
     store, _ = _setup()
     assert fn.estimate(store, 7)["stock"] is False
-    fn.STOCK_SOURCES.append(lambda s: {("PLA", "#FFFFFF"): 750.0})
+    fn.STOCK_SOURCES.append(lambda s: {("PLA", "#FFFFFF"): 750.0, ("PLA+", "#F4F4F2"): 250.0})
     try:
         r = fn.estimate(store, 7, now=NOW)
-        assert r["stock"] and _row(r, "PLA", "#FFFFFF")["stock"] == 750.0
+        assert r["stock"] and _row(r, "PLA", "#FFFFFF")["stock"] == 1000.0  # gleiche Familie + Farbwort zählt mit
+        assert _row(r, "PLA", "#000000")["stock"] == 0.0
         assert "Bestand" in fn.page(store)
     finally:
-        fn.STOCK_SOURCES.clear()
+        fn.STOCK_SOURCES.pop()
 
 
 def test_aehnliche_toene_zusammen() -> None:

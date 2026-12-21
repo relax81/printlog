@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from . import calc as _calc
 from .db import Store
-from .i18n import N_, t
+from .i18n import N_, t, tn
 from .ui import e, fmt_num
 
 SPOOL_G = 1000.0  # eine Spule
@@ -29,9 +29,17 @@ DEFAULT_DAYS = 7
 
 Key = tuple[str, str]  # (Material, #RRGGBB oder "")
 
-# Bestand je (Material, Farbe) in Gramm. Jede Quelle ist eine Funktion store → {Key: Gramm}; leer = keine Angabe.
-# Später z. B. Filametrics (API oder Export). Solange die Liste leer ist, zeigt die Seite keine Spalte „Bestand“.
-STOCK_SOURCES: list[Callable[[Store], dict[Key, float]]] = []
+
+
+def _filametrics(store: Store) -> dict[Key, float] | None:
+    from . import filametrics as _fm
+
+    return _fm.stock_source(store) if _fm.connected(store) else None
+
+
+# Bestand je (Material, Farbe) in Gramm. Jede Quelle ist eine Funktion store → {Key: Gramm} oder None (= nicht
+# angebunden). Liefert keine Quelle etwas, zeigt die Seite keine Spalte „Bestand“.
+STOCK_SOURCES: list[Callable[[Store], dict[Key, float] | None]] = [_filametrics]
 
 # Grobe Farbnamen, wenn kein Filamentname bekannt ist (nach Helligkeit/Sättigung/Farbton)
 COLOR_WORDS = (N_("Weiß"), N_("Hellgrau"), N_("Grau"), N_("Dunkelgrau"), N_("Schwarz"), N_("Rot"), N_("Dunkelrot"),
@@ -165,13 +173,39 @@ def plate_fil(store: Store, item: dict[str, Any], plate: dict[str, Any] | None) 
 
 def stock(store: Store) -> dict[Key, float] | None:
     """Bestand aus allen angeschlossenen Quellen (None = keine Quelle angeschlossen)."""
-    if not STOCK_SOURCES:
-        return None
-    out: dict[Key, float] = {}
+    out: dict[Key, float] | None = None
     for src in STOCK_SOURCES:
-        for k, g in (src(store) or {}).items():
+        got = src(store)
+        if got is None:
+            continue
+        out = out or {}
+        for k, g in got.items():
             out[k] = out.get(k, 0.0) + g
     return out
+
+
+def family(mtype: str) -> str:
+    """Materialfamilie für den Bestand: PLA+, „PLA Matte“ → PLA; PETG-CF bleibt eigenes Material."""
+    return re.split(r"[ +]", (mtype or "").strip().upper())[0]
+
+
+def stock_groups(have: dict[Key, float] | None) -> dict[Key, float]:
+    """Bestand grob wie „Ähnliche Töne zusammen“: (Materialfamilie, Farbwort) → Gramm. Drucker melden selten
+    exakt denselben Farbcode wie die Rolle in der Filament-Datenbank."""
+    out: dict[Key, float] = {}
+    for (mt, col), g in (have or {}).items():
+        k = (family(mt), color_word(col) if col else "")
+        out[k] = out.get(k, 0.0) + g
+    return out
+
+
+def stock_for(groups: dict[Key, float], mtype: str, col: str) -> float | None:
+    if not col:
+        return None
+    w = color_word(col)
+    if not family(mtype):  # Material unbekannt: alle Rollen dieser Farbe
+        return sum(g for (_f, cw), g in groups.items() if cw == w)
+    return groups.get((family(mtype), w), 0.0)
 
 
 def _peak(iv: list[tuple[float, float, str]]) -> int:
@@ -208,7 +242,6 @@ def _merge_similar(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
              "parallel": max(y["parallel"] for y in g), "spools": sum(y["spools"] for y in g if y["soon"] > 0)}
         for k in ("soon", "later", "ideas", "total", "n_ideas"):
             m[k] = sum(y[k] for y in g)
-        m["stock"] = None if all(y["stock"] is None for y in g) else sum(y["stock"] or 0 for y in g)
         out.append(m)
     return out
 
@@ -272,13 +305,73 @@ def estimate(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with
         x["parallel"] = par
         x["spools"] = max(par, math.ceil((x["soon"] or need) / SPOOL_G))
         x["total"] = need
-        x["stock"] = have.get(k) if have is not None else None
         out.append(x)
     out = _merge_similar(out) if similar else [{**x, "shades": [(x["color"], x["total"])], "parts": [x]} for x in out]
+    grp = stock_groups(have)
+    for x in out:  # Bestand je Farbwort: bei getrennten Tönen steht er an jedem Ton derselben Farbe
+        x["stock"] = stock_for(grp, x["type"], x["color"]) if have is not None else None
     out.sort(key=lambda x: (-x["soon"], -x["later"], -x["ideas"]))
     return {"rows": out, "days": days, "parallel": parallel, "ideas": with_ideas, "stock": have is not None,
             "missing": d.get("missing", 0), "paused": d.get("paused", 0), "no_fil": no_fil,
             "sum": {k: sum(x[k] for x in out) for k in ("soon", "later", "ideas")}}
+
+
+def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
+    """Nachbestell-Warnungen je (Materialfamilie, Farbwort) aus Filametrics-Bestand, Verbrauch der letzten Wochen
+    und dem, was offene Aufträge verplanen. Ideen zählen nicht (noch nicht beschlossen).
+
+    * ``missing``: Bestand reicht nicht einmal für die nächsten Tage laut Zeitplan.
+    * ``short``: reicht nicht für alle offenen Aufträge.
+    * ``reorder``: nach den Aufträgen bleibt weniger als die Vorwarnzeit (Verbrauch pro Tag) oder der Mindestbestand.
+    Farben, die nie gebraucht werden (kein Verbrauch, nichts verplant), warnen nie."""
+    from . import filametrics as _fm
+
+    if not _fm.connected(store):
+        return []
+    grp = _fm.groups(store)
+    need: dict[Key, dict[str, float]] = {}
+    for x in est.get("rows") or []:
+        if not x["color"] or not family(x["type"]) or x["soon"] + x["later"] <= 0:
+            continue
+        k = (family(x["type"]), color_word(x["color"]))
+        n = need.setdefault(k, {"soon": 0.0, "all": 0.0})
+        n["soon"] += x["soon"]
+        n["all"] += x["soon"] + x["later"]
+    lead, low = _fm.lead_days(store), _fm.min_g(store)
+    out = []
+    for k in set(grp) | set(need):
+        if not k[0] or not k[1]:
+            continue
+        g = grp.get(k) or {}
+        have, per_month = g.get("g", 0.0), g.get("per_month", 0.0)
+        n = need.get(k) or {"soon": 0.0, "all": 0.0}
+        if per_month <= 0 and n["all"] <= 0:
+            continue
+        rest = have - n["all"]
+        daily = per_month / 30
+        reach = max(0.0, rest) / daily if daily > 0 else None
+        if have < n["soon"]:
+            state = "missing"
+        elif rest < 0:
+            state = "short"
+        elif (reach is not None and reach < lead) or rest < low:
+            state = "reorder"
+        else:
+            continue
+        brands = sorted(g.get("brands", {}).items(), key=lambda b: -b[1])
+        out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have,
+                    "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
+                    "reach": reach, "state": state, "brands": [b for b, _ in brands]})
+    rank = {"missing": 0, "short": 1, "reorder": 2}
+    out.sort(key=lambda x: (rank[x["state"]], x["reach"] if x["reach"] is not None else 9e9, x["rest"]))
+    return out
+
+
+def _word_color(est: dict[str, Any], k: Key) -> str:
+    for x in est.get("rows") or []:
+        if x["color"] and (family(x["type"]), color_word(x["color"])) == k:
+            return x["color"]
+    return ""
 
 
 # ---- Seite ------------------------------------------------------------------
@@ -338,6 +431,18 @@ CSS = """
 .fnsrc .w{color:var(--muted)}
 .fnidea summary{padding:9px 16px}.fnidea .fnsw{width:28px;height:28px}.fnidea .fnsw:after{inset:9px}
 .fnnote{color:var(--muted);font-size:13px;margin-top:16px;line-height:1.5}
+.fnnote a{color:var(--fg)}
+.fnro{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;margin-bottom:6px}
+.fnrc{display:grid;grid-template-columns:30px 1fr;gap:2px 12px;align-items:center;background:var(--card);border:1px solid var(--line);
+ border-left:4px solid var(--st);border-radius:12px;padding:10px 12px}
+.fnrc .fnsw{width:30px;height:30px;grid-row:1/3}.fnrc .fnsw:after{inset:10px}
+.fnrc .hd{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;min-width:0}.fnrc .hd b{font-size:15px}
+.fnrc .hd small{color:var(--muted);font-size:12px}
+.fnrc .kv{font-size:13px;color:var(--muted);line-height:1.45}.fnrc .kv b{color:var(--fg)}
+.fnst{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;color:var(--st);
+ background:color-mix(in srgb,var(--st) 14%,transparent);white-space:nowrap}
+.fnok{color:var(--muted);font-size:14px;margin:0 2px 6px}
+.fnlbl .fnst{margin-left:2px}
 @media (max-width:700px){
  .fnt summary{grid-template-columns:36px 1fr auto;padding:10px 12px;gap:8px 12px}
  .fnm{grid-column:1/-1}.fnt summary>.fnsp{grid-row:1;grid-column:3;min-width:0}.fnsw{width:32px;height:32px}.fnsw:after{inset:11px}
@@ -410,6 +515,45 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
             + f'</div>{f"<div class=fnband>{band}</div>" if band else ""}</div>')
 
     mx = max([x["soon"] + x["later"] + (x["ideas"] if with_ideas else 0) for x in r["rows"]] or [1.0]) or 1.0
+    from . import filametrics as _fm
+
+    fm_on = _fm.connected(store)
+    if fm_on:
+        all_g = sum((ro.get("g") or 0) for ro in _fm.rolls(store))
+        hero = hero.replace('</div><div class=fnband>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div><div class=fnband>', 1) \
+            if "<div class=fnband>" in hero else hero.replace('</div></div>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div></div>', 1)
+    warn = reorder(store, r) if fm_on else []
+    st_col = {"missing": "var(--bad,#d0453a)", "short": "var(--bad,#d0453a)", "reorder": "var(--warn,#c8851a)"}
+
+    def st_text(w: dict[str, Any]) -> str:
+        if w["state"] == "missing":
+            return t("fehlt {g} in {n} Tagen", g=fmt_num(w["soon"] - w["stock"], 0, "g"), n=days)
+        if w["state"] == "short":
+            return t("fehlt {g} für alle Aufträge", g=fmt_num(-w["rest"], 0, "g"))
+        return t("nachbestellen")
+
+    def warn_card(w: dict[str, Any]) -> str:
+        col = w["color"]
+        sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
+        sub = " · ".join(v for v in (w["type"], ", ".join(w["brands"][:3])) if v)
+        kv = [f'📦 <b>{_gfmt(w["stock"])}</b> ({e(tn(w["n"], "{n} Rolle", "{n} Rollen"))})']
+        if w["planned"] > 0:
+            kv.append(f'📋 {_gfmt(w["planned"])} {e(t("verplant"))}')
+        if w["per_month"] > 0:
+            kv.append(e(t("Ø {g} pro Monat", g=fmt_num(w["per_month"] / 1000, 1, "kg") if w["per_month"] >= 1000 else fmt_num(w["per_month"], 0, "g"))))
+        if w["reach"] is not None and w["state"] == "reorder":
+            kv.append(f'<b>{e(t("reicht ~{n} Tage", n=int(w["reach"])))}</b>')
+        return (f'<div class="fnrc" style="--st:{st_col[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
+                f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w))}</span></span>'
+                f'<span class="kv">{" · ".join(kv)}</span></div>')
+
+    if fm_on:
+        warn_html = (f'<div class="fnsec">🛒 {e(t("Nachbestellen"))}</div>'
+                     + (f'<div class="fnro">{"".join(warn_card(w) for w in warn)}</div>' if warn else
+                        f'<p class="fnok">✓ {e(t("Bestand reicht für alle Farben, die du brauchst (Vorwarnzeit {n} Tage).", n=_fm.lead_days(store)))}</p>'))
+    else:
+        warn_html = ""
+    short = {(w["type"], w["word"]): w for w in warn if w["state"] in ("missing", "short")}
 
     def row(x: dict[str, Any], idea_row: bool = False) -> str:
         col = x["color"]
@@ -427,8 +571,10 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
             lbl.append(f'<span><i class="lg" style="{bg};opacity:.45"></i>{_gfmt(x["later"])} {e(t("danach"))}</span>')
         if x["ideas"] > 0:
             lbl.append(f'<span>💡 {_gfmt(x["ideas"])} {e(t("in Ideen"))}</span>')
-        if r["stock"]:
-            lbl.append(f'<span>📦 {e(t("Bestand"))} <b>{_gfmt(x["stock"] or 0)}</b></span>')
+        if r["stock"] and x["stock"] is not None:
+            w = short.get((family(x["type"]), color_word(col))) if col else None
+            chip = f' <span class="fnst" style="--st:{st_col[w["state"]]}">{e(st_text(w))}</span>' if w else ""
+            lbl.append(f'<span>📦 {e(t("Bestand"))} <b>{_gfmt(x["stock"] or 0)}</b>{chip}</span>')
         if x["soon"] > 0:
             tip = t("{n} Drucker gleichzeitig laut Zeitstrahl", n=x["parallel"]) if x["parallel"] > 1 else t("Je angefangenes kg eine Spule")
             par = f'<span class="par">⇉ {x["parallel"]}</span>' if x["parallel"] > 1 else ""
@@ -487,8 +633,15 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
     if r["paused"]:
         notes.append(t("⏸️ Wartende Aufträge ohne Datum zählen zu „Danach“."))
     notes.append(t("Grobe Schätzung aus Slicer-Daten, MakerWorld-Profilen und früheren Drucken. Reihenfolge und Drucker wie im Kalender → Drucker."))
-    if not r["stock"]:
-        notes.append(t("Bestand: noch nicht angebunden (später z. B. Filametrics)."))
+    notes_html = [e(n) for n in notes]
+    if fm_on:
+        from .ui import fmt_ts
+
+        notes_html.append(e(t("Bestand aus Filametrics, Stand {when}. Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA).",
+                              when=fmt_ts(float(store.settings().get("fm_sync_ts") or 0))))
+                          + f' <a href="settings#filametrics">{e(t("Einstellungen"))}</a>')
+    elif not r["stock"]:
+        notes_html.append(e(t("Bestand: noch nicht angebunden.")) + f' <a href="settings#filametrics">{e(t("Filametrics verbinden"))}</a>')
     head_html = page_head(t("Aufträge"), "", mid=_ideas.seg(store, "filament")).replace("<h1>", '<h1 class="hx">', 1)
-    body = f'{head_html}{bar}{hero}{body_rows}<p class="fnnote">{"<br>".join(e(n) for n in notes)}</p>'
+    body = f'{head_html}{bar}{hero}{warn_html}{body_rows}<p class="fnnote">{"<br>".join(notes_html)}</p>'
     return layout(t("Filament"), "orders", f"<style>{_ideas.CSS}{CSS}</style>{body}")

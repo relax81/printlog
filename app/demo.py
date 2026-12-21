@@ -812,6 +812,37 @@ def _demo_parcels(store: Store, now: float) -> None:
             ship.set_status(store, sid, "delivered", None, min(now - 600, ts + 2 * 86400))
 
 
+# Beispiel-Rollen für Aufträge → 🧵 Filament (wie aus Filametrics): Typ, Hersteller, Name, Farbe, Gramm, Verbrauch 90 Tage
+DEMO_ROLLS = [
+    ("PLA", "Polyworks", "PLA Black", "#101010", 420, 2600), ("PLA", "Filamentwerk", "PLA+ Black", "#000000", 180, 900),
+    ("PLA", "Polyworks", "PLA Sky Blue", "#9FD3E0", 980, 3300), ("PLA", "Polyworks", "PLA Orange", "#FF6A13", 2400, 1500),
+    ("PLA", "Filamentwerk", "PLA Lemon", "#F4EE2A", 1650, 600), ("TPU", "Flexline", "TPU 95A Grey", "#5B6670", 230, 300),
+    ("PLA", "Polyworks", "PLA Pink", "#E8AFCF", 760, 2500), ("PLA", "Polyworks", "PLA Charcoal", "#3E3E3E", 1900, 800),
+    ("PLA", "Filamentwerk", "PLA Grey", "#8E9089", 2700, 400), ("PLA", "Polyworks", "PLA White", "#F4EFE6", 3100, 4200),
+    ("PLA", "Filamentwerk", "PLA Red", "#D7263D", 820, 700), ("PETG", "Filamentwerk", "PETG Copper", "#C2703D", 900, 150),
+    ("PLA", "Polyworks", "PLA Green", "#2F9E6B", 1000, 0), ("PLA", "Polyworks", "PLA Purple", "#9333EA", 640, 0),
+]
+
+
+def _filametrics(store: Store, now: float) -> None:
+    from . import filametrics as fm
+
+    rolls = []
+    for i, (mt, brand, name, col, g, used) in enumerate(DEMO_ROLLS):
+        left = g
+        n = 1
+        while left > 0:  # in Rollen zu 1 kg aufteilen
+            part = min(left, 1000)
+            rolls.append({"id": f"demo-{i}-{n}", "type": mt, "brand": brand, "name": name, "color_name": "", "color": col,
+                          "g": float(part), "start": 1000.0, "cost": None, "loc": "Regal" if n > 1 or i % 3 else "H2S",
+                          "printer": "" if n > 1 or i % 3 else "H2S", "used": float(used) / ((g + 999) // 1000)})
+            left -= part
+            n += 1
+    fm.save_rolls(store, rolls)
+    store.set_setting("fm_sync_ts", f"{now - 6 * 60:.0f}")
+    store.set_setting("fm_usage", json.dumps({"tier": "pro", "writes": True, "day": {"limit": 10000, "used": 42}, "ts": now - 6 * 60}))
+
+
 def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> int:
     """Löscht die Demo-Datenbank und legt neue Beispieldaten an. Gibt die Zahl der Drucke zurück."""
     en = lang == "en"
@@ -1110,6 +1141,7 @@ def seed(store: Store, image_dir: Path, lang: str, now: float | None = None) -> 
     _project_hint(store, pid, now)
     _fresh(store, now)
     _defect_hints(store, now)
+    _filametrics(store, now)
 
     store.set_setting("demo_lang", lang)
     store.set_setting("demo_ts", f"{now:.0f}")

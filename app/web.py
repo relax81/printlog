@@ -480,8 +480,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         data_msg = {k: q[k] for k in ("restored", "reset", "migrated") if archive.safety_path(data_dir, q.get(k, ""))}
         if q.get("unmigrated", "").isdigit():
             data_msg["unmigrated"] = q["unmigrated"]
+        fm = {"data_dir": None if demo else data_dir, "msg": q.get("fm"), "n": q.get("fmn")}
         return _html(page_settings(store, q.get("saved"), q.get("logo"), live, q.get("pmsg"),
-                                   archive.safety_files(data_dir), data_msg))
+                                   archive.safety_files(data_dir), data_msg, fm))
 
     @routes.post("/settings")
     async def save_settings(request: web.Request) -> web.Response:
@@ -565,11 +566,17 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         new_logo = store.settings().get("bon_logo")
         if old_logo and old_logo != new_logo:
             (image_dir / old_logo).unlink(missing_ok=True)
+        fm_q = ""
+        if form.get("fm_form") and not demo:
+            from . import filametrics as _fmx
+
+            fm_msg = await _fmx.save_form(store, data_dir, form, request.app.get("session"))
+            fm_q = f"&fm={fm_msg}" if fm_msg else ""
         n = recompute_all(store)
         tab = str(form.get("tab") or "")
         anchor = f"#{tab}" if re.fullmatch(r"[a-z]{1,12}", tab) else ""
         pmsg_q = f"&pmsg={quote(pmsg)}" if pmsg else ""
-        raise web.HTTPSeeOther(f"settings?saved={n}{logo_msg}{pmsg_q}{anchor}")
+        raise web.HTTPSeeOther(f"settings?saved={n}{logo_msg}{pmsg_q}{fm_q}{anchor}")
 
     @routes.post("/backup")
     async def backup(request: web.Request) -> web.Response:
