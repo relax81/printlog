@@ -22,6 +22,8 @@ services:
       # Backup: empty = off. Mount a network folder at /backup below and set BACKUP_DIR=/backup.
       BACKUP_DIR: ${BACKUP_DIR:-}
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      # Optional: Filametrics API key (ak_…). Can also be entered under Settings → Filametrics.
+      FILAMETRICS_API_KEY: ${FILAMETRICS_API_KEY:-}
     ports:
       - "${PRINTLOG_PORT:-8095}:8080"
     volumes:

@@ -76,7 +76,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   Add ideas with the bookmark button or the [Android share app](android/README.md).
 - **Filament** – rough estimate of the filament needed per colour for the next days (open orders as planned on the
   printer timeline, ideas separately), including how many spools you need when several printers print the same colour
-  at once. Similar shades (e.g. two whites) share a row and open up per shade. Stock is not connected yet; `app/filneed.py` has a `STOCK_SOURCES` hook for it.
+  at once. Similar shades (e.g. two whites) share a row and open up per shade. With [Filametrics](https://myfilametrics.com)
+  connected (optional, read-only), each colour shows your stock and a **Reorder** box lists colours that are short for the
+  planned orders or will run out within your lead time, based on usage in the last 90 days.
 
 **Costs, customers and money**
 
@@ -238,6 +240,10 @@ Under **Settings**:
 - **Filament** – €/kg per type, optionally per product, and your own filaments with brand.
 - **Margins**, **Labour time** (hourly rates), **Receipt & PDF** (logo, QR codes and the address they open),
   **View** (language, colour scheme), **Automation** (assign prints to orders, HA notification) and **Data & backup**.
+- **Filametrics** (optional) – API key from Filametrics (*Settings → API Keys*, `ak_…`), lead time and minimum stock for
+  reorder warnings. printlog only reads your rolls: every 15 minutes with Pro, hourly with Free (one request asking what
+  changed; the rolls are fetched again only after a change, otherwise once a day). The key is kept in its own file in
+  the data folder, never in the database or a backup. Alternatively set `FILAMETRICS_API_KEY` in the stack.
 
 #### 6. Optional extras
 
@@ -263,6 +269,7 @@ Environment variables (in `.env` or the Portainer stack); everything else is set
 | `IMPORT_MAX_MB` | `4096` | Largest ZIP accepted for a restore. |
 | `SAFETY_KEEP` | `5` | Automatic backups kept before a restore or reset. |
 | `IMAGE_DELAY_S` | `60` | Seconds before fetching the cover image after a start. |
+| `FILAMETRICS_API_KEY` | empty | Optional Filametrics API key; overrides the key field under *Settings → Filametrics*. |
 | `ENERGY_ENTITY` | empty | Only for upgrades from very old versions. |
 | `LOG_LEVEL` | `INFO` | Python log level. |
 
@@ -370,7 +377,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Filament** – grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht wird (offene Aufträge so
   eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind, wenn mehrere Drucker
   gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und lassen sich
-  pro Ton aufklappen. Bestand ist noch nicht angebunden; `app/filneed.py` hat dafür `STOCK_SOURCES`.
+  pro Ton aufklappen. Mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur lesend) steht bei jeder
+  Farbe der Bestand, und ein Kasten **Nachbestellen** zeigt Farben, die für die geplanten Aufträge fehlen oder nach dem
+  Verbrauch der letzten 90 Tage innerhalb deiner Vorwarnzeit leer sind.
 
 **Kosten, Kunden und Geld**
 
@@ -536,6 +545,11 @@ Unter **Einstellungen**:
 - **Filament** – €/kg pro Typ, optional pro Sorte, und eigene Filamente mit Hersteller.
 - **Margen**, **Arbeitszeit** (Stundensätze), **Bon & PDF** (Logo, QR-Codes und die Adresse, die sie öffnen),
   **Ansicht** (Sprache, Farbschema), **Automatik** (Drucke Aufträgen zuordnen, Nachricht an HA) und **Daten & Backup**.
+- **Filametrics** (optional) – API-Schlüssel aus Filametrics (*Einstellungen → API Keys*, `ak_…`), Vorwarnzeit und
+  Mindestbestand für die Nachbestell-Warnung. printlog liest nur deine Rollen: mit Pro alle 15 Minuten, mit Free
+  stündlich (ein Abruf fragt, was sich geändert hat; die Rollen holt es nur danach neu, sonst einmal am Tag). Der
+  Schlüssel liegt in einer eigenen Datei im Datenordner, nie in der Datenbank oder einem Backup. Alternativ
+  `FILAMETRICS_API_KEY` im Stack setzen.
 
 #### 6. Optional
 
@@ -562,6 +576,7 @@ Umgebungsvariablen (in `.env` oder im Portainer-Stack); alles andere stellst du 
 | `IMPORT_MAX_MB` | `4096` | Größtes ZIP, das sich einspielen lässt. |
 | `SAFETY_KEEP` | `5` | So viele automatische Sicherungen vor Einspielen/Zurücksetzen bleiben. |
 | `IMAGE_DELAY_S` | `60` | Sekunden bis zum Abruf des Vorschaubilds nach dem Start. |
+| `FILAMETRICS_API_KEY` | leer | Optionaler Filametrics-API-Schlüssel; geht dem Feld unter *Einstellungen → Filametrics* vor. |
 | `ENERGY_ENTITY` | leer | Nur für Updates von sehr alten Ständen. |
 | `LOG_LEVEL` | `INFO` | Log-Level. |
 

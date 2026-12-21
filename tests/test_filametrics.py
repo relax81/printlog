@@ -1,0 +1,199 @@
+"""Filametrics: Rollen lesen (API), Cache, sparsamer Abgleich, Bestand + Nachbestellen in Aufträge → 🧵 Filament."""
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import time
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from aiohttp import ClientSession, web
+from aiohttp.test_utils import TestClient, TestServer
+
+from app import archive
+from app import filametrics as fm
+from app import filneed as fn
+from app.db import Store
+
+KEY = "ak_test1234567890abcd"
+NOW = time.time()
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
+
+
+def _fil(i: int, mt: str, col: str, g: float, hist: list[dict[str, Any]] | None = None, **kw: Any) -> dict[str, Any]:
+    return {"id": f"f{i}", "trash": False, "deleted_at": None, "created_at": _iso(NOW - 200 * 86400), "weight": g,
+            "starting_weight": 1000, "cost": 18.9,
+            "material": {"name": f"{mt} test", "color_name": "x", "primary_color": col + "ff",
+                         "brand": {"name": "BrandA"}, "material_type": {"name": "Polylactic Acid", "abbreviation": mt}},
+            "location": {"name": "Shelf", "printer": None}, "weight_history": hist or [], **kw}
+
+
+class FakeApi:
+    """Spielt die Filametrics-API: zählt Abrufe, prüft den Schlüssel."""
+
+    def __init__(self, filaments: list[dict[str, Any]], changes: int = 0, status: int = 200) -> None:
+        self.filaments, self.changes, self.status = filaments, changes, status
+        self.hits: list[str] = []
+
+    def app(self) -> web.Application:
+        async def handle(request: web.Request) -> web.Response:
+            self.hits.append(request.path)
+            if request.headers.get("Authorization") != f"Bearer {KEY}" or self.status == 401:
+                return web.json_response({"detail": "Invalid API key"}, status=401)
+            if self.status == 403:
+                return web.json_response({"detail": "invite", "code": "API_INVITE_REQUIRED"}, status=403)
+            if request.path == "/api/filaments/":
+                assert request.query.get("return_weight_history") == "true"
+                p, ps = int(request.query["page"]), int(request.query["page_size"])
+                data = self.filaments[(p - 1) * ps:p * ps]
+                return web.json_response({"count": len(data), "data": data,
+                                          "pagination": {"page": p, "page_size": ps, "total_items": len(self.filaments),
+                                                         "total_pages": max(1, -(-len(self.filaments) // ps))}})
+            if request.path == "/api/activity/":
+                return web.json_response({"count": min(1, self.changes), "data": [{}] * min(1, self.changes),
+                                          "pagination": {"total_items": self.changes}})
+            if request.path == "/api/usage/":
+                return web.json_response({"tier": "pro", "writes": True, "minute": {}, "day": {"limit": 10000, "used": 7}})
+            return web.json_response({"detail": "nope"}, status=404)
+
+        a = web.Application()
+        a.router.add_get("/{tail:.*}", handle)
+        return a
+
+
+def _store() -> tuple[Store, Path]:
+    d = Path(tempfile.mkdtemp())
+    return Store(d / "t.db"), d
+
+
+async def _with_api(api: FakeApi, fn_: Any) -> Any:
+    async with TestServer(api.app()) as srv:
+        old = fm.BASE_URL
+        fm.BASE_URL = str(srv.make_url("")).rstrip("/")
+        try:
+            async with ClientSession() as session:
+                return await fn_(session)
+        finally:
+            fm.BASE_URL = old
+
+
+def test_rolle_umrechnen_und_verbrauch_ohne_ersterfassung() -> None:
+    created = NOW - 100 * 86400
+    hist = [{"created_at": _iso(created + 600), "change": -300},  # Ersterfassung: volle Spule → Restgewicht
+            {"created_at": _iso(NOW - 120 * 86400), "change": -50},  # zu alt
+            {"created_at": _iso(NOW - 10 * 86400), "change": -120},
+            {"created_at": _iso(NOW - 5 * 86400), "before_weight": 500, "after_weight": 420},
+            {"created_at": _iso(NOW - 4 * 86400), "change": 200}]  # Nachfüllen zählt nicht
+    r = fm.roll(_fil(1, "PLA+", "#FFFFFF", 420, hist, created_at=_iso(created)), NOW)
+    assert r["type"] == "PLA+" and r["color"] == "#FFFFFF" and r["brand"] == "BrandA" and r["g"] == 420
+    assert r["used"] == 200
+    assert fm.roll({**_fil(2, "PLA", "#000000", 1), "trash": True}) is None
+
+
+def test_schluessel_als_datei_nicht_in_db_und_nicht_im_backup() -> None:
+    store, d = _store()
+    assert not fm.set_key(d, "kein-schluessel")
+    assert fm.set_key(d, KEY) and fm.get_key(d) == KEY
+    assert fm.key_hint(KEY) == "ak_…abcd"
+    assert KEY not in json.dumps(store.settings())
+    img = d / "images"
+    img.mkdir()
+    z = d / "b.zip"
+    archive.build_zip(store, img, z)
+    with zipfile.ZipFile(z) as zz:
+        assert all(KEY.encode() not in zz.read(n) for n in zz.namelist())
+    fm.set_key(d, None)
+    assert fm.get_key(d) == ""
+
+
+def test_abgleich_spart_abrufe() -> None:
+    store, d = _store()
+    fm.set_key(d, KEY)
+    api = FakeApi([_fil(i, "PLA", "#FFFFFF", 500) for i in range(130)])
+
+    async def run(session: ClientSession) -> list[dict[str, Any]]:
+        out = [await fm.sync(store, session, d, now=NOW)]  # erstes Mal komplett: 2 Seiten + usage
+        out.append(await fm.sync(store, session, d, now=NOW + 900))  # nichts geändert: nur activity
+        api.changes = 3
+        out.append(await fm.sync(store, session, d, now=NOW + 1800))  # geändert: activity + 2 Seiten + usage
+        return out
+
+    a, b, c = asyncio.run(_with_api(api, run))
+    assert a["ok"] and a["rolls"] == 130 and a["calls"] == 3
+    assert b["ok"] and b["calls"] == 1 and "rolls" not in b
+    assert c["calls"] == 4
+    assert len(fm.rolls(store)) == 130 and fm.tier(store) == "pro" and fm.usage(store)["day"]["used"] == 7
+
+
+def test_fehler_werden_gemerkt_und_bestand_bleibt() -> None:
+    store, d = _store()
+    fm.set_key(d, KEY)
+    api = FakeApi([_fil(1, "PLA", "#FFFFFF", 800)])
+    asyncio.run(_with_api(api, lambda s: fm.sync(store, s, d, now=NOW)))
+    api.status = 403
+    res = asyncio.run(_with_api(api, lambda s: fm.sync(store, s, d, force=True, now=NOW + 60)))
+    assert not res["ok"] and res["error"] == "API_INVITE_REQUIRED"
+    assert fm.last_error(store)["code"] == "API_INVITE_REQUIRED"
+    assert len(fm.rolls(store)) == 1  # alter Stand bleibt sichtbar
+    assert "freigeschaltet" in fm.settings_pane(store, d)
+    assert fm.sync.__name__ and asyncio.run(fm.sync(store, None, Path(tempfile.mkdtemp())))["error"] == "nokey"
+
+
+def _order_store() -> tuple[Store, Path]:
+    from tests.test_filamentbedarf import _setup
+
+    store, _ = _setup()
+    return store, Path(tempfile.mkdtemp())
+
+
+def test_bestand_und_nachbestellen_auf_der_filamentseite() -> None:
+    store, d = _order_store()  # Bedarf: PLA Weiß 80 g, PLA Schwarz 5 g, PETG Rot 100 g
+    assert fn.reorder(store, fn.estimate(store, 7, now=NOW)) == []  # ohne Filametrics nichts
+    fm.save_rolls(store, [
+        {"id": "a", "type": "PLA+", "color": "#F5F5F5", "g": 60.0, "used": 0.0, "brand": "B1"},  # Weiß knapp
+        {"id": "b", "type": "PLA", "color": "#111111", "g": 900.0, "used": 5400.0, "brand": "B2"},  # Schwarz: 60 g/Tag
+        {"id": "c", "type": "PETG", "color": "#D8322B", "g": 3000.0, "used": 300.0, "brand": "B3"},  # Rot reicht
+        {"id": "d", "type": "PLA", "color": "#2F9E6B", "g": 5000.0, "used": 0.0},  # Ladenhüter: nie Warnung
+    ])
+    store.set_setting("fm_sync_ts", f"{NOW:.0f}")
+    r = fn.estimate(store, 7, now=NOW)
+    assert next(x for x in r["rows"] if x["color"] == "#FFFFFF")["stock"] == 60.0  # PLA+ zählt zu PLA, Weiß ≈ Weiß
+    w = {x["word"]: x for x in fn.reorder(store, r)}
+    assert w["Weiß"]["state"] == "missing"
+    assert w["Schwarz"]["state"] == "reorder" and 14 < w["Schwarz"]["reach"] < 15.5  # 895 g ÷ 60 g/Tag < 21 Tage Vorwarnzeit
+    assert "Rot" not in w and "Grün" not in w
+    html = fn.page(store)
+    assert "Nachbestellen" in html and "fnrc" in html and "Bestand" in html
+
+
+def test_einstellungen_speichern_und_abgleichen() -> None:
+    from app.web import setup_routes
+
+    store, d = _store()
+    store.set_setting("language", "de")
+    api = FakeApi([_fil(1, "PLA", "#FFFFFF", 750)])
+
+    async def run(_session: ClientSession) -> tuple[str, str, str, str]:
+        app = web.Application()
+        (d / "images").mkdir(exist_ok=True)
+        setup_routes(app, store, d / "images", None)
+        async with TestClient(TestServer(app)) as c:
+            r1 = await c.post("/settings", data={"tab": "filametrics", "fm_form": "1", "fm_key": "quatsch"}, allow_redirects=False)
+            r2 = await c.post("/settings", data={"tab": "filametrics", "fm_form": "1", "fm_key": KEY, "fm_lead_days": "30",
+                                                 "fm_min_g": "250"}, allow_redirects=False)
+            page = await (await c.get("/settings")).text()
+            r3 = await c.post("/settings", data={"tab": "filametrics", "fm_form": "1", "fm_key_del": "1"}, allow_redirects=False)
+            return r1.headers["Location"], r2.headers["Location"], page, r3.headers["Location"]
+
+    l1, l2, page, l3 = asyncio.run(_with_api(api, run))
+    assert "fm=badkey" in l1 and l1.endswith("#filametrics")
+    assert "fm=ok&fmn=1" in l2
+    assert fm.lead_days(store) == 30 and fm.min_g(store) == 250
+    assert "Verbunden" in page and "ak_…abcd" in page and KEY not in page
+    assert "fm=removed" in l3 and not fm.get_key(d) and fm.rolls(store) == [] and not fm.connected(store)
