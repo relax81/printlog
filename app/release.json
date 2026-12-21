@@ -1,6 +1,6 @@
 {
- "number": 190,
- "commit": "c5d5d6f",
- "date": 1797821859,
- "subject": "Filament reorder: snooze warnings (later / only on demand) that return on new orders or further consumption (#190)"
+ "number": 191,
+ "commit": "44de8ea",
+ "date": 1797823397,
+ "subject": "Collection: ideas stay after ordering, printed cards with actual numbers (#191)"
 }
