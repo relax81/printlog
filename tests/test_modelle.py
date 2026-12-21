@@ -20,6 +20,7 @@ def _store():
     store = Store(Path(tempfile.mkdtemp()) / "t.db")
     store.set_setting("design_rate", "30")
     store.set_setting("models_ready", "1")
+    store.set_setting("model_ask", "always")  # Erkennungsfragen wie früher (Standard: nur bei offenem Auftrag)
     return store
 
 

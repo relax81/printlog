@@ -849,6 +849,9 @@ def page(store: Store, tag: str | None = None, customer_id: int | None = None, s
         for m in _coll.collected_models(store, set(via.values())):
             html, d = _coll.model_card(store, m)
             entries.append({"html": html, "it": None, "st": None, "tags": set(), **d, "custs": set(d["custs"])})
+        for c in _coll.cards(store):
+            html, d = _coll.group_card(store, c)
+            entries.append({"html": html, "it": None, "st": None, "tags": set(), **d, "custs": set(d["custs"])})
     counts = {k: sum(1 for x in entries if (x["fav"] if k == "fav" else x["status"] == k)) for k in STATUS if k}
     total = len(entries)
     if status == "fav":

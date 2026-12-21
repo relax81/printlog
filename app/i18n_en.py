@@ -2794,5 +2794,14 @@ EN: dict[str, str] = {
     '💡 Ideen': '💡 Ideas',
     '🖨 Im Auftrag': '🖨 In an order',
     '✅ Gedruckt': '✅ Printed',
+    'Angehakte sind Teile von einem Ding: eine Karte': 'The ticked items are parts of one thing: one card',
+    'Name der Karte': 'Card name',
+    'Neuer Auftrag mit allen Teilen, je 1 Stück': 'New order with all parts, 1 each',
+    '{n}× komplett gedruckt': 'printed complete {n}×',
+    'noch nicht komplett gedruckt': 'not printed complete yet',
+    'Wieder einzelne Karten': 'Back to separate cards',
+    'auflösen': 'split',
+    'Karte auflösen? Die Teile bleiben einzeln in der Sammlung.': 'Split the card? The parts stay in the collection as separate cards.',
+    'Teile gedruckt': 'parts printed',
 }
 

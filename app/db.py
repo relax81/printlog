@@ -282,6 +282,13 @@ CREATE TABLE IF NOT EXISTS ideas (
     created_at  REAL NOT NULL,
     updated_at  REAL
 );
+-- Karten der Sammlung, die mehrere Modelle bündeln (Teile einer Figur, die als eigene Positionen gedruckt wurden);
+-- die Modelle zeigen per models.card_id hierher (app/collection.py)
+CREATE TABLE IF NOT EXISTS cards (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
 -- Kunden, die mit einer Idee liebäugeln
 CREATE TABLE IF NOT EXISTS idea_customers (
     idea_id     INTEGER NOT NULL,
@@ -596,6 +603,8 @@ class Store:
             # 1 = in der Sammlung (Karte auf Aufträge → 📚 Sammlung); anfangs alle Favoriten (app/collection.py)
             self._conn.execute("ALTER TABLE models ADD COLUMN collected INTEGER")
             self._conn.execute("UPDATE models SET collected = 1 WHERE fav = 1")
+        if "card_id" not in have:
+            self._conn.execute("ALTER TABLE models ADD COLUMN card_id INTEGER")  # gebündelt in einer Karte (Tabelle cards)
         self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_code ON jobs(code)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_share ON jobs(share_of)")
@@ -2146,7 +2155,7 @@ class Store:
 
     HISTORY_TABLES = ("jobs", "photos", "handovers", "payments", "credits", "trash", "job_extras", "models", "model_aliases", "model_rejects",
                       "orders", "order_items", "plate_info", "plate_cells", "plate_colors", "job_alloc",
-                      "plate_layout", "ideas", "idea_customers", "shipments")
+                      "plate_layout", "ideas", "idea_customers", "shipments", "cards")
     SETTINGS_TABLES = ("customers", "printer_rates", "material_prices", "settings", "accessories", "locations")
     # Bleiben beim Zurücksetzen/Einspielen erhalten: Sprache der Oberfläche und der
     # Zeitpunkt der letzten HA-Verbindung (sonst holt printlog alte Drucke aus dem Verlauf nach).
