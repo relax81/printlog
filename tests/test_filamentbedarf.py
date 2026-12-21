@@ -81,8 +81,9 @@ def test_wunschfarbe_geht_vor_und_ideen_extra() -> None:
 def test_seite_und_umschalter() -> None:
     store, _ = _setup()
     html = fn.page(store)
-    assert 'href="filament" class="on"' in html and "Spulen" in html and "Filametrics" in html
-    assert 'href="filament"' in _ideas.seg(store, "orders")
+    assert 'href="filament?tab=need" class="on"' in html and "Spulen" in html and "Filametrics" in html
+    assert 'href="filament"' not in _ideas.seg(store, "orders")  # eigener Menüpunkt statt Umschalter bei Aufträgen
+    assert '<a href="filament"' in html  # Menü oben
 
 
 def test_bestand_spalte_erst_mit_quelle() -> None:

@@ -2522,7 +2522,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
              f'<section class="pane" data-pane="ab">{ab}</section>'
              f'<section class="pane" data-pane="zk">{zk}</section>'
              f'<section class="pane" data-pane="ph">{_gallery.order_box(store, o)}</section>')
-    body = f'{head}{edit}{note}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}'
+    from .filneed import order_warning
+
+    filw = order_warning(store, oid) if live else ""
+    body = f'{head}{edit}{note}{filw}{kp}{tabs}{panes}{_custlist(store)}{_modellist(store)}{extra_html}'
     return layout(o.get("title") or t("Auftrag"), "orders",
                   f'<style>{DETAIL_CSS}{PROJ_CSS}{CSS}{_extras.BOX_CSS}{_calc.CSS}{_parts.CSS}{BDG_CSS}{ACT_CSS}{SHARE_CSS}{_gallery.CSS}{extra_css}</style>{body}{_calc.dialog(store)}',
                   ORDER_JS + OTAB_JS + _gallery.JS + REP_JS + SHARE_JS + _calc.CALC_JS + _calc.DIALOG_JS + _calc.QUICK_JS + ACT_JS

@@ -74,11 +74,13 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   idle printers and plates that would miss the due date.
 - **Ideas** – a wish list of models with picture, raw cost, cost and price, linked customers and one tap to make an order.
   Add ideas with the bookmark button or the [Android share app](android/README.md).
-- **Filament** – rough estimate of the filament needed per colour for the next days (open orders as planned on the
-  printer timeline, ideas separately), including how many spools you need when several printers print the same colour
-  at once. Similar shades (e.g. two whites) share a row and open up per shade. With [Filametrics](https://myfilametrics.com)
-  connected (optional, read-only), each colour shows your stock and a **Reorder** box lists colours that are short for the
-  planned orders or will run out within your lead time, based on usage in the last 90 days.
+- **Filament** (own menu item) – *Needed*: rough estimate of the filament needed per colour for the next days (open
+  orders as planned on the printer timeline, ideas separately), including how many spools you need when several printers
+  print the same colour at once. Similar shades (e.g. two whites) share a row and open up per shade. *Stock*: with
+  [Filametrics](https://myfilametrics.com) connected (optional, read-only) everything you have per material and colour with
+  usage and range, plus a **Reorder** box for colours that are short for the planned orders, lack enough rolls for
+  printing on several printers at once, or run out within your lead time. An open order warns when the stock does not
+  cover its plates.
 
 **Costs, customers and money**
 
@@ -376,12 +378,13 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.
 - **Ideen** – eine Merkliste von Modellen mit Bild, Rohkosten, Kosten und Preis, verknüpften Kunden und einem Tipp zum
   Auftrag. Ideen kommen per Lesezeichen-Knopf oder [Android-Teilen-App](android/README.md) dazu.
-- **Filament** – grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht wird (offene Aufträge so
-  eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind, wenn mehrere Drucker
-  gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und lassen sich
-  pro Ton aufklappen. Mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur lesend) steht bei jeder
-  Farbe der Bestand, und ein Kasten **Nachbestellen** zeigt Farben, die für die geplanten Aufträge fehlen oder nach dem
-  Verbrauch der letzten 90 Tage innerhalb deiner Vorwarnzeit leer sind.
+- **Filament** (eigener Menüpunkt) – *Bedarf*: grobe Schätzung, wie viel Filament pro Farbe in den nächsten Tagen gebraucht
+  wird (offene Aufträge so eingeplant wie im Drucker-Zeitstrahl, Ideen getrennt), inklusive wie viele Spulen nötig sind,
+  wenn mehrere Drucker gleichzeitig dieselbe Farbe drucken. Ähnliche Töne (z. B. zwei Weiß) teilen sich eine Zeile und
+  lassen sich pro Ton aufklappen. *Bestand*: mit angebundenem [Filametrics](https://myfilametrics.com) (optional, nur
+  lesend) alles, was du hast, pro Material und Farbe mit Verbrauch und Reichweite, dazu ein Kasten **Nachbestellen** für
+  Farben, die für die geplanten Aufträge fehlen, für gleichzeitiges Drucken auf mehreren Druckern zu wenige Rollen haben
+  oder innerhalb deiner Vorwarnzeit leer sind. Ein offener Auftrag warnt, wenn der Bestand für seine Platten nicht reicht.
 
 **Kosten, Kunden und Geld**
 

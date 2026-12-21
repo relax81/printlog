@@ -617,8 +617,7 @@ def seg(store: Store, on: str, n_orders: int | None = None) -> str:
     if n_orders is None:
         n_orders = sum(1 for o in _od.all_orders(store) if o["state"] != "archived")
     return (f'<span class="iseg"><a href="orders" class="{"on" if on == "orders" else ""}">📋 {e(t("Aufträge"))}<i>{n_orders}</i></a>'
-            f'<a href="ideas" class="{"on" if on == "ideas" else ""}">💡 {e(t("Ideen"))}<i>{count_open(store)}</i></a>'
-            f'<a href="filament" class="{"on" if on == "filament" else ""}" title="{e(t("Filamentbedarf"))}">🧵 {e(t("Filament"))}</a></span>')
+            f'<a href="ideas" class="{"on" if on == "ideas" else ""}">💡 {e(t("Ideen"))}<i>{count_open(store)}</i></a></span>')
 
 
 def _dialogs(store: Store) -> str:

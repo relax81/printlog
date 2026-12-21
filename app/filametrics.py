@@ -411,12 +411,13 @@ def groups(store: Store) -> dict[tuple[str, str], dict[str, Any]]:
         g = r.get("g") or 0.0
         k = (family(r.get("type") or ""), color_word(r["color"]) if r.get("color") else "")
         x = out.setdefault(k, {"type": k[0], "word": k[1], "g": 0.0, "n": 0, "used": 0.0, "brands": {}, "colors": {},
-                               "names": {}, "in_printer": 0.0})
+                               "names": {}, "in_printer": 0.0, "rolls": [], "printers": {}})
         x["used"] += r.get("used") or 0.0
         if g <= 0:
             continue
         x["g"] += g
         x["n"] += 1
+        x["rolls"].append(g)
         if r.get("brand"):
             x["brands"][r["brand"]] = x["brands"].get(r["brand"], 0.0) + g
         if r.get("color"):
@@ -426,6 +427,8 @@ def groups(store: Store) -> dict[tuple[str, str], dict[str, Any]]:
             x["names"][nm] = x["names"].get(nm, 0.0) + g
         if r.get("printer"):
             x["in_printer"] += g
+            pn = r.get("loc") or r["printer"]
+            x["printers"][pn] = x["printers"].get(pn, 0.0) + g
     for x in out.values():
         x["color"] = max(x["colors"], key=x["colors"].get) if x["colors"] else ""
         x["per_month"] = x["used"] / USE_DAYS * 30
@@ -441,6 +444,13 @@ def stock_source(store: Store) -> dict[tuple[str, str], float]:
             k = (r.get("type") or "", r.get("color") or "")
             out[k] = out.get(k, 0.0) + g
     return out
+
+
+USABLE_G = 100  # Rolle mit weniger Rest zählt nicht als eigene Spule für gleichzeitiges Drucken
+
+
+def usable(g: dict[str, Any]) -> int:
+    return sum(1 for x in g.get("rolls") or [] if x >= USABLE_G)
 
 
 def connected(store: Store) -> bool:

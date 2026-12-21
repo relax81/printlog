@@ -1486,9 +1486,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
         q = request.query
         d = q.get("d")
+        check = not demo and bool(_fmx.get_key(image_dir.parent)) and _fmx.page_due(store)
+        tab = q.get("tab") or ("stock" if _fmx.connected(store) or check else "need")
+        if tab == "stock":
+            return _html(_fn.stock_page(store, q.get("fm"), check))
         return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
-                                q.get("sim") != "0", fm_msg=q.get("fm"),
-                                fm_check=not demo and bool(_fmx.get_key(image_dir.parent)) and _fmx.page_due(store)))
+                                q.get("sim") != "0", fm_msg=q.get("fm"), fm_check=check))
 
     @routes.post("/filametrics/check")
     async def filametrics_check(request: web.Request) -> web.Response:

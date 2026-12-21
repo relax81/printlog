@@ -323,6 +323,8 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
     * ``missing``: Bestand reicht nicht einmal für die nächsten Tage laut Zeitplan.
     * ``short``: reicht nicht für alle offenen Aufträge.
     * ``reorder``: nach den Aufträgen bleibt weniger als die Vorwarnzeit (Verbrauch pro Tag) oder der Mindestbestand.
+    * ``rolls``: laut Zeitstrahl drucken mehrere Drucker gleichzeitig diese Farbe, es gibt aber weniger Rollen
+      (mit mindestens 100 g Rest).
     Farben, die nie gebraucht werden (kein Verbrauch, nichts verplant), warnen nie."""
     from . import filametrics as _fm
 
@@ -334,9 +336,10 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
         if not x["color"] or not family(x["type"]) or x["soon"] + x["later"] <= 0:
             continue
         k = (family(x["type"]), color_word(x["color"]))
-        n = need.setdefault(k, {"soon": 0.0, "all": 0.0})
+        n = need.setdefault(k, {"soon": 0.0, "all": 0.0, "parallel": 0})
         n["soon"] += x["soon"]
         n["all"] += x["soon"] + x["later"]
+        n["parallel"] = max(n["parallel"], x.get("parallel") or 0)
     lead, low = _fm.lead_days(store), _fm.min_g(store)
     out = []
     for k in set(grp) | set(need):
@@ -344,9 +347,10 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         g = grp.get(k) or {}
         have, per_month = g.get("g", 0.0), g.get("per_month", 0.0)
-        n = need.get(k) or {"soon": 0.0, "all": 0.0}
+        n = need.get(k) or {"soon": 0.0, "all": 0.0, "parallel": 0}
         if per_month <= 0 and n["all"] <= 0:
             continue
+        rolls_ok = _fm.usable(g) if g else 0
         rest = have - n["all"]
         daily = per_month / 30
         reach = max(0.0, rest) / daily if daily > 0 else None
@@ -354,6 +358,8 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
             state = "missing"
         elif rest < 0:
             state = "short"
+        elif n["parallel"] > 1 and rolls_ok < n["parallel"]:
+            state = "rolls"
         elif (reach is not None and reach < lead) or rest < low:
             state = "reorder"
         else:
@@ -361,8 +367,9 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
         brands = sorted(g.get("brands", {}).items(), key=lambda b: -b[1])
         out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have,
                     "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
-                    "reach": reach, "state": state, "brands": [b for b, _ in brands]})
-    rank = {"missing": 0, "short": 1, "reorder": 2}
+                    "reach": reach, "state": state, "brands": [b for b, _ in brands], "parallel": n["parallel"],
+                    "rolls_ok": rolls_ok})
+    rank = {"missing": 0, "short": 1, "rolls": 2, "reorder": 3}
     out.sort(key=lambda x: (rank[x["state"]], x["reach"] if x["reach"] is not None else 9e9, x["rest"]))
     return out
 
@@ -372,6 +379,81 @@ def _word_color(est: dict[str, Any], k: Key) -> str:
         if x["color"] and (family(x["type"]), color_word(x["color"])) == k:
             return x["color"]
     return ""
+
+
+ST_COL = {"missing": "var(--bad,#d0453a)", "short": "var(--bad,#d0453a)", "rolls": "var(--warn,#c8851a)",
+          "reorder": "var(--warn,#c8851a)"}
+
+
+def st_text(w: dict[str, Any], days: int) -> str:
+    if w["state"] == "missing":
+        return t("fehlt {g} in {n} Tagen", g=fmt_num(w["soon"] - w["stock"], 0, "g"), n=days)
+    if w["state"] == "short":
+        return t("fehlt {g} für alle Aufträge", g=fmt_num(-w["rest"], 0, "g"))
+    if w["state"] == "rolls":
+        return t("{n} Rollen gleichzeitig, {have} da", n=w["parallel"], have=w["rolls_ok"])
+    return t("nachbestellen")
+
+
+def _per_month(g: float) -> str:
+    return t("Ø {g} pro Monat", g=fmt_num(g / 1000, 1, "kg") if g >= 1000 else fmt_num(g, 0, "g"))
+
+
+def warn_card(w: dict[str, Any], days: int) -> str:
+    col = w["color"]
+    sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
+    sub = " · ".join(v for v in (w["type"], ", ".join(w["brands"][:3])) if v)
+    kv = [f'📦 <b>{_gfmt(w["stock"])}</b> ({e(tn(w["n"], "{n} Rolle", "{n} Rollen"))})']
+    if w["planned"] > 0:
+        kv.append(f'📋 {_gfmt(w["planned"])} {e(t("verplant"))}')
+    if w["per_month"] > 0:
+        kv.append(e(_per_month(w["per_month"])))
+    if w["reach"] is not None and w["state"] == "reorder":
+        kv.append(f'<b>{e(t("reicht ~{n} Tage", n=int(w["reach"])))}</b>')
+    return (f'<div class="fnrc" style="--st:{ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
+            f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w, days))}</span></span>'
+            f'<span class="kv">{" · ".join(kv)}</span></div>')
+
+
+def reorder_box(store: Store, warn: list[dict[str, Any]], days: int) -> str:
+    from . import filametrics as _fm
+
+    return (f'<div class="fnsec">🛒 {e(t("Nachbestellen"))}</div>'
+            + (f'<div class="fnro">{"".join(warn_card(w, days) for w in warn)}</div>' if warn else
+               f'<p class="fnok">✓ {e(t("Bestand reicht für alle Farben, die du brauchst (Vorwarnzeit {n} Tage).", n=_fm.lead_days(store)))}</p>'))
+
+
+def fm_bar(store: Store, back: str, fm_msg: str | None, fm_check: bool) -> str:
+    """Zeile mit Stand der Filametrics-Daten (Punkt: wird geprüft / aktuell / alt / Fehler) und Knopf „Jetzt abgleichen“."""
+    from . import filametrics as _fm
+    from .ui import DEMO, fmt_ts
+
+    err = _fm.last_error(store)
+    if fm_check:
+        cls, state = "chk", e(t("Wird geprüft …"))
+    elif err:
+        cls, state = "err", e(_fm.error_text(str(err.get("code") or err.get("status") or "")))
+    elif time.time() - _fm.last_check(store) < 15 * 60 or fm_msg == "ok":
+        cls, state = "ok", e(t("Aktuell · geprüft {when}", when=fmt_ts(_fm.last_check(store))))
+    else:
+        cls, state = "old", e(t("Stand von {when}", when=fmt_ts(_fm.last_check(store))))
+    state = f'<span class="fnlive {cls}" title="{e(t("Bestand aus Filametrics"))}"><i></i><span>{state}</span></span>'
+    btn = ("" if DEMO.get() else
+           f'<form method="post" action="filametrics/sync" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
+           f'<button type="submit" class="btn sm">↻ {e(t("Jetzt abgleichen"))}</button></form>')
+    return (f'<div class="fnfm"{" data-check=1" if fm_check else ""}>📦 {state}{btn}'
+            f'<a href="settings#filametrics" class="muted">{e(t("Einstellungen"))}</a></div>')
+
+
+def head(store: Store, on: str) -> str:
+    from . import filametrics as _fm
+    from .ui import page_head
+
+    n = len([r for r in _fm.rolls(store) if (r.get("g") or 0) > 0]) if _fm.connected(store) else 0
+    seg = (f'<span class="iseg"><a href="filament?tab=stock" class="{"on" if on == "stock" else ""}">📦 {e(t("Bestand"))}'
+           + (f"<i>{n}</i>" if n else "") + '</a>'
+           f'<a href="filament?tab=need" class="{"on" if on == "need" else ""}">📋 {e(t("Bedarf"))}</a></span>')
+    return page_head(t("Filament"), "", mid=seg).replace("<h1>", '<h1 class="hx">', 1)
 
 
 # ---- Seite ------------------------------------------------------------------
@@ -489,7 +571,7 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
 
     def q(**kw: Any) -> str:
         v = {"d": days, "par": int(parallel), "ideas": int(with_ideas), "sim": int(similar), **kw}
-        return "filament?" + "&".join(f"{k}={x}" for k, x in v.items())
+        return "filament?tab=need&" + "&".join(f"{k}={x}" for k, x in v.items())
 
     def toggle(on: bool, key: str, label: str, tip: str = "") -> str:  # wie „Vorjahr“ in der Statistik
         return (f'<a class="fntg{" on" if on else ""}" href="{q(**{key: 0 if on else 1})}" role="switch" title="{e(tip)}" '
@@ -531,37 +613,8 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         hero = hero.replace('</div><div class=fnband>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div><div class=fnband>', 1) \
             if "<div class=fnband>" in hero else hero.replace('</div></div>', f'<span class="kv">📦 {e(t("Bestand"))}<b>{_gfmt(all_g)}</b></span></div></div>', 1)
     warn = reorder(store, r) if fm_on else []
-    st_col = {"missing": "var(--bad,#d0453a)", "short": "var(--bad,#d0453a)", "reorder": "var(--warn,#c8851a)"}
-
-    def st_text(w: dict[str, Any]) -> str:
-        if w["state"] == "missing":
-            return t("fehlt {g} in {n} Tagen", g=fmt_num(w["soon"] - w["stock"], 0, "g"), n=days)
-        if w["state"] == "short":
-            return t("fehlt {g} für alle Aufträge", g=fmt_num(-w["rest"], 0, "g"))
-        return t("nachbestellen")
-
-    def warn_card(w: dict[str, Any]) -> str:
-        col = w["color"]
-        sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
-        sub = " · ".join(v for v in (w["type"], ", ".join(w["brands"][:3])) if v)
-        kv = [f'📦 <b>{_gfmt(w["stock"])}</b> ({e(tn(w["n"], "{n} Rolle", "{n} Rollen"))})']
-        if w["planned"] > 0:
-            kv.append(f'📋 {_gfmt(w["planned"])} {e(t("verplant"))}')
-        if w["per_month"] > 0:
-            kv.append(e(t("Ø {g} pro Monat", g=fmt_num(w["per_month"] / 1000, 1, "kg") if w["per_month"] >= 1000 else fmt_num(w["per_month"], 0, "g"))))
-        if w["reach"] is not None and w["state"] == "reorder":
-            kv.append(f'<b>{e(t("reicht ~{n} Tage", n=int(w["reach"])))}</b>')
-        return (f'<div class="fnrc" style="--st:{st_col[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
-                f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w))}</span></span>'
-                f'<span class="kv">{" · ".join(kv)}</span></div>')
-
-    if fm_on:
-        warn_html = (f'<div class="fnsec">🛒 {e(t("Nachbestellen"))}</div>'
-                     + (f'<div class="fnro">{"".join(warn_card(w) for w in warn)}</div>' if warn else
-                        f'<p class="fnok">✓ {e(t("Bestand reicht für alle Farben, die du brauchst (Vorwarnzeit {n} Tage).", n=_fm.lead_days(store)))}</p>'))
-    else:
-        warn_html = ""
-    short = {(w["type"], w["word"]): w for w in warn if w["state"] in ("missing", "short")}
+    warn_html = reorder_box(store, warn, days) if fm_on else ""
+    short = {(w["type"], w["word"]): w for w in warn if w["state"] in ("missing", "short", "rolls")}
 
     def row(x: dict[str, Any], idea_row: bool = False) -> str:
         col = x["color"]
@@ -581,7 +634,7 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
             lbl.append(f'<span>💡 {_gfmt(x["ideas"])} {e(t("in Ideen"))}</span>')
         if r["stock"] and x["stock"] is not None:
             w = short.get((family(x["type"]), color_word(col))) if col else None
-            chip = f' <span class="fnst" style="--st:{st_col[w["state"]]}">{e(st_text(w))}</span>' if w else ""
+            chip = f' <span class="fnst" style="--st:{ST_COL[w["state"]]}">{e(st_text(w, days))}</span>' if w else ""
             lbl.append(f'<span>📦 {e(t("Bestand"))} <b>{_gfmt(x["stock"] or 0)}</b>{chip}</span>')
         if x["soon"] > 0:
             tip = t("{n} Drucker gleichzeitig laut Zeitstrahl", n=x["parallel"]) if x["parallel"] > 1 else t("Je angefangenes kg eine Spule")
@@ -642,32 +695,13 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
         notes.append(t("⏸️ Wartende Aufträge ohne Datum zählen zu „Danach“."))
     notes.append(t("Grobe Schätzung aus Slicer-Daten, MakerWorld-Profilen und früheren Drucken. Reihenfolge und Drucker wie im Kalender → Drucker."))
     notes_html = [e(n) for n in notes]
-    fm_bar = ""
     if fm_on:
         notes_html.append(e(t("Bestand aus Filametrics. Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA).")))
-    if fm_on or fm_check:
-        from .ui import DEMO, fmt_ts
-
-        err = _fm.last_error(store)
-        if fm_check:
-            cls, state = "chk", e(t("Wird geprüft …"))
-        elif err:
-            cls, state = "err", e(_fm.error_text(str(err.get("code") or err.get("status") or "")))
-        elif time.time() - _fm.last_check(store) < 15 * 60 or fm_msg == "ok":
-            cls, state = "ok", e(t("Aktuell · geprüft {when}", when=fmt_ts(_fm.last_check(store))))
-        else:
-            cls, state = "old", e(t("Stand von {when}", when=fmt_ts(_fm.last_check(store))))
-        state = f'<span class="fnlive {cls}" title="{e(t("Bestand aus Filametrics"))}"><i></i><span>{state}</span></span>'
-        btn = ("" if DEMO.get() else
-               f'<form method="post" action="filametrics/sync" style="display:inline"><input type="hidden" name="back" value="{e(q())}">'
-               f'<button type="submit" class="btn sm">↻ {e(t("Jetzt abgleichen"))}</button></form>')
-        fm_bar = (f'<div class="fnfm"{" data-check=1" if fm_check else ""}>📦 {state}{btn}'
-                  f'<a href="settings#filametrics" class="muted">{e(t("Einstellungen"))}</a></div>')
+    fm_html = fm_bar(store, q(), fm_msg, fm_check) if fm_on or fm_check else ""
     if not fm_on and not fm_check and not r["stock"]:
         notes_html.append(e(t("Bestand: noch nicht angebunden.")) + f' <a href="settings#filametrics">{e(t("Filametrics verbinden"))}</a>')
-    head_html = page_head(t("Aufträge"), "", mid=_ideas.seg(store, "filament")).replace("<h1>", '<h1 class="hx">', 1)
-    body = f'{head_html}{bar}{fm_bar}{hero}{warn_html}{body_rows}<p class="fnnote">{"<br>".join(notes_html)}</p>'
-    return layout(t("Filament"), "orders", f"<style>{_ideas.CSS}{CSS}</style>{body}", FM_JS if fm_check else "")
+    body = f'{head(store, "need")}{bar}{fm_html}{hero}{warn_html}{body_rows}<p class="fnnote">{"<br>".join(notes_html)}</p>'
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}</style>{body}", FM_JS if fm_check else "")
 
 
 # Filament-Seite: gespeicherten Stand sofort zeigen, im Hintergrund bei Filametrics nachfragen, bei Änderung neu laden
@@ -676,3 +710,118 @@ FM_JS = """
 fetch('filametrics/check',{method:'POST'}).then(r=>r.json()).then(d=>{if(d.changed){location.reload();return}
 s.className='fnlive '+(d.ok?'ok':'err');s.querySelector('span').textContent=d.text}).catch(()=>{s.className='fnlive err'})})();
 """
+
+
+# ---- Tab Bestand ----------------------------------------------------------------
+
+STOCK_CSS = """
+.fsk{display:flex;flex-direction:column;gap:6px}
+.fsr{display:grid;grid-template-columns:34px minmax(130px,230px) 1fr 150px;gap:4px 16px;align-items:center;background:var(--card);
+ border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.fsr .fnsw{width:32px;height:32px}.fsr .fnsw:after{inset:11px}
+.fsr .v{font-size:13px;color:var(--muted);text-align:right;line-height:1.45}.fsr .v b{color:var(--fg);font-size:15px}
+.fsr.idle{opacity:.75}
+.fsr .pr{font-size:12px;color:var(--muted)}
+.fsbar{display:flex;height:10px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden;gap:2px}
+.fsbar span{display:block;height:100%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+.fsm{min-width:0}.fsm .fnlbl{margin-top:4px}
+@media (max-width:700px){.fsr{grid-template-columns:32px 1fr auto;padding:9px 12px}.fsm{grid-column:1/-1}}
+"""
+
+
+def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) -> str:
+    """Filament → Bestand: alles, was da ist, pro Material und Farbe, mit Verbrauch und Reichweite."""
+    from . import filametrics as _fm
+    from . import ideas as _ideas
+    from .ui import layout
+
+    if not _fm.connected(store) and not fm_check:
+        body = (head(store, "stock") + f'<div class="fnhero"><p style="margin:0">{e(t("Hier steht dein Filament-Bestand, sobald Filametrics verbunden ist: was da ist, wie schnell es weggeht und was du nachbestellen solltest."))}</p>'
+                f'<p style="margin:10px 0 0"><a class="btn" href="settings#filametrics">{e(t("Filametrics verbinden"))}</a> '
+                f'<a class="btn" href="filament?tab=need">📋 {e(t("Bedarf aus Aufträgen"))}</a></p></div>')
+        return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{STOCK_CSS}</style>{body}")
+    grp = _fm.groups(store)
+    est = estimate(store, DEFAULT_DAYS, True, False)
+    warn = reorder(store, est)
+    have = [g for g in grp.values() if g["g"] > 0]
+    tot = sum(g["g"] for g in have)
+    month = sum(g["per_month"] for g in grp.values())
+    inp = sum(g["in_printer"] for g in have)
+    band = "".join(f'<span style="flex:{g["g"]:.0f};background:{e(g["color"])}" title="{e(t(g["word"]) if g["word"] else "")} {e(g["type"])} · {e(fmt_num(g["g"], 0, "g"))}"></span>'
+                   for g in sorted(have, key=lambda x: -x["g"]) if g["color"])
+    hero = (f'<div class="fnhero"><div class="top"><span class="big">{_gfmt(tot)}<small>{e(t("auf Lager"))}</small></span>'
+            f'<span class="kv">{e(t("Rollen"))}<b>{sum(g["n"] for g in have)}</b></span>'
+            f'<span class="kv">{e(t("Farben"))}<b>{len(have)}</b></span>'
+            f'<span class="kv">{e(t("Verbrauch"))}<b>{e(_per_month(month).replace("Ø ", ""))}</b></span>'
+            + (f'<span class="kv">🖨 {e(t("In Druckern"))}<b>{_gfmt(inp)}</b></span>' if inp else "")
+            + f'</div>{f"<div class=fnband>{band}</div>" if band else ""}</div>')
+    mx = max([g["g"] for g in have] or [1.0])
+    wmap = {(w["type"], w["word"]): w for w in warn}
+    by_type: dict[str, list[dict[str, Any]]] = {}
+    for g in sorted(have, key=lambda x: (-x["per_month"], -x["g"])):
+        by_type.setdefault(g["type"] or t("Sonstiges"), []).append(g)
+    secs = []
+    for mt, rows in sorted(by_type.items(), key=lambda kv: -sum(g["g"] for g in kv[1])):
+        lines = []
+        for g in rows:
+            col = g["color"]
+            sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
+            names = sorted(g["names"].items(), key=lambda x: -x[1])
+            brands = sorted(g["brands"].items(), key=lambda x: -x[1])
+            sub = " · ".join(v for v in (", ".join(b for b, _ in brands[:3]), names[0][0] if len(names) == 1 else
+                                         t("{n} Sorten", n=len(names)) if names else "") if v)
+            segs = "".join(f'<span style="width:{c / mx * 100:.2f}%;background:{e(cc)}"></span>'
+                           for cc, c in sorted(g["colors"].items(), key=lambda x: -x[1]))
+            lbl = []
+            if g["per_month"] > 0:
+                lbl.append(e(_per_month(g["per_month"])))
+                reach = g["g"] / (g["per_month"] / 30)
+                lbl.append(e(t("reicht ~{n} Tage", n=int(reach))) if reach < 365 else e(t("reicht über ein Jahr")))
+            else:
+                lbl.append(e(t("in 90 Tagen nicht benutzt")))
+            if g["printers"]:
+                lbl.append("🖨 " + e(", ".join(sorted(g["printers"]))))
+            w = wmap.get((g["type"], g["word"]))
+            if w:
+                lbl.append(f'<span class="fnst" style="--st:{ST_COL[w["state"]]}">{e(st_text(w, DEFAULT_DAYS))}</span>')
+            lines.append(f'<div class="fsr{"" if g["per_month"] > 0 else " idle"}">{sw}<span class="fnn"><b>{e(t(g["word"]) if g["word"] else t("Farbe offen"))}</b>'
+                         f'<small>{e(sub)}</small></span><span class="fsm"><span class="fsbar">{segs}</span>'
+                         f'<span class="fnlbl">{" · ".join(f"<span>{x}</span>" for x in lbl)}</span></span>'
+                         f'<span class="v"><b>{_gfmt(g["g"])}</b><br>{e(tn(g["n"], "{n} Rolle", "{n} Rollen"))}</span></div>')
+        secs.append(f'<div class="fnsec">{e(mt)} · {_gfmt(sum(g["g"] for g in rows))}</div><div class="fsk">{"".join(lines)}</div>')
+    note = e(t("Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA). Verbrauch = Abnahmen im Gewichtsverlauf der letzten 90 Tage."))
+    body = (f'{head(store, "stock")}{fm_bar(store, "filament?tab=stock", fm_msg, fm_check)}{hero}{reorder_box(store, warn, DEFAULT_DAYS)}'
+            f'{"".join(secs)}<p class="fnnote">{note}</p>')
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{STOCK_CSS}</style>{body}", FM_JS if fm_check else "")
+
+
+def order_warning(store: Store, oid: int) -> str:
+    """Hinweis am Auftrag: reicht der Bestand für seine offenen Platten (und zusammen mit den anderen Aufträgen)?
+    Leer, wenn Filametrics nicht verbunden ist oder alles reicht."""
+    from . import filametrics as _fm
+
+    if not _fm.connected(store):
+        return ""
+    est = estimate(store, 30, True, False, similar=True)
+    grp = _fm.groups(store)
+    lines = []
+    for x in est["rows"]:
+        mine = sum(s.get("g") or 0 for s in x["src"] if s.get("oid") == oid)
+        if mine <= 0 or not x["color"] or not family(x["type"]):
+            continue
+        g = grp.get((family(x["type"]), color_word(x["color"]))) or {}
+        have = g.get("g", 0.0)
+        name = f'{t(color_word(x["color"]))} ({x["type"]})'
+        sw = (f'<i style="display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;background:{e(x["color"])};'
+              f'box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)"></i>')
+        if have < mine:
+            lines.append((0, f'{sw} <b>{e(name)}</b>: {e(t("braucht {g}, da sind nur {have}", g=fmt_num(mine, 0, "g"), have=fmt_num(have, 0, "g")))}'))
+        elif have < x["soon"] + x["later"]:
+            lines.append((1, f'{sw} <b>{e(name)}</b>: {e(t("reicht für diesen Auftrag, aber nicht für alle offenen ({g} verplant, {have} da)", g=fmt_num(x["soon"] + x["later"], 0, "g"), have=fmt_num(have, 0, "g")))}'))
+        elif x.get("parallel", 0) > 1 and _fm.usable(g) < x["parallel"] and any(s.get("oid") == oid and s.get("soon") for s in x["src"]):
+            lines.append((2, f'{sw} <b>{e(name)}</b>: {e(t("{n} Drucker gleichzeitig laut Zeitstrahl, passende Rollen da: {have}", n=x["parallel"], have=_fm.usable(g)))}'))
+    if not lines:
+        return ""
+    lines.sort(key=lambda z: z[0])
+    return (f'<div class="banner warn ofilw">🧵 <b>{e(t("Filament knapp"))}</b> · <a href="filament">{e(t("Bestand ansehen"))}</a>'
+            f'<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">{"".join(f"<span>{h}</span>" for _, h in lines)}</div></div>')
