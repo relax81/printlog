@@ -331,12 +331,13 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
     if not _fm.connected(store):
         return []
     grp = _fm.groups(store)
-    need: dict[Key, dict[str, float]] = {}
+    need: dict[Key, dict[str, Any]] = {}
     for x in est.get("rows") or []:
         if not x["color"] or not family(x["type"]) or x["soon"] + x["later"] <= 0:
             continue
         k = (family(x["type"]), color_word(x["color"]))
-        n = need.setdefault(k, {"soon": 0.0, "all": 0.0, "parallel": 0})
+        n = need.setdefault(k, {"soon": 0.0, "all": 0.0, "parallel": 0, "src": []})
+        n["src"] += x.get("src") or []
         n["soon"] += x["soon"]
         n["all"] += x["soon"] + x["later"]
         n["parallel"] = max(n["parallel"], x.get("parallel") or 0)
@@ -347,7 +348,7 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         g = grp.get(k) or {}
         have, per_month = g.get("g", 0.0), g.get("per_month", 0.0)
-        n = need.get(k) or {"soon": 0.0, "all": 0.0, "parallel": 0}
+        n = need.get(k) or {"soon": 0.0, "all": 0.0, "parallel": 0, "src": []}
         if per_month <= 0 and n["all"] <= 0:
             continue
         rolls_ok = _fm.usable(g) if g else 0
@@ -368,7 +369,7 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have,
                     "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
                     "reach": reach, "state": state, "brands": [b for b, _ in brands], "parallel": n["parallel"],
-                    "rolls_ok": rolls_ok})
+                    "rolls_ok": rolls_ok, "src": n["src"]})
     rank = {"missing": 0, "short": 1, "rolls": 2, "reorder": 3}
     out.sort(key=lambda x: (rank[x["state"]], x["reach"] if x["reach"] is not None else 9e9, x["rest"]))
     return out
@@ -399,6 +400,22 @@ def _per_month(g: float) -> str:
     return t("Ø {g} pro Monat", g=fmt_num(g / 1000, 1, "kg") if g >= 1000 else fmt_num(g, 0, "g"))
 
 
+def src_lines(src: list[dict[str, Any]], limit: int = 12) -> list[str]:
+    """Woher der Bedarf kommt: eine Zeile je Platte/Idee (Gramm, Auftrag, Drucker + Zeitpunkt)."""
+    src = sorted(src, key=lambda y: (0 if y.get("soon") else 1 if "oid" in y else 2, y.get("s") or 0))
+    lines = []
+    for y in src[:limit]:
+        if "idea" in y:
+            lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>💡 <a href="ideas">{e(y["name"])}</a></span>')
+        else:
+            when = f'{e(y["printer"])} · {e(_when(y["s"]))}' if y.get("printer") else e(t("ohne Zeitplan"))
+            lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>📋 <a href="order?id={y["oid"]}">{e(y["order"])}</a> · {e(y["name"])}</span>'
+                         f'<span class="w">{when}</span>')
+    if len(src) > limit:
+        lines.append(f'<span class="w">{e(t("… und {n} weitere", n=len(src) - limit))}</span>')
+    return lines
+
+
 def warn_card(w: dict[str, Any], days: int) -> str:
     col = w["color"]
     sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
@@ -410,9 +427,14 @@ def warn_card(w: dict[str, Any], days: int) -> str:
         kv.append(e(_per_month(w["per_month"])))
     if w["reach"] is not None and w["state"] == "reorder":
         kv.append(f'<b>{e(t("reicht ~{n} Tage", n=int(w["reach"])))}</b>')
+    why = ""
+    if w.get("src"):
+        why = (f'<details class="fnwhy"><summary>{e(t("Wofür? ({n} Posten)", n=len(w["src"])))}</summary>'
+               f'<div class="fnsrc">{"".join(f"<div>{ln}</div>" for ln in src_lines(w["src"]))}'
+               f'<div class="w">{e(t("Zählt alle offenen Aufträge und Ideen, nicht nur die nächsten {n} Tage.", n=days))}</div></div></details>')
     return (f'<div class="fnrc" style="--st:{ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
             f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w, days))}</span></span>'
-            f'<span class="kv">{" · ".join(kv)}</span></div>')
+            f'<span class="kv">{" · ".join(kv)}</span>{why}</div>')
 
 
 def reorder_box(store: Store, warn: list[dict[str, Any]], days: int) -> str:
@@ -527,6 +549,8 @@ CSS = """
 .fnrc .fnsw{width:30px;height:30px;grid-row:1/3}.fnrc .fnsw:after{inset:10px}
 .fnrc .hd{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;min-width:0}.fnrc .hd b{font-size:15px}
 .fnrc .hd small{color:var(--muted);font-size:12px}
+.fnrc .fnwhy{grid-column:1/-1;margin-top:6px}.fnwhy summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.fnwhy .fnsrc{margin:6px 0 0;padding-top:8px}
 .fnrc .kv{font-size:13px;color:var(--muted);line-height:1.45}.fnrc .kv b{color:var(--fg)}
 .fnst{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;color:var(--st);
  background:color-mix(in srgb,var(--st) 14%,transparent);white-space:nowrap}
@@ -643,17 +667,8 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
             spools = f'<span class="fnsp" title="{e(tip)}">{icons}{par}</span>'
         else:
             spools = '<span class="fnsp"></span>'
-        src = sorted(x["src"], key=lambda y: (0 if y.get("soon") else 1 if "oid" in y else 2, y.get("s") or 0))
-        lines = []
-        for y in src[:12]:
-            if "idea" in y:
-                lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>💡 <a href="ideas">{e(y["name"])}</a></span>')
-            else:
-                when = f'{e(y["printer"])} · {e(_when(y["s"]))}' if y.get("printer") else e(t("ohne Zeitplan"))
-                lines.append(f'<span class="g">{_gfmt(y["g"])}</span><span>📋 <a href="order?id={y["oid"]}">{e(y["order"])}</a> · {e(y["name"])}</span>'
-                             f'<span class="w">{when}</span>')
-        if len(src) > 12:
-            lines.append(f'<span class="w">{e(t("… und {n} weitere", n=len(src) - 12))}</span>')
+        src = x["src"]
+        lines = src_lines(src)
         if len(parts) > 1:
             tone = []
             for y in parts:
@@ -751,7 +766,7 @@ def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) 
                    for g in sorted(have, key=lambda x: -x["g"]) if g["color"])
     hero = (f'<div class="fnhero"><div class="top"><span class="big">{_gfmt(tot)}<small>{e(t("auf Lager"))}</small></span>'
             f'<span class="kv">{e(t("Rollen"))}<b>{sum(g["n"] for g in have)}</b></span>'
-            f'<span class="kv">{e(t("Farben"))}<b>{len(have)}</b></span>'
+            f'<span class="kv">{e(t("Farben"))}<b>{len({g["word"] for g in have if g["word"]})}</b></span>'
             f'<span class="kv">{e(t("Verbrauch"))}<b>{e(_per_month(month).replace("Ø ", ""))}</b></span>'
             + (f'<span class="kv">🖨 {e(t("In Druckern"))}<b>{_gfmt(inp)}</b></span>' if inp else "")
             + f'</div>{f"<div class=fnband>{band}</div>" if band else ""}</div>')

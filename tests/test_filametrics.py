@@ -269,3 +269,23 @@ def test_bestand_tab_rollen_gleichzeitig_und_warnung_am_auftrag() -> None:
     page = fn.stock_page(store)
     assert "auf Lager" in page and "PETG" in page and "Big" in page and 'tab=stock" class="on"' in page
     assert "in 90 Tagen nicht benutzt" in page
+
+
+def test_farbe_ohne_hex_aus_namen_deutsch_und_englisch() -> None:
+    assert fm.name_hex("Sky Blue") == "#2060E0" and fm.name_hex("Dunkelgrün") == "#1B5E20"
+    assert fm.name_hex("Dark Blue") == "#0A2989" and fm.name_hex("Schwarz") == "#000000"
+    assert fm.name_hex("Rainbow") == "" and fm.name_hex(None, "Silk Burgundy") == "#8B1A1A"
+    f = {"id": "z", "weight": 500, "material": {"name": "PLA Matte Ice Blue", "color_name": "", "material_type": {"abbreviation": "PLA"}}}
+    assert fm.roll(f, NOW)["color"] == "#2060E0"  # kein Hex in der Antwort
+    g = {"id": "y", "weight": 500, "material": {"color_name": "x", "material_type": {"abbreviation": "PLA"}, "extra": {"color_hex": "#52e23cff"}}}
+    assert fm.roll(g, NOW)["color"] == "#52E23C"  # Hex unter anderem Feldnamen
+
+
+def test_nachbestellen_zeigt_herkunft_des_bedarfs() -> None:
+    store, d = _order_store()
+    fm.save_rolls(store, [{"id": "c", "type": "PLA", "color": "#000000", "g": 2.0, "used": 0.0, "brand": "B2"}])
+    store.set_setting("fm_sync_ts", f"{NOW:.0f}")
+    w = fn.reorder(store, fn.estimate(store, 7))
+    assert w and all(x["src"] for x in w)
+    page = fn.stock_page(store)
+    assert 'class="fnwhy"' in page and "Wofür?" in page and "order?id=" in page
