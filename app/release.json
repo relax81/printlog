@@ -1,6 +1,6 @@
 {
- "number": 188,
- "commit": "c0d9b86",
- "date": 1797820477,
- "subject": "Filametrics: match colours by name (EN/DE) when hex is missing, show why a colour is needed (#188)"
+ "number": 189,
+ "commit": "db0798b",
+ "date": 1797821156,
+ "subject": "Filament reorder: list ideas separately, warnings only from firm orders (#189)"
 }
