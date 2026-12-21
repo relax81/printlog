@@ -1,6 +1,6 @@
 {
- "number": 204,
- "commit": "8d4d3ea",
- "date": 1797880095,
- "subject": "Rebuild roll split and booking log when a print's material grams change (#204)"
+ "number": 205,
+ "commit": "da8d073",
+ "date": 1797892346,
+ "subject": "Add barcode scanner over MQTT (scanbridge) (#205)"
 }
