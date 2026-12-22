@@ -1676,6 +1676,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             return _html(_fn.stock_page(store, q.get("fm"), check))
         if tab == "book":
             return _html(_fn.book_page(store))
+        if tab == "shop":
+            from . import shoplist as _sl
+
+            return _html(_sl.page(store))
         return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
                                 q.get("sim") != "0", fm_msg=q.get("fm"), fm_check=check))
 
@@ -1707,6 +1711,29 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         flag = "fm=ok" if res.get("ok") else f"fm={res.get('error') or 'net'}"
         raise web.HTTPSeeOther(f"../{back}{'&' if '?' in back else '?'}{flag}")  # Route liegt unter /filametrics/
 
+    @routes.post("/filament/shop")
+    async def filament_shop(request: web.Request) -> web.Response:
+        """Einkaufsliste: vormerken (von Hand oder aus Empfehlung), Rollen ändern, bestellt, entfernen."""
+        from . import shoplist as _sl
+
+        form = await request.post()
+        do = str(form.get("do") or "")
+        if not demo:
+            iid = int(str(form.get("id") or 0)) if str(form.get("id") or "").isdigit() else 0
+            if do == "new":
+                qty = str(form.get("qty") or "1")
+                _sl.add(store, str(form.get("type") or ""), str(form.get("word") or ""), str(form.get("brand") or ""),
+                        int(qty) if qty.isdigit() else 1, str(form.get("note") or ""))
+            elif do == "auto":
+                _sl.add_suggestion(store, str(form.get("key") or ""))
+            elif do == "auto_all":
+                for w in _sl.suggestions(store):
+                    _sl.add_suggestion(store, f'{w["type"]}|{w["word"]}')
+            elif iid and do in ("inc", "dec", "order", "unorder", "del", "brand", "note"):
+                _sl.update(store, iid, do, str(form.get("val") or ""))
+        back = str(form.get("back") or "")
+        raise web.HTTPSeeOther("../" + (back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament?tab=shop"))  # Route liegt unter /filament/
+
     @routes.post("/filament/hold")
     async def filament_hold(request: web.Request) -> web.Response:
         """Nachbestell-Warnung zurückstellen („Später“, „nur bei Bedarf“) oder wieder einschalten."""
@@ -1723,7 +1750,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             days = int(num("days"))
             _fn.set_hold(store, str(form.get("key") or "")[:60], mode, num("stock"), num("planned"), days if 0 <= days <= 365 else 0)
         back = str(form.get("back") or "")
-        raise web.HTTPSeeOther(back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament")
+        raise web.HTTPSeeOther("../" + (back if re.fullmatch(r"filament(\?[a-z0-9=&]*)?", back) else "filament"))  # Route liegt unter /filament/
 
     @routes.get("/ideas/share")
     async def ideas_share(request: web.Request) -> web.Response:

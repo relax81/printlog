@@ -408,7 +408,9 @@ def reorder(store: Store, est: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             continue
         brands = sorted(g.get("brands", {}).items(), key=lambda b: -b[1])
-        out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have,
+        buy_g = max(0.0, n["all"] + max(lead * daily, float(low)) - have)  # Aufträge + Vorwarnzeit (oder Mindestbestand) abdecken
+        buy = max(1, math.ceil(buy_g / SPOOL_G - 0.15), (n["parallel"] - rolls_ok) if state == "rolls" else 0)
+        out.append({"type": k[0], "word": k[1], "color": g.get("color") or _word_color(est, k), "stock": have, "buy_rolls": buy,
                     "n": g.get("n", 0), "per_month": per_month, "soon": n["soon"], "planned": n["all"], "rest": rest,
                     "reach": reach, "state": state, "brands": [b for b, _ in brands], "parallel": n["parallel"],
                     "rolls_ok": rolls_ok, "src": n["src"], "ideas": n["ideas"]})
@@ -460,7 +462,7 @@ def src_lines(src: list[dict[str, Any]], limit: int = 12) -> list[str]:
     return lines
 
 
-def warn_card(w: dict[str, Any], days: int, back: str = "filament?tab=stock") -> str:
+def warn_card(w: dict[str, Any], days: int, back: str = "filament?tab=stock", listed: set[str] | None = None) -> str:
     col = w["color"]
     sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
     sub = " · ".join(v for v in (w["type"], ", ".join(w["brands"][:3])) if v)
@@ -494,6 +496,12 @@ def warn_card(w: dict[str, Any], days: int, back: str = "filament?tab=stock") ->
         why += (f'<div class="fnhold">{hf("💤 " + t("Später"), "later", 0, t("Kommt wieder, sobald ein Auftrag es braucht oder der Bestand weiter sinkt"))}'
                 f'{hf("💤 " + t("30 Tage"), "later", 30)}{hf("💤 " + t("90 Tage"), "later", 90)}'
                 f'{hf(t("Nur bei Bedarf"), "demand", 0, t("Warnt nur noch, wenn ein fester Auftrag es braucht"))}</div>')
+    if listed is not None:
+        why += (f'<div class="fnhold"><a class="btn sm" href="filament?tab=shop">🛒 {e(t("Auf der Einkaufsliste"))}</a></div>'
+                if f'{w["type"]}|{w["word"]}' in listed else
+                f'<div class="fnhold"><form method="post" action="filament/shop" style="display:inline"><input type="hidden" name="do" value="auto">'
+                f'<input type="hidden" name="back" value="{e(back)}"><input type="hidden" name="key" value="{e(w["type"])}|{e(w["word"])}">'
+                f'<button type="submit" class="btn sm">🛒 {e(t("Vormerken"))} ({e(tn(w["buy_rolls"], "{n} Rolle", "{n} Rollen"))})</button></form></div>')
     return (f'<div class="fnrc" style="--st:{ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b>'
             f'<small>{e(sub)}</small><span class="fnst">{e(st_text(w, days))}</span></span>'
             f'<span class="kv">{" · ".join(kv)}</span>{why}</div>')
@@ -541,9 +549,11 @@ def hold_panel(store: Store, back: str) -> str:
 
 def reorder_box(store: Store, warn: list[dict[str, Any]], days: int, back: str = "filament?tab=stock") -> str:
     from . import filametrics as _fm
+    from . import shoplist as _sl
 
+    listed = _sl.listed_keys(store)
     return (f'<div class="fnsec">🛒 {e(t("Nachbestellen"))}</div>'
-            + (f'<div class="fnro">{"".join(warn_card(w, days, back) for w in warn)}</div>' if warn else
+            + (f'<div class="fnro">{"".join(warn_card(w, days, back, listed) for w in warn)}</div>' if warn else
                f'<p class="fnok">✓ {e(t("Bestand reicht für alle Farben, die du brauchst (Vorwarnzeit {n} Tage).", n=_fm.lead_days(store)))}</p>'))
 
 
@@ -578,9 +588,14 @@ def head(store: Store, on: str) -> str:
 
     show_book = _fb.mode(store) != "off" or bool(_fb.entries(store, limit=1))
     asks = _fb.count(store)
+    from . import shoplist as _sl
+
+    shop_n = _sl.open_count(store)
     seg = (f'<span class="iseg"><a href="filament?tab=stock" class="{"on" if on == "stock" else ""}">📦 {e(t("Bestand"))}'
            + (f"<i>{n}</i>" if n else "") + '</a>'
            f'<a href="filament?tab=need" class="{"on" if on == "need" else ""}">📋 {e(t("Bedarf"))}</a>'
+           f'<a href="filament?tab=shop" class="{"on" if on == "shop" else ""}">🛒 {e(t("Einkauf"))}'
+           + (f"<i>{shop_n}</i>" if shop_n else "") + '</a>'
            + (f'<a href="filament?tab=book" class="{"on" if on == "book" else ""}">⚖ {e(t("Abbuchen"))}'
               + (f"<i>{asks}</i>" if asks else "") + '</a>' if show_book else "") + '</span>')
     return page_head(t("Filament"), "", mid=seg).replace("<h1>", '<h1 class="hx">', 1)
