@@ -1,6 +1,6 @@
 {
- "number": 216,
- "commit": "1712b77",
- "date": 1797915599,
- "subject": "Design language on Storage: open mounts and missing stock as steps, colour-coded item cards, info tooltips (#216)"
+ "number": 217,
+ "commit": "d399dc9",
+ "date": 1797915835,
+ "subject": "Design language on the customer page: open amount as a step with big button, info tooltip; fix storage test for singular (#217)"
 }
