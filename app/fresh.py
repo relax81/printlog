@@ -115,8 +115,11 @@ def _chip(text: str, tone: str = "y") -> str:
     return f'<span class="ach {tone}">{e(text)}</span>'
 
 
-def _field(label: str, body: str, warn: bool = False, wide: bool = False) -> str:
-    return (f'<div class="ngf{" warn" if warn else ""}{" wide" if wide else ""}"><small>{e(label)}</small>'
+def _field(label: str, body: str, warn: bool = False, wide: bool = False, color: str = "", tip: str = "") -> str:
+    from .extras import tip as _tip
+
+    sty = f' style="--c:var({color})"' if color else ""
+    return (f'<div class="ngf{" warn" if warn else ""}{" wide" if wide else ""}{" cc" if color else ""}"{sty}><small>{e(label)}{_tip(tip) if tip else ""}</small>'
             f'<div class="v">{body}</div></div>')
 
 
@@ -425,8 +428,8 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     else:
         fields = (_reprint_field(store, job) + _parts_field(store, job)
                   + mfield + _field(t("Auftrag"), order_html, ow)
-                  + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
-                  + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty)) + _field(t("Lagerort"), loc_html))
+                  + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw, tip=t("Objekte auf der Platte. Die Kosten werden durch die Stückzahl geteilt (€ pro Stück)."))
+                  + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty), color="--s2", tip=t("Arbeitszeit und Zubehör zählen in die Kosten und damit in den Preis. „Einmalig“ gilt für den ganzen Druck, sonst pro Stück.")) + _field(t("Lagerort"), loc_html))
     skip = f'<a class="btn" href="hints?n={pos + 1}#neu">{e(t("Später"))}</a>' if back.startswith("hints") else ""
     return (f'<div class="ng" id="ng{job["id"]}"><div class="ngh"><b>🆕 {e(t("Neu gedruckt"))}</b>{head_n}<span class="sp"></span>'
             f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="skip">'
@@ -434,7 +437,7 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
             f'<a class="ngtop" href="job?id={job["id"]}">{img}<span class="nm">{nm}<small>{e(meta)}</small></span></a>'
             f'<form method="post" action="{act}" class="ngform">{hid}<input type="hidden" name="do" value="ok">'
             f'<div class="ngg">{fields}</div>'
-            f'<div class="ngb"><button class="btn primary">✓ {e(t("Passt, alles übernehmen"))}</button>{skip}<span class="sp"></span>'
+            f'<div class="ngb"><button class="btn big">✓ {e(t("Passt, alles übernehmen"))}</button>{skip}<span class="sp"></span>'
             f'<span class="muted ngn">{e(t("Alles bleibt danach auf der Druckseite änderbar."))}</span></div></form></div>')
 
 
@@ -603,7 +606,9 @@ def banner(store: Store, job: dict[str, Any]) -> str:
 
 
 CSS = """
-.ng{border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:14px;background:var(--card);padding:14px 16px;margin:0 0 16px}
+.ng{border:2px solid var(--warn);border-radius:14px;background:color-mix(in srgb,var(--warn) 7%,var(--card));padding:14px 16px;margin:0 0 16px}
+.ng .btn.big{min-height:46px;padding:0 20px;font-size:16px;font-weight:800;border-radius:12px;border:0;background:var(--warn);color:#201500}
+.ngf>small .ico-i{min-width:0;min-height:0;width:18px;height:18px;aspect-ratio:1;padding:0;line-height:1;text-transform:none}.ngf.cc{border-top:3px solid var(--c);background:color-mix(in srgb,var(--c) 6%,var(--card))}.ngf.cc>small{color:var(--c);font-weight:700}
 .ngh{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ngh b{font-size:17px}.ngh .sp,.ngb .sp,.ngstrip .sp{flex:1}
 .ngh form{margin:0}
 .ngtop{display:flex;gap:14px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
