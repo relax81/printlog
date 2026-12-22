@@ -370,7 +370,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     n_open = 0 if nobill else len(_bulkpay.open_items(store, cid))
     credits = [] if nobill else store.credits(cid)
     balance = round(sum(x["amount"] for x in credits), 2)
-    pay_btn = _bulkpay.open_button(cid, "btn bpay") if n_open or balance > 0.005 else ""
+    pay_btn = _bulkpay.open_button(cid, "btn bpay") if (n_open and not (tot["open"] >= 0.005)) or (not n_open and balance > 0.005) else ""
     if not nobill and _ship.candidates(store, cid):
         pay_btn += _ship.ship_button(cid, "btn")
     head = (f'<a class="back" href="customers">← {t("alle Kunden")}</a>'
@@ -378,6 +378,12 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
             f'<span class="seg">{seg}</span><span class="btns">{pay_btn}<a class="btn" href="./?customer={cid}">{t("Drucke")}</a>'
             f'<a class="btn" href="customers?edit={cid}">{t("Bearbeiten")}</a></span></div>')
 
+    step = ""
+    if n_open and tot["open"] >= 0.005:  # Handlungsbedarf oben (Designsprache): offene Posten mit großem Knopf
+        step = (f'<div class="dsteps"><div class="dstep todo"><span class="mi">💶</span><div class="mt">'
+                f'<b>{e(t("{name} hat noch {v} offen", name=c["name"], v=fmt_num(tot["open"], 2, "€")))}</b>'
+                f'<small>{e(tn(n_open, "{n} offener Posten. Eine Zahlung lässt sich auf mehrere Posten verteilen.", "{n} offene Posten. Eine Zahlung lässt sich auf mehrere Posten verteilen."))}</small></div>'
+                f'{_bulkpay.open_button(cid, "big")}</div></div>')
     n = int(tot["n"])
     pieces = int(tot["pieces"])
     kp = (f'<div><span>{t("Drucke")}</span><b>{n}</b><small>{tn(pieces, "{n} Stück", "{n} Stück")}</small></div>')
@@ -406,7 +412,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     facts = [(t("Druckstunden"), fmt_hours(tot["hours"]), tn(int(tot["prints"]), "{n} Druck", "{n} Drucke")),
              (t("Filament"), fmt_num(tot["grams"] / 1000, 2, "kg") if tot["grams"] >= 1000 else fmt_num(tot["grams"], 0, "g"), "")]
     if not nobill:
-        facts.append((t("Ø Tage bis Zahlung"), tn(round(d["pay_days"]), "{n} Tag", "{n} Tage") if d["pay_days"] is not None else "–",
+        facts.append((t("Ø Tage bis Zahlung") + "\x00" + t("Vom Druckende bis zur letzten Zahlung, gemittelt über alle bezahlten Drucke."), tn(round(d["pay_days"]), "{n} Tag", "{n} Tage") if d["pay_days"] is not None else "–",
                       t("ab Druckende bis zur letzten Zahlung")))
         if tot["tip_n"]:
             facts.append((t("Trinkgeld"), fmt_num(tot["tip"], 2, "€"),
@@ -425,7 +431,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
     facts.append((t("Fehldrucke"), str(sc), t("davon {n} Kundenwunsch", n=int(tot["scrap_customer"])) if tot["scrap_customer"] else ""))
     if not nobill:
         facts.append((t("Übergeben"), t("{d} von {n} Stück", d=int(tot["delivered"]), n=int(tot["qty"])), ""))
-    fc = "".join(f'<div><span>{e(a)}</span><b>{e(b)}</b>{f"<small>{e(s)}</small>" if s else ""}</div>' for a, b, s in facts)
+    fc = "".join(f'<div><span>{e(a.split(chr(0))[0])}{_extras.tip(a.split(chr(0))[1]) if chr(0) in a else ""}</span><b>{e(b)}</b>{f"<small>{e(s)}</small>" if s else ""}</div>' for a, b, s in facts)
 
     history = _history(store, cid, d, period, nobill)
 
@@ -457,7 +463,7 @@ def page_customer(store: Store, cid: int, period: str | None = None) -> str | No
                        f'<p class="muted" style="font-size:13px">{t("Zu viel Gezahltes, das bei der nächsten Zahlung mitverwendet werden kann.")}</p>'
                        f'<table class="lt"><tbody>{crows}</tbody></table></div>')
     body = (f'<style>{REVENUE_CSS}{CSS}{_orders.CSS}{_bulkpay.CSS}{_ship.CSS}{_payhist.CSS}{_tl.CSS}{BDG_CSS}{ACT_CSS}'
-            f'.tlpills{{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}}.tlpills .bdg{{font-size:12px}}</style>{head}<div class="rvk">{kp}</div>'
+            f'.tlpills{{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}}.tlpills .bdg{{font-size:12px}}</style>{head}{step}<div class="rvk">{kp}</div>'
             f'<div class="cg" style="align-items:start"><div style="display:grid;gap:12px;align-content:start">'
             f'{_orders.customer_card(store, cid)}{_ideas.customer_box(store, cid)}</div>{oft}</div><div class="cg">'
             f'{chart_card}<div class="card"><h3>{t("Auf einen Blick")}</h3><div class="facts">{fc}</div></div>'

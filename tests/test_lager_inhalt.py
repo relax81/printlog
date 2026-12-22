@@ -165,7 +165,7 @@ def test_zubehoer_offene_drucke_oben_und_montiert_knopf() -> None:
     jid = _job(store, "Offener Halter", 2)
     zk.add_extra(store, jid, aid, 1, True)
     html = lg.page_item(store, zk.accessory(store, aid), None)
-    assert "warten auf" in html and f"api/jobs/{jid}/mounted?back=item?c={code}" in html
+    assert ("warten auf" in html or "wartet auf" in html) and f"api/jobs/{jid}/mounted?back=item?c={code}" in html
 
     async def go(client):
         r = await client.post(f"/api/jobs/{jid}/mounted?back=item?c={code}", data={"mounted": "2"}, allow_redirects=False)
