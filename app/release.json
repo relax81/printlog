@@ -1,6 +1,6 @@
 {
- "number": 219,
- "commit": "1c72cef",
- "date": 1797916298,
- "subject": "Design language leftovers: long settings hints become info tooltips, deposit tooltip, stronger warning pills (#219)"
+ "number": 220,
+ "commit": "dd5afc0",
+ "date": 1797916892,
+ "subject": "Printer timeline plans only scheduled orders; printer status bar on the prints page (#220)"
 }
