@@ -3326,7 +3326,9 @@ CSS = """
 @media (max-width:1000px){.okp{grid-template-columns:repeat(2,minmax(0,1fr))}.oprow{grid-template-columns:48px minmax(0,1fr) auto auto;row-gap:8px}
  .oprow .big{grid-row:1/3}.oprow .nm{grid-column:2;grid-row:1}.oprow .c{grid-column:3;grid-row:1}.oprow .odel{grid-column:4;grid-row:1}
  .oprow .pg{grid-column:2;grid-row:2}.oprow .oqty{grid-column:3/5;grid-row:2;justify-content:flex-end}
- .ojl{grid-template-columns:84px minmax(0,1fr) 100px 30px}.ojls{margin-left:0}.ojl>span:nth-child(3),.ojl .ost{display:none}}
+ .ojl{grid-template-columns:62px minmax(0,1fr) auto 30px;gap:8px}.ojls{margin-left:0}.ojl>span:nth-child(3),.ojl .ost{display:none}
+ .ojl>span{min-width:0}.ojl>span:nth-child(2){overflow-wrap:anywhere}.ojl .d,.ojl .n,.ojl small.muted,.ojl .pjm>summary{white-space:nowrap}.ojl .d{font-size:12px}
+ .oprow .nm,.oprow .nm small,.oprow .nm b{min-width:0;overflow-wrap:anywhere}}
 @media (max-width:700px){.oseg{display:flex;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
  .oseg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:9px 4px;font-size:14px}
  .oseg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:var(--fg)}
