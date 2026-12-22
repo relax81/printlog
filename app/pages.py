@@ -359,7 +359,7 @@ BDG_CSS = """
 .bdg.st-ok{color:var(--ok)}.bdg.st-bad{color:var(--bad)}.bdg.st-warn{color:var(--warn)}.bdg.st-run{color:var(--run)}.bdg.st-none{color:var(--muted)}.bdg.st-gift{color:#b07cf0}
 a.bdg.mwb{color:#5aa9ff;border-color:color-mix(in srgb,#5aa9ff 50%,var(--line));background:color-mix(in srgb,#5aa9ff 10%,transparent)}
 /* Was noch fehlt (nicht bezahlt, nicht übergeben, Auftrag offen) soll auffallen: kräftiger gefüllt */
-.bdg.st-warn{background:color-mix(in srgb,var(--warn) 22%,transparent);border-color:color-mix(in srgb,var(--warn) 65%,transparent)}
+.bdg.st-warn{background:color-mix(in srgb,var(--warn) 28%,transparent);border-color:var(--warn);font-weight:800}
 """
 
 JOBS_CSS = BDG_CSS + """
@@ -3742,6 +3742,22 @@ def _track_block(store: Store, names: dict[str, str], rates: dict[str, dict[str,
             f'<select name="deprec_share">{share}</select></label></div>')
 
 
+def _fold_hints(html: str, limit: int = 90) -> str:
+    """Lange Erklärtexte unter Einstellungszeilen werden zum ⓘ hinter der Beschriftung (Designsprache); kurze bleiben stehen."""
+    from .extras import tip
+
+    hint = re.compile(r'<small class="fhint muted">(.*?)</small>', re.S)
+    lbl = re.compile(r'(class="flbl"[^>]*>.*?)(</(?:label|span)>)', re.S)
+    out = []
+    for chunk in html.split('<div class="frow'):
+        m = hint.search(chunk)
+        if m and len(re.sub(r"<[^>]+>", "", m.group(1))) > limit and lbl.search(chunk):
+            chunk = hint.sub("", chunk, count=1)
+            chunk = lbl.sub(lambda g: g.group(1) + tip(m.group(1)) + g.group(2), chunk, count=1)
+        out.append(chunk)
+    return '<div class="frow'.join(out)
+
+
 def page_settings(store: Store, saved: str | None, logo: str | None = None,
                   live: dict[str, Any] | None = None, printer_msg: str | None = None,
                   safety: list[dict[str, Any]] | None = None, data_msg: dict[str, str] | None = None,
@@ -3964,8 +3980,8 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
     ]
     tabs = "".join(f'<button type="button" data-tab="{k}" class="{"on" if i == 0 else ""}">{lbl}</button>'
                    for i, (k, lbl, _) in enumerate(panes))
-    panes_html = "".join(f'<section class="spane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
-                         for i, (k, _, h) in enumerate(panes))
+    panes_html = _fold_hints("".join(f'<section class="spane{" on" if i == 0 else ""}" data-pane="{k}">{h}</section>'
+                         for i, (k, _, h) in enumerate(panes)))
     body = f"""<style>{SETTINGS_CSS}{DATA_CSS}{_extras.SETTINGS_CSS}</style>{banner}{page_head(t("Einstellungen"))}<form method="post" enctype="multipart/form-data" class="settings">
 <button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></button>
 <input type="hidden" name="tab" value="drucker">
