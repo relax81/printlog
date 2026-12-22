@@ -1,6 +1,6 @@
 {
- "number": 213,
- "commit": "eafb906",
- "date": 1797915194,
- "subject": "Design language: order page steps (filament shortage, billing, payment, hand-over) (#213)"
+ "number": 214,
+ "commit": "419c8d6",
+ "date": 1797915224,
+ "subject": "Accessories: photo and note in the list, scan to take (labels, A4 PDF), stored-print label leads to take-out (#214)"
 }
