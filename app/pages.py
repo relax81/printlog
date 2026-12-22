@@ -2444,7 +2444,7 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
 
     ho_rows = "".join(entry(h["ts"], ho_what(h), h["note"], f'api/handovers/{h["id"]}/delete', t("Übergabe löschen"),
                             "" if h.get("shipment_id") else f'api/handovers/{h["id"]}/edit') for h in handovers)
-    price_form = (f'<form class="hof" method="post" action="{u_ab}">'
+    price_form = (f'<form class="hof" id="dealprice" method="post" action="{u_ab}">'
                   f'<label class="lf fp">{t("Endpreis €")}<input name="final_price" inputmode="decimal" value="{fmt_input(job.get("final_price"))}" '
                   f'placeholder="{fmt_input(round(suggest, 2)) if suggest is not None else ""}"></label>'
                   f'<button class="btn">{t("Speichern")}</button></form>')
@@ -2500,14 +2500,39 @@ def _deal_box(job: dict[str, Any], handovers: list[dict[str, Any]], payments: li
                        f'<input type="hidden" name="discount" value="0">'
                        f'<span class="muted">{t("Einmaliger Rabatt {v}", v=fmt_num(min(disc, before), 2, "€"))}</span>'
                        f'<button class="btn">{t("Rabatt entfernen")}</button></form>')
+    pay_quick = ""  # der Schritt „Alles bezahlt“ steht jetzt oben (dstep)
     pay_body = pay_body or (f'<div class="deal"><div><span>{e(t("{name} zahlt", name=job.get("customer_name") or t("Kunde")))}</span><b>{fmt_num(shown_due, 2, "€")}</b>'
             f'<small class="calc">{e(src)}</small></div><div><span>{t("Stand")}</span><b>{fmt_num(paid, 2, "€")}</b><small>{pay_state}</small></div></div>'
             f'{pay_quick}{price_form}{pay_rows}{pay_form}{gift_form}')
     pay_body = fd_note + pay_body
+    # Handlungsbedarf oben als Schritt (Designsprache): offen = gelb mit großem Knopf, erledigt = ruhiger grüner Streifen
+    steps = ""
+    nm = job.get("customer_name") or t("Kunde")
+    if not job.get("gift"):
+        if due is None:
+            steps += (f'<div class="dstep todo"><span class="mi">💶</span><div class="mt"><b>{e(t("Preis fehlt noch"))}</b>'
+                      f'<small>{e(t("Endpreis eintragen, dann kann bezahlt werden."))}</small></div>'
+                      f'<a class="big" href="#dealprice">{e(t("Endpreis eintragen"))}</a></div>')
+        elif rest >= 0.005:
+            steps += (f'<form class="dstep todo" method="post" action="{u_pay}"><input type="hidden" name="rest" value="1">'
+                      f'<span class="mi">💶</span><div class="mt"><b>{e(t("{name} muss noch {v} zahlen", name=nm, v=fmt_num(rest, 2, "€")))}</b>'
+                      f'<small>{e(t("Ein Tipp bucht den Rest mit heutigem Datum. Teilbetrag oder anderes Datum: Formular unten."))}</small></div>'
+                      f'<button class="big">✓ {e(t("Alles bezahlt ({v})", v=fmt_num(rest, 2, "€")))}</button></form>')
+        else:
+            steps += (f'<div class="dstep done"><span class="mi">✓</span><div class="mt"><b>{e(t("Bezahlt"))}</b></div>'
+                      f'<span class="pill">{e(fmt_num(paid, 2, "€"))}</span></div>')
+    if d < n and job.get("state") == "done":
+        steps += (f'<div class="dstep todo"><span class="mi">📦</span><div class="mt"><b>{e(t("Noch {k} Stück zu übergeben", k=n - d))}</b>'
+                  f'<small>{e(t("An den Kunden übergeben oder als Paket versenden."))}</small></div>'
+                  f'<a class="big" href="#dealho">{e(t("Übergabe eintragen"))}</a></div>')
+    elif d >= n and n:
+        steps += (f'<div class="dstep done"><span class="mi">✓</span><div class="mt"><b>{e(t("Übergeben"))}</b></div>'
+                  f'<span class="pill">{e(t("{d} von {n} Stück", d=min(d, n), n=n))}</span></div>')
+    steps = f'<div class="dsteps">{steps}</div>' if steps else ""
     ho_body = (f'<div class="deal"><div><span>{t("Übergeben")}</span><b>{t("{d} von {n} Stück", d=min(d, n), n=n)}</b>'
                f'<small>{t("alles übergeben") if d >= n else t("noch {k} offen", k=n - d)}</small></div></div>{ho_rows}{ho_form}')
-    return (f'<div class="dealg"><div class="box"><h3>{t("Preis &amp; Zahlung")}</h3>{pay_body}</div>'
-            f'<div class="box"><h3>{t("Übergabe")}</h3>{ho_body}</div></div>')
+    return (f'{steps}<div class="dealg"><div class="box"><h3>{t("Preis &amp; Zahlung")}</h3>{pay_body}</div>'
+            f'<div class="box" id="dealho"><h3>{t("Übergabe")}</h3>{ho_body}</div></div>')
 
 
 def _partfail_css() -> str:
