@@ -642,6 +642,12 @@ def set_pause(store: Store, oid: int, reason: Any = None, until: Any = None) -> 
                             (time.time(), why, _due(until), oid))
 
 
+def set_planned(store: Store, oid: int, on: bool) -> None:
+    """Auftrag im Drucker-Zeitstrahl einplanen (Kalender → Drucker) bzw. wieder herausnehmen."""
+    with store._lock, store._conn:
+        store._conn.execute("UPDATE orders SET planned = ? WHERE id = ?", (1 if on else None, oid))
+
+
 def resume(store: Store, oid: int) -> None:
     with store._lock, store._conn:
         store._conn.execute("UPDATE orders SET paused_at = NULL, pause_reason = NULL, pause_until = NULL WHERE id = ?", (oid,))
@@ -1762,10 +1768,16 @@ def flag_menu(o: dict[str, Any], back: str) -> str:
                  f'<label>{e(t("Wartet auf"))}<input name="reason" value="{e(t("Filament"))}" maxlength="60"></label>'
                  f'<label>{e(t("ab (optional)"))}<input type="date" name="until"></label>'
                  f'<button class="btn sm owait">⏸️ {e(t("Pausieren"))}</button></form>')
-    summ = _prio_pill(o) or f'<span class="opri none" title="{e(t("Priorität / Pause"))}">⚑</span>'
+    summ = (_prio_pill(o) or f'<span class="opri none" title="{e(t("Priorität / Pause"))}">⚑</span>') + (
+        f'<span class="opri none" title="{e(t("Im Zeitstrahl eingeplant"))}">📅</span>' if o.get("planned") else "")
+    plan = (f'<form method="post" action="{act}">{hid}<input type="hidden" name="do" value="plan">'
+            f'<input type="hidden" name="on" value="{0 if o.get("planned") else 1}">'
+            f'<button class="o{" on" if o.get("planned") else ""}">📅 {e(t("Im Zeitstrahl eingeplant") if o.get("planned") else t("Im Zeitstrahl einplanen"))}'
+            f'<small>{e(t("Kalender → Drucker"))}</small></button></form>')
     return (f'<details class="oflg"><summary aria-label="{e(t("Priorität / Pause"))}">{summ}</summary><div class="oflm">'
             f'<div class="h">{e(t("Priorität"))}</div><form method="post" action="{act}">{hid}<input type="hidden" name="do" value="prio">{opts}</form>'
-            f'<div class="h">{e(t("⏸️ Wartet"))}</div>{pause}</div></details>')
+            f'<div class="h">{e(t("⏸️ Wartet"))}</div>{pause}'
+            f'<div class="h">{e(t("Zeitstrahl"))}</div>{plan}</div></details>')
 
 
 def pause_strip(o: dict[str, Any], back: str) -> str:

@@ -942,7 +942,7 @@ def _pill(name: str, label: str, options: str, current: str | None) -> str:
             f'<button type="button" class="px" aria-label="{e(t("Filter entfernen"))}">✕</button></span>')
 
 
-def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
+def page_jobs(store: Store, f: dict[str, str | None], connected: bool, strip: str = "") -> str:
     names = printer_names(store)
     customers = store.customers()
     view = f.get("view") or "table"
@@ -995,7 +995,7 @@ def page_jobs(store: Store, f: dict[str, str | None], connected: bool) -> str:
              # Der Vorrat wohnt im Lager (Tab „Drucke & Vorrat“), hier nur ein Link dorthin
              f'<a href="storage?tab=drucke&amp;f=free" title="{e(t("Vorrat im Lager ansehen"))}">{I_BOX}<span class="t">{e(t("Vorrat"))} ↗</span></a>')
     sort = f.get("sort") if f.get("sort") in SORT_OPTIONS else "new"
-    body = f"""<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
+    body = f"""{strip}<form class="f fb{" todo" if view in ("todo", "stock", "pay") else ""}{"" if sort in ("new", "old") else " nogroup"}" method="get" autocomplete="off">
 <div class="fbrow"><label class="fsearch">{I_SEARCH}<input class="search" type="search" name="q" value="{e(f["q"] or "")}" placeholder="{e(t("Suchen: Name, Material, Kunde, PL-Nummer …"))}"></label>
 <span class="seg vseg">{views}</span>
 <button type="button" class="ib gbtn{" on" if f.get("group") else ""}" title="{e(t("Liste nach Tagen gruppieren"))}" aria-label="{e(t("Nach Tagen"))}">{I_CAL}</button>

@@ -21,6 +21,7 @@ def _setup(due: str | None = None) -> tuple[Store, int]:
     store = Store(Path(tempfile.mkdtemp()) / "t.db")
     pcfg.save(store, [{"key": "h2s", "name": "Big"}, {"key": "p1s", "name": "Small"}])
     oid = od.create_order(store, None, "Deer", due, None, None)
+    od.set_planned(store, oid, True)
     it = od.add_item(store, oid, None, "Deer", 1, n_plates=3)
     pl.save_estimates(store, it, [{"plate": 1, "name": "Legs", "est_min": 60, "est_printer": "h2s"},
                                   {"plate": 2, "name": "Neck", "est_min": 30, "est_printer": "p1s"},
@@ -101,3 +102,21 @@ def test_seiten() -> None:
     assert "calendar?view=printers" in page_calendar(store, None)  # Umschalter in der Monatsansicht
     m = pp.month_hours(store, date.today().replace(day=1), NOW)
     assert isinstance(m, dict)
+
+
+def test_nur_eingeplante_auftraege_im_zeitstrahl() -> None:
+    store, _ = _setup()
+    other = od.create_order(store, None, "Other", None, None, None)
+    od.add_item(store, other, None, "Other", 1, est_min=45, per_plate=1)
+    names = [b["name"] for r in pp.build(store, T0, T1, NOW, {})["rows"] for b in r["bars"] if b["kind"] == "plan"]
+    assert sorted(names) == ["Head", "Legs", "Neck"]  # „Other“ ist nicht eingeplant
+    od.set_planned(store, next(o["id"] for o in od.all_orders(store) if o["title"] == "Deer"), False)
+    assert not [b for r in pp.build(store, T0, T1, NOW, {})["rows"] for b in r["bars"] if b["kind"] == "plan"]
+
+
+def test_statusleiste_laeuft_und_frei() -> None:
+    store, _ = _setup()
+    store.insert(printer="h2s", task_name="Vase", state="running", start_ts=NOW - 3600, created_at=NOW)
+    html = pp.strip(store, {"h2s": {"end": NOW + 1800, "progress": None}}, NOW)
+    assert "Big" in html and "fertig ~12:30" in html and "Small" in html and "frei" in html
+    assert "1 Auftrag eingeplant" in html and "calendar?view=printers" in html

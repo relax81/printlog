@@ -36,6 +36,7 @@ def _setup(store: Store) -> dict[str, int]:
     for oid in ids.values():
         it = od.add_item(store, oid, None, "Teil", 2, est_min=60, per_plate=1)
         assert it
+        od.set_planned(store, oid, True)
     ids["mid"] = mid
     return ids
 
