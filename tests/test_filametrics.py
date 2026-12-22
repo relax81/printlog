@@ -169,7 +169,10 @@ def test_bestand_und_nachbestellen_auf_der_filamentseite() -> None:
     assert w["Schwarz"]["state"] == "reorder" and 14 < w["Schwarz"]["reach"] < 15.5  # 895 g ÷ 60 g/Tag < 21 Tage Vorwarnzeit
     assert "Rot" not in w and "Grün" not in w
     html = fn.page(store)
-    assert "Nachbestellen" in html and "fnrc" in html and "Bestand" in html
+    assert "nachbestellen" in html and "filament?tab=shop" in html and 'class="fnrc"' not in html  # Karten nur noch im Tab Einkauf
+    from app import shoplist as sl
+
+    assert "fnrc" in sl.page(store) and "Wofür?" in sl.page(store)
 
 
 def test_einstellungen_speichern_und_abgleichen() -> None:
@@ -287,7 +290,9 @@ def test_nachbestellen_zeigt_herkunft_des_bedarfs() -> None:
     store.set_setting("fm_sync_ts", f"{NOW:.0f}")
     w = fn.reorder(store, fn.estimate(store, 7))
     assert w and all(x["src"] and x["ideas"] >= 0 for x in w)
-    page = fn.stock_page(store)
+    from app import shoplist as sl
+
+    page = sl.page(store)
     assert 'class="fnwhy"' in page and "Wofür?" in page and "order?id=" in page
 
 

@@ -2959,4 +2959,7 @@ EN: dict[str, str] = {
     'Keine neuen Empfehlungen: Bestand reicht für alle Farben, die du brauchst.': 'No new recommendations: stock covers every colour you need.',
     'Mit verbundenem Filametrics schlägt die Liste dir hier vor, was du nachkaufen solltest.': 'Once Filametrics is connected, this page suggests what to buy.',
     'Bestellt, unterwegs': 'Ordered, on the way',
+    '{n} Farbe nachbestellen': '{n} colour to reorder',
+    '{n} Farben nachbestellen': '{n} colours to reorder',
+    'Einkaufsliste ansehen': 'View shopping list',
 }
