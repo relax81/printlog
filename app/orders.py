@@ -3150,7 +3150,7 @@ CSS = """
 .ocol>h3 .d{width:9px;height:9px;border-radius:50%}
 .ocard{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:9px;color:var(--fg);text-decoration:none}
 .ocard:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
-.ocard.running{box-shadow:inset 3px 0 0 var(--run)}.ocard.done{box-shadow:0 0 0 2px color-mix(in srgb,var(--ok) 55%,transparent)}
+.ocard.running{box-shadow:inset 3px 0 0 var(--run)}.ocard.done{box-shadow:0 0 0 2px var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--card))}
 .ocard .oh{display:flex;gap:8px;align-items:baseline}.ocard .oh b{font-size:15px}.ocard .oh .sp{flex:1}
 .ocard .ot{color:var(--muted);font-size:13px;margin:1px 0 6px}
 .ocard[data-href]{cursor:pointer}.ocard .oh b a{color:inherit;text-decoration:none}

@@ -72,7 +72,7 @@ from .pages import (
 from .customer import page_customer
 from .stats import page_calendar, page_stats
 from . import energy as _energy
-from .ui import HINTS, PRIV, SHOW_RAW, STATIC_DIR, THEME, THEMES, fmt_num, parse_num, printer_names
+from .ui import HINTS, PRIV, SHOW_RAW, SHOW_TIPS, STATIC_DIR, THEME, THEMES, fmt_num, parse_num, printer_names
 
 log = logging.getLogger("printlog.web")
 
@@ -279,6 +279,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         theme = THEME.set(cfg.get("theme") if cfg.get("theme") in THEMES else "auto")
         hints = HINTS.set(mdl.hint_count(store) if request.method == "GET" else None)
         raw = SHOW_RAW.set(cfg.get("show_raw") != "0")
+        tips = SHOW_TIPS.set(cfg.get("show_tips") != "0")
         priv = PRIV.set(request.cookies.get("pl_priv") == "1")
         try:
             return await handler(request)
@@ -292,6 +293,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             HINTS.reset(hints)
             PRIV.reset(priv)
             SHOW_RAW.reset(raw)
+            SHOW_TIPS.reset(tips)
             THEME.reset(theme)
             LANG.reset(token)
 
@@ -494,7 +496,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     # Einstellungen ohne Einfluss auf Kosten: Speichern rechnet dann nichts neu
     no_cost = re.compile(r"(sc_|qr_|backup_|bon_logo|fm_(sync_ts|poll_ts|seen|usage|error|mode|lead_days|min_g|hold|write))"
-                         r"|(language|theme|detail_tab|show_raw|trash_days|hint_notify|order_auto|stock_price)$")
+                         r"|(language|theme|detail_tab|show_raw|show_tips|trash_days|hint_notify|order_auto|stock_price)$")
 
     def _cost_state() -> tuple[Any, ...]:
         c = store._conn
@@ -548,6 +550,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_setting("detail_tab", str(form["detail_tab"]))
             # Häkchen im selben Tab (Ansicht): fehlt es im Formular, ist es aus
             store.set_setting("show_raw", None if form.get("show_raw") else "0")
+            store.set_setting("show_tips", None if form.get("show_tips") else "0")
         if "language" in form:
             choice = str(form.get("language") or "")
             store.set_setting("language", choice if choice in LANGS else "auto")
