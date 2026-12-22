@@ -1,6 +1,6 @@
 {
- "number": 206,
- "commit": "3ad9b19",
- "date": 1797896295,
- "subject": "Scanner settings: live connection status, recalc only on cost changes (#206)"
+ "number": 207,
+ "commit": "3100588",
+ "date": 1797904301,
+ "subject": "Add filament shopping list (#207)"
 }
