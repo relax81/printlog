@@ -43,12 +43,12 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Your own details** – photos from the phone camera (or pasted with Ctrl+V on a computer), notes, MakerWorld / Printables links (also as a pill at the top of the print page), a local folder link, a short
   PL number per print (`PL-7K3Q`). Your own photo becomes the main image instead of the slicer view (for a set of several
   models it stays with the order, the parts keep their slicer view). Wrong filament or 0 g reported? Correct it under *Edit*.
-- **Models** – prints of the same design are grouped automatically (name, cover image, print file, plate, weight);
-  unsure matches are asked, not guessed. Rename (✏️), merge, favourite, hide; design time per model. Click a model's
-  name for its own page with photos, plates, all prints, orders and links.
+- **Models** – prints of the same design are grouped automatically in the background (name, cover image, print file,
+  plate, weight); they drive estimates and order matching. No menu item any more: you see them as cards in the
+  📚 Collection, and each has its own page (photos, plates, all prints, orders, links, design time).
 - **Failed prints** – cause, what the customer pays (nothing / a share / full), reprint link, and partial failures when
   only one part of a plate went wrong.
-- **To do** (🔔) – one page with a *Just printed* card per new print (model, order, customer, quantity, labour and
+- **To do** (🔔) – one page with a *Just printed* card per new print that has no clear order (order, customer, quantity, labour and
   location pre-filled, one tap to apply) and the open questions (reprint? – with the original
   failed print shown as a tile –, which order? cause missing?).
 
@@ -393,12 +393,12 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Eigene Angaben** – Fotos von der Handykamera (am PC auch per Strg+V eingefügt), Notizen, MakerWorld-/Printables-Links (auch als Pille oben auf der Druckseite), ein lokaler Ordner-Link und eine
   kurze PL-Nummer pro Druck (`PL-7K3Q`). Ein eigenes Foto wird zum Hauptbild statt der Slicer-Ansicht (bei einem Set aus
   mehreren Modellen am Auftrag, die Teile behalten ihre Slicer-Ansicht). Falsches Filament oder 0 g gemeldet? Unter *Bearbeiten* korrigieren.
-- **Modelle** – Drucke desselben Designs werden automatisch zusammengefasst (Name, Vorschaubild, Druckdatei, Platte,
-  Gewicht); bei Unsicherheit fragt printlog nach, statt zu raten. Umbenennen (✏️), zusammenlegen, Favoriten, ausblenden;
-  Designzeit pro Modell. Klick auf den Namen öffnet die Modellseite mit Fotos, Platten, allen Drucken, Aufträgen und Links.
+- **Modelle** – Drucke desselben Designs werden im Hintergrund automatisch zusammengefasst (Name, Vorschaubild,
+  Druckdatei, Platte, Gewicht); daraus kommen Schätzungen und die Auftrags-Zuordnung. Kein eigener Menüpunkt mehr: du
+  siehst sie als Karten in der 📚 Sammlung, jedes hat seine Modellseite (Fotos, Platten, Drucke, Aufträge, Links, Designzeit).
 - **Fehldrucke** – Ursache, was der Kunde zahlt (nichts / anteilig / voll), Nachdruck verknüpfen, und Teil-Fehldrucke,
   wenn nur ein Teil auf der Platte misslungen ist.
-- **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck (Modell, Auftrag, Kunde, Stückzahl,
+- **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck ohne eindeutigen Auftrag (Auftrag, Kunde, Stückzahl,
   Arbeit und Lagerort vorausgefüllt, ein Tipp übernimmt alles) und den offenen Fragen (Nachdruck? – mit dem
   ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?).
 

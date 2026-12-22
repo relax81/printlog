@@ -123,7 +123,7 @@ def page_model(store: Store, mid: int, image_dir: Path) -> str | None:
     hid_note = f'<span class="mhid">🙈 {e(t("ausgeblendet"))}</span>' if hid else ""
     hide_btn = (f'<button form="hd{mid}" class="btn" title="{e(t("Wieder in der Liste zeigen"))}">👁 {e(t("Einblenden"))}</button>' if hid else
                 f'<button form="hd{mid}" class="btn" title="{e(t("Aus der Liste nehmen. Drucke und Kosten bleiben; druckst du es wieder, taucht es von selbst auf."))}">🙈 {e(t("Ausblenden"))}</button>')
-    head = (f'<a class="back" href="models#m{mid}">← {e(t("Modelle"))}</a>'
+    head = (f'<a class="back" href="ideas">← {e(t("Sammlung"))}</a>'
             f'<div class="mph"><div class="mphi">{pic}</div><div class="mpht">'
             f'<form method="post" action="{act}" class="mdf mdh">{mdl.title_edit(mid, m["name"], star, tag="span")}'
             f'<span class="msv" aria-live="polite"></span></form>'

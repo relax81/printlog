@@ -26,14 +26,19 @@ from .db import Store, code_label
 from .i18n import is_en, t, tn
 from .ui import e, fmt_date, fmt_hours, fmt_input, fmt_num, layout, parse_num
 
+# Druck gehört eindeutig zu einer Auftragsposition und nichts ist offen (keine Modellfrage, kein Nachdruck?, keine
+# Teile-Frage, kein Abbruch/Fehldruck): dann keine Karte – Kunde, Modell und Stückzahl kommen vom Auftrag.
+SETTLED_SQL = ("(jobs.order_item_id IS NOT NULL AND COALESCE(jobs.model_hint, 0) = 0 AND COALESCE(jobs.reprint_hint, '') = '' "
+               "AND NOT (COALESCE(jobs.parts_ask, 0) = 1 AND jobs.parts IS NULL) "
+               "AND NOT COALESCE(jobs.scrap, jobs.status = 'abgebrochen'))")
 OPEN_SQL = ("jobs.kind IS NULL AND jobs.state = 'done' AND jobs.fresh IS NULL AND jobs.project_id IS NULL "
-            "AND COALESCE(jobs.split, 0) = 0 AND COALESCE(jobs.end_ts, jobs.start_ts) >= ?")
+            f"AND COALESCE(jobs.split, 0) = 0 AND NOT {SETTLED_SQL} AND COALESCE(jobs.end_ts, jobs.start_ts) >= ?")
 
 
 # Druck wartet in „Neu gedruckt“ – ohne Parameter (Startpunkt aus den Einstellungen), für Abfragen anderer Module:
 # Fragen zu so einem Druck stehen in seiner Karte und zählen nicht ein zweites Mal in der Glocke.
 QUEUED_SQL = ("(jobs.kind IS NULL AND jobs.state = 'done' AND jobs.fresh IS NULL AND jobs.project_id IS NULL "
-              "AND COALESCE(jobs.split, 0) = 0 AND COALESCE(jobs.end_ts, jobs.start_ts) >= "
+              f"AND COALESCE(jobs.split, 0) = 0 AND NOT {SETTLED_SQL} AND COALESCE(jobs.end_ts, jobs.start_ts) >= "
               "COALESCE((SELECT CAST(value AS REAL) FROM settings WHERE key = 'fresh_since'), 1e18))")
 
 
@@ -399,6 +404,8 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
         fmt_hours(dur) if dur > 0 else "", fmt_num(_grams(job), 0, "g") if _grams(job) else "",
         code_label(job.get("code"))) if x)
     model_html, mw = _model_field(store, job)
+    # Modelle sind nur noch der interne Fingerabdruck: das Feld erscheint nur, wenn es wirklich eine Frage gibt
+    mfield = _field(t("Modell"), model_html, mw) if job.get("model_hint") else ""
     order_html, ow = _order_field(store, job)
     cid, cname, csrc = customer_suggest(store, job)
     cust_html = (f'<input name="customer" list="custlist" autocomplete="off" value="{e(cname)}" placeholder="{e(t("– kein Kunde –"))}" '
@@ -413,11 +420,11 @@ def card(store: Store, job: dict[str, Any], pos: int = 0, total: int = 1, back: 
     img = f'<img src="images/{e(job["image"])}" alt="" loading="lazy">' if job.get("image") else '<span class="ph"></span>'
     nm = f'<b>{e(title)}</b>' + (f'<small>📄 {e(job.get("task_name") or "")}</small>' if sub else "")
     if job.get("is_scrap"):  # abgebrochen/Fehldruck: Ursache statt Stückzahl, Arbeit und Lagerort
-        fields = (_defect_field(job) + _field(t("Modell"), model_html, mw) + _field(t("Auftrag"), order_html, ow)
+        fields = (_defect_field(job) + mfield + _field(t("Auftrag"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")))
     else:
         fields = (_reprint_field(store, job) + _parts_field(store, job)
-                  + _field(t("Modell"), model_html, mw) + _field(t("Auftrag"), order_html, ow)
+                  + mfield + _field(t("Auftrag"), order_html, ow)
                   + _field(t("Kunde"), cust_html, bool(csrc) and not job.get("customer_id")) + _field(t("Stückzahl"), qty_html, qw)
                   + _field(t("Arbeit & Zubehör"), _work_field(store, job, qty)) + _field(t("Lagerort"), loc_html))
     skip = f'<a class="btn" href="hints?n={pos + 1}#neu">{e(t("Später"))}</a>' if back.startswith("hints") else ""

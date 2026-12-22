@@ -550,6 +550,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_setting("hint_notify", hn if re.fullmatch(r"[a-z_]+(\.[a-z0-9_]+)?", hn) else None)
         if form.get("order_auto") in od.AUTO_MODES:
             store.set_setting("order_auto", str(form["order_auto"]))
+        if form.get("model_ask") in ("orders", "always"):
+            store.set_setting("model_ask", str(form["model_ask"]))
         if "qr_base" in form:
             store.set_setting("qr_base", _qr.clean_base(str(form.get("qr_base") or "")))
         if form.get("qr_bon") in _qr.BON_MODES:

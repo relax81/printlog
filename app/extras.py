@@ -380,7 +380,7 @@ def _design_row(store: Store, job: dict[str, Any], act: str, design: float, cost
             f'<button name="value" value="first" class="{"" if spread else "on"}">{t("einmal")}</button>'
             f'<button name="value" value="spread" class="{"on" if spread else ""}">{t("verteilt auf {n}", n=m.get("spread_n") or 3)}</button></form>')
     return (f'<div class="ar"><div class="l"><b>✏️ {t("Design")}</b>'
-            f'<small><a class="zmod" href="models#m{m["id"]}">🧩 {e(m["name"])}</a> · {e(models.design_note(store, job))}</small>{mode}</div>'
+            f'<small><a class="zmod" href="model?id={m["id"]}">🧩 {e(m["name"])}</a> · {e(models.design_note(store, job))}</small>{mode}</div>'
             f'{_stepper(act, "design_min", m.get("design_min"), 15, t("Design"))}<div class="v">{cost if design else fmt_num(0, 2, "€") if m.get("design_min") else "–"}</div></div>')
 
 

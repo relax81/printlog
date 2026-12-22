@@ -2382,8 +2382,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             state_txt += f' <span class="ostk1">· ✂ {e(tn(stk["away"], "{n} Stk. an anderen Auftrag", "{n} Stk. an andere Aufträge"))}</span>'
         model_link = (f'<a href="job?id={i["jobs"][0]["id"]}">{e(i["label"])}</a>' if len(i["jobs"]) == 1 else e(i["label"]))
         if i["model_id"]:  # direkter Weg zum Modell (dort dieselben Fotos, Design, Nochmal drucken)
-            mq = quote(i.get("model_name") or i["label"] or "")
-            sub.append(f'\x00<a class="omdl" href="models?q={mq}#m{i["model_id"]}" title="{e(t("Auf der Modelle-Seite öffnen"))}">🧩 {e(t("Modell"))}</a>')
+            sub.append(f'\x00<a class="omdl" href="model?id={i["model_id"]}" title="{e(t("Details: Fotos, Platten, Drucke"))}">🧩 {e(t("Modell"))}</a>')
         if i.get("url"):
             host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", i["url"]).split("/")[0])
             sub.append(f'\x00<a href="{e(i["url"])}" target="_blank" rel="noopener noreferrer">🔗 {e(host)}</a>')
