@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+import aiohttp
 from aiohttp import web
 
 from . import alloc as _alloc
 from . import archive
+from . import gdrive as _gdrive
 from . import bulkpay as bp
 from . import scan as sc
 from . import calc
@@ -492,12 +494,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if q.get("unmigrated", "").isdigit():
             data_msg["unmigrated"] = q["unmigrated"]
         fm = {"data_dir": None if demo else data_dir, "msg": q.get("fm"), "n": q.get("fmn"),
-              "sc": None if demo else request.config_dict.get("scanner")}
+              "sc": None if demo else request.config_dict.get("scanner"), "gd": q.get("gd")}
         return _html(page_settings(store, q.get("saved"), q.get("logo"), live, q.get("pmsg"),
                                    archive.safety_files(data_dir), data_msg, fm))
 
     # Einstellungen ohne Einfluss auf Kosten: Speichern rechnet dann nichts neu
-    no_cost = re.compile(r"(sc_|qr_|backup_|bon_logo|fm_(sync_ts|poll_ts|seen|usage|error|mode|lead_days|min_g|hold|write))"
+    no_cost = re.compile(r"(sc_|gd_|qr_|backup_|bon_logo|fm_(sync_ts|poll_ts|seen|usage|error|mode|lead_days|min_g|hold|write))"
                          r"|(language|theme|detail_tab|show_raw|show_tips|trash_days|hint_notify|order_auto|stock_price)$")
 
     def _cost_state() -> tuple[Any, ...]:
@@ -605,11 +607,17 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if _scn.save_form(store, data_dir, form) and sc_obj:
                 sc_obj.reload()
                 await sc_obj.wait_settled(4)  # meist schon verbunden oder abgelehnt, wenn die Seite neu lädt
+        gd_q = ""
+        if form.get("gd_form") and not demo:
+            from . import gdrive as _gd
+
+            gd_err = _gd.save_form(store, data_dir, form)
+            gd_q = f"&gd={gd_err}" if gd_err else ""
         n = recompute_all(store) if _cost_state() != cost_before else 0
         tab = str(form.get("tab") or "")
         anchor = f"#{tab}" if re.fullmatch(r"[a-z]{1,12}", tab) else ""
         pmsg_q = f"&pmsg={quote(pmsg)}" if pmsg else ""
-        raise web.HTTPSeeOther(f"settings?saved={n or 'ok'}{logo_msg}{pmsg_q}{fm_q}{anchor}")
+        raise web.HTTPSeeOther(f"settings?saved={n or 'ok'}{logo_msg}{pmsg_q}{fm_q}{gd_q}{anchor}")
 
     # ---- Scanner (MQTT): Protokoll, Testscan, Rückgängig --------------------------
 
@@ -659,11 +667,74 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.post("/backup")
     async def backup(request: web.Request) -> web.Response:
+        from . import gdrive as _gd
         from .backup import backup_now, enabled
 
-        if enabled() and not demo:
+        if (enabled() or _gd.connected(image_dir.parent)) and not demo:
             await backup_now(store, image_dir)
-        raise web.HTTPSeeOther("settings")
+        raise web.HTTPSeeOther("settings#backup")
+
+    # ---- Google Drive: verbinden (Code am Handy eingeben), trennen, Meldung quittieren ----
+
+    def _gd_session(request: web.Request) -> Any:
+        return request.app.get("session")
+
+    async def _gd_with_session(request: web.Request, fn: Any) -> Any:
+        sess = _gd_session(request)
+        if sess is not None:
+            return await fn(sess)
+        async with aiohttp.ClientSession() as own:
+            return await fn(own)
+
+    @routes.post("/gdrive/connect")
+    async def gdrive_connect(request: web.Request) -> web.Response:
+        from . import gdrive as _gd
+
+        if demo:
+            raise web.HTTPNotFound()
+        form = await request.post()
+        _gd.save_form(store, data_dir, form)
+        try:
+            await _gd_with_session(request, lambda s: _gd.start_login(s, store, data_dir))
+        except _gd.GDriveError as exc:
+            raise web.HTTPSeeOther(f"../settings?gd={exc.key}#backup")
+        raise web.HTTPSeeOther("../settings#backup")
+
+    @routes.post("/gdrive/poll")
+    async def gdrive_poll(request: web.Request) -> web.Response:
+        from . import gdrive as _gd
+
+        if demo:
+            raise web.HTTPNotFound()
+        try:
+            state = await _gd_with_session(request, lambda s: _gd.poll_login(s, store, data_dir))
+        except _gd.GDriveError:
+            state = "pending"  # Netz kurz weg: weiter versuchen
+        msg = {"denied": _gd.explain("denied"), "expired": t("Der Code ist abgelaufen. Bitte noch einmal auf „Mit Google verbinden“ klicken."),
+               "none": t("Der Code ist abgelaufen. Bitte noch einmal auf „Mit Google verbinden“ klicken.")}.get(state, "")
+        return web.json_response({"state": state, "msg": msg})
+
+    @routes.post("/gdrive/disconnect")
+    async def gdrive_disconnect(request: web.Request) -> web.Response:
+        from . import gdrive as _gd
+
+        if not demo:
+            await _gd_with_session(request, lambda s: _gd.disconnect(s, store, data_dir))
+        raise web.HTTPSeeOther("../settings#backup")
+
+    @routes.post("/gdrive/ack")
+    async def gdrive_ack(request: web.Request) -> web.Response:
+        from . import gdrive as _gd
+
+        form = await request.post()
+        if demo:
+            raise web.HTTPNotFound()
+        if form.get("act") == "retry":
+            await _gd.backup(store, image_dir, _gd_session(request))
+        else:
+            store.set_setting("gd_ack", f"{time.time():.0f}")
+        back = str(form.get("back") or "")
+        raise web.HTTPSeeOther("../" + (back if re.fullmatch(r"hints(\?n=\d+)?", back) else "hints"))
 
     # ---- Daten & Backup: ZIP herunterladen, einspielen, zurücksetzen ------------
 
@@ -732,7 +803,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         try:
             reader = await request.multipart()
             field = await reader.next()
+            enc_pw = ""
             while field is not None and getattr(field, "name", None) != "file":
+                if getattr(field, "name", None) == "enc_pw":  # steht im Formular vor der Datei
+                    enc_pw = (await field.text())[:200]
                 field = await reader.next()
             if field is None or not getattr(field, "filename", None):
                 return _html(page_import(_current(), None, None, t("Bitte eine ZIP-Datei auswählen.")))
@@ -743,6 +817,18 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
                     if size > archive.MAX_UPLOAD:
                         return _html(page_import(_current(), None, None, t("Die Datei ist zu groß.")))
                     fh.write(chunk)
+            if _gdrive.is_encrypted(tmp):  # verschlüsselte Sicherung aus Google Drive (.zip.enc)
+                plain = tmp.with_name(tmp.name + ".dec")
+                try:
+                    pw = enc_pw or _gdrive.creds(data_dir).get("enc_pw", "")
+                    try:
+                        await in_thread(_gdrive.decrypt_file, tmp, plain, pw)
+                    except _gdrive.GDriveError as exc:
+                        msg = (t("Das Passwort stimmt nicht.") if exc.key == "badpw" else t("Die Datei ist keine gültige verschlüsselte Sicherung."))
+                        return _html(page_import(_current(), None, None, msg))
+                    return await _preview(plain, None)
+                finally:
+                    plain.unlink(missing_ok=True)
             return await _preview(tmp, None)
         finally:
             tmp.unlink(missing_ok=True)

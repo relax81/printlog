@@ -3869,6 +3869,10 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
                        + t("Aus. Zum Einschalten im Stack einen Netzwerkordner als <code>/backup</code> einhängen und "
                            "<code>BACKUP_DIR=/backup</code> setzen (siehe README). Den Zeitplan kannst du schon vorab festlegen.")
                        + f'</p>{backup_form}')
+    if not DEMO.get():
+        from . import gdrive as _gd
+
+        backup_html += _gd.settings_html(store, (fm or {}).get("data_dir"), (fm or {}).get("gd"))
     custom_logo = cfg.get("bon_logo")
     logo_src = f"images/{e(custom_logo)}" if custom_logo else "static/logo-bon.png"
     logo_note = {"ok": t("Neues Logo gespeichert."), "reset": t("Bon nutzt wieder das App-Logo."),
@@ -4305,8 +4309,9 @@ def _data_pane(store: Store, names: dict[str, str], backup_html: str,
 <button type="submit" class="btn" form="csvf">⬇ {t("CSV herunterladen")}</button></div></div>
 </div>
 <h2>{t("Sicherung einspielen")}</h2>
-<div class="dcard"><p class="muted">{t("ZIP aus „Komplettsicherung“ hochladen. printlog prüft die Datei und zeigt erst eine Vorschau, überschrieben wird nichts, bevor du bestätigst. Vorher sichert printlog automatisch den jetzigen Stand.")}</p>
-<div class="row"><label class="btn file">🗂 <span class="impname">{t("ZIP auswählen")}</span><input type="file" name="file" form="impf" accept=".zip,application/zip" required></label>
+<div class="dcard"><p class="muted">{t("ZIP aus „Komplettsicherung“ hochladen (auch eine verschlüsselte .zip.enc aus Google Drive, dann Passwort eintragen; ohne Eingabe nimmt printlog das gespeicherte). printlog prüft die Datei und zeigt erst eine Vorschau, überschrieben wird nichts, bevor du bestätigst. Vorher sichert printlog automatisch den jetzigen Stand.")}</p>
+<div class="row"><input type="password" name="enc_pw" form="impf" autocomplete="off" placeholder="{e(t("Passwort (nur bei .zip.enc)"))}" style="max-width:220px" aria-label="{e(t("Passwort"))}">
+<label class="btn file">🗂 <span class="impname">{t("ZIP auswählen")}</span><input type="file" name="file" form="impf" accept=".zip,.enc,application/zip" required></label>
 <button type="submit" class="btn" form="impf">{t("Prüfen und Vorschau")} →</button></div>
 {safety_html}</div>
 {backup_html}

@@ -136,7 +136,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 
 **Everything else**
 
-- **Data & backup** – full ZIP backup and restore, CSV export, scheduled backups to a folder, guarded reset.
+- **Data & backup** – full ZIP backup and restore, CSV export, scheduled backups to a folder or Google Drive (optionally encrypted), guarded reset.
 - **Phone** – own phone layout, installable as an app (PWA).
 - **Demo mode** – *Settings → View → Open demo* shows the whole app with a year of made-up prints, without touching your data.
 - **Version line** at the bottom of every page (`printlog v150 · commit · build time`).
@@ -333,6 +333,23 @@ Environment variables (in `.env` or the Portainer stack); everything else is set
 - **Backups**: *Settings → Data & backup* downloads everything as one ZIP and restores it (with a preview, and an automatic
   safety copy in `sicherungen/` first). With `BACKUP_DIR` set, a scheduled backup keeps the last 14 database copies and a
   mirror of the images. *Reset* (only prints, or everything) asks for a code and makes a backup first.
+- **Google Drive backup** (optional, bring your own Google credentials): the same schedule can upload the full ZIP to
+  your Drive, into a folder `printlog-backup`, and keep only the newest N (default 5). printlog only sees files it created
+  itself (scope `drive.file`) and needs no public address. One-time setup, about 10 minutes, free:
+  1. In the [Google Cloud Console](https://console.cloud.google.com/) create a project and enable the **Google Drive API**.
+  2. *OAuth consent screen*: app name "printlog", audience **External**, add the scope `.../auth/drive.file`, then
+     **publish the app** ("In production"). In "Testing" the sign-in expires every 7 days. No Google review is needed for this scope.
+     Google asks for a home page and a privacy policy URL: use this repository and
+     [PRIVACY.md](https://github.com/relax81/printlog/blob/main/PRIVACY.md).
+  3. *Clients → Create client*, type **TVs and Limited Input devices**. Copy client ID and secret.
+  4. In printlog: *Settings → Data & backup → Google Drive*, enter both, save, click **Connect to Google**, enter the shown
+     code at the shown Google address and allow access (on "unverified app": *Advanced → Go to printlog*).
+
+  Backups can be encrypted with a password (AES-256-GCM); they contain customer addresses and photos. Without the password
+  an encrypted backup is useless, so keep it safe. To restore, download the file from Drive and upload it under *Restore a
+  backup* (enter the password for `.zip.enc`), or decrypt it elsewhere with `python -m app.gdrive decrypt file.zip.enc file.zip`.
+  Client secret, token and password live in `gdrive.json` in the data folder, never in the database or a backup. If a backup
+  fails, the bell shows a card. Optional stack variables: `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_KEEP`.
 - **Language** applies to the interface, receipts, PDF and CSV (English CSV with commas, German with semicolons).
 - **Demo mode** (`/demo/`) uses its own database, never receives Home Assistant events and never writes backups.
 - **No login**: keep printlog on your local network or put it behind a reverse proxy with access control.
@@ -490,7 +507,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 
 **Sonst noch**
 
-- **Daten & Backup** – Komplettsicherung als ZIP mit Einspielen, CSV-Export, geplante Backups in einen Ordner,
+- **Daten & Backup** – Komplettsicherung als ZIP mit Einspielen, CSV-Export, geplante Backups in einen Ordner oder nach Google Drive (wahlweise verschlüsselt),
   geschütztes Zurücksetzen.
 - **Handy** – eigenes Handy-Layout, als App installierbar (PWA).
 - **Demo-Modus** – *Einstellungen → Ansicht → Demo öffnen* zeigt die ganze App mit einem Jahr erfundener Drucke, ohne
@@ -696,6 +713,26 @@ Umgebungsvariablen (in `.env` oder im Portainer-Stack); alles andere stellst du 
 - **Backups**: *Einstellungen → Daten & Backup* lädt alles als ein ZIP herunter und spielt es wieder ein (mit Vorschau und
   vorher einer automatischen Sicherung in `sicherungen/`). Mit `BACKUP_DIR` hält ein geplantes Backup die letzten 14
   Datenbank-Kopien und einen Spiegel der Bilder. *Zurücksetzen* (nur Drucke oder alles) fragt einen Code ab und sichert vorher.
+- **Backup nach Google Drive** (optional, mit eigenen Google-Zugangsdaten): Nach demselben Zeitplan lädt printlog die
+  Komplett-ZIP in dein Drive hoch, in den Ordner `printlog-backup`, und behält nur die neuesten N (Standard 5). printlog
+  sieht nur Dateien, die es selbst angelegt hat (Bereich `drive.file`), und braucht keine Adresse von außen. Einmalige
+  Einrichtung, etwa 10 Minuten, kostenlos:
+  1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen und die **Google Drive API** aktivieren.
+  2. *OAuth-Zustimmungsbildschirm*: App-Name „printlog“, Zielgruppe **Extern**, Bereich `.../auth/drive.file` hinzufügen und
+     die App **veröffentlichen** („In Produktion“). Im Status „Test“ läuft die Anmeldung alle 7 Tage ab. Für diesen Bereich
+     ist keine Google-Prüfung nötig. Google fragt nach Startseite und Datenschutzerklärung: dieses Repository und
+     [PRIVACY.md](https://github.com/relax81/printlog/blob/main/PRIVACY.md) angeben.
+  3. *Clients → Client erstellen*, Typ **Fernseher und Geräte mit begrenzter Eingabe**. Client-ID und Schlüssel kopieren.
+  4. In printlog: *Einstellungen → Daten & Backup → Google Drive*, beides eintragen, speichern, **Mit Google verbinden**
+     klicken, den angezeigten Code unter der angezeigten Google-Adresse eingeben und den Zugriff erlauben (bei „nicht
+     bestätigter App“: *Erweitert → Weiter zu printlog*).
+
+  Die Sicherungen lassen sich mit einem Passwort verschlüsseln (AES-256-GCM); sie enthalten Kundenadressen und Fotos. Ohne
+  das Passwort ist eine verschlüsselte Sicherung wertlos, also gut aufheben. Zum Wiederherstellen die Datei aus Drive laden
+  und unter *Sicherung einspielen* hochladen (bei `.zip.enc` das Passwort eintragen) oder anderswo mit
+  `python -m app.gdrive decrypt datei.zip.enc datei.zip` entschlüsseln. Client-Schlüssel, Token und Passwort liegen in
+  `gdrive.json` im Datenordner, nie in der Datenbank oder einer Sicherung. Schlägt eine Sicherung fehl, zeigt die Glocke eine
+  Karte. Optionale Stack-Variablen: `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_KEEP`.
 - **Sprache** gilt für Oberfläche, Bons, PDF und CSV (deutsches CSV mit Semikolon, englisches mit Komma).
 - **Demo-Modus** (`/demo/`) nutzt eine eigene Datenbank, bekommt keine Events von Home Assistant und schreibt nie ins Backup.
 - **Keine Anmeldung**: printlog nur im Heimnetz betreiben oder hinter einen Reverse Proxy mit Zugangsschutz stellen.
