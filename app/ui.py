@@ -22,6 +22,7 @@ THEMES = {"auto": N_("Automatisch (wie das Gerät)"), "light": N_("Hell"), "dark
 THEME: contextvars.ContextVar[str] = contextvars.ContextVar("printlog_theme", default="auto")
 # Einstellung „Rohkosten anzeigen“ (Filament + Strom klein unter den Kosten); aus = Klasse „noraw“ am <html>
 SHOW_RAW: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_show_raw", default=True)
+SHOW_TIPS: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_show_tips", default=True)
 # Diskret-Modus (Auge) aus dem Cookie pl_priv: Klasse „priv“ gleich vom Server, damit er Neuladen sicher übersteht
 PRIV: contextvars.ContextVar[bool] = contextvars.ContextVar("printlog_priv", default=False)
 # Offene Hinweise (Glocke im Kopf); None = Glocke nicht zeigen
@@ -276,6 +277,7 @@ padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:non
 .dstep .pill{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--ok);color:#06200f}
 .dstep .lnk{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12.5px;padding:4px;min-height:0}
 .ico-i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);font:700 11px/1 inherit;padding:0;margin-left:6px;cursor:help;vertical-align:1px;min-height:0}
+.notips .ico-i{display:none}
 .ico-i:hover,.ico-i:focus-visible{color:var(--fg);border-color:var(--fg)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg a{padding:6px 12px;text-decoration:none;color:var(--muted);font-weight:600}.seg a.on{background:var(--accent);color:var(--bg)}
@@ -442,7 +444,7 @@ if(db){try{if(sessionStorage.getItem('pl_demobar')==='0')db.remove()}catch(_){}
 def theme_attr() -> str:
     th = THEME.get()
     attr = f' data-theme="{th}"' if th in ("light", "dark") else ""
-    cls = " ".join(c for c, on in (("noraw", not SHOW_RAW.get()), ("priv", PRIV.get())) if on)
+    cls = " ".join(c for c, on in (("noraw", not SHOW_RAW.get()), ("notips", not SHOW_TIPS.get()), ("priv", PRIV.get())) if on)
     return attr + (f' class="{cls}"' if cls else "")
 
 

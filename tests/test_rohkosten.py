@@ -58,7 +58,7 @@ def test_anzeige_und_abschalten() -> None:
     assert "Rohkosten 1,25 €" in detail and "Rohkosten 1,25 €" in stats
 
     # Ansicht speichern ohne Häkchen: aus, die Zeilen werden per Klasse „noraw“ ausgeblendet
-    _, liste, settings = asyncio.run(_run(store, tmp, [("POST", "/settings", {"detail_tab": "ov"}), ("GET", "/", None),
+    _, liste, settings = asyncio.run(_run(store, tmp, [("POST", "/settings", {"detail_tab": "ov", "show_tips": "1"}), ("GET", "/", None),
                                                        ("GET", "/settings", None)]))
     assert store.settings().get("show_raw") == "0"
     assert 'class="noraw"' in liste
@@ -67,3 +67,17 @@ def test_anzeige_und_abschalten() -> None:
     # wieder an
     asyncio.run(_run(store, tmp, [("POST", "/settings", {"detail_tab": "ov", "show_raw": "1"})]))
     assert store.settings().get("show_raw") is None
+
+
+def test_erklaerungen_abschalten() -> None:
+    """Einstellung „ⓘ-Erklärungen anzeigen“: aus → Klasse „notips“ blendet alle ⓘ aus."""
+    store, tmp, _ = _store()
+    page, = asyncio.run(_run(store, tmp, [("GET", "/", None)]))
+    assert "class=\"notips\"" not in page
+    _, page, settings = asyncio.run(_run(store, tmp, [("POST", "/settings", {"detail_tab": "ov", "show_raw": "1"}), ("GET", "/", None),
+                                                      ("GET", "/settings", None)]))
+    assert store.settings().get("show_tips") == "0"
+    assert 'class="notips"' in page
+    assert 'name="show_tips" value="1">' in settings
+    asyncio.run(_run(store, tmp, [("POST", "/settings", {"detail_tab": "ov", "show_raw": "1", "show_tips": "1"})]))
+    assert store.settings().get("show_tips") is None

@@ -3927,6 +3927,9 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <div class="frow"><span class="flbl">{t("Rohkosten")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
 <input type="checkbox" name="show_raw" value="1"{"" if cfg.get("show_raw") == "0" else " checked"}> {t("Rohkosten anzeigen")}</label></span>
 <small class="fhint muted">{t("Zeigt unter den Kosten klein „Rohkosten“: nur Filament + Strom, ohne Drucker (Abschreibung, Wartung), Zubehör, Arbeit und Margen. Steht in Druckliste, Detailseite, Statistik und auf der Kundenseite, nie auf Bon oder PDF.")}</small></div>
+<div class="frow"><span class="flbl">{t("Erklärungen")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="show_tips" value="1"{"" if cfg.get("show_tips") == "0" else " checked"}> {t("ⓘ-Erklärungen anzeigen")}</label></span>
+<small class="fhint muted">{t("Die kleinen ⓘ neben Begriffen, die man beim ersten Mal nicht kennt (Hover am PC, Tippen am Handy). Wer printlog gut kennt, kann sie ausblenden.")}</small></div>
 <div class="frow"><label class="flbl" for="trash_days">{t("Papierkorb")}</label><span class="fctl">
 <span class="ig"><input class="num" id="trash_days" name="trash_days" inputmode="numeric" value="{e(cfg.get("trash_days") or "30")}"><i>{t("Tage")}</i></span>
 <a class="btn sm" href="trash">{t("Papierkorb öffnen ({n})", n=store.trash_count())}</a></span>
