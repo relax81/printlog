@@ -312,7 +312,8 @@ table.acc a.acode:hover{color:var(--accent)}
 .lgx{display:grid;gap:2px}.lgx .r{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}
 .lgx .r:last-child{border-bottom:0}.lgx .r[hidden]{display:none}.lgx .r .ic{font-size:24px;text-align:center}.lgx .r img,.lgx .r .ph{width:44px;height:44px;border-radius:8px;object-fit:contain;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 .lgx .r b a{color:var(--fg);text-decoration:none}.lgx .r b a:hover{color:var(--accent)}.lgx .r small{display:block;color:var(--muted);font-size:12.5px}
-.lgx .r .tag{font-size:12.5px}.lgx .r:has(.zopen){background:color-mix(in srgb,var(--warn,#e0a800) 12%,transparent);border-radius:8px}.zopen{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.lgx .r .tag{font-size:12.5px}.lgx .r:has(.zopen){background:color-mix(in srgb,var(--warn,#e0a800) 12%,transparent);border-radius:8px}.zopen{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.lgx .r .zopen .btn.primary{background:var(--warn);color:#201500;border:0;font-weight:800}
+@media (max-width:760px){.lgx .r:has(.zopen){flex-wrap:wrap}.lgx .r:has(.zopen)>.zopen{flex-basis:100%;justify-content:flex-start}}
 .lgcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:16px}
 .lgcard h2{margin-top:0}
 .idbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -504,6 +505,21 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
             f'<a href="storage?tab=orte" class="{"on" if tab == "orte" else ""}">📦 {t("Lagerorte")}</a></nav>')
     kpis = _kpis(store, accs, locs)
     if tab == "zubehoer":
+        # Handlungsbedarf oben (Designsprache): offene Montagen (reserviert, aber noch nicht abgebucht) und fehlender Bestand
+        pend = [(a, sum(1 for x in item_uses(store, a["id"]) if item_open_left(x) > 1e-9)) for a in accs if (a.get("reserved") or 0) > 0]
+        pend = [(a, n) for a, n in pend if n]
+        todo = ""
+        if pend:
+            n_jobs = sum(n for _, n in pend)
+            todo += (f'<div class="dstep todo"><span class="mi">🔧</span><div class="mt"><b>{e(tn(n_jobs, "{n} Druck wartet auf „Montiert“", "{n} Drucke warten auf „Montiert“"))}</b>'
+                     f'<small>{e(t("Betrifft: {names}. Erst „Montiert“ nimmt das Zubehör vom Bestand.", names=", ".join(a["name"] for a, _ in pend[:4])))}</small></div>'
+                     f'<a class="big" href="item?c={e(pend[0][0]["code"])}#uses">{e(t("Jetzt montieren"))}</a></div>')
+        short = [a for a in accs if (a.get("stock") or 0) < 0]
+        if short:
+            todo += (f'<div class="dstep todo"><span class="mi">🛒</span><div class="mt"><b>{e(t("{n} Artikel fehlen im Bestand", n=len(short)))}</b>'
+                     f'<small>{e(", ".join(a["name"] for a in short[:4]))}</small></div>'
+                     f'<a class="big" href="item?c={e(short[0]["code"])}#zugang">{e(t("Zugang buchen"))}</a></div>')
+        kpis += f'<div class="dsteps">{todo}</div>' if todo else ""
         groups = sorted({a["grp"] for a in accs if a.get("grp")}, key=str.casefold)
         gch = (f'<span class="chs" data-k="g"><button type="button" class="on">{t("Alle Gruppen")}</button>'
                + "".join(f'<button type="button" data-v="{e(g)}">{e(g)}</button>' for g in groups) + '</span>') if groups else ""
@@ -632,7 +648,7 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('.amove');if(!c
 
 
 def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = False) -> str:
-    from .extras import SETTINGS_CSS, need
+    from .extras import SETTINGS_CSS, need, tip
     from .pages import KPICK_CSS, KPICK_JS
     from .ui import layout
 
@@ -646,8 +662,8 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = F
     buy = (f' · <a href="{e(a["url"])}" target="_blank" rel="noopener">🛒 {t("Kauflink öffnen")}</a>'
            if a.get("url") and str(a["url"]).startswith(("http://", "https://")) else "")
     facts = (f'<div class="ifacts"><div class="{cls}"><span>{t("Bestand")}</span><b>{fmt_input(round(stock, 2))}</b></div>'
-             f'<div><span>{t("reserviert")}</span><b>{fmt_input(round(res, 2))}</b></div>'
-             f'<div class="{cls}"><span>{t("frei")}</span><b>{fmt_input(round(free, 2))}</b></div>'
+             f'<div><span>{t("reserviert")}{tip(t("Dem Druck zugeordnet, aber noch nicht als montiert gebucht."))}</span><b>{fmt_input(round(res, 2))}</b></div>'
+             f'<div class="{cls}"><span>{t("frei")}{tip(t("Bestand minus reserviert: so viel ist wirklich noch verfügbar."))}</span><b>{fmt_input(round(free, 2))}</b></div>'
              f'<div><span>{t("Preis pro Stück")}</span><b>{fmt_num(a.get("unit_price"), 3, "€")}</b></div>'
              f'<div><span>{t("Warnen ab")}</span><b>{fmt_input(a.get("warn_at")) or "–"}</b></div></div>')
     uses = ""
@@ -667,11 +683,21 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = F
         uses += (f'<div class="r">{pic}<div><b><a href="job?id={x["job_id"]}">{e(x.get("task_name") or "–")}</a></b>'
                  f'<small>{e(fmt_date(x.get("start_ts"), "date"))} · {e(code_label(x.get("code")))} · {t("{n} Stk.", n=fmt_input(round(n, 2)))}</small></div>'
                  f'{state}</div>')
-    explain = (f'<div class="banner warn"><b>⚠ {t("{n} Drucke warten auf „Montiert“", n=n_open)}</b><br>'
-               f'<span>{t("Reserviert = dem Druck zugeordnet, aber noch nicht als montiert gebucht. Erst „Montiert“ nimmt die Stück vom Bestand. Nicht gebraucht? Im Druck beim Zubehör mit ✕ entfernen.")}</span></div>'
-               if n_open else "")
-    _unused = (f'<p class="muted">{t("Reserviert = dem Druck zugeordnet, aber noch nicht als montiert gebucht. Erst „Montiert“ nimmt die Stück vom Bestand. Nicht gebraucht? Im Druck beim Zubehör mit ✕ entfernen.")}</p>'
-               if n_open else "")
+    steps = ""
+    if n_open:
+        steps += (f'<div class="dstep todo"><span class="mi">🔧</span><div class="mt"><b>{e(tn(n_open, "{n} Druck wartet auf „Montiert“", "{n} Drucke warten auf „Montiert“"))}</b>'
+                  f'<small>{e(t("Reserviert = dem Druck zugeordnet, aber noch nicht als montiert gebucht. Erst „Montiert“ nimmt die Stück vom Bestand. Nicht gebraucht? Im Druck beim Zubehör mit ✕ entfernen."))}</small></div>'
+                  f'<a class="big" href="#uses">{e(t("Zu den Drucken"))}</a></div>')
+    if free < 0:
+        steps += (f'<div class="dstep todo"><span class="mi">🛒</span><div class="mt"><b>{e(t("{n} fehlen", n=fmt_input(round(-free, 2))))}</b>'
+                  f'<small>{e(t("Es sind mehr Stück reserviert oder gebraucht, als auf Lager sind."))}</small></div>'
+                  f'<a class="big" href="#zugang">{e(t("Zugang buchen"))}</a></div>')
+    elif a.get("warn_at") is not None and free <= a["warn_at"]:
+        steps += (f'<div class="dstep todo"><span class="mi">🛒</span><div class="mt"><b>{e(t("Bald nachbestellen"))}</b>'
+                  f'<small>{e(t("Frei: {n}, Warnschwelle: {w}", n=fmt_input(round(free, 2)), w=fmt_input(a["warn_at"])))}</small></div>'
+                  f'<a class="big" href="#zugang">{e(t("Zugang buchen"))}</a></div>')
+    explain = ""
+    steps = f'<div class="dsteps">{steps}</div>' if steps else ""
     if a.get("image"):
         pic = f'<a href="images/{e(a["image"])}" target="_blank" rel="noopener"><img src="images/{e(a["image"])}" alt="{e(a["name"])}"></a>'
         drop = (f'<button class="btn" name="remove" value="1" formnovalidate '
@@ -702,19 +728,19 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = F
 <p><a href="storage">← {t("Lager")}</a></p>
 <div class="lghead"><h1>{e(a.get("icon") or "🔹")} {e(a["name"])}</h1>{_acc_move(a)}</div>
 <p class="muted">{e(a.get("grp") or "")}{buy}</p>
-{take_card}
+{take_card}{steps}
 <div class="ihero">{photo}<div>{facts}</div></div>
-<div class="lgcard"><form method="post" action="storage/item" class="lgform"><input type="hidden" name="id" value="{aid}"><input type="hidden" name="notesave" value="1">
-<label>{t("Notiz")}<textarea name="note" rows="2" maxlength="300" placeholder="{e(t("z. B. Abmessungen, Maße, Material"))}">{e(a.get("note") or "")}</textarea></label>
+<div class="dcard" style="--c:var(--s7);margin-bottom:16px"><h4>📝 {t("Notiz")}</h4><form method="post" action="storage/item" class="lgform"><input type="hidden" name="id" value="{aid}"><input type="hidden" name="notesave" value="1">
+<label><textarea name="note" rows="2" maxlength="300" placeholder="{e(t("z. B. Abmessungen, Maße, Material"))}">{e(a.get("note") or "")}</textarea></label>
 <div class="row"><button class="btn">{t("Notiz speichern")}</button></div></form></div>
-<div class="lgcard">{_id_box(ACC_PREFIX, a["code"], "item")}
+<div class="dcard" id="zugang" style="--c:var(--s3);margin-bottom:16px"><h4>📥 {t("Zugang & Entnahme")}{tip(t("Zugang = neue Packung gekauft (Menge und Preis, der Stückpreis wird gemittelt). Entnehmen = Stück ohne Druck herausnehmen, z. B. kaputt."))}</h4>{_id_box(ACC_PREFIX, a["code"], "item")}
 <form method="post" action="storage/item" class="lgform b3" style="margin-top:12px"><input type="hidden" name="id" value="{aid}">
 <label>{t("Zugang (Stk.)")}<input class="num" name="aq" inputmode="decimal" placeholder="100"></label>
 <label>{t("Preis der Packung €")}<input class="num" name="ap" inputmode="decimal" placeholder="6,99"></label>
 <label>{t("Entnehmen (Stk.)")}<input class="num" name="take" inputmode="decimal" placeholder="1"></label>
 <div class="row"><button class="btn primary">{t("Buchen")}</button><a href="storage#a{aid}">{t("Im Inventar bearbeiten")} →</a></div></form></div>
 {labels}
-<div class="lgcard" id="uses"><h2>🧩 {t("Verwendet in")}</h2>{explain}{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
+<div class="dcard" id="uses" style="--c:var(--s1);margin-bottom:16px"><h4>🧩 {t("Verwendet in")}</h4>{explain}{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
 {picker_data(store)}"""
     return layout(a["name"], "storage", body, KPICK_JS + LPICK_JS + MOVE_JS + TABS_JS)
 
