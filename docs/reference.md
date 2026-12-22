@@ -78,6 +78,7 @@ Special cases:
   from stock; `POST /api/locations/{id}/pickup` (JSON: `customer_id`, `how`, `amount`, `items` [{`id`, `qty`}]) – hand over
   what is ready for a customer; both answer with `undo` for `POST /api/locations/undo`
 - `GET /export/loc/{XXXX}.png` (`size=s` narrow, `dl=1` download), `GET /export/lagerorte.pdf` (`ids=1,2`) – location labels
+- `GET /export/item/{XXXX}.png` (`size=s`, `dl=1`), `GET /export/zubehoer.pdf` (`ids=1,2`) – accessory labels (QR opens `item?c=…&scan=1`)
 - `POST /api/jobs/{id}/photos` – upload a photo (multipart field `photo`; `?back=order?id=…` or `models…` returns there)
 - `GET /export/order/{id}.pdf`, `GET /export/job/{id}.pdf` (`prices=0` without prices, `costs=raw` raw costs, `costs=both` both, `status=0` without payments and hand-overs), `GET /export/model/{id}.pdf` – report for an order, a print/project or a model
 - `POST /api/jobs/{id}/delete`, `POST /api/jobs/delete` (`ids=1,2,3`) – move to trash

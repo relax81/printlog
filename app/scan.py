@@ -543,8 +543,28 @@ def loc_label_png(loc: dict[str, Any], url: str, size: str = "l") -> bytes:
                      code=f"{LOC_PREFIX}{loc['code']}", sub=None if small else loc.get("note"), height=180 if small else 300)
 
 
-def labels_pdf(locs: list[dict[str, Any]], base: str) -> bytes:
-    """Alle Lagerort-Etiketten auf A4 (zwei Spalten, mit Schnittlinien)."""
+def item_scan_link(base: str, code: str) -> str:
+    """Link im QR-Code eines Zubehör-Artikels: öffnet die Seite mit der Entnehmen-Karte."""
+    from . import qr
+    from .storage import ACC_PREFIX
+    return qr.link(base, f"{ACC_PREFIX}{code}") + "&s=1"
+
+
+def item_label_png(a: dict[str, Any], url: str, size: str = "l") -> bytes:
+    """Etikett für Zubehör: QR-Code, Name, Kennung A-XXXX (groß zusätzlich die Notiz)."""
+    from .export import label_png
+    from .storage import ACC_PREFIX
+    small = size == "s"
+    return label_png({"id": a["id"], "task_name": a.get("name") or "", "code": None}, url,
+                     code=f"{ACC_PREFIX}{a['code']}", sub=None if small else a.get("note"), height=180 if small else 300)
+
+
+def item_labels_pdf(items: list[dict[str, Any]], base: str) -> bytes:
+    return labels_pdf(items, base, item=True)
+
+
+def labels_pdf(locs: list[dict[str, Any]], base: str, item: bool = False) -> bytes:
+    """Alle Lagerort- bzw. Zubehör-Etiketten auf A4 (zwei Spalten, mit Schnittlinien)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
@@ -558,7 +578,7 @@ def labels_pdf(locs: list[dict[str, Any]], base: str) -> bytes:
     cell_w = (W - 2 * margin - gap) / cols
     x_i, y = 0, H - margin
     for loc in locs:
-        png = loc_label_png(loc, scan_link(base, loc["code"]))
+        png = item_label_png(loc, item_scan_link(base, loc["code"])) if item else loc_label_png(loc, scan_link(base, loc["code"]))
         img = ImageReader(io.BytesIO(png))
         iw, ih = img.getSize()
         scale = min((cell_w - 6 * mm) / iw, (cell_h - 6 * mm) / ih)
@@ -574,6 +594,6 @@ def labels_pdf(locs: list[dict[str, Any]], base: str) -> bytes:
         if x_i == cols:
             x_i, y = 0, y - cell_h - gap
     if not locs:
-        c.drawString(margin, H - margin - 20, t("Noch keine Lagerorte."))
+        c.drawString(margin, H - margin - 20, t("Noch kein Zubehör.") if item else t("Noch keine Lagerorte."))
     c.save()
     return buf.getvalue()

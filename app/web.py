@@ -333,11 +333,15 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         q = request.query.get("q") or ""
         item = lg.parse_item_code(q)
         if item and not request.query.get("json"):
-            scan = "&scan=1" if item[0] == "L" and request.query.get("s") else ""  # QR-Etikett am Lagerort
+            scan = "&scan=1" if request.query.get("s") else ""  # QR-Etikett: Lagerort → Entnahme, Zubehör → Entnehmen-Karte
             raise web.HTTPSeeOther(f"{'loc' if item[0] == 'L' else 'item'}?c={item[1]}{scan}")
         job_id = store.find_code(q)
         if request.query.get("json"):
             return web.json_response({"id": job_id})
+        if job_id and request.query.get("s"):  # Etikett eines eingelagerten Drucks → Entnahme-Seite seines Lagerorts
+            row = store._conn.execute("SELECT l.code FROM jobs j JOIN locations l ON l.id = j.location_id WHERE j.id = ?", (job_id,)).fetchone()
+            if row:
+                raise web.HTTPSeeOther(f"loc?c={row['code']}&scan=1")
         if job_id:
             raise web.HTTPSeeOther(f"job?id={job_id}")
         oid = store.find_order_code(q)  # PL-Nummer eines noch nicht abgerechneten Auftrags
@@ -412,7 +416,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         code = code_label(job.get("code"))
         url = _qr.link(_qr.base_url(cfg, request), code) if code else f"{_qr.base_url(cfg, request)}job?id={job['id']}"
         if kind == "etikett.png":
-            body = await in_thread(label_png, job, url)
+            body = await in_thread(label_png, job, url + "&s=1" if code else url)  # &s=1: eingelagert → Entnahme am Lagerort
             disp = "attachment" if request.query.get("dl") else "inline"
             return web.Response(body=body, content_type="image/png", headers={
                 "Content-Disposition": f'{disp}; filename="{file_name(job, "etikett", "png")}"', "Cache-Control": "no-store"})
@@ -2593,8 +2597,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         a = zk.accessory(store, int(aid)) if aid.isdigit() else None
         if not a:
             raise web.HTTPSeeOther("../storage")
-        lg.item_booking(store, a["id"], parse_num(form.get("aq")), parse_num(form.get("ap")), parse_num(form.get("take")))
-        raise web.HTTPSeeOther(f"../item?c={a['code']}&saved=1")
+        if form.get("notesave"):
+            zk.save_accessory(store, a["id"], note=str(form.get("note") or "").strip()[:300] or None)
+        take = parse_num(form.get("take"))
+        lg.item_booking(store, a["id"], parse_num(form.get("aq")), parse_num(form.get("ap")), take)
+        took = "took" if take and take > 0 else "1"
+        raise web.HTTPSeeOther(f"../item?c={a['code']}&saved={took}")
 
     @routes.post("/storage/item/photos")
     async def storage_item_photo(request: web.Request) -> web.Response:
@@ -2709,6 +2717,30 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return web.Response(body=body, content_type="application/pdf", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("etiketten")}_{t("lagerorte")}.pdf"', "Cache-Control": "no-store"})
 
+    @routes.get("/export/item/{code}.png")
+    async def export_item_label(request: web.Request) -> web.Response:
+        """Etikett eines Zubehör-Artikels: QR-Code (öffnet die Entnehmen-Karte), Name, A-Kennung, Notiz."""
+        a = lg.by_code(store, "accessories", request.match_info["code"].upper())
+        if not a:
+            raise web.HTTPNotFound(text=t("Artikel nicht gefunden"))
+        url = sc.item_scan_link(_qr.base_url(store.settings(), request), a["code"])
+        body = await in_thread(sc.item_label_png, a, url, request.query.get("size") or "l")
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="image/png", headers={
+            "Content-Disposition": f'{disp}; filename="printlog_{t("etikett")}_A-{a["code"]}.png"', "Cache-Control": "no-store"})
+
+    @routes.get("/export/zubehoer.pdf")
+    async def export_item_labels(request: web.Request) -> web.Response:
+        """Alle Zubehör-Etiketten (oder ?ids=…) als A4-PDF."""
+        items = zk.accessories(store)
+        ids = _id_list(request.query.get("ids"))
+        if ids:
+            items = [x for x in items if x["id"] in ids]
+        body = await in_thread(sc.item_labels_pdf, items, _qr.base_url(store.settings(), request))
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="application/pdf", headers={
+            "Content-Disposition": f'{disp}; filename="printlog_{t("etiketten")}_{t("zubehoer")}.pdf"', "Cache-Control": "no-store"})
+
     @routes.get("/item")
     async def item_page(request: web.Request) -> web.Response:
         """Feste Adresse eines Zubehör-Artikels (A-XXXX)."""
@@ -2716,7 +2748,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         a = lg.by_code(store, "accessories", item[1]) if item else None
         if not a:
             raise web.HTTPSeeOther("storage")
-        return _html(lg.page_item(store, a, request.query.get("saved")))
+        return _html(lg.page_item(store, a, request.query.get("saved"), scan=bool(request.query.get("scan"))))
 
     @routes.post("/api/locations/assign")
     async def api_assign_location(request: web.Request) -> web.Response:

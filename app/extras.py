@@ -632,7 +632,8 @@ def inventory_rows(store: Store) -> str:
     def thumb(a: dict[str, Any]) -> str:
         """Foto als kleines Vorschaubild über dem Symbol (Foto ändern auf der Seite des Artikels)."""
         if not a.get("image"):
-            return ""
+            return (f'<label class="athumb add" title="{e(t("Foto hinzufügen"))}">📷<input type="file" accept="image/*" '
+                    f'data-acc="{a["id"]}" hidden></label>')
         return (f'<a class="athumb" href="item?c={e(a.get("code") or "")}" title="{e(t("Foto auf der Seite des Artikels ändern"))}">'
                 f'<img class="aph" src="images/{e(a["image"])}" alt="" loading="lazy"></a>')
 
@@ -657,7 +658,8 @@ def inventory_rows(store: Store) -> str:
         rows += (f'<tr id="a{aid}" data-g="{e(a.get("grp") or "")}" data-l="{a.get("location_id") or ""}" data-n="{e((a.get("name") or "").casefold())}">'
                  f'<td data-l="{e(t("Symbol"))}">{thumb(a)}<input class="ico" name="acc_icon__{aid}" value="{e(a.get("icon") or "")}" maxlength="4" list="zk_icons"></td>'
                  f'<td class="nm" data-l="{e(t("Name"))}"><input name="acc_name__{aid}" value="{e(a["name"])}" maxlength="80">'
-                 f'<span class="lk"><input name="acc_url__{aid}" value="{e(a.get("url") or "")}" type="url" placeholder="{e(t("Kauflink"))} https://…">{buy}</span>{code}</td>'
+                 f'<span class="lk"><input name="acc_url__{aid}" value="{e(a.get("url") or "")}" type="url" placeholder="{e(t("Kauflink"))} https://…">{buy}</span>'
+                 f'<input class="anote" name="acc_note__{aid}" value="{e(a.get("note") or "")}" maxlength="300" placeholder="{e(t("Notiz, z. B. Abmessungen"))}">{code}</td>'
                  f'<td data-l="{e(t("Gruppe"))}"><input name="acc_grp__{aid}" value="{e(a.get("grp") or "")}" maxlength="40" list="zk_groups"></td>'
                  f'<td data-l="{e(t("Lagerort"))}">{loc_cell(aid, a)}</td>'
                  f'<td data-l="{e(t("Packung"))}"><span class="pk"><input class="num" name="acc_pq__{aid}" value="{fmt_input(a.get("pack_qty"))}" inputmode="decimal" title="{e(t("Stück pro Packung"))}"><i>{t("für")}</i>'
@@ -670,7 +672,8 @@ def inventory_rows(store: Store) -> str:
                  f'<td data-l="{e(t("Löschen"))}"><label class="del" title="{e(t("Löschen"))}"><input type="checkbox" name="acc_del__{aid}" value="1"> 🗑</label></td></tr>')
     new = (f'<tr class="new" id="neu"><td data-l="{e(t("Symbol"))}"><input class="ico" name="acc_icon__new" maxlength="4" list="zk_icons" placeholder="🔹"></td>'
            f'<td class="nm" data-l="{e(t("Name"))}"><input name="acc_name__new" maxlength="80" placeholder="{e(t("Neues Zubehör, z. B. Schlüsselring 25 mm"))}">'
-           f'<span class="lk"><input name="acc_url__new" type="url" placeholder="{e(t("Kauflink"))} https://…"></span></td>'
+           f'<span class="lk"><input name="acc_url__new" type="url" placeholder="{e(t("Kauflink"))} https://…"></span>'
+           f'<input class="anote" name="acc_note__new" maxlength="300" placeholder="{e(t("Notiz, z. B. Abmessungen"))}"></td>'
            f'<td data-l="{e(t("Gruppe"))}"><input name="acc_grp__new" maxlength="40" list="zk_groups" placeholder="{e(t("z. B. Magnete"))}"></td>'
            f'<td data-l="{e(t("Lagerort"))}">{loc_cell("new", {})}</td>'
            f'<td data-l="{e(t("Packung"))}"><span class="pk"><input class="num" name="acc_pq__new" inputmode="decimal" placeholder="100"><i>{t("für")}</i>'
@@ -684,6 +687,7 @@ def inventory_rows(store: Store) -> str:
     ro = ""
     bar = (f'<div class="accbar"><button type="button" class="btn accadd">＋ {t("Neues Zubehör")}</button>'
            f'<span class="muted">{t("Änderungen werden sofort gespeichert. Zugang: Menge und Preis eintragen, dann das Feld verlassen.")}</span>'
+           f'<a class="btn" href="export/zubehoer.pdf" target="_blank" rel="noopener">🏷 {t("Alle Etiketten (PDF)")}</a>'
            f'<span class="accst" aria-live="polite"></span></div>') if rows else ""
     return (f'{bar}<div class="wrap"><table class="stack acc{ro}"><thead><tr><th></th><th>{t("Name")} · {t("Kauflink")}</th><th>{t("Gruppe")}</th>'
             f'<th>{t("Lagerort")}</th><th>{t("Packung")}</th><th class="n">{t("Bestand")}</th><th class="n">{t("Warnen ab")}</th><th>{t("Zugang")}</th><th></th></tr></thead>'
@@ -704,6 +708,9 @@ tb.addEventListener('change',ev=>{const x=ev.target;if(!x.name||x.closest('tr.ne
  clearTimeout(tm);tm=setTimeout(()=>save(false),300)});
 tb.querySelectorAll('.zg').forEach(z=>z.addEventListener('focusout',ev=>{if(z.contains(ev.relatedTarget))return;
  if(z.querySelector('input').value.trim())save(true)}));
+tb.addEventListener('change',async ev=>{const x=ev.target;if(!x.dataset||!x.dataset.acc||!x.files[0])return;
+ x.parentNode.classList.add('up');const fd=new FormData();fd.append('id',x.dataset.acc);fd.append('photo',x.files[0]);
+ try{await fetch('storage/item/photos',{method:'POST',body:fd});location.reload()}catch(_){x.parentNode.classList.remove('up')}});
 const add=document.querySelector('.accadd');if(add)add.onclick=()=>{const n=tb.querySelector('tr.new input[name=acc_name__new]');
  n.scrollIntoView({block:'center'});n.focus()};
 if(location.hash==='#neu'){const n=tb.querySelector('tr.new input[name=acc_name__new]');if(n)n.focus()}})();"""
@@ -714,6 +721,9 @@ table.acc{width:100%}table.acc input{width:100%;box-sizing:border-box;min-width:
 table.acc input.ico{width:42px;padding:6px 0;text-align:center;font-size:18px}
 table.acc .athumb{display:block;margin-bottom:4px}table.acc .athumb img{width:42px;height:42px;border-radius:9px;display:block}
 table.acc input.num{width:64px;text-align:right}table.acc td{padding:6px;vertical-align:top}
+table.acc .athumb.add{width:42px;height:42px;border-radius:9px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:18px}
+table.acc .athumb.add:hover{border-color:var(--accent)}table.acc .athumb.up{opacity:.5}
+table.acc input.anote{margin-top:4px;font-size:12.5px;padding:4px 10px;height:30px;min-height:0}
 table.acc td.nm{min-width:220px}table.acc td.nm>input{font-weight:600}
 table.acc .lk{display:flex;gap:6px;align-items:center;margin-top:4px}table.acc td.nm .lk input{font-size:12.5px;padding:4px 10px;height:30px;min-height:0}
 table.acc .pk{display:flex;gap:4px;align-items:center}table.acc .pk input{width:58px}table.acc .pk i{font-style:normal;font-size:12px;color:var(--muted)}
@@ -761,7 +771,8 @@ def save_inventory(store: Store, form: Any) -> None:
                            grp=str(g("grp") or "").strip()[:40] or None, pack_qty=pq, pack_price=pp,
                            unit_price=round(pp / pq, 4) if pq and pp is not None else None,
                            stock=st if st is not None else (pq or 0), warn_at=parse_num(g("wa")),
-                           url=str(g("url") or "").strip()[:500] or None, location_id=loc(sid))
+                           url=str(g("url") or "").strip()[:500] or None, location_id=loc(sid),
+                           note=str(g("note") or "").strip()[:300] or None)
             continue
         if not sid.isdigit():
             continue
@@ -776,6 +787,8 @@ def save_inventory(store: Store, form: Any) -> None:
         f: dict[str, Any] = {"name": name[:80] or old["name"], "icon": str(g("icon") or "").strip()[:4] or None,
                              "grp": str(g("grp") or "").strip()[:40] or None, "pack_qty": pq, "pack_price": pp,
                              "warn_at": parse_num(g("wa")), "url": str(g("url") or "").strip()[:500] or None}
+        if f"acc_note__{sid}" in form:
+            f["note"] = str(g("note") or "").strip()[:300] or None
         if f"acc_loc__{sid}" in form:
             f["location_id"] = loc(sid)
         if (pq, pp) != (old.get("pack_qty"), old.get("pack_price")) and pq and pp is not None:

@@ -566,6 +566,9 @@ class Store:
         if "image" not in have:
             # eigenes Foto (Dateiname im Bilder-Ordner), ersetzt in Listen das Symbol
             self._conn.execute("ALTER TABLE accessories ADD COLUMN image TEXT")
+        if "note" not in have:
+            # Notiz am Artikel (z. B. Abmessungen)
+            self._conn.execute("ALTER TABLE accessories ADD COLUMN note TEXT")
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(order_items)")}
         if "by_plate" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN by_plate INTEGER")  # 1 = pro Platte verfolgen (Sätze)
