@@ -632,7 +632,9 @@ def inventory_rows(store: Store) -> str:
         aid = a["id"]
         stock = a.get("stock") or 0
         cls = "outb" if stock <= 0 else "lowb" if a.get("warn_at") is not None and stock - (a.get("reserved") or 0) <= a["warn_at"] else ""
-        res = f'<small class="muted">{t("{n} reserviert", n=fmt_input(round(a["reserved"], 2)))}</small>' if a.get("reserved") else ""
+        res = (f'<small class="muted"><a href="item?c={e(a.get("code") or "")}#uses" title="{e(t("Zeigt die Drucke, die das noch nicht montiert haben"))}">'
+               f'{t("{n} reserviert", n=fmt_input(round(a["reserved"], 2)))} →</a></small>') if a.get("reserved") and a.get("code") else (
+               f'<small class="muted">{t("{n} reserviert", n=fmt_input(round(a["reserved"], 2)))}</small>' if a.get("reserved") else "")
         # Fehlmenge: Bestand reicht nicht für die reservierten Stück (oder ist schon unter null)
         missing = round((a.get("reserved") or 0) - stock, 2)
         if missing > 0:

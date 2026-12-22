@@ -156,3 +156,22 @@ def test_zubehoer_loeschen_entfernt_foto_und_backup_kennt_es() -> None:
         await client.post("/storage", data={f"acc_name__{aid}": "Kette", f"acc_del__{aid}": "1"}, allow_redirects=False)
     asyncio.run(_client_call(store, tmp, delete))
     assert not zk.accessory(store, aid) and not (tmp / "img" / "acc_1_1.jpg").exists()
+
+
+def test_zubehoer_offene_drucke_oben_und_montiert_knopf() -> None:
+    store, tmp = _store()
+    aid = zk.save_accessory(store, None, name="Ring", icon="⭕", stock=10)
+    code = zk.accessory(store, aid)["code"]
+    jid = _job(store, "Offener Halter", 2)
+    zk.add_extra(store, jid, aid, 1, True)
+    html = lg.page_item(store, zk.accessory(store, aid), None)
+    assert "warten auf" in html and f"api/jobs/{jid}/mounted?back=item?c={code}" in html
+
+    async def go(client):
+        r = await client.post(f"/api/jobs/{jid}/mounted?back=item?c={code}", data={"mounted": "2"}, allow_redirects=False)
+        return r.headers.get("Location")
+
+    where = asyncio.run(_client_call(store, tmp, go))
+    assert where == f"../../../item?c={code}#uses"
+    assert zk.reserved(store).get(aid, 0) == 0 and zk.accessory(store, aid)["stock"] == 8
+    assert "warten auf" not in lg.page_item(store, zk.accessory(store, aid), None)
