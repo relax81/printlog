@@ -2686,6 +2686,8 @@ EN: dict[str, str] = {
     'API-Schlüssel': 'API key',
     'Abgleich': 'Sync',
     'Nachbestellen': 'Reorder',
+    'Objekte auf der Platte. Die Kosten werden durch die Stückzahl geteilt (€ pro Stück).': 'Objects on the plate. Costs are divided by the quantity (€ per piece).',
+    'Arbeitszeit und Zubehör zählen in die Kosten und damit in den Preis. „Einmalig“ gilt für den ganzen Druck, sonst pro Stück.': 'Labour and accessories count towards the costs and so the price. “Once” applies to the whole print, otherwise per piece.',
     'Vorwarnzeit': 'Lead time',
     'Lieferzeit plus Puffer. Reicht eine Farbe nach allen offenen Aufträgen kürzer als diese Zeit (gemessen am Verbrauch der letzten 90 Tage), steht sie bei „Nachbestellen“.': 'Delivery time plus buffer. If a colour lasts shorter than this after all open orders (based on usage in the last 90 days), it shows up under “Reorder”.',
     'Mindestbestand': 'Minimum stock',
