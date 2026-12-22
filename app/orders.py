@@ -3478,6 +3478,8 @@ def todo_row(store: Store, o: dict[str, Any]) -> str:
 
 def deposit_box(store: Store, o: dict[str, Any], act: str) -> str:
     """Box „Anzahlung“ auf der Auftragsseite (nur vor „Zur Abrechnung“)."""
+    from .extras import tip as _tip
+
     if o["state"] not in ("open", "running", "done") or not o.get("customer_id") or o.get("customer_nobill"):
         return ""
     deps = deposits(store, o["id"])
@@ -3494,9 +3496,9 @@ def deposit_box(store: Store, o: dict[str, Any], act: str) -> str:
             f'<input type="date" name="date" value="{today}" aria-label="{e(t("Datum"))}">'
             f'<input name="note" maxlength="120" placeholder="{e(t("Notiz (optional)"))}">'
             f'<button class="btn">💶 {e(t("Anzahlung eintragen"))}</button></form>')
-    hint = f'<p class="muted" style="margin:4px 0 0;font-size:13px">{e(t("Zählt bei „Zur Abrechnung“ als erste Zahlung."))}</p>'
+    hint = ""
     # eingeklappt, solange nichts angezahlt ist: ein Klick auf „💶 Anzahlung“ öffnet das Formular
-    return (f'<details class="obox odepd" id="dep"{" open" if deps else ""}><summary><h3>💶 {e(t("Anzahlung"))}{head}'
+    return (f'<details class="obox odepd" id="dep"{" open" if deps else ""}><summary><h3>💶 {e(t("Anzahlung"))}{_tip(t("Geld, das der Kunde schon vor der Abrechnung bezahlt hat. Zählt bei „Zur Abrechnung“ als erste Zahlung."))}{head}'
             f'<span class="sp"></span><span class="btn sm">{e(t("Anzahlung eintragen"))}</span></h3></summary>{rows}{form}{hint}</details>')
 
 

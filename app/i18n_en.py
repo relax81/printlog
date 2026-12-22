@@ -2687,6 +2687,7 @@ EN: dict[str, str] = {
     'API-Schlüssel': 'API key',
     'Abgleich': 'Sync',
     'Nachbestellen': 'Reorder',
+    'Geld, das der Kunde schon vor der Abrechnung bezahlt hat. Zählt bei „Zur Abrechnung“ als erste Zahlung.': 'Money the customer has already paid before billing. Counts as the first payment at “To billing”.',
     'Erklärungen': 'Explanations',
     'ⓘ-Erklärungen anzeigen': 'Show ⓘ explanations',
     'Die kleinen ⓘ neben Begriffen, die man beim ersten Mal nicht kennt (Hover am PC, Tippen am Handy). Wer printlog gut kennt, kann sie ausblenden.': 'The small ⓘ next to terms you do not know the first time (hover on PC, tap on phone). If you know printlog well you can hide them.',
