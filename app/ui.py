@@ -222,7 +222,7 @@ select,button,input,textarea{background:var(--card);color:var(--fg);border:1px s
 :is(input:not([type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=hidden]),select){height:var(--ctl-h);padding-top:0;padding-bottom:0;font-size:var(--ctl-fs)}
 textarea{font-size:var(--ctl-fs);padding:9px var(--ctl-px)}
 input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
-.btn,button.primary,form button:not(.del,.lnk,.eye){min-height:var(--ctl-h)}
+.btn,button.primary,form button:not(.del,.lnk,.eye,.ico-i){min-height:var(--ctl-h)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl-h);padding:0 14px;border:1px solid var(--line);
  border-radius:var(--ctl-r);background:var(--card);color:var(--fg);font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap;cursor:pointer;position:relative}
 .btn.sm{min-height:var(--ctl-sm);padding:0 10px;font-size:13px;font-weight:500}
@@ -276,9 +276,9 @@ padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:non
 .dsteps{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}.dstep form,form.dstep{margin:0}.dstep a.big{display:inline-flex;align-items:center;text-decoration:none}
 .dstep .pill{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--ok);color:#06200f}
 .dstep .lnk{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12.5px;padding:4px;min-height:0}
-.ico-i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);font:700 11px/1 inherit;padding:0;margin-left:6px;cursor:help;vertical-align:1px;min-height:0}
+.ico-i{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:0;aspect-ratio:1;border-radius:50%;border:0;background:color-mix(in srgb,var(--muted) 22%,transparent);color:var(--muted);font:700 12px/1 Georgia,'Times New Roman',serif;font-style:italic;padding:0;margin-left:6px;cursor:help;vertical-align:-3px;align-self:center;transition:background .12s,color .12s}
+.ico-i:hover,.ico-i:focus-visible{background:var(--accent);color:var(--bg);outline:0}
 .notips .ico-i{display:none}
-.ico-i:hover,.ico-i:focus-visible{color:var(--fg);border-color:var(--fg)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg a{padding:6px 12px;text-decoration:none;color:var(--muted);font-weight:600}.seg a.on{background:var(--accent);color:var(--bg)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
