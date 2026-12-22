@@ -1,6 +1,6 @@
 {
- "number": 218,
- "commit": "13e3c45",
- "date": 1797916059,
- "subject": "Settings switch to hide the info tooltips; board cards ready to bill highlighted (#218)"
+ "number": 219,
+ "commit": "1c72cef",
+ "date": 1797916298,
+ "subject": "Design language leftovers: long settings hints become info tooltips, deposit tooltip, stronger warning pills (#219)"
 }
