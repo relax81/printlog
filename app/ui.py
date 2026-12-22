@@ -272,6 +272,7 @@ padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:non
 .dstep.todo{background:color-mix(in srgb,var(--warn) 14%,var(--card));border:2px solid var(--warn)}
 .dstep.done{background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}.dstep.done .mi{color:var(--ok);font-weight:800}
 .dstep .big{min-height:46px;padding:0 20px;font-size:16px;font-weight:800;border-radius:12px;border:0;background:var(--warn);color:#201500;cursor:pointer}
+.dsteps{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}.dstep form,form.dstep{margin:0}.dstep a.big{display:inline-flex;align-items:center;text-decoration:none}
 .dstep .pill{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--ok);color:#06200f}
 .dstep .lnk{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12.5px;padding:4px;min-height:0}
 .ico-i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);font:700 11px/1 inherit;padding:0;margin-left:6px;cursor:help;vertical-align:1px;min-height:0}

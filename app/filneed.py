@@ -987,16 +987,19 @@ def order_warning(store: Store, oid: int) -> str:
         sw = (f'<i style="display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;background:{e(x["color"])};'
               f'box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)"></i>')
         if have < mine:
-            lines.append((0, f'{sw} <b>{e(name)}</b>: {e(t("braucht {g}, da sind nur {have}", g=fmt_num(mine, 0, "g"), have=fmt_num(have, 0, "g")))}'))
+            lines.append((0, f'{sw} <strong>{e(name)}</strong>: {e(t("braucht {g}, da sind nur {have}", g=fmt_num(mine, 0, "g"), have=fmt_num(have, 0, "g")))}'))
         elif have < x["soon"] + x["later"]:
-            lines.append((1, f'{sw} <b>{e(name)}</b>: {e(t("reicht für diesen Auftrag, aber nicht für alle offenen ({g} verplant, {have} da)", g=fmt_num(x["soon"] + x["later"], 0, "g"), have=fmt_num(have, 0, "g")))}'))
+            lines.append((1, f'{sw} <strong>{e(name)}</strong>: {e(t("reicht für diesen Auftrag, aber nicht für alle offenen ({g} verplant, {have} da)", g=fmt_num(x["soon"] + x["later"], 0, "g"), have=fmt_num(have, 0, "g")))}'))
         elif x.get("parallel", 0) > 1 and _fm.usable(g) < x["parallel"] and any(s.get("oid") == oid and s.get("soon") for s in x["src"]):
-            lines.append((2, f'{sw} <b>{e(name)}</b>: {e(t("{n} Drucker gleichzeitig laut Zeitstrahl, passende Rollen da: {have}", n=x["parallel"], have=_fm.usable(g)))}'))
+            lines.append((2, f'{sw} <strong>{e(name)}</strong>: {e(t("{n} Drucker gleichzeitig laut Zeitstrahl, passende Rollen da: {have}", n=x["parallel"], have=_fm.usable(g)))}'))
     if not lines:
         return ""
     lines.sort(key=lambda z: z[0])
-    return (f'<div class="banner warn ofilw">🧵 <b>{e(t("Filament knapp"))}</b> · <a href="filament">{e(t("Bestand ansehen"))}</a>'
-            f'<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">{"".join(f"<span>{h}</span>" for _, h in lines)}</div></div>')
+    short = any(k == 0 for k, _ in lines)
+    body = f'<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px">{"".join(f"<span>{h}</span>" for _, h in lines)}</div>'
+    cta = f'<a class="big" href="filament?tab=shop">🛒 {e(t("Nachbestellen"))}</a>' if short else f'<a class="lnk" href="filament">{e(t("Bestand ansehen"))}</a>'
+    return (f'<div class="dstep{" todo" if short else ""} ofilw"><span class="mi">🧵</span>'
+            f'<div class="mt"><b>{e(t("Filament knapp"))}</b>{body}</div>{cta}</div>')
 
 
 def book_page(store: Store) -> str:

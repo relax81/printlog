@@ -2473,10 +2473,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         extra = (f'<label class="ostock"><input type="checkbox" name="stock" value="1" checked> '
                  f'{e(t("{n} Stück mehr gedruckt – in den Vorrat", n=n_extra))}</label>'
                  if n_extra else "")
-        fin = (f'<div class="ofin{" ok" if ready else ""}"><span class="ic">🧾</span><div>{e(txt)}</div><span class="sp"></span>'
+        fin = (f'<div class="ofin{" dstep todo" if ready else ""}"><span class="ic">🧾</span><div>{e(txt)}</div><span class="sp"></span>'
                f'<form method="post" action="{act}"><input type="hidden" name="do" value="close"><button class="btn">{e(t("Ohne Abrechnung erledigt"))}</button></form>'
                f'<form method="post" action="{act}" class="obill"><input type="hidden" name="do" value="bill">{extra}'
-               f'<button class="btn{" primary" if ready else ""}">{e(t("🎁 Abschließen") if o.get("gift") else "💶 " + t("Zur Abrechnung"))}</button></form></div>')
+               f'<button class="{"big" if ready else "btn"}">{e(t("🎁 Abschließen") if o.get("gift") else "💶 " + t("Zur Abrechnung"))}</button></form></div>')
     note = note_box(o, act)
     fin = f'<div id="fin">{fin}</div>'
     # Tab Abrechnung: nach „Zur Abrechnung“ dieselben Bausteine wie auf der Projekt-/Druckseite (Endpreis, Zahlung,
@@ -3298,7 +3298,7 @@ CSS = """
 .ocand{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,200px) auto;gap:10px;align-items:center;padding:5px 0;margin:0}
 .ocand img,.ocand .oph{width:38px;height:38px;border-radius:8px;object-fit:cover}.ocand small{display:block;color:var(--muted);font-size:12.5px}
 .ofin{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px dashed var(--line);border-radius:14px;padding:12px 16px;font-size:14px;margin-bottom:14px}
-.ofin.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.ofin .obdg{display:flex;flex-wrap:wrap;gap:8px}.ofin .ic{font-size:22px}.ofin>div{flex:1 1 320px}.ofin form{margin:0}
+.ofin.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.ofilw{margin-bottom:12px}.ofin .obdg{display:flex;flex-wrap:wrap;gap:8px}.ofin .ic{font-size:22px}.ofin>div{flex:1 1 320px}.ofin form{margin:0}
 .odanger{justify-content:flex-end}
 .oform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:8px 0 14px;padding:14px 16px}
 .oform[hidden]{display:none}.oform label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:600}.oform .w{grid-column:1/-1}
