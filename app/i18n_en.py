@@ -2962,4 +2962,10 @@ EN: dict[str, str] = {
     '{n} Farbe nachbestellen': '{n} colour to reorder',
     '{n} Farben nachbestellen': '{n} colours to reorder',
     'Einkaufsliste ansehen': 'View shopping list',
+    'Alles, was printlog von dir wissen will, an einem Ort. Ein neuer Druck ohne eindeutigen Auftrag kommt einmal als Karte – alle Fragen zu ihm stehen darin. Drucke, die klar zu einem Auftrag gehören, brauchen keine Karte. Darunter stehen Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen. Deine Antwort merkt es sich, ✕ fragt nie wieder.': 'Everything printlog wants to know, in one place. A new print without a clear order shows up once as a card with all its questions. Prints that clearly belong to an order need no card. Below are questions about prints already reviewed or still running. Your answer is remembered, ✕ never asks again.',
+    'Details: Fotos, Platten, Drucke': 'Details: photos, plates, prints',
+    'Modell-Erkennung: nachfragen': 'Model recognition: ask',
+    'printlog erkennt bei jedem Druck still, welches Design es ist (für Schätzungen und Automatik). Fragen kommen standardmäßig nur, wenn davon die Zuordnung zu einem offenen Auftrag abhängt.': 'printlog quietly recognises the design of every print (for estimates and automation). By default it only asks when matching a print to an open order depends on it.',
+    'nur wenn ein offener Auftrag davon abhängt': 'only when an open order depends on it',
+    'bei jedem unsicheren Treffer': 'on every uncertain match',
 }

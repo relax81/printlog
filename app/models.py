@@ -946,8 +946,8 @@ def page_hints(store: Store, n: int = 0) -> str:
                                  ("#kaufen", "🧰 " + t("Nachkaufen"), len(low), bool(low))):
         if on:
             tabs += f'<a class="tdtab" href="{href}">{e(label)} <b>{cnt}</b></a>'
-    intro = (f'<p class="muted">{e(t("Alles, was printlog von dir wissen will, an einem Ort. Jeder neue Druck kommt einmal als Karte – alle Fragen zu ihm stehen darin. Darunter stehen Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
-             f' <a href="models">{e(t("Alle Modelle"))} →</a></p>')
+    intro = (f'<p class="muted">{e(t("Alles, was printlog von dir wissen will, an einem Ort. Ein neuer Druck ohne eindeutigen Auftrag kommt einmal als Karte – alle Fragen zu ihm stehen darin. Drucke, die klar zu einem Auftrag gehören, brauchen keine Karte. Darunter stehen Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen. Deine Antwort merkt es sich, ✕ fragt nie wieder."))}'
+             f' <a href="ideas">📚 {e(t("Sammlung"))} →</a></p>')
     body = f'{page_head(t("Zu erledigen"))}' + (f'<div class="tdtabs">{tabs}</div>' if tabs else "") + intro
     if fbody:
         body += f'<div id="neu">{fbody}</div>'

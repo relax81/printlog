@@ -3913,9 +3913,11 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <div class="fbox">
 <div class="frow"><label class="flbl" for="s_oauto">📋 {t("Aufträge: Druck zuordnen")}</label><select id="s_oauto" name="order_auto">{"".join(opt(k, t(v), _orders.auto_mode(store)) for k, v in _orders.AUTO_MODES.items())}</select>
 <small class="fhint muted">{t("Startet ein Druck, der zu einem offenen Auftrag passt (gleiches Modell oder gleicher Name), ordnet printlog ihn zu. Passen mehrere Aufträge, fragt die Glocke. „Immer fragen“ ordnet nie selbst zu.")}</small></div>
+<div class="frow"><label class="flbl" for="s_mask">🧩 {t("Modell-Erkennung: nachfragen")}</label><select id="s_mask" name="model_ask">{opt("orders", t("nur wenn ein offener Auftrag davon abhängt"), cfg.get("model_ask") or "orders")}{opt("always", t("bei jedem unsicheren Treffer"), cfg.get("model_ask") or "orders")}</select>
+<small class="fhint muted">{t("printlog erkennt bei jedem Druck still, welches Design es ist (für Schätzungen und Automatik). Fragen kommen standardmäßig nur, wenn davon die Zuordnung zu einem offenen Auftrag abhängt.")}</small></div>
 <div class="frow"><label class="flbl" for="s_hn">🔔 {t("Hinweise an Home Assistant")}</label><span class="fctl">
 <input id="s_hn" name="hint_notify" value="{e(cfg.get("hint_notify") or "")}" placeholder="notify.mobile_app_… / persistent_notification" maxlength="120">
-<a class="btn sm" href="hints">{t("Hinweise öffnen")}</a> <a class="btn sm" href="models">🧩 {t("Modelle")}</a></span>
+<a class="btn sm" href="hints">{t("Hinweise öffnen")}</a> <a class="btn sm" href="ideas">📚 {t("Sammlung")}</a></span>
 <small class="fhint muted">{t("Fragt printlog bei einem Druck nach dem Modell, kann es dir zusätzlich eine Nachricht schicken: Dienst eintragen, z. B. notify.mobile_app_handy, oder persistent_notification für eine Meldung in Home Assistant. Leer = nur die Glocke oben.")}</small></div>
 </div>"""),
         pane("filametrics", "Filametrics", _fm_pane(store, fm or {})),

@@ -34,10 +34,9 @@ NAV = [
     ("customers", N_("Kunden"), "customers"),
     ("storage", N_("Lager"), "storage"),
     ("filament", N_("Filament"), "filament"),
-    ("models", N_("Modelle"), "models"),
 ]
 # Kalender ist eine Ansicht der Druckliste, Einstellungen ein Zahnrad neben Glocke und Auge
-NAV_ALIAS = {"calendar": "jobs"}
+NAV_ALIAS = {"calendar": "jobs", "models": "orders"}  # Modellseiten gehören zur Sammlung (Aufträge)
 # Am Handy passen nur diese Punkte in die Zeile, der Rest liegt hinter „Mehr“.
 NAV_PHONE = ("jobs", "orders", "customers", "storage")
 

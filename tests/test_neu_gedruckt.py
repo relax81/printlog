@@ -142,3 +142,24 @@ def test_ohne_arbeit_bleibt_alles_wie_es_ist() -> None:
     j = _job(store, "Haken", 1800, 10, 1)
     fresh.apply(store, j, MultiDict(copy_work=str(prev), work_set="", prep_min="", post_min="", acc=""))
     assert store.get(j)["post_min"] == 4
+
+
+def test_auftragsdruck_ohne_karte() -> None:
+    store = _store()
+    fresh.count(store)  # Startpunkt
+    plain = _job(store, "Einzeln", -60, 10)
+    linked = _job(store, "Im Auftrag", -60, 10, order_item_id=7)
+    asked = _job(store, "Auftrag, Modell unklar", -60, 10, order_item_id=7, model_hint=1)
+    broken = _job(store, "Auftrag, abgebrochen", -60, 10, order_item_id=7, status="abgebrochen")
+    again = _job(store, "Auftrag, Nachdruck?", -60, 10, order_item_id=7, reprint_hint="3")
+    ids = {j["id"] for j in fresh.open_jobs(store)}
+    assert linked not in ids and {plain, asked, broken, again} <= ids
+    assert not fresh.is_open(store, store.get(linked))
+
+
+def test_einzeldruck_ohne_modellkasten() -> None:
+    store = _store()
+    fresh.count(store)
+    jid = _job(store, "Einzeln", -60, 10)
+    html = fresh.card(store, store.get(jid))
+    assert "models?q=" not in html and "<small>Modell</small>" not in html

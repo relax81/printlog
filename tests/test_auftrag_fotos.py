@@ -91,7 +91,7 @@ def test_rueckweg_nur_innerhalb_der_app() -> None:
 def test_links_auftrag_und_modell() -> None:
     store, mid, oid, a, b = _setup()
     html = od.page_order(store, od.order(store, oid))
-    assert f"models?q=Ritter#m{mid}" in html  # 🧩 Modell an der Position
+    assert f"model?id={mid}" in html  # 🧩 Modell an der Position
     assert f"export/order/{oid}.pdf" in html and "prices=0" in html and "costs=raw" in html and "costs=both" in html
     page = mdl.page_models(store)
     assert f'href="order?id={oid}"' in page and "Ritter für den Spieleabend" in page
