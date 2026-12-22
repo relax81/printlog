@@ -255,25 +255,6 @@ def _row(store: Store, x: dict[str, Any], pr: dict[tuple[str, ...], float]) -> s
     return f'<div class="shi{" done" if ordered else ""}">{sw}{nm}{qty}{note}<span class="acts"><span class="pr">{price}</span>{acts}</span></div>'
 
 
-def _sug_card(w: dict[str, Any], pr: dict[tuple[str, ...], float]) -> str:
-    from . import filneed as _fn
-
-    col = w["color"]
-    sw = f'<span class="fnsw{"" if col else " fnnc"}" style="{"background:" + e(col) if col else ""}"></span>'
-    brand = w["brands"][0] if w["brands"] else ""
-    p = roll_price(pr, {"type": w["type"], "word": w["word"], "brand": brand})
-    sub = " · ".join(v for v in (w["type"], brand) if v)
-    why = _fn.st_text(w, _fn.DEFAULT_DAYS)
-    if w["reach"] is not None and w["state"] == "reorder":
-        why += " · " + t("reicht ~{n} Tage", n=int(w["reach"]))
-    return (f'<div class="fnrc" style="--st:{_fn.ST_COL[w["state"]]}">{sw}<span class="hd"><b>{e(t(w["word"]))}</b><small>{e(sub)}</small>'
-            f'<span class="fnst">{e(why)}</span></span><span class="kv">🛒 <b>{e(_rolls(w["buy_rolls"]))}</b>'
-            + (f' · ≈ {e(_fmt_eur(p * w["buy_rolls"]))}' if p else "") + '</span>'
-            f'<div class="fnhold"><form method="post" action="filament/shop"><input type="hidden" name="do" value="auto">'
-            f'<input type="hidden" name="key" value="{e(w["type"])}|{e(w["word"])}">'
-            f'<button type="submit" class="btn sm">＋ {e(t("Vormerken"))}</button></form></div></div>')
-
-
 def _add_form(store: Store) -> str:
     from . import filametrics as _fm
     from . import filneed as _fn
@@ -307,7 +288,12 @@ def page(store: Store) -> str:
     if sug:
         allf = (f'<form method="post" action="filament/shop" style="display:inline"><input type="hidden" name="do" value="auto_all">'
                 f'<button type="submit" class="btn sm">＋ {e(t("Alle vormerken"))}</button></form>') if len(sug) > 1 else ""
-        parts.append(f'<div class="fnsec shsec">💡 {e(t("Empfohlen"))} {allf}</div><div class="fnro">{"".join(_sug_card(w, pr) for w in sug)}</div>'
+        def card(w: dict[str, Any]) -> str:
+            p = roll_price(pr, {"type": w["type"], "word": w["word"], "brand": w["brands"][0] if w["brands"] else ""})
+            return _fn.warn_card(w, _fn.DEFAULT_DAYS, "filament?tab=shop", set(),
+                                 f'≈ {e(_fmt_eur(p * w["buy_rolls"]))}' if p else "")
+
+        parts.append(f'<div class="fnsec shsec">💡 {e(t("Empfohlen"))} {allf}</div><div class="fnro">{"".join(card(w) for w in sug)}</div>'
                      f'<p class="fnnote">{e(t("Aus Bestand, Verbrauch der letzten 90 Tage und offenen Aufträgen. Rollen = Aufträge plus Vorwarnzeit, abzüglich Bestand."))}</p>')
     elif _fm.connected(store):
         parts.append(f'<p class="fnok">✓ {e(t("Keine neuen Empfehlungen: Bestand reicht für alle Farben, die du brauchst."))}</p>')
@@ -330,5 +316,6 @@ def page(store: Store) -> str:
     if sent:
         parts.append(f'<div class="fnsec">📦 {e(t("Bestellt, unterwegs"))} ({len(sent)})</div><div class="shl">'
                      + "".join(_row(store, x, pr) for x in sorted(sent, key=lambda y: y.get("ordered") or 0)) + "</div>")
+    parts.append(_fn.hold_panel(store, "filament?tab=shop"))
     parts.append(f'<p class="fnnote">{e(t("Preise sind Schätzungen aus dem, was du bisher für gleiche Filamente bezahlt hast (Filametrics, pro kg)."))}</p>')
     return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{_fn.CSS}{_fn.STOCK_CSS}{CSS}</style>{''.join(parts)}", JS)
