@@ -97,7 +97,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
 - **Real costs per print** – electricity (smart plug or fixed wattage), filament per slot (€/kg by type or exact
   product), printer depreciation + maintenance per 1000 print hours. The *raw cost* (filament + power) shows in small print.
 - **Labour & accessories** – preparation, post-processing and design time with their own hourly rates; accessories
-  (key rings, magnets …) from an inventory, reserved and booked out on hand-over.
+  (key rings, magnets …) from an inventory, reserved and booked out once you confirm *Assembled* (or on hand-over). Work, accessories and cost price are colour-coded, open steps stand out in yellow, and ⓘ explains the unclear terms.
 - **Prices** – two named margins, a margin per customer or a fixed final price; profit and effective hourly rate.
 - **Customers** – partial payments and hand-overs with date, gifts, *No billing* for own use, a customer page with key
   figures and a history of prints and payments; a tap on *Gifts* breaks their costs down into power, filament, printer,
@@ -449,7 +449,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Echte Kosten pro Druck** – Strom (Steckdose oder feste Leistung), Filament pro Fach (€/kg nach Typ oder Sorte),
   Drucker-Abschreibung + Wartung pro 1000 Druckstunden. Die *Rohkosten* (Filament + Strom) stehen klein darunter.
 - **Arbeit & Zubehör** – Vorbereitung, Nachbearbeitung und Designzeit mit eigenen Stundensätzen; Zubehör
-  (Schlüsselringe, Magnete …) aus einem Inventar, reserviert und bei der Übergabe ausgebucht.
+  (Schlüsselringe, Magnete …) aus einem Inventar, reserviert und ausgebucht, sobald du *Montiert* bestätigst (oder bei der Übergabe). Arbeit, Zubehör und Selbstkosten sind farblich getrennt, offene Schritte stehen gelb hervorgehoben, ⓘ erklärt unklare Begriffe.
 - **Preise** – zwei benannte Margen, eine Marge pro Kunde oder ein fester Endpreis; Gewinn und effektiver Stundenlohn.
 - **Kunden** – Teilzahlungen und Teilübergaben mit Datum, Geschenke, *Keine Abrechnung* für Eigenbedarf, eine Kundenseite
   mit Kennzahlen und einem Verlauf aus Drucken und Zahlungen; ein Tipp auf *Verschenkt* schlüsselt deren Kosten nach Strom,
