@@ -329,6 +329,11 @@ def _min(v: float) -> str:
     return fmt_input(round(v, 1)) + " min"
 
 
+def tip(text: str) -> str:
+    """ⓘ mit Erklärung: Hover/Fokus am PC, Antippen am Handy (TIP_JS)."""
+    return f'<button type="button" class="ico-i" data-tip="{e(text)}" aria-label="{e(t("Erklärung"))}">i</button>'
+
+
 def _stepper(act: str, field: str, value: float | None, step: float, label: str) -> str:
     v = value or 0
     return (f'<form class="zstp" method="post" action="{act}"><input type="hidden" name="field" value="{field}">'
@@ -361,10 +366,10 @@ def box(store: Store, job: dict[str, Any], picker: bool = True) -> str:
                f'💡 <span>{t("Beim letzten Druck dieses Modells ({ref}):", ref=e(code_label(like.get("code"))))} <b>{e(", ".join(parts) or t("Arbeitszeit"))}</b></span>'
                f'<button class="btn sm">{t("Übernehmen")}</button></form>')
     if not has_any and not sug:
-        return (f'<div class="zkmin calc"><button type="button" class="btn" data-zk-open>🧰 {t("＋ Arbeit & Zubehör")}</button>'
+        return (f'<div class="zkmin"><button type="button" class="btn" data-zk-open>🧰 {t("＋ Arbeit & Zubehör")}</button>'
                 f'<span class="muted">{t("Vorbereitung, Nachbearbeitung, Design und Zubehör wie Ringe oder Magnete")}</span></div>'
-                f'<section class="zk calc" id="zk" hidden>{_inner(store, job, xs, act, wr, dr, q, unit, settings)}</section>')
-    return f'<section class="zk calc" id="zk">{sug}{_inner(store, job, xs, act, wr, dr, q, unit, settings)}</section>'
+                f'<section class="zk" id="zk" hidden>{_inner(store, job, xs, act, wr, dr, q, unit, settings)}</section>')
+    return f'<section class="zk" id="zk">{sug}{_inner(store, job, xs, act, wr, dr, q, unit, settings)}</section>'
 
 
 def _design_row(store: Store, job: dict[str, Any], act: str, design: float, cost: str) -> str:
@@ -374,33 +379,41 @@ def _design_row(store: Store, job: dict[str, Any], act: str, design: float, cost
     m = models.model(store, job.get("model_id")) if job.get("kind") is None else None
     if not m:
         return (f'<div class="ar"><div class="l"><b>✏️ {t("Design")}</b><small>{t("einmalig · eigener Stundensatz")}</small></div>'
-                f'{_stepper(act, "design_min", job.get("design_min"), 15, t("Design"))}<div class="v">{cost}</div></div>')
+                f'{_stepper(act, "design_min", job.get("design_min"), 15, t("Design"))}<div class="v calc">{cost}</div></div>')
     spread = m.get("design_mode") == "spread"
     mode = (f'<form class="mini" method="post" action="{act}"><input type="hidden" name="field" value="design_mode">'
             f'<button name="value" value="first" class="{"" if spread else "on"}">{t("einmal")}</button>'
             f'<button name="value" value="spread" class="{"on" if spread else ""}">{t("verteilt auf {n}", n=m.get("spread_n") or 3)}</button></form>')
     return (f'<div class="ar"><div class="l"><b>✏️ {t("Design")}</b>'
             f'<small><a class="zmod" href="model?id={m["id"]}">🧩 {e(m["name"])}</a> · {e(models.design_note(store, job))}</small>{mode}</div>'
-            f'{_stepper(act, "design_min", m.get("design_min"), 15, t("Design"))}<div class="v">{cost if design else fmt_num(0, 2, "€") if m.get("design_min") else "–"}</div></div>')
+            f'{_stepper(act, "design_min", m.get("design_min"), 15, t("Design"))}<div class="v calc">{cost if design else fmt_num(0, 2, "€") if m.get("design_min") else "–"}</div></div>')
 
 
 def _inner(store: Store, job: dict[str, Any], xs: list[dict[str, Any]], act: str, wr: float | None, dr: float | None,
            q: int, unit: str, settings: dict[str, str]) -> str:
     jid = job["id"]
     prep, post, design = work_minutes(job)
+    druck = (job.get("cost_total") or 0) - (job.get("cost_extras") or 0)
+    if job.get("kind") == "project":
+        druck = (job.get("cost_total") or 0) - (job.get("cost_extras") or 0)
+    zub = job.get("cost_extras") or 0
+    wd = job.get("cost_design") or 0
+    wa = (job.get("cost_work") or 0) - wd
+    kids_work = work_total(job) - (job.get("cost_work") or 0) if job.get("kind") == "project" else 0
+    total = druck + zub + wa + wd + kids_work
     eur = lambda m, r: fmt_num(m / 60 * r, 2, "€") if r else "–"  # noqa: E731
     once = bool(job.get("post_once"))
     rate_hint = (t("Arbeit {a} · Design {d} (Einstellungen)", a=fmt_num(wr, 2, "€/h") if wr else "–", d=fmt_num(dr, 2, "€/h") if dr else "–")
                  if wr or dr else t("Noch kein Stundensatz: in den Einstellungen unter „Arbeitszeit“ eintragen."))
-    work = (f'<div><h4>{t("Arbeitszeit")}</h4>'
+    work = (f'<div class="dcard zw" style="--c:var(--s2)"><h4>⏱ {t("Arbeitszeit")}<span class="sp"></span><span class="calc">{fmt_num(wa + wd, 2, "€")}</span></h4>'
             f'<div class="ar"><div class="l"><b>{t("Vorbereitung")}</b><small>{t("pro Platte/Druckjob · Slicen, Platte, Druck starten")}</small></div>'
-            f'{_stepper(act, "prep_min", job.get("prep_min"), 5, t("Vorbereitung"))}<div class="v">{eur(prep, wr)}</div></div>'
-            f'<div class="ar"><div class="l"><b>{t("Nachbearbeitung")}</b><small>'
+            f'{_stepper(act, "prep_min", job.get("prep_min"), 5, t("Vorbereitung"))}<div class="v calc">{eur(prep, wr)}</div></div>'
+            f'<div class="ar"><div class="l"><b>{t("Nachbearbeitung")}{tip(t("Zeit pro Stück nach dem Druck, z. B. Stützen entfernen, Entgraten, Zusammenbauen. „pro Stück“ wird mit der Stückzahl multipliziert, „einmalig“ zählt nur einmal für den ganzen Druck."))}</b><small>'
             + (t("einmalig für alles") if once else t("{m} × {n} {u} = {s}", m=_min(job.get("post_min") or 0), n=q, u=t("Stk.") if is_en() and unit == "piece" else unit, s=_min(post)))
             + f'</small><form class="mini" method="post" action="{act}"><input type="hidden" name="field" value="post_once">'
             f'<button name="value" value="0" class="{"" if once else "on"}">{t("pro {u}", u=unit)}</button>'
             f'<button name="value" value="1" class="{"on" if once else ""}">{t("einmalig")}</button></form></div>'
-            f'{_stepper(act, "post_min", job.get("post_min"), 0.5 if not once else 5, t("Nachbearbeitung"))}<div class="v">{eur(post, wr)}</div></div>'
+            f'{_stepper(act, "post_min", job.get("post_min"), 0.5 if not once else 5, t("Nachbearbeitung"))}<div class="v calc">{eur(post, wr)}</div></div>'
             + _design_row(store, job, act, design, eur(design, dr)) +
             f'<div class="muted zh2">{e(rate_hint)}</div></div>')
 
@@ -433,7 +446,7 @@ def _inner(store: Store, job: dict[str, Any], xs: list[dict[str, Any]], act: str
         rows += ((f'<div class="zr"><img class="ic aph" src="images/{e(x["acc_image"])}" alt="" loading="lazy">' if x.get("acc_image") and x.get("accessory_id")
                  else f'<div class="zr{"" if x.get("accessory_id") else " fr"}"><div class="ic">{ic}</div>')
                  + f'<div class="l"><b>{e(x.get("name") or "?")}</b><small>{sub}</small></div>{stp}'
-                 f'<div class="v">{fmt_num(cost, 2, "€")}</div>'
+                 f'<div class="v calc">{fmt_num(cost, 2, "€")}</div>'
                  f'<form method="post" action="api/jobs/{jid}/extras"><input type="hidden" name="extra" value="{x["id"]}">'
                  f'<button class="x" name="qty" value="0" title="{e(t("Entfernen"))}">✕</button></form></div>')
     if not rows:
@@ -441,38 +454,38 @@ def _inner(store: Store, job: dict[str, Any], xs: list[dict[str, Any]], act: str
     mount = ""
     if any(x.get("accessory_id") for x in xs):
         m = min(job.get("mounted") or 0, q)
-        mount = (f'<form class="zmount" method="post" action="api/jobs/{jid}/mounted">'
-                 f'<span>🔧 {t("Montiert")}</span><button name="mounted" value="{max(m - 1, 0)}"{" disabled" if m <= 0 else ""}>−</button>'
-                 f'<b>{t("{m} von {n}", m=m, n=q)}</b><button name="mounted" value="{min(m + 1, q)}"{" disabled" if m >= q else ""}>+</button>'
-                 + (f'<button class="btn sm" name="mounted" value="{q}">{t("alle")}</button>' if m < q else "")
-                 + f'<small>{t("Erst montierte Stück gehen vom Bestand ab, der Rest ist reserviert. Übergeben zählt als montiert.")}</small></form>')
-    acc = (f'<div><h4>{t("Zubehör & Material")}</h4>{rows}'
+        if m >= q:
+            mount = (f'<form class="zmount dstep done" method="post" action="api/jobs/{jid}/mounted"><span class="mi">✓</span>'
+                     f'<div class="mt"><b>{t("Montiert")} · {t("{m} von {n}", m=m, n=q)}</b>'
+                     f'<small>{t("Das Zubehör ist vom Bestand abgebucht.")}</small></div><span class="pill ok">{t("erledigt")}</span>'
+                     f'<button name="mounted" value="{max(m - 1, 0)}" class="lnk" title="{e(t("Zurücknehmen"))}">{t("zurücknehmen")}</button></form>')
+        else:
+            mount = (f'<form class="zmount dstep todo" method="post" action="api/jobs/{jid}/mounted"><span class="mi">🔧</span>'
+                     f'<div class="mt"><b>{t("Montage bestätigen")} · {t("{m} von {n} montiert", m=m, n=q)}</b>'
+                     f'<small>{t("Erst wenn du bestätigst, geht das Zubehör vom Bestand ab – bis dahin ist es nur reserviert. Übergeben zählt als montiert.")}</small></div>'
+                     f'<div class="zstp sm"><button name="mounted" value="{max(m - 1, 0)}"{" disabled" if m <= 0 else ""} aria-label="{e(t("weniger"))}">−</button>'
+                     f'<i>{t("{m} von {n}", m=m, n=q)}</i><button name="mounted" value="{min(m + 1, q)}" aria-label="{e(t("mehr"))}">+</button></div>'
+                     f'<button class="big" name="mounted" value="{q}">✓ {t("Alle {n} montiert", n=q) if q > 1 else t("Montiert")}</button></form>')
+    acc = (f'<div class="dcard za" style="--c:var(--s5)"><h4>🔗 {t("Zubehör & Material")}'
+           f'{tip(t("Zubehör pro Stück wird mit der Stückzahl ({n}) multipliziert.", n=q))}<span class="sp"></span><span class="calc">{fmt_num(job.get("cost_extras") or 0, 2, "€")}</span></h4>{rows}'
            f'<div class="zadd"><button type="button" class="btn" data-zk-pick>＋ {t("Aus Inventar")}</button>'
-           f'<button type="button" class="btn" data-zk-free>✎ {t("Einmaliger Posten")}</button></div>'
+           f'<button type="button" class="btn" data-zk-free>✎ {t("Einmaliger Posten")}</button>'
+           f'{tip(t("Einmaliger Posten: ein Betrag nur für diesen Druck, z. B. ein Geschenkbeutel. Er kommt nicht aus dem Lager und wird nicht mit der Stückzahl multipliziert."))}</div>'
            f'<form class="zfree" method="post" action="api/jobs/{jid}/extras" hidden><input name="name" placeholder="{e(t("z. B. Geschenkbeutel"))}" maxlength="120" required>'
-           f'<input name="amount" inputmode="decimal" placeholder="€" required style="width:90px"><button class="btn primary">{t("Hinzufügen")}</button></form>'
-           f'{mount}</div>')
+           f'<input name="amount" inputmode="decimal" placeholder="€" required style="width:90px"><button class="btn primary">{t("Hinzufügen")}</button></form></div>')
 
-    druck = (job.get("cost_total") or 0) - (job.get("cost_extras") or 0)
-    if job.get("kind") == "project":
-        druck = (job.get("cost_total") or 0) - (job.get("cost_extras") or 0)
-    zub = job.get("cost_extras") or 0
-    wd = job.get("cost_design") or 0
-    wa = (job.get("cost_work") or 0) - wd
-    kids_work = work_total(job) - (job.get("cost_work") or 0) if job.get("kind") == "project" else 0
-    total = druck + zub + wa + wd + kids_work
     parts = [(t("🖨 Druck"), druck, "var(--s1)"), (t("🔗 Zubehör"), zub, "var(--s5)"),
              (t("⏱ Arbeit ({m})", m=_min(prep + post)), wa, "var(--s2)"), (t("✏️ Design ({m})", m=_min(design)), wd, "var(--s8)")]
     if kids_work:
         parts.insert(2, (t("⏱ Arbeit in den Drucken"), kids_work, "var(--s2)"))
     bar = "".join(f'<i style="flex:{max(v, 0):.4f};background:{c}"></i>' for _, v, c in parts if v > 0)
-    srows = "".join(f'<div class="sr"><span>{e(n)}</span><b>{fmt_num(v, 2, "€")}</b></div>' for n, v, _ in parts if v or n.startswith("🖨"))
-    per = f'<div class="hint">{t("{v} pro {u}", v=fmt_num(total / q, 2, "€"), u=unit)}</div>' if q > 1 else ""
-    summe = (f'<div class="sum"><h4>{t("Selbstkosten")}</h4><div class="bar">{bar}</div>{srows}'
-             f'<div class="sr t"><span>{t("Gesamt")}</span><b>{fmt_num(total, 2, "€")}</b></div>{per}</div>')
-    head = (f'<div class="zh"><b>🧰 {t("Arbeit & Zubehör")}</b><span class="muted">'
-            f'{t("Zubehör pro Stück wird mit der Stückzahl ({n}) multipliziert", n=q)}</span></div>')
-    return head + f'<div class="zkg">{work}{acc}{summe}</div>'
+    legend = "".join(f'<span><i class="ldot" style="background:{c}"></i>{e(n.split(" (")[0])} {fmt_num(v, 2, "€")}</span>'
+                     for n, v, c in parts if v or n.startswith("🖨"))
+    per = f'<span class="muted">{t("{v} pro {u}", v=fmt_num(total / q, 2, "€"), u=unit)}</span>' if q > 1 else ""
+    head = (f'<div class="zh"><b>🧰 {t("Arbeit & Zubehör")}</b><span class="sp"></span>'
+            f'<span class="ztot calc"><span class="muted">{t("Selbstkosten")}</span><b>{fmt_num(total, 2, "€")}</b>{per}</span></div>'
+            f'<div class="zbar calc"><div class="bar">{bar}</div><div class="zleg">{legend}</div></div>')
+    return head + f'<div class="zkg">{work}{acc}</div>{mount}'
 
 
 def picker(store: Store, job: dict[str, Any], qty: int | None = None) -> str:
@@ -511,8 +524,11 @@ BOX_CSS = """
 .zk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:16px}
 .zkmin{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.zkmin .muted{font-size:13.5px}
 .zk .zh{display:flex;align-items:center;gap:10px;margin:0 0 12px;flex-wrap:wrap}.zk .zh b{font-size:17px}.zk .zh .muted{font-size:13px}
-.zkg{display:grid;grid-template-columns:1.05fr 1.25fr .8fr;gap:22px}
-.zkg h4{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.zkg{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;margin-bottom:14px}
+.zk .zh .sp{flex:1}.zk .ztot{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.zk .ztot b{font-size:20px;color:var(--accent)}.zk .ztot .muted{font-size:13px}
+.zbar{margin:0 0 14px}.zk .bar{display:flex;gap:2px;height:9px;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--fg) 7%,transparent)}.zk .bar i{display:block;height:100%}
+.zleg{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px;font-size:12.5px;color:var(--muted)}.ldot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.zmount .zstp{margin-left:auto}
 .zk .ar{display:grid;grid-template-columns:minmax(0,1fr) auto 70px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .zk .ar .l b{display:block;font-size:15px}.zk .zmod{font-weight:600;color:var(--fg);text-decoration:none}.zk .ar .l small{display:block;color:var(--muted);font-size:12.5px}
 .zk .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
@@ -533,16 +549,9 @@ BOX_CSS = """
 .zr em{font-style:normal}.zr em.ok{color:var(--ok)}.zr em.warn{color:var(--warn)}.zr em.bad{color:var(--bad)}
 .zr .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px;min-height:0}
 .zr.fr .zstp{visibility:hidden}
-.zadd{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.zadd .btn{min-height:40px;padding:0 14px;font-weight:600}
-.zfree{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.zfree input{flex:1;min-width:120px}
-.zmount{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.zmount>span{font-weight:700}.zmount button:not(.btn){width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font-weight:700;cursor:pointer;padding:0;min-height:0}
-.zmount button:disabled{opacity:.35}.zmount small{flex-basis:100%;color:var(--muted);font-size:12.5px}
-.zk .sum .sr{display:flex;justify-content:space-between;padding:6px 0;font-size:14.5px;font-variant-numeric:tabular-nums}
-.zk .sum .sr span{color:var(--muted)}.zk .sum .sr.t{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-size:17px}
-.zk .sum .sr.t b{color:var(--accent)}.zk .sum .hint{font-size:12.5px;color:var(--muted);margin-top:8px}
-.zk .sum .bar{display:flex;gap:2px;height:9px;border-radius:5px;overflow:hidden;margin:4px 0 10px;background:color-mix(in srgb,var(--fg) 7%,transparent)}
-.zk .sum .bar i{display:block;height:100%}
+.zadd{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}.zadd .btn{min-height:40px;padding:0 14px;font-weight:600}
+.zfree[hidden]{display:none}.zfree{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.zfree input{flex:1;min-width:120px}
+.zmount .zstp button{width:32px;height:34px}.zmount .zstp i{min-width:70px}.zmount button:disabled{opacity:.35}
 .zsug{display:flex;align-items:center;gap:12px;border:1px dashed color-mix(in srgb,var(--accent) 60%,var(--line));border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px}
 .zsug span{flex:1}.zsug b{color:var(--accent)}
 .inv{position:fixed;inset:0;background:#000a;z-index:90;display:grid;place-items:center;padding:12px}
@@ -566,10 +575,10 @@ BOX_CSS = """
 .inv .ft .sp{flex:1}.inv .ft .tot{font-size:14px;color:var(--muted)}.inv .ft .tot b{color:var(--fg)}
 .kps.six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pr.gw b.pos{color:var(--ok)}.pr.gw b.neg{color:var(--bad)}
-@media (max-width:760px){.zkg{grid-template-columns:1fr;gap:18px}.zk .zh .muted{display:none}.kps.six{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:760px){.zkg{grid-template-columns:1fr;gap:14px}.zmount .zstp{margin-left:0}.kps.six{grid-template-columns:repeat(2,minmax(0,1fr))}
  .zr{grid-template-columns:38px minmax(0,1fr) 64px 26px}.zr .zstp{grid-column:2;grid-row:2;width:max-content}.zr .v{grid-column:3;grid-row:1}.zr>form:last-child{grid-column:4;grid-row:1}
  .zk .ar{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.zk .ar .l{grid-column:1/-1}.zk .ar .zstp{width:max-content}
- .zk .ar .l small{display:inline}.zk .ar .l .mini{display:flex}
+ .zadd .btn{padding:0 10px;font-size:14px}.zk .ar .l small{display:inline}.zk .ar .l .mini{display:flex}
  .inv .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.inv .d{padding:14px}}
 """
 

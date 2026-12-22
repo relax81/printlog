@@ -263,6 +263,19 @@ img.t{width:56px;height:56px;object-fit:contain;border-radius:6px;background:var
 svg text{fill:var(--muted);font-size:11px}svg .val{fill:var(--fg)}
 .tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;
 padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:20;white-space:nowrap}
+.tip.wrap{white-space:normal;width:max-content;max-width:min(280px,calc(100vw - 16px));font-size:13px;line-height:1.4;padding:9px 11px}
+/* Designsprache (gemeinsame Bausteine): .dcard = Karte mit farbigem Kopf (--c), .dstep = Schritt mit Handlungsbedarf (todo gelb / done grün), .ico-i = ⓘ-Erklärung */
+.dcard{border:1px solid var(--line);border-top:4px solid var(--c,var(--accent));border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--c,var(--accent)) 5%,var(--card))}
+.dcard>h4{display:flex;align-items:center;gap:4px;margin:0 0 6px;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--c,var(--accent))}.dcard>h4 .sp{flex:1}.dcard>h4 .calc{color:var(--muted);font-weight:600}
+.dstep{display:flex;align-items:center;gap:12px 14px;flex-wrap:wrap;border-radius:14px;padding:14px 16px;border:1px solid var(--line);background:var(--card)}
+.dstep .mi{font-size:22px}.dstep .mt{flex:1;min-width:190px}.dstep .mt b{display:block;font-size:16px}.dstep .mt small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.dstep.todo{background:color-mix(in srgb,var(--warn) 14%,var(--card));border:2px solid var(--warn)}
+.dstep.done{background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}.dstep.done .mi{color:var(--ok);font-weight:800}
+.dstep .big{min-height:46px;padding:0 20px;font-size:16px;font-weight:800;border-radius:12px;border:0;background:var(--warn);color:#201500;cursor:pointer}
+.dstep .pill{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--ok);color:#06200f}
+.dstep .lnk{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12.5px;padding:4px;min-height:0}
+.ico-i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);font:700 11px/1 inherit;padding:0;margin-left:6px;cursor:help;vertical-align:1px;min-height:0}
+.ico-i:hover,.ico-i:focus-visible{color:var(--fg);border-color:var(--fg)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg a{padding:6px 12px;text-decoration:none;color:var(--muted);font-weight:600}.seg a.on{background:var(--accent);color:var(--bg)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -319,10 +332,16 @@ const zd=document.getElementById('zoom');
 if(zd){zd.onclick=()=>zd.style.display='none'}
 function z(src){zd.querySelector('img').src=src;zd.style.display='flex'}
 const tip=document.getElementById('tip');
-document.addEventListener('mousemove',ev=>{const t=ev.target.closest('[data-tip]');
+let pinned=null;
+document.addEventListener('mousemove',ev=>{if(pinned)return;const t=ev.target.closest('[data-tip]');
  if(!t){tip.style.display='none';return}
- tip.innerHTML=t.dataset.tip;tip.style.display='block';
+ tip.innerHTML=t.dataset.tip;tip.classList.toggle('wrap',t.classList.contains('ico-i'));tip.style.display='block';
  const x=Math.min(ev.clientX+14,innerWidth-tip.offsetWidth-8);tip.style.left=x+'px';tip.style.top=(ev.clientY+14)+'px'});
+document.addEventListener('click',ev=>{const i=ev.target.closest('.ico-i');
+ if(!i){if(pinned){pinned=null;tip.style.display='none'}return}
+ ev.preventDefault();if(pinned===i){pinned=null;tip.style.display='none';return}
+ pinned=i;tip.innerHTML=i.dataset.tip;tip.classList.add('wrap');tip.style.display='block';
+ const r=i.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(r.left-8,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=(r.bottom+8)+'px'});
 """
 
 # Eigene Auswahlliste für Eingabefelder mit <datalist>: Die Liste des Browsers zeigt nur wenige Einträge und lässt

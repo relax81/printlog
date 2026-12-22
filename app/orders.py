@@ -1413,7 +1413,7 @@ def work_box(store: Store, o: dict[str, Any]) -> str:
                  else t("Noch kein Stundensatz: in den Einstellungen unter „Arbeitszeit“ eintragen."))
     rows = (f'<div class="zk owk"><div class="ar"><div class="l"><b>{e(t("Vorbereitung"))}</b><small>{e(t("einmalig für den ganzen Auftrag · Slicen, Platten, Drucke starten"))}</small></div>'
             f'{_extras._stepper(act, "prep_min", o.get("prep_min"), 5, t("Vorbereitung"))}<div class="v calc">{eur(ow["prep"])}</div></div>'
-            f'<div class="ar"><div class="l"><b>{e(t("Nachbearbeitung"))}</b><small>{e(post_sub)}</small>'
+            f'<div class="ar"><div class="l"><b>{e(t("Nachbearbeitung"))}{_extras.tip(t("Zeit pro Stück nach dem Druck, z. B. Stützen entfernen, Entgraten, Zusammenbauen. „pro Stück“ wird mit der Stückzahl multipliziert, „einmalig“ zählt nur einmal für den ganzen Druck."))}</b><small>{e(post_sub)}</small>'
             f'<form class="mini" method="post" action="{act}"><input type="hidden" name="field" value="post_once">'
             f'<button name="value" value="0" class="{"" if once else "on"}">{e(t("pro {u}", u=unit))}</button>'
             f'<button name="value" value="1" class="{"on" if once else ""}">{e(t("einmalig"))}</button></form></div>'
@@ -3229,7 +3229,7 @@ CSS = """
 @media (max-width:560px){.oarow{flex-wrap:wrap}.oarch:not(.grid) .oaurls{order:3;flex-basis:100%;max-width:none;justify-content:flex-start;padding-left:50px}
  .oarch.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.oarch.grid .oaagain{font-size:13px;padding:6px 8px}.oalnk{grid-template-columns:40px minmax(0,1fr)}.oalnk .ost{display:none}.oapic{width:40px;height:40px}}
 .odh{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 12px}.odh h2{margin:0;font-size:26px}
-.zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
+.obox#owk{border-top:4px solid var(--s2)}.zk.owk{background:none;border:0;border-radius:0;padding:0;margin:0}.owk .ar:last-of-type{border-bottom:0}.owk .mini{margin:6px 0 0}.owkb h3{margin:0 0 4px}
 .odepd>summary{list-style:none;cursor:pointer}.odepd>summary::-webkit-details-marker{display:none}.odepd>summary h3{margin:0;display:flex;align-items:center;gap:8px}.odepd[open]>summary .btn{display:none}.odepd[open]>summary h3{margin-bottom:10px}
 .oempty1 h3{margin:0;flex-wrap:wrap;row-gap:8px}.oempty1 h3 small{font-weight:500;white-space:nowrap}
 
