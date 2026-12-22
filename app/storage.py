@@ -631,7 +631,7 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('.amove');if(!c
 """
 
 
-def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
+def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = False) -> str:
     from .extras import SETTINGS_CSS, need
     from .pages import KPICK_CSS, KPICK_JS
     from .ui import layout
@@ -641,7 +641,8 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
     stock = a.get("stock") or 0
     free = stock - res
     cls = "outv" if stock <= 0 else "lowv" if a.get("warn_at") is not None and free <= a["warn_at"] else ""
-    banner = f'<div class="banner">{t("Gespeichert.")}</div>' if saved else ""
+    banner = (f'<div class="banner">{t("Entnommen. Jetzt {n} auf Lager.", n=fmt_input(round(a.get("stock") or 0, 2)))}</div>'
+              if saved == "took" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
     buy = (f' · <a href="{e(a["url"])}" target="_blank" rel="noopener">🛒 {t("Kauflink öffnen")}</a>'
            if a.get("url") and str(a["url"]).startswith(("http://", "https://")) else "")
     facts = (f'<div class="ifacts"><div class="{cls}"><span>{t("Bestand")}</span><b>{fmt_input(round(stock, 2))}</b></div>'
@@ -681,19 +682,38 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
              f'<input type="hidden" name="id" value="{aid}">'
              f'<label class="btn">📷 {t("Foto ändern") if a.get("image") else t("Foto hinzufügen")}'
              f'<input type="file" name="photo" accept="image/*" onchange="this.form.submit()"></label>{drop}</form></div>')
+    labels = (f'<div class="lgcard"><h2>🏷 {t("Etikett mit QR-Code")}</h2><div class="lglab">'
+              f'<img src="export/item/{e(a["code"])}.png" alt="" loading="lazy">'
+              f'<div class="row"><a class="btn" href="export/item/{e(a["code"])}.png?dl=1">⬇ {t("Etikett (PNG)")}</a>'
+              f'<a class="btn" href="export/zubehoer.pdf?ids={aid}" target="_blank" rel="noopener">⬇ PDF (A4)</a>'
+              f'<a class="btn" href="export/zubehoer.pdf" target="_blank" rel="noopener">{t("Alle Etiketten (PDF)")}</a></div></div></div>')
+    if scan:
+        take_card = (f'<form method="post" action="storage/item" class="dcard" style="--c:var(--warn);margin:8px 0 12px">'
+                     f'<input type="hidden" name="id" value="{aid}"><input type="hidden" name="scan" value="1">'
+                     f'<h4>{t("Entnehmen")}</h4><div class="lgform" style="align-items:end">'
+                     f'<label>{t("Entnehmen (Stk.)")}<input class="num" name="take" inputmode="decimal" value="1" autofocus></label>'
+                     f'<div class="row"><button class="btn primary">{t("Entnehmen")}</button></div></div>'
+                     f'<small class="muted">{t("Aktuell {n} auf Lager", n=fmt_input(round(stock, 2)))}</small></form>')
+    else:
+        take_card = ""
     if saved == "nophoto":
         banner = f'<div class="banner warn">{t("Das Foto konnte nicht gelesen werden (JPG, PNG, WebP oder HEIC, bis 20 MB).")}</div>'
     body = f"""<style>{SETTINGS_CSS}{KPICK_CSS}{LOC_CSS}{STORAGE_CSS}</style>{banner}
 <p><a href="storage">← {t("Lager")}</a></p>
 <div class="lghead"><h1>{e(a.get("icon") or "🔹")} {e(a["name"])}</h1>{_acc_move(a)}</div>
 <p class="muted">{e(a.get("grp") or "")}{buy}</p>
+{take_card}
 <div class="ihero">{photo}<div>{facts}</div></div>
+<div class="lgcard"><form method="post" action="storage/item" class="lgform"><input type="hidden" name="id" value="{aid}"><input type="hidden" name="notesave" value="1">
+<label>{t("Notiz")}<textarea name="note" rows="2" maxlength="300" placeholder="{e(t("z. B. Abmessungen, Maße, Material"))}">{e(a.get("note") or "")}</textarea></label>
+<div class="row"><button class="btn">{t("Notiz speichern")}</button></div></form></div>
 <div class="lgcard">{_id_box(ACC_PREFIX, a["code"], "item")}
 <form method="post" action="storage/item" class="lgform b3" style="margin-top:12px"><input type="hidden" name="id" value="{aid}">
 <label>{t("Zugang (Stk.)")}<input class="num" name="aq" inputmode="decimal" placeholder="100"></label>
 <label>{t("Preis der Packung €")}<input class="num" name="ap" inputmode="decimal" placeholder="6,99"></label>
 <label>{t("Entnehmen (Stk.)")}<input class="num" name="take" inputmode="decimal" placeholder="1"></label>
 <div class="row"><button class="btn primary">{t("Buchen")}</button><a href="storage#a{aid}">{t("Im Inventar bearbeiten")} →</a></div></form></div>
+{labels}
 <div class="lgcard" id="uses"><h2>🧩 {t("Verwendet in")}</h2>{explain}{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
 {picker_data(store)}"""
     return layout(a["name"], "storage", body, KPICK_JS + LPICK_JS + MOVE_JS + TABS_JS)

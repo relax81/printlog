@@ -2991,4 +2991,11 @@ EN: dict[str, str] = {
     'Erst wenn du bestätigst, geht das Zubehör vom Bestand ab – bis dahin ist es nur reserviert. Übergeben zählt als montiert.': 'Accessories only leave stock once you confirm – until then they are just reserved. Handing over counts as assembled.',
     'Alle {n} montiert': 'All {n} assembled',
     'Zeit pro Stück nach dem Druck, z. B. Stützen entfernen, Entgraten, Zusammenbauen. „pro Stück“ wird mit der Stückzahl multipliziert, „einmalig“ zählt nur einmal für den ganzen Druck.': 'Time per piece after printing, e.g. removing supports, deburring, assembling. “Per piece” is multiplied by the quantity, “once” counts only once for the whole print.',
+    'Notiz, z. B. Abmessungen': 'Note, e.g. dimensions',
+    'Etikett (PNG)': 'Label (PNG)',
+    'Entnommen. Jetzt {n} auf Lager.': 'Taken. {n} in stock now.',
+    'Aktuell {n} auf Lager': 'Currently {n} in stock',
+    'z. B. Abmessungen, Maße, Material': 'e.g. dimensions, size, material',
+    'Artikel nicht gefunden': 'Item not found',
+    'zubehoer': 'accessories',
 }
