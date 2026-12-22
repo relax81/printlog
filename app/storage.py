@@ -127,6 +127,12 @@ def item_uses(store: Store, aid: int) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def item_open_left(x: dict[str, Any]) -> float:
+    """Stück, die für diesen Druck noch reserviert sind (zugeordnet, aber noch nicht montiert)."""
+    from .extras import need
+    return max(need(x, x.get("quantity") or 1) - (x.get("used") or 0), 0)
+
+
 def stored_prints(store: Store) -> list[dict[str, Any]]:
     """Eingelagerte Drucke/Projekte für den Tab „Drucke“: alles mit Lagerort plus alles mit Vorrat.
 
@@ -306,7 +312,7 @@ table.acc a.acode:hover{color:var(--accent)}
 .lgx{display:grid;gap:2px}.lgx .r{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}
 .lgx .r:last-child{border-bottom:0}.lgx .r[hidden]{display:none}.lgx .r .ic{font-size:24px;text-align:center}.lgx .r img,.lgx .r .ph{width:44px;height:44px;border-radius:8px;object-fit:contain;background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 .lgx .r b a{color:var(--fg);text-decoration:none}.lgx .r b a:hover{color:var(--accent)}.lgx .r small{display:block;color:var(--muted);font-size:12.5px}
-.lgx .r .tag{font-size:12.5px}
+.lgx .r .tag{font-size:12.5px}.lgx .r:has(.zopen){background:color-mix(in srgb,var(--warn,#e0a800) 12%,transparent);border-radius:8px}.zopen{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .lgcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:16px}
 .lgcard h2{margin-top:0}
 .idbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -644,12 +650,27 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
              f'<div><span>{t("Preis pro Stück")}</span><b>{fmt_num(a.get("unit_price"), 3, "€")}</b></div>'
              f'<div><span>{t("Warnen ab")}</span><b>{fmt_input(a.get("warn_at")) or "–"}</b></div></div>')
     uses = ""
-    for x in item_uses(store, aid)[:20]:
+    all_uses = sorted(item_uses(store, aid), key=lambda x: item_open_left(x) <= 1e-9)  # offene zuerst, sonst neueste zuerst
+    n_open = sum(1 for x in all_uses if item_open_left(x) > 1e-9)
+    for x in all_uses[:20]:
         pic = f'<img src="images/{e(x["image"])}" alt="" loading="lazy">' if x.get("image") else '<div class="ph"></div>'
         n = need(x, x.get("quantity") or 1)
+        left = item_open_left(x)
+        if left > 1e-9:
+            state = (f'<form method="post" action="api/jobs/{x["job_id"]}/mounted?back=item?c={e(a.get("code") or "")}" class="zopen">'
+                     f'<span class="tag lowv">{t("{n} noch nicht montiert", n=fmt_input(round(left, 2)))}</span>'
+                     f'<button class="btn primary sm" name="mounted" value="{x.get("quantity") or 1}" '
+                     f'title="{e(t("Bucht diesen Druck als montiert: alles Zubehör daran geht vom Bestand ab."))}">✓ {t("Montiert")}</button></form>')
+        else:
+            state = f'<span class="muted">✓ {t("montiert")}</span>'
         uses += (f'<div class="r">{pic}<div><b><a href="job?id={x["job_id"]}">{e(x.get("task_name") or "–")}</a></b>'
-                 f'<small>{e(fmt_date(x.get("start_ts"), "date"))} · {e(code_label(x.get("code")))}</small></div>'
-                 f'<span>{t("{n} Stk.", n=fmt_input(round(n, 2)))}{" ✓" if (x.get("used") or 0) >= n - 1e-9 else ""}</span></div>')
+                 f'<small>{e(fmt_date(x.get("start_ts"), "date"))} · {e(code_label(x.get("code")))} · {t("{n} Stk.", n=fmt_input(round(n, 2)))}</small></div>'
+                 f'{state}</div>')
+    explain = (f'<div class="banner warn"><b>⚠ {t("{n} Drucke warten auf „Montiert“", n=n_open)}</b><br>'
+               f'<span>{t("Reserviert = dem Druck zugeordnet, aber noch nicht als montiert gebucht. Erst „Montiert“ nimmt die Stück vom Bestand. Nicht gebraucht? Im Druck beim Zubehör mit ✕ entfernen.")}</span></div>'
+               if n_open else "")
+    _unused = (f'<p class="muted">{t("Reserviert = dem Druck zugeordnet, aber noch nicht als montiert gebucht. Erst „Montiert“ nimmt die Stück vom Bestand. Nicht gebraucht? Im Druck beim Zubehör mit ✕ entfernen.")}</p>'
+               if n_open else "")
     if a.get("image"):
         pic = f'<a href="images/{e(a["image"])}" target="_blank" rel="noopener"><img src="images/{e(a["image"])}" alt="{e(a["name"])}"></a>'
         drop = (f'<button class="btn" name="remove" value="1" formnovalidate '
@@ -673,7 +694,7 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None) -> str:
 <label>{t("Preis der Packung €")}<input class="num" name="ap" inputmode="decimal" placeholder="6,99"></label>
 <label>{t("Entnehmen (Stk.)")}<input class="num" name="take" inputmode="decimal" placeholder="1"></label>
 <div class="row"><button class="btn primary">{t("Buchen")}</button><a href="storage#a{aid}">{t("Im Inventar bearbeiten")} →</a></div></form></div>
-<div class="lgcard"><h2>🧩 {t("Verwendet in")}</h2>{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
+<div class="lgcard" id="uses"><h2>🧩 {t("Verwendet in")}</h2>{explain}{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
 {picker_data(store)}"""
     return layout(a["name"], "storage", body, KPICK_JS + LPICK_JS + MOVE_JS + TABS_JS)
 

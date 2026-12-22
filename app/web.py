@@ -167,6 +167,8 @@ def _back(request: web.Request, depth: int, fallback: str, anchor: str = "ab") -
     b = request.query.get("back") or ""
     if re.fullmatch(r"order\?id=\d+", b):
         return "../" * depth + b + "#" + anchor
+    if re.fullmatch(r"item\?c=[A-Za-z0-9_-]+", b):
+        return "../" * depth + b + "#uses"
     return fallback
 
 
