@@ -140,7 +140,7 @@ def _plan_order(o: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _plan_items(store: Store, skipped: list[dict[str, Any]] | None = None,
-                with_fil: bool = False) -> tuple[list[dict[str, Any]], int, dict[int, float], int]:
+                with_fil: bool = False, only_planned: bool = False) -> tuple[list[dict[str, Any]], int, dict[int, float], int]:
     """Offene Platten aus offenen Aufträgen in Reihenfolge (siehe oben). Dazu: Anzahl ohne Zeitschätzung und
     geschätzte Minuten der laufenden Auftragsdrucke (Druck-ID → Minuten). Pausierte Aufträge ohne Datum fehlen
     (Anzahl als viertes Ergebnis), mit Datum tragen sie „nb“ = frühester Start.
@@ -159,6 +159,8 @@ def _plan_items(store: Store, skipped: list[dict[str, Any]] | None = None,
         return _fn.plate_fil(store, i, plate) if with_fil else []
 
     for o in todo_orders:
+        if only_planned and not o.get("planned"):
+            continue
         nb = None
         hold = False
         if o.get("paused"):
@@ -246,7 +248,8 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
     if not keys:
         keys = [k for k in names][:8]
     unplanned: list[dict[str, Any]] = []
-    plans, missing, item_min, n_paused = _plan_items(store, unplanned if with_fil else None, with_fil)
+    # Zeitstrahl: nur eingeplante Aufträge (📅); die Filament-Planung (with_fil) betrachtet weiter alle offenen
+    plans, missing, item_min, n_paused = _plan_items(store, unplanned if with_fil else None, with_fil, not with_fil)
 
     rows: dict[str, dict[str, Any]] = {k: {"key": k, "name": names.get(k, k), "color": colors.get(k, "var(--s1)"),
                                            "bars": [], "run": None, "last_end": None, "busy": 0.0, "waiting": 0}
@@ -328,6 +331,40 @@ def build(store: Store, t0: float, t1: float, now: float | None = None,
             "paused": n_paused, "unplanned": unplanned,
             "pct": total / span / max(len(rows), 1) * 100 if past_end > t0 else None,
             "running": sum(1 for r in rows.values() if r["run"])}
+
+
+def strip(store: Store, live_vals: dict[str, dict[str, Any]], now: float | None = None) -> str:
+    """Schmale Statusleiste für „Drucke“: pro Drucker läuft/frei, plus Zahl der eingeplanten Aufträge. Billig:
+    nur offene Drucke + ein Zähler, keine Planung."""
+    from . import printers as pcfg
+    from .ui import printer_names
+
+    now = now or time.time()
+    names = printer_names(store)
+    items = ""
+    for c in pcfg.load(store):
+        k = c["key"]
+        j = store.open_job(k, "running")
+        if j and now - j["start_ts"] > STALE_S:
+            j = None
+        if j:
+            end, _src = running_end(store, j, live_vals.get(k), now)
+            txt = t("fertig ~{t}", t=_when(end, now)) if end else t("läuft")
+            cls = "run"
+        else:
+            txt, cls = t("frei"), "free"
+        items += f'<span class="ps-i {cls}"><b>{e(names.get(k, k))}</b> {e(txt)}</span>'
+    if not items:
+        return ""
+    n = store._conn.execute(  # noqa: SLF001
+        "SELECT COUNT(*) FROM orders WHERE planned = 1 AND closed IS NULL AND billed_job IS NULL").fetchone()[0]
+    more = f'<span class="ps-i">📅 {e(tn(n, "{n} Auftrag eingeplant", "{n} Aufträge eingeplant"))}</span>' if n else ""
+    return (f'<a class="pstrip" href="calendar?view=printers" title="{e(t("Drucker-Zeitstrahl öffnen"))}">{items}{more}'
+            f'<span class="ps-go">{e(t("Zeitstrahl"))} →</span></a>'
+            '<style>.pstrip{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;margin:0 0 12px;padding:8px 14px;'
+            'background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--fg);text-decoration:none;font-size:13.5px}'
+            '.pstrip:hover{border-color:var(--accent)}.ps-i b{font-weight:600}.ps-i.run{color:var(--run)}.ps-i.free{color:var(--muted)}'
+            '.ps-go{margin-left:auto;color:var(--muted)}</style>')
 
 
 def _merge(iv: list[tuple[float, float]]) -> list[tuple[float, float]]:

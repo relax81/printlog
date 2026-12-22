@@ -70,8 +70,9 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   ✂ on a print with several pieces hands pieces to **another order** (open or billed) or into **stock**, e.g. two heads
   on one plate for two customers. Each order counts and pays only its pieces.
 - **Calculate up front** – costs and price for all your printers before anything is printed.
-- **Printer timeline** (*Calendar → Printers*) – which printer runs when, when it is done, open plates queued behind it,
-  idle printers and plates that would miss the due date.
+- **Printer timeline** (*Calendar → Printers*) – which printer runs when, when it is done, plates of the orders you
+  scheduled with 📅 (⚑ menu on the order) queued behind it, idle printers and plates that would miss the due date. A slim
+  status bar on top of *Prints* shows each printer's “done ~14:20” or “idle” and links there.
 - **Collection** (Orders → 📚 Collection) – everything you want to (re)print as cards: ideas with picture, raw cost, cost
   and price, linked customers and one tap to make an order. A card stays after it became an order and shows 🖨 in an
   order, then ✅ printed with actual averages from its prints next to the earlier estimate. Finished orders can be added
@@ -424,8 +425,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   ✂ an einem Druck mit mehreren Stück gibt Stück an einen **anderen Auftrag** (offen oder abgerechnet) oder in den
   **Vorrat**, z. B. zwei Köpfe auf einer Platte für zwei Kunden. Jeder Auftrag zählt und zahlt nur seine Stück.
 - **Vorab kalkulieren** – Kosten und Preis für alle eigenen Drucker, bevor etwas gedruckt ist.
-- **Drucker-Zeitstrahl** (*Kalender → Drucker*) – welcher Drucker wann läuft, wann er fertig ist, offene Platten in der
-  Warteschlange dahinter, freie Drucker und Platten, die den Termin reißen würden.
+- **Drucker-Zeitstrahl** (*Kalender → Drucker*) – welcher Drucker wann läuft, wann er fertig ist, Platten der Aufträge, die
+  du mit 📅 eingeplant hast (⚑-Menü am Auftrag), in der Warteschlange dahinter, freie Drucker und Platten, die den Termin
+  reißen würden. Eine schmale Statusleiste oben auf *Drucke* zeigt pro Drucker „fertig ~14:20“ bzw. „frei“ und führt dorthin.
 - **Sammlung** (Aufträge → 📚 Sammlung) – alles, was du (wieder) drucken willst, als Karten: Ideen mit Bild, Rohkosten,
   Kosten und Preis, verknüpften Kunden und einem Tipp zum Auftrag. Die Karte bleibt nach dem Auftrag stehen und zeigt
   🖨 im Auftrag, dann ✅ gedruckt mit echten Ø-Werten aus den Drucken neben der Schätzung von vorher. Fertige Aufträge

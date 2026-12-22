@@ -623,6 +623,9 @@ class Store:
             self._conn.execute("ALTER TABLE orders ADD COLUMN paused_at REAL")
             self._conn.execute("ALTER TABLE orders ADD COLUMN pause_reason TEXT")
             self._conn.execute("ALTER TABLE orders ADD COLUMN pause_until TEXT")
+        if "planned" not in have:
+            # 1 = im Drucker-Zeitstrahl eingeplant (Kalender → Drucker zeigt nur solche Aufträge als „geplant“)
+            self._conn.execute("ALTER TABLE orders ADD COLUMN planned INTEGER")
         if "agreed_qty" not in have:
             # Stückzahl (Summe der Positionen), für die der vereinbarte Preis gilt: Der Preis ist immer der Gesamtpreis;
             # ändert sich die Stückzahl danach, fragt die Auftragsseite, ob er mitwachsen soll (orders.agreed_info)

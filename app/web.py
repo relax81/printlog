@@ -313,7 +313,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             raise web.HTTPSeeOther("storage?tab=drucke&f=free")
         if request.query.get("partial"):
             return _html(results(store, f))
-        return _html(page_jobs(store, f, ha_state.connected))
+        from . import printplan
+
+        return _html(page_jobs(store, f, ha_state.connected, printplan.strip(store, await printplan.live(ha_state, store))))
 
     @routes.get("/job")
     async def job_page(request: web.Request) -> web.Response:
@@ -2075,6 +2077,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             od.set_pause(store, oid, form.get("reason"), form.get("until"))
         elif do == "resume":
             od.resume(store, oid)
+        elif do == "plan":
+            od.set_planned(store, oid, str(form.get("on") or "") == "1")
         back = str(form.get("back") or "")
         target = back if back == "orders" or re.fullmatch(rf"order\?id={oid}", back) else "orders"
         raise web.HTTPSeeOther(f"../../{target}")
