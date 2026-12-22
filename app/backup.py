@@ -109,8 +109,7 @@ def run_backup(store: Store, image_dir: Path) -> str:
 
 async def backup_loop(store: Store, image_dir: Path) -> None:
     if not enabled():
-        log.info("Kein BACKUP_DIR gesetzt, Backup ist aus")
-        return
+        log.info("Kein BACKUP_DIR gesetzt, Sicherung in einen Ordner ist aus (Google Drive läuft trotzdem nach Zeitplan)")
     nxt: datetime | None = None
     while True:
         now = datetime.now()
@@ -124,10 +123,16 @@ async def backup_loop(store: Store, image_dir: Path) -> None:
 
 
 async def backup_now(store: Store, image_dir: Path) -> None:
-    try:
-        msg = await asyncio.get_running_loop().run_in_executor(None, run_backup, store, image_dir)
-        store.set_setting("backup_last", f"{time.time():.0f}|ok|{msg}")
-        log.info("Backup: %s", msg)
-    except Exception as exc:  # noqa: BLE001
-        store.set_setting("backup_last", f"{time.time():.0f}|fehler|{exc}")
-        log.exception("Backup fehlgeschlagen")
+    """Ordner-Backup (wenn ``BACKUP_DIR`` gesetzt) und Google Drive (wenn verbunden)."""
+    from . import gdrive
+
+    if enabled():
+        try:
+            msg = await asyncio.get_running_loop().run_in_executor(None, run_backup, store, image_dir)
+            store.set_setting("backup_last", f"{time.time():.0f}|ok|{msg}")
+            log.info("Backup: %s", msg)
+        except Exception as exc:  # noqa: BLE001
+            store.set_setting("backup_last", f"{time.time():.0f}|fehler|{exc}")
+            log.exception("Backup fehlgeschlagen")
+    if gdrive.connected(image_dir.parent):
+        await gdrive.backup(store, image_dir)

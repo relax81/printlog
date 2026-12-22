@@ -721,9 +721,9 @@ def _hint_count(store: Store) -> int:
     from .projhints import OPEN_SQL as PH_SQL
 
     n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
-    from . import buy, fmbook
+    from . import buy, fmbook, gdrive
 
-    return n + orders.question_count(store) + defhints.count(store) + buy.count(store) + fmbook.count(store)
+    return n + orders.question_count(store) + defhints.count(store) + buy.count(store) + fmbook.count(store) + gdrive.count(store)
 
 
 def names(store: Store) -> dict[int, str]:
@@ -922,6 +922,9 @@ def page_hints(store: Store, n: int = 0) -> str:
     from . import fmbook as _fmbook
 
     bcards += _fmbook.cards(store, "hints")
+    from . import gdrive as _gdrive
+
+    bcards = _gdrive.card(store, "hints") + bcards
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
     other_n = hint_count(store) - new_n
     older = defhints.older_without_cause(store)
