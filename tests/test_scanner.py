@@ -223,6 +223,9 @@ def test_verdict_allgemein_plus_led() -> None:
     v = scn.verdict({"result": "error", "reason": "timeout", "dry": False}, 7)
     assert v["seq"] == 7 and v["result"] == "error" and v["reason"] == "timeout" and v["color"] == "#ff0000"
     assert scn.verdict({"result": "wait", "reason": "wait"})["sustain"] == 60000
+    assert scn.verdict({"result": "error", "reason": "timeout"})["beep"] == "error"
+    assert "beep" not in scn.verdict({"result": "ok", "reason": "moved"})
+    assert "beep" not in scn.verdict({"result": "wait", "reason": "wait"})
 
 
 # ---- MQTT Ende zu Ende mit kleinem Test-Broker ---------------------------------------------
