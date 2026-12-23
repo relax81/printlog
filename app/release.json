@@ -1,6 +1,6 @@
 {
- "number": 224,
- "commit": "6923067",
- "date": 1798038152,
- "subject": "Recognize Filametrics by-resource QR addresses in the scanner (#224)"
+ "number": 225,
+ "commit": "b4fa46a",
+ "date": 1798040688,
+ "subject": "Scanner: send a beep request with error verdicts (optional piezo) (#225)"
 }
