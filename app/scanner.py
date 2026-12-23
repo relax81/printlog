@@ -647,6 +647,13 @@ def settings_pane(store: Store, data_dir: Path | None, sc: Scanner | None) -> st
 <style>#scstate .scok{{color:#1a9e55;font-weight:600}}#scstate .bad{{color:#d33;font-weight:600}}</style>{STATUS_JS}"""
 
 
+LIVE_JS = """<script>(function(){let last=__LAST__,busy=false;const body=document.getElementById('sclogbody');
+const tick=()=>{if(document.hidden||busy||!body)return;busy=true;
+fetch('api/scanner/log?after='+last,{cache:'no-store'}).then(r=>r.json()).then(j=>{
+if(j.html){const em=document.getElementById('scempty');if(em)em.hidden=true;body.insertAdjacentHTML('afterbegin',j.html);const rows=body.children;while(rows.length>200)body.lastElementChild.remove();}
+last=j.last;}).catch(()=>{}).finally(()=>{busy=false;});};
+setInterval(tick,1500);document.addEventListener('visibilitychange',tick);})();</script>"""
+
 LOG_CSS = """
 .sclog{width:100%;border-collapse:collapse}.sclog td,.sclog th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .sclog .wait td{color:var(--muted)}.sclog .bad{color:#d33}.sclog .undone{opacity:.55}
@@ -665,34 +672,50 @@ def _where(x: dict | None) -> str:
     return f'{e(x.get("label") or "–")} <span class="scpill">{sys}</span>'
 
 
+def _row_html(r: dict[str, Any]) -> str:
+    item, target, prev = r.get("item"), r.get("target"), r.get("prev")
+    what = _where(item) if item else f'<code>{e((r.get("code") or "")[:80])}</code>'
+    move = ""
+    if target:
+        move = (f'<small>{e(t("von"))} {e((prev or {}).get("label") or "–")}</small>' if prev else "") + f'→ {_where(target)}'
+    res = r["result"]
+    txt = e(reason_text(r["reason"])) + (f'<small>{e(r["detail"])}</small>' if r.get("detail") else "")
+    if res == "error":
+        txt = f'<span class="bad">✕ {txt}</span>'
+    elif res == "ok":
+        txt = f"✓ {txt}"
+    if r["mode"] == "dry" and res == "ok":
+        txt += f' <span class="scpill">{e(t("Probelauf"))}</span>'
+    act = ""
+    if r.get("undone"):
+        txt += f'<small>↩ {e(t("Rückgängig gemacht"))} {e(fmt_ts(r["undone"]))}</small>'
+    elif res == "ok" and r["reason"] == "moved" and r["mode"] == "live":
+        act = (f'<form method="post" action="scanner/undo/{r["id"]}" style="margin:0">'
+               f'<button class="btn sm" type="submit">↩ {e(t("Rückgängig"))}</button></form>')
+    cls = " ".join(c for c in ("wait" if res == "wait" else "", "undone" if r.get("undone") else "") if c)
+    return (f'<tr class="{cls}"><td>{e(fmt_ts(r["ts"]))}<small>{e(r.get("device") or "")}</small></td>'
+             f'<td>{what}</td><td>{move}</td><td>{txt}</td><td>{act}</td></tr>')
+
+
+def log_since(store: Store, after: int) -> dict[str, Any]:
+    """Cheap live check: one MAX(id) query; rows are rendered only when something is new."""
+    _ensure(store)
+    last = store._conn.execute("SELECT MAX(id) FROM sc_log").fetchone()[0] or 0
+    if last <= after:
+        return {"last": last, "html": ""}
+    rs = [_row(r) for r in store._conn.execute("SELECT * FROM sc_log WHERE id > ? ORDER BY id DESC LIMIT 200", (after,))]
+    return {"last": last, "html": "".join(_row_html(r) for r in rs)}
+
+
 def log_page(store: Store, sc: Scanner | None, msg: str | None = None) -> str:
     from .ui import layout, page_head
 
     cfg = config(store)
     rows = ""
+    last = 0
     for r in entries(store):
-        item, target, prev = r.get("item"), r.get("target"), r.get("prev")
-        what = _where(item) if item else f'<code>{e((r.get("code") or "")[:80])}</code>'
-        move = ""
-        if target:
-            move = (f'<small>{e(t("von"))} {e((prev or {}).get("label") or "–")}</small>' if prev else "") + f'→ {_where(target)}'
-        res = r["result"]
-        txt = e(reason_text(r["reason"])) + (f'<small>{e(r["detail"])}</small>' if r.get("detail") else "")
-        if res == "error":
-            txt = f'<span class="bad">✕ {txt}</span>'
-        elif res == "ok":
-            txt = f"✓ {txt}"
-        if r["mode"] == "dry" and res == "ok":
-            txt += f' <span class="scpill">{e(t("Probelauf"))}</span>'
-        act = ""
-        if r.get("undone"):
-            txt += f'<small>↩ {e(t("Rückgängig gemacht"))} {e(fmt_ts(r["undone"]))}</small>'
-        elif res == "ok" and r["reason"] == "moved" and r["mode"] == "live":
-            act = (f'<form method="post" action="scanner/undo/{r["id"]}" style="margin:0">'
-                   f'<button class="btn sm" type="submit">↩ {e(t("Rückgängig"))}</button></form>')
-        cls = " ".join(c for c in ("wait" if res == "wait" else "", "undone" if r.get("undone") else "") if c)
-        rows += (f'<tr class="{cls}"><td>{e(fmt_ts(r["ts"]))}<small>{e(r.get("device") or "")}</small></td>'
-                 f'<td>{what}</td><td>{move}</td><td>{txt}</td><td>{act}</td></tr>')
+        last = last or r["id"]
+        rows += _row_html(r)
     banner = ""
     if msg == "undone":
         banner = f'<div class="banner">↩ {e(t("Rückgängig gemacht"))}</div>'
@@ -705,5 +728,6 @@ def log_page(store: Store, sc: Scanner | None, msg: str | None = None) -> str:
 <form class="sctest" method="post" action="scanner/test"><input name="code" placeholder="{e(t("Code oder Adresse eingeben"))}" autocomplete="off" spellcheck="false">
 <button class="btn" type="submit">{e(t("Testscan"))}</button>
 <span class="muted">{e(t("Wirkt wie ein Scan (auch das Ziel nach dem Gegenstand), im eingestellten Modus."))}</span></form>
-{f'<div class="wrap"><table class="sclog"><thead><tr><th>{e(t("Zeit"))}</th><th>{e(t("Was"))}</th><th>{e(t("Wohin"))}</th><th>{e(t("Ergebnis"))}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>' if rows else f'<p class="muted">{e(t("Noch keine Scans."))}</p>'}"""
-    return layout(t("Scanner-Protokoll"), "settings", body)
+<div class="wrap"><table class="sclog"><thead><tr><th>{e(t("Zeit"))}</th><th>{e(t("Was"))}</th><th>{e(t("Wohin"))}</th><th>{e(t("Ergebnis"))}</th><th></th></tr></thead><tbody id="sclogbody">{rows}</tbody></table></div>
+<p class="muted" id="scempty"{' hidden' if rows else ''}>{e(t("Noch keine Scans."))}</p>"""
+    return layout(t("Scanner-Protokoll"), "settings", body + LIVE_JS.replace("__LAST__", str(last)))

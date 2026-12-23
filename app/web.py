@@ -648,6 +648,16 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
         return web.json_response(_scn.status_json(_scanner(request), store), headers={"Cache-Control": "no-store"})
 
+    @routes.get("/api/scanner/log")
+    async def scanner_log_since(request: web.Request) -> web.Response:
+        from . import scanner as _scn
+
+        try:
+            after = int(request.query.get("after", "0"))
+        except ValueError:
+            after = 0
+        return web.json_response(_scn.log_since(store, after), headers={"Cache-Control": "no-store"})
+
     @routes.post("/scanner/test")
     async def scanner_test(request: web.Request) -> web.Response:
         from . import scanner as _scn
