@@ -46,6 +46,7 @@ log = logging.getLogger("printlog.scanner")
 MODES = {"off": N_("Aus"), "dry": N_("Probelauf"), "live": N_("Scharf")}
 DEFAULT_MODE = "dry"
 ENV_PW = "SCANNER_MQTT_PASSWORD"
+FLASHER_URL = "https://relax81.github.io/printlog-scanbridge/"
 PW_FILE = "scanner-mqtt.key"
 WINDOW_S = 60  # so lange wartet printlog nach dem Gegenstand auf das Ziel
 LOG_KEEP = 1000
@@ -631,6 +632,8 @@ def settings_pane(store: Store, data_dir: Path | None, sc: Scanner | None) -> st
 <small class="fhint muted">{e(t("Probelauf: printlog erkennt alles, meldet zurück und schreibt ins Protokoll, verschiebt aber nichts. Scharf: verschiebt wirklich (Filament in Filametrics, Zubehör und Drucke in printlog). Aus: keine Verbindung zum Broker."))}</small></div>
 <div class="frow"><span class="flbl">{e(t("Scanner"))}</span><span id="scdev">{devices_html(sc)}</span></div>
 <div class="frow"><span class="flbl">{e(t("Protokoll"))}</span><span class="fctl"><a class="btn sm" href="scanner">{e(t("Protokoll öffnen"))}</a></span></div>
+<div class="frow"><span class="flbl">{e(t("ESP-Firmware"))}</span><span class="fctl"><a class="btn sm" href="{FLASHER_URL}" target="_blank" rel="noopener">{e(t("ESP flashen und einrichten"))} ↗</a></span>
+<small class="fhint muted">{e(t("Webflasher im Browser (Chrome oder Edge am PC): Firmware aufspielen, danach WLAN, MQTT und Pins des ESP auf seiner eigenen Einrichtungsseite eintragen. Nichts muss kompiliert werden."))}</small></div>
 </div>
 <h2>MQTT</h2>
 <div class="fbox">
