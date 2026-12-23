@@ -52,6 +52,8 @@ LOG_KEEP = 1000
 WEB_DEVICE = "web"  # Testscan von der Protokollseite
 
 FM_QR_RE = re.compile(r"/qrcodes?/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+# Neue Form: Typ und ID stehen direkt in der Adresse (…/qr-codes/by-resource/spools/<uuid>)
+FM_RES_RE = re.compile(r"/qr-codes/by-resource/(spools|filaments|locations)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
 TOPIC_RE = re.compile(r"[A-Za-z0-9_\-/]{1,60}")
 
 # Gründe (``reason`` im Verdict und im Protokoll)
@@ -176,10 +178,13 @@ def save_form(store: Store, data_dir: Path, form: Any) -> bool:
 # ---- Codes erkennen -----------------------------------------------------------------
 
 def parse(code: str) -> tuple[str, str] | None:
-    """Rohtext → ("fmqr", uuid) | ("A"/"L", Kennung) | ("PL", Text) | None."""
+    """Rohtext → ("fmqr", uuid) | ("fmres", "typ:uuid") | ("A"/"L", Kennung) | ("PL", Text) | None."""
     s = (code or "").strip()
     if not s:
         return None
+    m = FM_RES_RE.search(s)
+    if m:
+        return "fmres", f"{m.group(1)}:{m.group(2).lower()}"
     m = FM_QR_RE.search(s)
     if m:
         return "fmqr", m.group(1).lower()
@@ -247,11 +252,17 @@ class Scanner:
             raise ScanError("fm_nokey")
         return fm.Client(self.session, key)
 
-    async def _resolve_qr(self, uuid: str) -> dict[str, Any]:
-        row = self.store._conn.execute("SELECT * FROM sc_qr WHERE uuid = ?", (uuid,)).fetchone()
+    async def _resolve_qr(self, uuid: str, direct: tuple[str, str] | None = None) -> dict[str, Any]:
+        row = None if direct else self.store._conn.execute("SELECT * FROM sc_qr WHERE uuid = ?", (uuid,)).fetchone()
         client = self._fm()
         try:
-            if row:
+            if direct:
+                kind, did, label = direct[0], direct[1], ""
+                if kind == "locations":
+                    loc = await client.get(f"/api/locations/{did}")
+                    pr = loc.get("printer") if isinstance(loc.get("printer"), dict) else None
+                    label = str(loc.get("name") or "") + (f" ({pr.get('model')})" if pr and pr.get("model") else "")
+            elif row:
                 kind, did, label = row["type"], row["id"], row["label"]
             else:
                 q = await client.get(f"/api/qr-codes/{uuid}")
@@ -288,6 +299,9 @@ class Scanner:
         kind, val = p
         if kind == "fmqr":
             return await self._resolve_qr(val)
+        if kind == "fmres":
+            typ, _, rid = val.partition(":")
+            return await self._resolve_qr("", (typ, rid))
         if kind == "L":
             loc = lg.by_code(self.store, "locations", val)
             if loc:
