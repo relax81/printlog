@@ -115,6 +115,7 @@ A plain-text payload counts as the code. A repeated `seq` from the same device i
 
 | Code | Kind |
 |---|---|
+| `https://api.myfilametrics.com/api/qr-codes/by-resource/<spools\|filaments\|locations>/<uuid>` | Filametrics QR (newer form): type and ID are in the address, no QR lookup needed; then like below (spool → its roll, location → destination) |
 | `https://app.myfilametrics.com/qrcodes/<uuid>` | Filametrics QR, resolved via `GET /api/qr-codes/{uuid}` (cached): roll (item), spool (item: the roll on it, `GET /api/spools/{id}`), location or printer (destination) |
 | `A-XXXX` | printlog accessory (item) |
 | `PL-XXXX` | printlog print (item) |

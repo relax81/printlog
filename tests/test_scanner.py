@@ -103,6 +103,9 @@ def _pl(store: Store) -> tuple[int, int, int, str, str]:
 
 def test_codes_erkennen() -> None:
     assert scn.parse(qr(1)) == ("fmqr", "aaaaaaaa-0000-4000-8000-000000000001")
+    u = "005726c2-893d-4a52-a2a1-2d72e2f7df11"
+    assert scn.parse(f"https://api.myfilametrics.com/api/qr-codes/by-resource/spools/{u}") == ("fmres", f"spools:{u}")
+    assert scn.parse(f"https://api.myfilametrics.com/api/qr-codes/by-resource/locations/{u.upper()}") == ("fmres", f"locations:{u}")
     assert scn.parse("L-7K3Q") == ("L", "7K3Q")
     assert scn.parse("http://printlog.local:8095/go?q=L-7K3Q&s=1") == ("L", "7K3Q")
     assert scn.parse("a-2hxp") == ("A", "2HXP")
