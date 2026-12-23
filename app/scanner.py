@@ -75,11 +75,12 @@ REASONS = {
     "undone": N_("Rückgängig gemacht"),
 }
 
-# LED der scanbridge-Firmware (Farbe, Blinken, Haltezeit in ms; 0 = bis zum nächsten Scan)
+# LED der scanbridge-Firmware (Farbe, Blinken, Haltezeit in ms; 0 = bis zum nächsten Scan).
+# ``beep`` (Piezo, falls verbaut) nur bei Fehlern: gute Scans bestätigt der Scanner selbst.
 LED = {
     "ok": {"color": "#00c800", "brightness": 40, "blink": 2, "sustain": 3000},
     "wait": {"color": "#8000ff", "brightness": 40, "blink": 1, "sustain": WINDOW_S * 1000},
-    "error": {"color": "#ff0000", "brightness": 60, "blink": 3, "sustain": 0},
+    "error": {"color": "#ff0000", "brightness": 60, "blink": 3, "sustain": 0, "beep": "error"},
 }
 
 SCHEMA = """

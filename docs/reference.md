@@ -135,7 +135,7 @@ location for undo; accessories and prints are moved in printlog. Filament never 
 `result` is `ok`, `wait` (item recognised, waiting for the destination) or `error`; `reason` is one of `moved`, `dry`,
 `same`, `wait`, `unknown`, `not_found`, `no_item`, `timeout`, `fm_target`, `pl_target`, `empty_spool`, `fm_nokey`,
 `fm_net`, `fm_api`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
-the next scan); other hardware (LED strip, buzzer) can use `result` and `reason`. In *Off* mode printlog does not
+the next scan); errors also carry `"beep": "error"` for the optional piezo on the scanbridge firmware (good scans stay silent, the scanner beeps itself); other hardware (LED strip, buzzer) can use `result` and `reason`. In *Off* mode printlog does not
 connect; in *Dry run* it answers as if it had moved (`"dry": true`) but changes nothing.
 
 **Health** (`<prefix>/<device>/health`): `battery_pct` (scanner) and `bridge_mv` (ESP) are shown under *Settings → Scanner*.
