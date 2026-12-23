@@ -294,7 +294,9 @@ Under **Settings**:
   move nothing), *Live* or *Off*. Scan the item first, then within 60 seconds the destination. Filament rolls are only
   moved in Filametrics (`PATCH location_id`, needs Pro; a spool QR moves the roll on it), accessories and prints only in
   printlog. Anything unclear is refused (red LED, reason in the log) and never booked later. *Scanner log* (from the
-  settings tab) lists every scan with reason, undoes a move, and has a *Test scan* field. Only one program may answer
+  settings tab) lists every scan with reason, undoes a move, and has a *Test scan* field. The *ESP firmware* button opens the
+  web flasher of [printlog-scanbridge](https://github.com/relax81/printlog-scanbridge) (flash from the browser, then set WiFi,
+  MQTT and pins on the ESP's own setup page). Only one program may answer
   scans. Test by hand: `mosquitto_sub -t 'scanbridge/+/verdict' -v` and
   `mosquitto_pub -t scanbridge/test/scan -m '{"seq":1,"id":"test","code":"L-XXXX"}'`. Details in
   [docs/reference.md](docs/reference.md#barcode-scanner-mqtt).
@@ -673,7 +675,9 @@ Unter **Einstellungen**:
   Ziel. Filament-Rollen werden nur in Filametrics verschoben (`PATCH location_id`, braucht Pro; der QR einer Spule
   verschiebt die Rolle darauf), Zubehör und Drucke nur in printlog. Unklares wird abgelehnt (rote LED, Grund im
   Protokoll) und nie später nachgebucht. Das *Scanner-Protokoll* (Link im Tab) zeigt jeden Scan mit Grund, macht
-  Verschiebungen rückgängig und hat ein Feld *Testscan*. Es darf nur ein Programm auf Scans antworten. Test von Hand:
+  Verschiebungen rückgängig und hat ein Feld *Testscan*. Der Knopf *ESP-Firmware* öffnet den Webflasher von
+  [printlog-scanbridge](https://github.com/relax81/printlog-scanbridge) (im Browser flashen, dann WLAN, MQTT und Pins auf der
+  Einrichtungsseite des ESP eintragen). Es darf nur ein Programm auf Scans antworten. Test von Hand:
   `mosquitto_sub -t 'scanbridge/+/verdict' -v` und
   `mosquitto_pub -t scanbridge/test/scan -m '{"seq":1,"id":"test","code":"L-XXXX"}'`. Details in
   [docs/reference.md](docs/reference.md#barcode-scanner-mqtt).
