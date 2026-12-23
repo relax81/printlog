@@ -1,6 +1,6 @@
 {
- "number": 226,
- "commit": "287506f",
- "date": 1798042932,
- "subject": "Settings → Scanner: button to the scan-bridge web flasher (#226)"
+ "number": 227,
+ "commit": "e6b150b",
+ "date": 1798052195,
+ "subject": "Scanner log: show new scans live without reload (#227)"
 }
