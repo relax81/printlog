@@ -1,6 +1,6 @@
 {
- "number": 232,
- "commit": "98581b3",
- "date": 1798141109,
- "subject": "Match spools without a hex colour by name, looser white/silver match, show job image/printer on spool question (#232)"
+ "number": 233,
+ "commit": "d115fb1",
+ "date": 1798141481,
+ "subject": "Recognise spools without purchase price, discard stale weight from the previous print (#233)"
 }
