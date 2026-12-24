@@ -2860,6 +2860,8 @@ EN: dict[str, str] = {
     'Nach Monat': 'By month',
     'Nur Drucke, bei denen printlog die Rolle erkennen konnte. Vorteil = (Kundenpreis − Einkauf) × Gramm.': 'Only prints where printlog could identify the spool. Advantage = (customer price − purchase) × grams.',
     'Keine davon / egal': 'None of these / skip',
+    'Keine davon – merken': 'None of these – remember',
+    'Gilt auch für künftige Drucke in diesem Drucker mit dieser Farbe.': 'Also applies to future prints on this printer with this colour.',
     'Abbuchen': 'Deduct',
     'Aus': 'Off',
     'Nur protokollieren (Probelauf)': 'Log only (dry run)',

@@ -130,9 +130,8 @@ def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], roll
     cands, loaded = candidates(store, job.get("printer") or "", m, rolls)
     if not loaded:
         return None, "noroll"
-    remembered = buy._mem(store).get(buy.mem_key(job.get("printer") or "", m))
-    hit = next((r for r in cands if r["id"] == remembered), None)
-    if hit:
+    hit = buy.remembered_roll(buy._mem(store), job.get("printer") or "", m, cands)
+    if isinstance(hit, dict):
         return hit, ""
     if len(cands) == 1:
         return cands[0], ""

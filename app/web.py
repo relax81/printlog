@@ -1311,7 +1311,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         form = await request.post()
         i = str(form.get("i") or "")
         if i.isdigit():
-            if _buy.answer(store, job_id, int(i), str(form.get("roll") or "none")):
+            if _buy.answer(store, job_id, int(i), str(form.get("roll") or "none"),
+                           remember=bool(form.get("remember"))):
                 _fmbook_kick()  # schon abgebucht? Dann gleich umbuchen
         back = str(form.get("back") or "")
         if not re.fullmatch(r"(hints|job\?id=\d+)", back):

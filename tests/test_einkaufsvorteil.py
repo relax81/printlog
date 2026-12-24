@@ -193,3 +193,44 @@ def test_rolle_nachtraeglich_aendern_zeigt_box() -> None:
     assert "Andere Rolle" in html and "BambuLab" in html
     assert buy.answer(s, j["id"], 0, "jb")  # schwarze JAYO-Rolle (10 €/kg) statt Bone White
     assert s.get(j["id"])["cost_buy"] == 1.0
+
+
+def test_farbe_passt_grob_nicht_silber_bei_rosa_nicht_braun_bei_rot() -> None:
+    assert buy.color_match("#D9302C", "#B22222")  # zwei Rots
+    assert buy.color_match("#3FA34D", "#2E8B57")  # zwei Grüns, Marke egal
+    assert not buy.color_match("#F4A6C8", "#A8A9AA")  # Rosa / Silber
+    assert not buy.color_match("#F4A6C8", "#E8E4D6")  # Rosa / Elfenbein
+    assert not buy.color_match("#C03030", "#6B4F3A")  # Rot / Braun
+
+
+def test_alte_drucke_fragen_nicht_und_behalten_den_festen_preis() -> None:
+    s = _store()
+    s.set_setting("fm_buy_ask_since", f"{NOW - 7200:.0f}")
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24, brand="BrandB")])
+    old = _job(s)
+    s._conn.execute("UPDATE jobs SET end_ts = ? WHERE id = ?", (NOW - 9 * 86400, old["id"]))
+    s._conn.commit()
+    assert buy.count(s) == 0 and not buy.questions(s, s.get(old["id"]))
+    assert buy.count(s) == 0
+    new = _job(s)
+    assert buy.count(s) == 1 and new["buy_hint"] == "1"
+
+
+def test_gemerkte_antwort_gilt_auch_fuer_fast_gleichen_farbton() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24, brand="BrandB")])
+    j = _job(s, color="#FF0000FF")
+    assert buy.answer(s, j["id"], 0, "b")
+    j2 = _job(s, color="#F80A0AFF")  # AMS meldet den Farbton minimal anders
+    assert j2["cost_buy"] == 2.4 and j2["buy_hint"] in (None, "")
+
+
+def test_keine_davon_merken() -> None:
+    s = _store()
+    buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24)])
+    j = _job(s)
+    assert buy.answer(s, j["id"], 0, "none", remember=True)
+    j2 = _job(s)  # nächster Druck, gleiche Farbe: keine Frage, fester Preis
+    assert j2["cost_buy"] is None and j2["buy_hint"] in (None, "") and buy.count(s) == 0
+
+
