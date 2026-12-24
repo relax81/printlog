@@ -484,7 +484,10 @@ def due(store: Store, now: float | None = None) -> str | None:
         return "daily"
     if m == "interval":
         return "interval" if now - last >= poll_every(store) else None
-    # Bei Bedarf: ein Druck ist seit der letzten Nachfrage zu Ende gegangen (und ein paar Minuten her)
+    # Bei Bedarf: ein Druck hat begonnen (Stand der Rollen im Drucker festhalten, für die spätere Zuordnung) ...
+    if store._conn.execute("SELECT 1 FROM jobs WHERE start_ts > ? AND start_ts <= ? LIMIT 1", (last, now)).fetchone():
+        return "print"
+    # ... oder ist seit der letzten Nachfrage zu Ende gegangen (und ein paar Minuten her)
     r = store._conn.execute("SELECT MAX(end_ts) AS t FROM jobs WHERE end_ts > ? AND end_ts <= ?",
                             (last, now - AFTER_PRINT_S)).fetchone()
     return "print" if r and r["t"] else None

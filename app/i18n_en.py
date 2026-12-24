@@ -577,6 +577,7 @@ EN: dict[str, str] = {
     'Abkühlphase nicht gemessen': 'Cool-down not measured',
     'Zählerstand fehlte (Plug offline?)': 'Meter reading missing (plug offline?)',
     'Zähler wurde zurückgesetzt': 'Meter was reset',
+    'gelöscht': 'deleted',
     'Gewicht vom Vordruck verworfen (unmöglich viel für die Druckdauer)': 'Weight of the previous print discarded (impossibly high for the duration)',
     'Kein Energiezähler und kein fester Wattwert (Einstellungen → Drucker)': 'No energy meter and no fixed wattage (Settings → Printers)',
     'Kosten unbekannt': 'Costs unknown',

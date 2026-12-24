@@ -103,11 +103,12 @@ def _label(r: dict[str, Any]) -> str:
     return " · ".join(x for x in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if x)
 
 
-def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]],
+               ts: float | None = None) -> tuple[list[dict[str, Any]], bool]:
     """(Rollen, im Drucker?) – zuerst Rollen, die laut Filametrics im Drucker liegen; sonst alle passenden."""
     from . import buy
 
-    loaded = buy.loaded_rolls(store, printer, m, rolls)
+    loaded = buy.loaded_rolls(store, printer, m, rolls, ts)
     if loaded:
         return loaded, True
     fam = buy._family(m.get("type") or "")
@@ -127,14 +128,21 @@ def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], roll
     pk = buy.picks(job).get(i)
     if pk and pk in by_id:
         return by_id[pk], ""
-    cands, loaded = candidates(store, job.get("printer") or "", m, rolls)
+    if pk:  # in Filametrics gelöscht: nur in printlog verbuchbar
+        return None, "gone"
+    # Lagerort zum Druckzeitpunkt, auch inzwischen gelöschte oder umgezogene Rollen (sonst bekäme die übrig gebliebene
+    # Rolle den ganzen Verbrauch einer zweiten, leer gewordenen)
+    known = buy.all_rolls(store)
+    pool = {rid: {**known.get(rid, {}), **r, "gone": False} for rid, r in by_id.items()}
+    pool.update({rid: r for rid, r in known.items() if rid not in pool})
+    cands, loaded = candidates(store, job.get("printer") or "", m, list(pool.values()), buy.job_ts(job))
     if not loaded:
         return None, "noroll"
     hit = buy.remembered_roll(buy._mem(store), job.get("printer") or "", m, cands)
     if isinstance(hit, dict):
-        return hit, ""
+        return (hit, "") if hit["id"] in by_id else (None, "gone")
     if len(cands) == 1:
-        return cands[0], ""
+        return (cands[0], "") if cands[0]["id"] in by_id else (None, "gone")
     return None, "multi"
 
 
@@ -227,12 +235,14 @@ def process(store: Store, now: float | None = None) -> int:
         return 0
     now = now or time.time()
     _refresh_stale(store)
+    with store._lock, store._conn:  # 0 g gibt es nichts abzubuchen: keine Frage
+        store._conn.execute("UPDATE fm_book SET state = 'skip' WHERE state = 'ask' AND reason = 'zero'")
     rolls = fm.rolls(store)
     n = 0
     for job in _due_jobs(store, now):
         for p in plan(store, job, rolls):
             r = p["roll"]
-            state = "ask" if p["reason"] else ("log" if m == "log" else "pending")
+            state = ("skip" if p["reason"] in ("gone", "zero") else "ask") if p["reason"] else ("log" if m == "log" else "pending")
             with store._lock, store._conn:
                 cur = store._conn.execute(
                     "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
@@ -261,7 +271,7 @@ def reconsider(store: Store, job_id: int) -> None:
         if not row or p["reason"] in ("noroll", "multi") or not p["roll"]:
             continue
         r = p["roll"]
-        state = "ask" if p["reason"] else ("log" if row["mode"] == "log" else "pending")
+        state = ("skip" if p["reason"] in ("gone", "zero") else "ask") if p["reason"] else ("log" if row["mode"] == "log" else "pending")
         with store._lock, store._conn:
             store._conn.execute("UPDATE fm_book SET state = ?, reason = ?, roll_id = ?, roll = ? WHERE id = ?",
                                 (state, p["reason"] or None, r["id"],
@@ -374,7 +384,7 @@ def _redo(store: Store, job_id: int, idx: int) -> bool:
             if p["idx"] != idx:
                 continue
             r = p["roll"]
-            state = "ask" if p["reason"] else ("log" if mode_ == "log" else "pending")
+            state = ("skip" if p["reason"] in ("gone", "zero") else "ask") if p["reason"] else ("log" if mode_ == "log" else "pending")
             store._conn.execute(
                 "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -402,7 +412,7 @@ def rebuild(store: Store, job_id: int) -> bool:
         store._conn.execute("DELETE FROM fm_book WHERE job_id = ?", (job_id,))
         for p in plan(store, job, fm.rolls(store)):
             r = p["roll"]
-            state = "ask" if p["reason"] else ("log" if mode_ == "log" else "pending")
+            state = ("skip" if p["reason"] in ("gone", "zero") else "ask") if p["reason"] else ("log" if mode_ == "log" else "pending")
             store._conn.execute(
                 "INSERT OR IGNORE INTO fm_book (job_id, idx, part, mode, state, reason, roll_id, roll, grams, created) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -48,24 +48,52 @@ def eur_per_kg(r: dict[str, Any]) -> float | None:
 
 
 def remember_rolls(store: Store, rolls: list[dict[str, Any]], now: float | None = None) -> int:
-    """Rollen mit Preis in ``fm_buy`` ablegen (bleiben, auch wenn sie später aus Filametrics verschwinden)."""
+    """Alle Rollen in ``fm_buy`` ablegen (auch ohne Preis). Sie bleiben, auch wenn sie später aus Filametrics verschwinden
+    (gelöscht), samt Verlauf ihres Lagerorts: so lässt sich später sagen, wo die Rolle zum Druckzeitpunkt lag."""
     now = now or time.time()
     n = 0
     with store._lock, store._conn:
         store._conn.execute("UPDATE fm_buy SET gone = 1")
+        old = {r["id"]: r["data"] for r in store._conn.execute("SELECT id, data FROM fm_buy")}
         for r in rolls:
-            p = eur_per_kg(r)
-            if p is None or not r.get("id"):
+            if not r.get("id"):
                 continue
+            hist: list[list[Any]] = []
+            try:
+                hist = json.loads(old.get(str(r["id"])) or "{}").get("locs") or []
+            except ValueError:
+                pass
+            here = [r.get("loc") or "", r.get("printer") or ""]
+            if not hist or hist[-1][1:] != here:
+                hist.append([now] + here)
             d = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
-                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": p,
-                 "printer": r.get("printer") or "", "loc": r.get("loc") or "", "g": r.get("g")}
+                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": eur_per_kg(r),
+                 "printer": here[1], "loc": here[0], "g": r.get("g"), "locs": hist[-20:]}
             store._conn.execute(
                 "INSERT INTO fm_buy (id, data, gone, seen) VALUES (?, ?, 0, ?) ON CONFLICT(id) DO UPDATE SET "
                 "data = excluded.data, gone = 0, seen = excluded.seen",
                 (str(r["id"]), json.dumps(d, ensure_ascii=False), now))
             n += 1
     return n
+
+
+def at_time(r: dict[str, Any], ts: float | None) -> dict[str, Any]:
+    """Die Rolle mit Lagerort/Drucker, wie sie zum Zeitpunkt ``ts`` lag (aus dem gemerkten Verlauf; ohne Verlauf heute)."""
+    hist = r.get("locs") or []
+    if not ts or not hist:
+        return r
+    cur = next((h for h in reversed(hist) if h[0] <= ts), hist[0])
+    return {**r, "loc": cur[1], "printer": cur[2]}
+
+
+def _unseen_then(r: dict[str, Any], ts: float) -> bool:
+    """Gelöschte Rolle, die printlog erst nach dem Druck zum ersten Mal gesehen hat: kann nicht dabei gewesen sein."""
+    locs = r.get("locs") or []
+    return bool(r.get("gone") and locs and ts < locs[0][0])
+
+
+def job_ts(job: dict[str, Any]) -> float | None:
+    return job.get("end_ts") or job.get("start_ts")
 
 
 def all_rolls(store: Store) -> dict[str, dict[str, Any]]:
@@ -278,19 +306,25 @@ def name_match(m: dict[str, Any], r: dict[str, Any]) -> bool:
     return bool(mine & theirs)
 
 
-def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]],
+                 ts: float | None = None) -> list[dict[str, Any]]:
     """Rollen, die laut Filametrics im Drucker liegen, gleiche Materialfamilie, nach Farbnähe: die beste und alle,
-    die kaum weiter weg liegen. Rollen im Regal kommen nie in Frage."""
+    die kaum weiter weg liegen. Rollen im Regal kommen nie in Frage. Mit ``ts`` (Zeitpunkt des Drucks) zählt der damalige
+    Lagerort, und Rollen, die inzwischen leer, gelöscht oder umgezogen sind, kommen mit in Frage."""
     fam = _family(m.get("type") or "")
     if not fam or not (_rgb(m.get("color")) or m.get("name")):
         return []
     scored = []
     ctx: dict[str, Any] = {}
-    for r in rolls:
-        if r.get("gone") or _family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
+    for r0 in rolls:
+        r = at_time(r0, ts) if ts else r0
+        if _family(r.get("type") or "") != fam or (not ts and (r.get("gone") or (r.get("g") is not None and r["g"] <= 1))):
+            continue
+        if ts and _unseen_then(r0, ts):
             continue
         if not in_printer(store, printer, r, ctx):
             continue
+        r = r0
         if not _rgb(m.get("color")) and not name_match(m, r):
             continue
         if not _rgb(r.get("color")):  # kein Farbwert in Filametrics → über den Namen
@@ -302,23 +336,26 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
             scored.append((d, r))
     if not scored:  # nichts Passendes: großzügiger, aber nur Rollen, die wirklich im Drucker liegen
         ctx = {}
-        for r in rolls:
-            if r.get("gone") or _family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
+        for r0 in rolls:
+            r = at_time(r0, ts) if ts else r0
+            if _family(r.get("type") or "") != fam or (not ts and (r.get("gone") or (r.get("g") is not None and r["g"] <= 1))):
+                continue
+            if ts and _unseen_then(r0, ts):
                 continue
             if _rgb(r.get("color")) and _rgb(m.get("color")) and in_printer(store, printer, r, ctx) \
                     and color_match_loose(m.get("color"), r.get("color")):
-                scored.append((color_dist(m.get("color"), r.get("color")) or 0.0, r))
+                scored.append((color_dist(m.get("color"), r.get("color")) or 0.0, r0))
     if not scored:
         return []
     best = min(d for d, _ in scored)
     return [r for d, r in sorted(scored, key=lambda x: x[0]) if d <= best + NEAR_GAP]
 
 
-def candidates(store: Store, printer: str, m: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None
-               ) -> tuple[list[dict[str, Any]], bool]:
+def candidates(store: Store, printer: str, m: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None,
+               ts: float | None = None) -> tuple[list[dict[str, Any]], bool]:
     """(Rollen in Frage, im Drucker?) für ein Material des Drucks. Leer = unbekannt."""
     rolls = rolls if rolls is not None else all_rolls(store)
-    c = loaded_rolls(store, printer, m, list(rolls.values()))
+    c = loaded_rolls(store, printer, m, list(rolls.values()), ts)
     return c, bool(c)
 
 
@@ -471,7 +508,7 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
             res["roll"] = rolls.get(chosen)
             res["parts"] = [{"id": chosen, "roll": res["roll"], "frac": 1.0}]
             continue
-        cands, in_printer = candidates(store, job.get("printer") or "", m, rolls)
+        cands, in_printer = candidates(store, job.get("printer") or "", m, rolls, job_ts(job))
         if not cands:
             res["missing"] = bool(_family(m.get("type") or "")) and ask_when_missing(store, job)
             continue
@@ -674,7 +711,8 @@ UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 
 
 def roll_label(r: dict[str, Any]) -> str:
-    return " · ".join(x for x in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if x)
+    gone = t("gelöscht") if r.get("gone") else ""
+    return " · ".join(x for x in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc"), gone) if x)
 
 
 def search_rolls(store: Store, q: str, limit: int = 12) -> list[dict[str, Any]]:
@@ -690,8 +728,11 @@ def search_rolls(store: Store, q: str, limit: int = 12) -> list[dict[str, Any]]:
     if not toks or (not m and len(q) < 2):
         return []
     prices = all_rolls(store)
+    seen = {r["id"] for r in filametrics.rolls(store)}
+    # in Filametrics inzwischen gelöschte Rollen bleiben auswählbar (bei Drucken, die sie noch verbraucht haben)
+    pool = list(filametrics.rolls(store)) + [r for r in prices.values() if r["id"] not in seen]
     hits = []
-    for r in filametrics.rolls(store):
+    for r in pool:
         hay = " ".join(str(r.get(k) or "") for k in ("id", "brand", "name", "color_name", "type", "loc", "printer")).lower()
         if all(tk in hay for tk in toks):
             hits.append(r)
@@ -793,7 +834,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
         none = (f'<form method="post" action="{act}" style="display:inline"><input type="hidden" name="back" value="{e(back)}">'
                 f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
                 f'<button class="btn sm">{e(t("Ohne Rolle"))}</button></form>')
-        cands, _ = candidates(store, job.get("printer") or "", m, rolls_all)
+        cands, _ = candidates(store, job.get("printer") or "", m, rolls_all, job_ts(job))
         split_ui = split_html(job, i, m, cands, m["grams"] * job_factor(job), back, splits(job).get(i))
         rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b> '
                  f'<span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span> · {cur}</div>'
@@ -894,7 +935,7 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
     for i, m, cands in qs:
         opts = ""
         for r in cands[:8]:
-            label = " · ".join(x for x in (r["brand"], r["name"] or r["color_name"], r["loc"]) if x)
+            label = roll_label(r)
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
                      f'<button class="btn">{_swatch(r["color"])}{e(label)}{_kg_html(r)}</button>{roll_link(r["id"])}</form>')
