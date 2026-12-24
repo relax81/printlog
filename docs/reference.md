@@ -123,9 +123,9 @@ A plain-text payload counts as the code. A repeated `seq` from the same device i
 
 printlog addresses such as `…/go?q=L-XXXX&s=1` (the label QR codes) work too. Scan the item, then the destination
 within 60 seconds. A Filametrics roll is moved with `PATCH /api/filaments/{id}` (`location_id`) after reading its current
-location for undo; accessories and prints are moved in printlog. If the destination is a printer with a slot count in
-Filametrics and all slots are taken (`GET /api/printers/{id}` → `filaments`), the move is refused with `printer_full`,
-also in dry run; without a slot count nothing is blocked. Filament never goes to a printlog location and vice versa.
+location for undo; accessories and prints are moved in printlog. If the destination is a printer whose slots are all taken, Filametrics
+refuses the move ("Printer has no available slots for filaments"); printlog reports it as `printer_full` (red LED, log).
+A dry run does not ask Filametrics, so it cannot show this. Filament never goes to a printlog location and vice versa.
 
 **Verdict** (to the device's MQTT 5 response topic with its correlation data, otherwise `<prefix>/<device>/verdict`):
 

@@ -3090,6 +3090,5 @@ EN: dict[str, str] = {
     'Der Code ist abgelaufen. Bitte noch einmal auf „Mit Google verbinden“ klicken.': 'The code has expired. Please click "Connect to Google" again.',
     'Das Passwort stimmt nicht.': 'The password is wrong.',
     'Die Datei ist keine gültige verschlüsselte Sicherung.': 'The file is not a valid encrypted backup.',
-    'Drucker voll: alle Slots belegt': 'Printer full: all slots taken',
-    '{n} von {slots} Slots belegt': '{n} of {slots} slots taken',
+    'Drucker voll, kein Slot frei': 'Printer full, no free slot',
 }

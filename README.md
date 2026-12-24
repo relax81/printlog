@@ -294,7 +294,7 @@ Under **Settings**:
   `SCANNER_MQTT_PASSWORD`), topic prefix (default `scanbridge`) and mode: *Dry run* (default: recognise, answer and log,
   move nothing), *Live* or *Off*. Scan the item first, then within 60 seconds the destination. Filament rolls are only
   moved in Filametrics (`PATCH location_id`, needs Pro; a spool QR moves the roll on it), accessories and prints only in
-  printlog. A printer whose slots (as set in Filametrics) are all taken refuses the roll. Anything unclear is refused (red LED, reason in the log) and never booked later. *Scanner log* (from the
+  printlog. A printer whose slots are all taken refuses the roll (Filametrics rejects it, printlog shows "printer full"). Anything unclear is refused (red LED, reason in the log) and never booked later. *Scanner log* (from the
   settings tab) lists every scan with reason (new scans appear live within ~1–2 s, no reload), undoes a move, and has a *Test scan* field. The *ESP firmware* button opens the
   web flasher of [printlog-scanbridge](https://github.com/relax81/printlog-scanbridge) (flash from the browser, then set WiFi,
   MQTT and pins on the ESP's own setup page). Only one program may answer
@@ -676,7 +676,7 @@ Unter **Einstellungen**:
   `SCANNER_MQTT_PASSWORD`), Topic-Präfix (Standard `scanbridge`) und Modus: *Probelauf* (Standard: erkennen, antworten,
   protokollieren, nichts verschieben), *Scharf* oder *Aus*. Erst den Gegenstand scannen, innerhalb von 60 Sekunden das
   Ziel. Filament-Rollen werden nur in Filametrics verschoben (`PATCH location_id`, braucht Pro; der QR einer Spule
-  verschiebt die Rolle darauf), Zubehör und Drucke nur in printlog. Ein Drucker, dessen Slots (laut Filametrics) alle belegt sind, nimmt keine Rolle mehr an. Unklares wird abgelehnt (rote LED, Grund im
+  verschiebt die Rolle darauf), Zubehör und Drucke nur in printlog. Ein Drucker, dessen Slots alle belegt sind, nimmt keine Rolle mehr an (Filametrics lehnt ab, printlog meldet „Drucker voll“). Unklares wird abgelehnt (rote LED, Grund im
   Protokoll) und nie später nachgebucht. Das *Scanner-Protokoll* (Link im Tab) zeigt jeden Scan mit Grund (neue Scans erscheinen live nach ca. 1–2 s, ohne Neuladen), macht
   Verschiebungen rückgängig und hat ein Feld *Testscan*. Der Knopf *ESP-Firmware* öffnet den Webflasher von
   [printlog-scanbridge](https://github.com/relax81/printlog-scanbridge) (im Browser flashen, dann WLAN, MQTT und Pins auf der
