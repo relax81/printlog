@@ -77,6 +77,14 @@ def all_rolls(store: Store) -> dict[str, dict[str, Any]]:
             continue
         d["id"], d["gone"] = r["id"], bool(r["gone"])
         out[r["id"]] = d
+    from . import filametrics  # Rollen ohne Preis kennt nur der Cache: erkennen ja, Einkaufspreis bleibt leer
+
+    for r in filametrics.rolls(store):
+        if r.get("id") and r["id"] not in out:
+            out[r["id"]] = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
+                            "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": None,
+                            "printer": r.get("printer") or "", "loc": r.get("loc") or "", "g": r.get("g"),
+                            "id": r["id"], "gone": False}
     return out
 
 
@@ -171,11 +179,19 @@ def printer_names_of(store: Store, key: str) -> list[str]:
     return [x for x in out if x]
 
 
+def _kg_key(r: dict[str, Any]) -> float:
+    return -1.0 if r.get("eur_kg") is None else r["eur_kg"]
+
+
+def _kg_html(r: dict[str, Any]) -> str:
+    return "" if r.get("eur_kg") is None else f' <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b>'
+
+
 def _distinct(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Ein Vertreter je Preis (Unterschiede unter PRICE_EPS zählen als gleich)."""
     out: list[dict[str, Any]] = []
-    for r in sorted(rolls, key=lambda x: x["eur_kg"]):
-        if not out or abs(r["eur_kg"] - out[-1]["eur_kg"]) > PRICE_EPS:
+    for r in sorted(rolls, key=lambda x: _kg_key(x)):
+        if not out or abs(_kg_key(r) - _kg_key(out[-1])) > PRICE_EPS:
             out.append(r)
     return out
 
@@ -472,7 +488,7 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
             res["roll"] = dist[0] if len(dist) == 1 else cands[0]
             res["parts"] = [{"id": res["roll"]["id"], "roll": res["roll"], "frac": 1.0}]
         elif recent:  # alte Drucke fragen nicht (heute eingelegte Rollen sagen über damals nichts)
-            res["ask"] = sorted(cands, key=lambda r: (r["eur_kg"], r["id"]))
+            res["ask"] = sorted(cands, key=lambda r: (_kg_key(r), r["id"]))
     return out
 
 
@@ -493,7 +509,7 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
             price = (prices.get(m["type"] or "") or {}).get("eur_per_kg")
         for part in r["parts"]:
             roll = part["roll"]
-            if not roll:
+            if not roll or roll.get("eur_kg") is None:  # Rolle ohne Preis: erkannt, aber kein Einkaufspreis
                 continue
             g = m["grams"] * factor * part["frac"]
             b = g / 1000 * roll["eur_kg"]
@@ -766,11 +782,11 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
                 ro = x["roll"]
                 segs.append(f'{e(fmt_num(m["grams"] * job_factor(job) * x["frac"], 0, "g"))} '
                             f'{e(roll_label(ro)) if ro else e(str(x["id"])[:8])}'
-                            + (f' <b>{e(fmt_num(ro["eur_kg"], 2, "€"))}/kg</b>' if ro else ""))
+                            + (_kg_html(ro) if ro else ""))
             cur = "⛓ " + " + ".join(segs)
         elif roll:
             d = by_roll.get(roll["id"]) or {}
-            cur = (f'{_swatch(roll["color"])}{e(roll_label(roll))} <b>{e(fmt_num(roll["eur_kg"], 2, "€"))}/kg</b>'
+            cur = (f'{_swatch(roll["color"])}{e(roll_label(roll))}{_kg_html(roll)}'
                    + (f' <span class="muted">· {e(t("Einkauf {v}", v=fmt_num(d["buy"], 2, "€")))}</span>' if d.get("buy") is not None else ""))
         else:
             cur = f'<span class="muted">{e(t("Keine Rolle erkannt"))}</span>'
@@ -789,7 +805,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
             f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpkb{{margin-top:6px}}.bjb>summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}}.bjb>summary::-webkit-details-marker{{display:none}}.bjb[open]>summary{{margin-bottom:6px}}</style>')
 
 
-ALGO = "5"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+ALGO = "6"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
 
 
 def refresh_open(store: Store, days: int = 14) -> int:
@@ -881,7 +897,7 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             label = " · ".join(x for x in (r["brand"], r["name"] or r["color_name"], r["loc"]) if x)
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
-                     f'<button class="btn">{_swatch(r["color"])}{e(label)} <b>{e(fmt_num(r["eur_kg"], 2, "€"))}/kg</b></button>{roll_link(r["id"])}</form>')
+                     f'<button class="btn">{_swatch(r["color"])}{e(label)}{_kg_html(r)}</button>{roll_link(r["id"])}</form>')
         total = m["grams"] * job_factor(job)
         opts += split_html(job, i, m, cands, total, back)
         opts += picker_html(act, {"back": back, "i": str(i)})

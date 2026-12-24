@@ -303,6 +303,11 @@ class Processor:
             cost=cost,
             note="; ".join(notes) or None,
         )
+        from . import stale
+
+        if stale.implausible({**job, **fields}):  # Gewicht vom Vordruck übernommen
+            fixed = stale.fix_fields({**job, **fields})
+            fields.update(fixed)
         fields.update(compute({**job, **fields}, self.store))
         self.store.update(job["id"], **fields)
         log.info("Job %s abgeschlossen: %s kWh, %s €", job["id"], kwh, cost)

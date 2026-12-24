@@ -252,3 +252,38 @@ def test_weiss_silber_lockere_farbprobe() -> None:
     assert [x["id"] for x in buy.loaded_rolls(s, "h2s", m, [r])] == ["w"]
     red = {**m, "color": "#FF0000"}
     assert buy.loaded_rolls(s, "h2s", red, [r]) == []
+
+
+def test_altgewicht_vom_vordruck_wird_verworfen() -> None:
+    from app import stale
+
+    s = _store()
+    mats = [{"slot": "1", "name": "PLA Marble", "type": "PLA", "color": "#C8C0B8FF", "grams": 465.5}]
+    s._conn.execute("INSERT INTO jobs (printer, state, start_ts, end_ts, created_at, materials, weight_g, status) "
+                    "VALUES ('h2s', 'done', ?, ?, ?, ?, 465.5, 'fertig')", (NOW - 3600, NOW - 3300, NOW, json.dumps(mats)))
+    s._conn.execute("INSERT INTO jobs (printer, state, start_ts, end_ts, created_at, materials, weight_g, status) "
+                    "VALUES ('h2s', 'done', ?, ?, ?, ?, 465.5, 'fertig')", (NOW - 90000, NOW - 40000, NOW, json.dumps(mats)))
+    s._conn.commit()
+    assert stale.sweep(s) == 1
+    short = s._conn.execute("SELECT * FROM jobs ORDER BY id").fetchall()
+    assert short[0]["weight_g"] is None and not short[0]["filament_g"]
+    assert short[1]["weight_g"] == 465.5  # der echte lange Druck bleibt
+    manual = [{**mats[0], "manual": True}]
+    assert not stale.implausible({"start_ts": NOW - 600, "end_ts": NOW, "materials": json.dumps(manual)})
+
+
+def test_rolle_ohne_preis_wird_erkannt_aber_ohne_einkauf() -> None:
+    from app import filametrics
+
+    s = _store()
+    r = _roll("np", 0, brand="Geeetech")
+    r["cost"] = None
+    filametrics.save_rolls(s, [r])
+    assert "np" in buy.all_rolls(s) and buy.all_rolls(s)["np"]["eur_kg"] is None
+    m = {"name": "Bambu PLA Basic", "type": "PLA", "color": "#FF0000", "grams": 10}
+    cands, loaded = buy.candidates(s, "h2s", m)
+    assert loaded and cands[0]["id"] == "np"
+    res = buy.resolve(s, {"printer": "h2s"}, [m])
+    assert res[0]["roll"]["id"] == "np"
+    out = buy.apply(s, {"printer": "h2s"}, [m], 1.0, {})
+    assert out["cost_buy"] is None
