@@ -81,7 +81,9 @@ def siblings(a: str, b: str) -> bool:
     sa, sb = set(a.split()), set(b.split())
     ua = [x for x in a.split() if x not in sb]
     ub = [x for x in b.split() if x not in sa]
-    if not ua or not ub or not (sa & sb):
+    # mindestens ein gemeinsames Wort, das keine bloße Zahl ist: „card 1“ und
+    # „toy set 1 plate 2“ teilen nur die „1“ und sind keine Geschwister
+    if not ua or not ub or not any(not x.isdigit() for x in sa & sb):
         return False
     return SequenceMatcher(None, " ".join(ua), " ".join(ub)).ratio() < 0.6
 
@@ -902,7 +904,7 @@ def _img(job: dict[str, Any]) -> str:
 def page_hints(store: Store, n: int = 0) -> str:
     """Seite „Zu erledigen“ hinter Glocke und Leiste: oben die Karte „Neu gedruckt“ (alle Fragen zu diesem Druck),
     darunter weitere Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen, und Zubehör zum Nachkaufen."""
-    from . import buy as _buy, defhints, extras, fresh, orders, parts, projhints
+    from . import buy as _buy, bulkdismiss as _bd, defhints, extras, fresh, orders, parts, projhints
     from .ui import layout
 
     queued = set(r[0] for r in store._conn.execute(f"SELECT id FROM jobs WHERE {fresh.QUEUED_SQL}")) if fresh.count(store) else set()
@@ -955,9 +957,9 @@ def page_hints(store: Store, n: int = 0) -> str:
     if fbody:
         body += f'<div id="neu">{fbody}</div>'
     if others:
-        body += (f'<h2 id="weitere">❓ {e(t("Weitere Fragen"))}</h2>'
+        body += (f'<h2 id="weitere">❓ {e(t("Weitere Fragen"))}</h2>{_bd.toolbar()}<div id="bdroot">'
                  f'<div class="mhl">{rcards}</div><div class="mhl">{fcards}</div>{more}<div class="mhl">{ocards}</div>'
-                 f'<div class="mhl">{tcards}</div><div class="mhl">{pcards}</div><div class="mhl">{bcards}</div><div class="mhl">{cards}</div>')
+                 f'<div class="mhl">{tcards}</div><div class="mhl">{pcards}</div><div class="mhl">{bcards}</div><div class="mhl">{cards}</div></div>')
     if not fbody and not others:
         body += f'<p class="muted tdempty">✓ {e(t("Alles erledigt."))}</p>'
     body += stock
@@ -965,7 +967,7 @@ def page_hints(store: Store, n: int = 0) -> str:
            "padding:5px 13px;color:inherit;text-decoration:none;background:var(--card);font-size:14px}.tdtab b{margin-left:2px}"
            ".tdtab:first-child{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}"
            ".tdempty{font-size:16px;padding:18px 0}#neu{margin-top:6px}")
-    return layout(t("Zu erledigen"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}{_fmbook.CSS}{fcss}{css}</style>{body}', fjs)
+    return layout(t("Zu erledigen"), "", f'<style>{CSS}{defhints.CSS}{parts.CSS}{_fmbook.CSS}{fcss}{_bd.CSS}{css}</style>{body}', fjs + _bd.JS)
 
 FILTERS = {"": N_("Alle"), "fav": N_("★ Favoriten"), "often": N_("Oft gedruckt (5+)"), "old": N_("Lange nicht gedruckt"),
            "hidden": N_("🙈 Ausgeblendet")}

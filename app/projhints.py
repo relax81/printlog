@@ -32,6 +32,11 @@ OPEN_SQL = ("jobs.kind IS NULL AND jobs.project_id IS NULL AND COALESCE(jobs.pro
             f"AND NOT ({REPRINT_OPEN_SQL})")
 
 
+# Projekte, deren Auftrag abgerechnet oder von Hand erledigt ist, bekommen keine neuen Drucke vorgeschlagen
+CLOSED_SQL = ("AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.billed_job = k.project_id OR (COALESCE(o.closed, 0) = 1 AND o.id IN "
+              "(SELECT oi.order_id FROM jobs c JOIN order_items oi ON oi.id = c.order_item_id WHERE c.project_id = k.project_id)))")
+
+
 def _learned(store: Store, model_id: int | None) -> set[int]:
     """Modelle, die schon einmal mit ``model_id`` im selben Projekt lagen."""
     if not model_id:
@@ -55,7 +60,7 @@ def match(store: Store, job: dict[str, Any], only: int | None = None) -> tuple[i
     kids = [dict(r) for r in store._conn.execute(
         "SELECT k.id, k.project_id, k.model_id, k.task_name, k.start_ts FROM jobs k JOIN jobs p ON p.id = k.project_id "
         "AND p.kind = 'project' WHERE k.kind IS NULL AND k.id <> ? AND EXISTS (SELECT 1 FROM jobs w WHERE "
-        "w.project_id = k.project_id AND w.kind IS NULL AND w.start_ts BETWEEN ? AND ?)",
+        "w.project_id = k.project_id AND w.kind IS NULL AND w.start_ts BETWEEN ? AND ?) " + CLOSED_SQL,
         (job["id"], ts - win, ts + win))]
     if only is not None:
         kids = [k for k in kids if k["project_id"] == only]
@@ -99,11 +104,14 @@ def check_pending(store: Store) -> list[str]:
 
 
 def count(store: Store) -> int:
-    return int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {OPEN_SQL}").fetchone()[0])
+    return len(open_jobs(store))
 
 
 def open_jobs(store: Store) -> list[dict[str, Any]]:
-    return [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")]
+    """Offene Fragen; solche, die nach den heutigen Regeln nicht mehr gestellt würden (abgeschlossener Auftrag,
+    kein echter gemeinsamer Anfang), werden nicht mehr gezeigt."""
+    rows = [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")]
+    return [j for j in rows if match(store, j, only=int(j["proj_hint"])) is not None]
 
 
 def answer(store: Store, job_id: int, add: bool) -> int | None:

@@ -1807,6 +1807,12 @@ EN: dict[str, str] = {
     "Foto entfernen?": "Remove photo?",
     "Inhalt ansehen →": "See contents →",
     "{n} davon verfügbar": "{n} of them available",
+    # Zu erledigen: mehrere Fragen wegklicken (app/bulkdismiss.py)
+    'Mehrere Fragen markieren und mit einem Klick wegklicken': 'Select several questions and dismiss them with one click',
+    'Mehrere wegklicken': 'Dismiss several',
+    'Alle / keine': 'All / none',
+    'Markierte wegklicken': 'Dismiss selected',
+    'Diese Fragen wegklicken?': 'Dismiss these questions?',
     # Glocke: Nachdruck erkennen, Fehldruck-Ursache fragen (app/defhints.py)
     'Nachdruck?': 'Reprint?',
     'Ist das der Nachdruck von {ref}?': 'Is this the reprint of {ref}?',
