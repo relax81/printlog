@@ -1,0 +1,89 @@
+"""Swatch-Etiketten: Link, Bild 40 × 30 mm, Tab, Export (PNG/PDF/ZIP), Markierung „gedruckt“."""
+from __future__ import annotations
+
+import asyncio
+import io
+import tempfile
+import zipfile
+from pathlib import Path
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+from PIL import Image
+
+from app import filametrics as fm
+from app import swatch as sw
+from app.db import Store
+
+MID = "2f5be2be-db11-5c98-82ed-e42a581b28c1"
+MID2 = "0a1b2c3d-1111-5222-8333-444455556666"
+
+
+def _store() -> tuple[Store, Path]:
+    d = Path(tempfile.mkdtemp())
+    return Store(d / "t.db"), d
+
+
+def _fill(store: Store) -> None:
+    fm.save_rolls(store, [
+        {"id": "a", "mid": MID, "type": "PLA", "brand": "Bambu Lab", "name": "PLA Basic", "color_name": "Jade White", "color": "#FFFFFF", "g": 500.0},
+        {"id": "b", "mid": MID, "type": "PLA", "brand": "Bambu Lab", "name": "PLA Basic", "color_name": "Jade White", "color": "#FFFFFF", "g": 250.0},
+        {"id": "c", "mid": MID2, "type": "PETG", "brand": "JAYO", "name": "PETG", "color_name": "Sehr langer Farbname Dunkelblau Metallic", "color": "#112233", "g": 0.0},
+        {"id": "d", "type": "PLA", "brand": "Alt", "g": 10.0},  # alter Cache ohne Material-ID
+    ])
+
+
+def test_link_und_id() -> None:
+    assert sw.mat_url(MID.upper()) == f"https://app.myfilametrics.com/materials/{MID}"
+    assert sw.mat_url("quatsch") == ""
+    assert sw.mid_from_text(f"https://app.myfilametrics.com/materials/{MID}?x=1") == MID
+    assert sw.mid_from_text("nix") == ""
+
+
+def test_materialien_gruppiert() -> None:
+    store, _ = _store()
+    _fill(store)
+    m = {x["mid"]: x for x in sw.materials(store)}
+    assert set(m) == {MID, MID2}
+    assert m[MID]["g"] == 750.0 and m[MID]["rolls"] == 2 and m[MID2]["rolls"] == 0
+    sw.remember(store, {"mid": "9" * 8 + "-1111-5222-8333-444455556666", "brand": "X", "type": "PLA", "name": "n", "color_name": "c", "color": ""})
+    assert len(sw.materials(store)) == 3
+
+
+def test_etikett_40x30_und_qr_lesbar() -> None:
+    store, _ = _store()
+    _fill(store)
+    for m in sw.materials(store):
+        im = Image.open(io.BytesIO(sw.label_png(m, "2026-12-24")))
+        assert im.size == (472, 354) and round(im.info["dpi"][0]) == 300
+    # QR passt in die Höhe und lässt Platz für Text
+    assert len(sw._qr.matrix(sw.mat_url(MID), "L")) <= 37
+
+
+def test_seite_und_export() -> None:
+    from app.web import setup_routes
+
+    store, d = _store()
+    store.set_setting("language", "de")
+    _fill(store)
+
+    async def run() -> tuple[str, str, int, bytes, bytes, bytes, str]:
+        app = web.Application()
+        (d / "images").mkdir(exist_ok=True)
+        setup_routes(app, store, d / "images", None)
+        async with TestClient(TestServer(app)) as c:
+            page = await (await c.get(f"/filament?tab=labels&u=https://app.myfilametrics.com/materials/{MID}")).text()
+            png = await c.get(f"/export/swatch/{MID}.png?date=2026-12-24")
+            pdf = await (await c.get(f"/export/swatches.pdf?ids={MID}&ids={MID2}")).read()
+            zp = await (await c.get(f"/export/swatches.zip?ids={MID}&ids={MID2}")).read()
+            r = await c.post("/filament/labels/done", data={"ids": [MID], "date": "2026-12-24"}, allow_redirects=False)
+            page2 = await (await c.get("/filament?tab=labels")).text()
+            miss = await c.get("/export/swatch/" + "0" * 8 + "-0000-0000-0000-000000000000.png")
+            return page, page2, png.status, await png.read(), pdf, zp, f"{r.status}{miss.status}"
+
+    page, page2, st, png, pdf, zp, codes = asyncio.run(run())
+    assert st == 200 and Image.open(io.BytesIO(png)).size == (472, 354)
+    assert pdf.startswith(b"%PDF") and len(zipfile.ZipFile(io.BytesIO(zp)).namelist()) == 2
+    assert codes == "303404"
+    assert "swr hl" in page and MID in page and "Jade White" in page and "kein Bestand" in page
+    assert "gedruckt am 24.12.2026" in page2

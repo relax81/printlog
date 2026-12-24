@@ -1786,12 +1786,75 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             return _html(_fn.stock_page(store, q.get("fm"), check))
         if tab == "book":
             return _html(_fn.book_page(store))
+        if tab == "labels":
+            from . import swatch as _sw
+
+            hl, note = _sw.mid_from_text(q.get("u") or q.get("m")), ""
+            if hl and not any(x["mid"] == hl for x in _sw.materials(store)):
+                m = None
+                key = _fmx.get_key(image_dir.parent)
+                if key and not demo:
+                    try:
+                        m = _sw.info(await _fmx.Client(request.app.get("session"), key).get(f"/api/materials/{hl}"))
+                    except Exception:  # noqa: BLE001
+                        m = None
+                if m:
+                    _sw.remember(store, m)
+                else:
+                    note = f'<p class="swnote">⚠ {t("Dieses Material konnte nicht aus Filametrics geladen werden.")}</p>'
+            return _html(_sw.page(store, _qr.base_url(store.settings(), request), hl, note))
         if tab == "shop":
             from . import shoplist as _sl
 
             return _html(_sl.page(store))
         return _html(_fn.page(store, int(d) if d and d.isdigit() else _fn.DEFAULT_DAYS, q.get("par") != "0", q.get("ideas") != "0",
                                 q.get("sim") != "0", fm_msg=q.get("fm"), fm_check=check))
+
+    def _swatch_mats(request: web.Request) -> list[dict[str, Any]]:
+        from . import swatch as _sw
+
+        want = {_sw.mid_from_text(x) for x in request.query.getall("ids", [])}
+        return [m for m in _sw.materials(store) if m["mid"] in want]
+
+    @routes.get("/export/swatch/{mid}.png")
+    async def export_swatch(request: web.Request) -> web.Response:
+        """Swatch-Etikett 40 × 30 mm eines Materials (?date=YYYY-MM-DD, ?dl=1 als Download)."""
+        from . import swatch as _sw
+
+        mid = _sw.mid_from_text(request.match_info["mid"])
+        m = next((x for x in _sw.materials(store) if x["mid"] == mid), None)
+        if not m:
+            raise web.HTTPNotFound()
+        body = await in_thread(_sw.label_png, m, _sw.clean_day(request.query.get("date")))
+        disp = "attachment" if request.query.get("dl") else "inline"
+        return web.Response(body=body, content_type="image/png", headers={
+            "Content-Disposition": f'{disp}; filename="{_sw.file_name(m)}.png"', "Cache-Control": "no-store"})
+
+    @routes.get("/export/swatches.pdf")
+    async def export_swatches_pdf(request: web.Request) -> web.Response:
+        from . import swatch as _sw
+
+        body = await in_thread(_sw.sheet_pdf, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
+        return web.Response(body=body, content_type="application/pdf", headers={
+            "Content-Disposition": 'inline; filename="swatch_labels.pdf"', "Cache-Control": "no-store"})
+
+    @routes.get("/export/swatches.zip")
+    async def export_swatches_zip(request: web.Request) -> web.Response:
+        from . import swatch as _sw
+
+        body = await in_thread(_sw.zip_bytes, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
+        return web.Response(body=body, content_type="application/zip", headers={
+            "Content-Disposition": 'attachment; filename="swatch_labels.zip"', "Cache-Control": "no-store"})
+
+    @routes.post("/filament/labels/done")
+    async def filament_labels_done(request: web.Request) -> web.Response:
+        """Etiketten als gedruckt markieren (Häkchen pro Material, mit dem Druckdatum)."""
+        from . import swatch as _sw
+
+        form = await request.post()
+        mids = [_sw.mid_from_text(str(x)) for x in form.getall("ids", [])]
+        _sw.mark_done(store, [m for m in mids if m], _sw.clean_day(str(form.get("date") or "")))
+        raise web.HTTPSeeOther("../../filament?tab=labels")  # Route liegt unter /filament/labels/
 
     @routes.post("/filametrics/check")
     async def filametrics_check(request: web.Request) -> web.Response:

@@ -607,7 +607,8 @@ def head(store: Store, on: str) -> str:
            f'<a href="filament?tab=shop" class="{"on" if on == "shop" else ""}">🛒 {e(t("Einkauf"))}'
            + (f"<i>{shop_n}</i>" if shop_n else "") + '</a>'
            + (f'<a href="filament?tab=book" class="{"on" if on == "book" else ""}">⚖ {e(t("Abbuchen"))}'
-              + (f"<i>{asks}</i>" if asks else "") + '</a>' if show_book else "") + '</span>')
+              + (f"<i>{asks}</i>" if asks else "") + '</a>' if show_book else "")
+           + f'<a href="filament?tab=labels" class="{"on" if on == "labels" else ""}">🏷 {e(t("Etiketten"))}</a>' + '</span>')
     return page_head(t("Filament"), "", mid=seg).replace("<h1>", '<h1 class="hx">', 1)
 
 
