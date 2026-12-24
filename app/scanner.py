@@ -70,7 +70,7 @@ REASONS = {
     "fm_target": N_("Filament-Rollen nur an Filametrics-Orte (Lagerort oder Drucker in Filametrics)"),
     "pl_target": N_("Zubehör und Drucke nur an printlog-Lagerorte (L-…)"),
     "empty_spool": N_("Auf dieser Spule ist keine Rolle"),
-    "printer_full": N_("Drucker voll: alle Slots belegt"),
+    "printer_full": N_("Drucker voll, kein Slot frei"),
     "fm_nokey": N_("Filametrics ist nicht verbunden"),
     "fm_net": N_("Filametrics nicht erreichbar"),
     "fm_api": N_("Filametrics lehnt ab"),
@@ -224,6 +224,8 @@ class ScanError(Exception):
 
 def _fm_err(exc: Exception) -> ScanError:
     if isinstance(exc, fm.ApiError):
+        if "available slot" in (exc.detail or "").lower():  # Filametrics: „Printer has no available slots for filaments“
+            return ScanError("printer_full", exc.detail[:300])
         if exc.status == 404:
             return ScanError("not_found", "Filametrics 404")
         return ScanError("fm_api", f"{exc.status} {exc.code} {exc.detail}".strip()[:300])
@@ -338,7 +340,6 @@ class Scanner:
                 item["label"] = roll_label(r)
             if str(prev["id"] or "") == str(target["id"]):
                 return "same", prev
-            await self._check_slots(client, str(target["id"]))
             if live:
                 try:
                     await client.request("PATCH", f"/api/filaments/{item['id']}", json_body={"location_id": target["id"]})
@@ -358,22 +359,6 @@ class Scanner:
         if live:
             (lg.assign_accessories if table == "accessories" else lg.assign_jobs)(self.store, [item["id"]], target["id"])
         return ("moved" if live else "dry"), prev
-
-    async def _check_slots(self, client: Any, lid: str) -> None:
-        """Ist das Ziel ein Drucker mit eingetragener Slot-Zahl und sind alle belegt: ablehnen (vor dem Verschieben,
-        auch im Probelauf). Ohne Slot-Zahl in Filametrics wird nicht gesperrt."""
-        try:
-            loc = await client.get(f"/api/locations/{lid}")
-            pr = loc.get("printer") if isinstance(loc, dict) and isinstance(loc.get("printer"), dict) else None
-            slots = pr.get("slots") if pr else None
-            if not pr or not isinstance(slots, int) or slots <= 0 or not pr.get("id"):
-                return
-            p = await client.get(f"/api/printers/{pr['id']}")
-        except Exception as exc:  # noqa: BLE001
-            raise _fm_err(exc) from exc
-        fils = [f for f in (p.get("filaments") or []) if isinstance(f, dict) and not f.get("trash") and not f.get("deleted_at")]
-        if len(fils) >= slots:
-            raise ScanError("printer_full", t("{n} von {slots} Slots belegt", n=len(fils), slots=slots))
 
     def _cache_loc(self, rid: str, label: str) -> None:
         """Gespeicherten Filametrics-Stand gleich mitziehen (Name des neuen Orts), bis zum nächsten Abgleich."""
