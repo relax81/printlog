@@ -287,3 +287,35 @@ def test_rolle_ohne_preis_wird_erkannt_aber_ohne_einkauf() -> None:
     assert res[0]["roll"]["id"] == "np"
     out = buy.apply(s, {"printer": "h2s"}, [m], 1.0, {})
     assert out["cost_buy"] is None
+
+
+def test_lagerort_zum_druckzeitpunkt_und_geloeschte_rolle() -> None:
+    from app import filametrics, fmbook
+
+    s = _store()
+    t0 = NOW - 7200
+    a = _roll("a", 0, color="#042F56")
+    a["cost"] = None
+    b = _roll("b", 14, color="#042F56")
+    buy.remember_rolls(s, [a, b], t0)  # beide im H3C-Drucker
+    # a wird gelöscht, b zieht ins Regal
+    b2 = {**b, "printer": "", "loc": "Regal"}
+    buy.remember_rolls(s, [b2], NOW - 600)
+    filametrics.save_rolls(s, [b2])
+    known = buy.all_rolls(s)
+    assert known["a"]["gone"] and known["a"]["eur_kg"] is None and known["b"]["loc"] == "Regal"
+    m = {"name": "Bambu PLA Matte", "type": "PLA", "color": "#042F56", "grams": 100}
+    # heute: nichts im Drucker
+    assert buy.loaded_rolls(s, "h2s", m, list(known.values())) == []
+    # zum Druckzeitpunkt lagen beide darin
+    got = buy.loaded_rolls(s, "h2s", m, list(known.values()), NOW - 3600)
+    assert {r["id"] for r in got} == {"a", "b"}
+    # Abbuchen: zwei Kandidaten → Rückfrage statt alles auf die übrig gebliebene Rolle
+    job = {"printer": "h2s", "end_ts": NOW - 3600, "start_ts": NOW - 5000}
+    roll, why = fmbook.find_roll(s, job, 0, m, filametrics.rolls(s))
+    assert roll is None and why == "multi"
+    # nur die gelöschte Rolle lag drin → nur in printlog, kein Abbuchen
+    s._conn.execute("UPDATE fm_buy SET data = json_set(data, '$.locs', json('[[1, \"\", \"\"]]')) WHERE id = 'b'")
+    s._conn.commit()
+    roll, why = fmbook.find_roll(s, job, 0, m, filametrics.rolls(s))
+    assert roll is None and why == "gone"

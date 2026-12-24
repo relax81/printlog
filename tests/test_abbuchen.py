@@ -127,12 +127,12 @@ def test_unklare_faelle_fragen() -> None:
     j4 = _job(s, grams=30, color="#0000FFFF")  # Rolle hat nur noch 5 g
     fb.process(s)
     why = {r["job_id"]: (r["state"], r["reason"]) for r in _rows(s)}
-    assert why[j0] == ("ask", "zero") and why[j1] == ("ask", "est") and why[j2] == ("ask", "multi")
+    assert why[j0] == ("skip", "zero") and why[j1] == ("ask", "est") and why[j2] == ("ask", "multi")
     assert why[j3] == ("ask", "noroll") and why[j4] == ("ask", "low")
     c = FakeClient()
     asyncio.run(fb.send(s, c))
     assert not c.patches
-    assert fb.count(s) == 5
+    assert fb.count(s) == 4
     html = fb.cards(s)
     assert "Was soll abgebucht werden" in html and 'value="b"' in html
     # Antwort: Rolle b, 31 g → wird gebucht und für H2S + Rot gemerkt
@@ -144,9 +144,7 @@ def test_unklare_faelle_fragen() -> None:
     fb.process(s)
     assert next(r for r in _rows(s) if r["job_id"] == j5)["roll_id"] == "b"
     # Nicht abbuchen
-    bid0 = next(r["id"] for r in _rows(s) if r["job_id"] == j0)
-    assert fb.answer(s, bid0, "none", None)
-    assert next(r for r in _rows(s) if r["job_id"] == j0)["state"] == "skip"
+    assert next(r for r in _rows(s) if r["job_id"] == j0)["state"] == "skip"  # 0 g: nichts zu fragen
 
 
 def test_schon_gewogen_seit_druckstart() -> None:

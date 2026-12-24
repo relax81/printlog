@@ -212,6 +212,8 @@ def test_abgleich_nach_bedarf_statt_fest_alle_15_minuten() -> None:
     store._conn.execute("INSERT INTO jobs (printer, state, start_ts, end_ts, created_at) VALUES ('h2s', 'done', ?, ?, ?)",
                         (NOW + 600, NOW + 3600, NOW))
     store._conn.commit()
+    assert fm.due(store, NOW + 650) == "print"  # Druckstart: Stand der Rollen festhalten
+    store.set_setting("fm_poll_ts", f"{NOW + 650:.0f}")
     assert fm.due(store, NOW + 3600 + 60) is None  # Druck gerade zu Ende: kurz warten
     assert fm.due(store, NOW + 3600 + 240) == "print"
     store.set_setting("fm_poll_ts", f"{NOW + 3600 + 240:.0f}")
