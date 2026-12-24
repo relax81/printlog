@@ -1,6 +1,6 @@
 {
- "number": 230,
- "commit": "e2cd94d",
- "date": 1798137977,
- "subject": "Bell: dismiss several questions at once, fix false 'belongs to order' hints (#230)"
+ "number": 231,
+ "commit": "4c693be",
+ "date": 1798139037,
+ "subject": "Skip pen & cut jobs: move non-3D-print jobs to the trash (#231)"
 }
