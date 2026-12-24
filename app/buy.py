@@ -96,6 +96,27 @@ def color_dist(a: Any, b: Any) -> float | None:
     return sum((p - q) ** 2 for p, q in zip(x, y)) ** 0.5
 
 
+def color_match(a: Any, b: Any) -> bool:
+    """Passt die Farbe der Rolle grob zum Material im Drucker? Nah beieinander oder gleicher Farbton bei ähnlicher
+    Helligkeit; ein Grau/Weiß passt nie zu einer bunten Farbe (Silber ist nicht Rosa, Braun nicht Rot)."""
+    import colorsys
+
+    x, y = _rgb(a), _rgb(b)
+    if not x or not y:
+        return False
+    d = sum((p - q) ** 2 for p, q in zip(x, y)) ** 0.5
+    if d <= COLOR_NEAR:
+        return True
+    if d > COLOR_FAR:
+        return False
+    hx, sx, vx = colorsys.rgb_to_hsv(*(c / 255 for c in x))
+    hy, sy, vy = colorsys.rgb_to_hsv(*(c / 255 for c in y))
+    if sx < 0.2 or sy < 0.2:
+        return False
+    dh = min(abs(hx - hy), 1 - abs(hx - hy)) * 360
+    return dh <= HUE_MAX and abs(vx - vy) <= VAL_MAX
+
+
 def _family(mtype: str) -> str:
     return re.split(r"[ +]", (mtype or "").strip().upper())[0]
 
@@ -142,7 +163,11 @@ def _distinct(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 MAP_KEY = "fm_printer_map"  # JSON {printlog-Kurzname: Filametrics-Lagerort | ""}; fehlt der Drucker, gilt der Namensabgleich
-LOOSE_DIST = 100  # Rolle im Drucker darf farblich weiter weg liegen (AMS meldet Farben grob)
+COLOR_NEAR = 50  # Farben bis zu diesem RGB-Abstand passen immer zusammen
+COLOR_FAR = 150  # darüber passt nie etwas, auch nicht bei gleichem Farbton
+HUE_MAX = 20  # Grad: gleicher Farbton (AMS-Profil und echte Rolle sind selten genau gleich, Marke egal)
+VAL_MAX = 0.2  # Helligkeitsunterschied bei gleichem Farbton (Braun ist nicht Rot)
+MEM_NEAR = 30  # gemerkte Antwort gilt auch für fast gleiche Farbtöne
 NEAR_GAP = 25  # weitere Rollen zählen mit, wenn sie kaum weiter weg liegen als die beste
 
 
@@ -218,7 +243,7 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
         if not in_printer(store, printer, r, ctx):
             continue
         d = color_dist(m.get("color"), r.get("color"))
-        if d is not None and d <= LOOSE_DIST:
+        if d is not None and color_match(m.get("color"), r.get("color")):
             scored.append((d, r))
     if not scored:
         return []
@@ -245,6 +270,30 @@ def _mem(store: Store) -> dict[str, str]:
 def mem_key(printer: str, m: dict[str, Any]) -> str:
     s = str(m.get("color") or "").strip().lstrip("#").upper()[:6]
     return f"{printer}|{_family(m.get('type') or '')}|{s}"
+
+
+def remembered_roll(mem: dict[str, str], printer: str, m: dict[str, Any], cands: list[dict[str, Any]]) -> Any:
+    """Gemerkte Antwort für Drucker + Typ + Farbe: Rolle aus ``cands``, ``"none"`` (egal, merken) oder None.
+    Gilt auch für fast gleiche Farbtöne, weil das AMS denselben Farbton nie ganz gleich meldet."""
+    key = mem_key(printer, m)
+    v = mem.get(key)
+    if v == "none":
+        return "none"
+    hit = next((r for r in cands if r["id"] == v), None)
+    if hit:
+        return hit
+    prefix = key.rsplit("|", 1)[0] + "|"
+    near = sorted(((_dist(m.get("color"), "#" + k[len(prefix):]), k, x) for k, x in mem.items()
+                   if k.startswith(prefix) and k != key), key=lambda t: t[0])
+    for d, _, x in near:
+        if d > MEM_NEAR:
+            break
+        if x == "none":
+            return "none"
+        hit = next((r for r in cands if r["id"] == x), None)
+        if hit:
+            return hit
+    return None
 
 
 def picks(job: dict[str, Any]) -> dict[int, str]:
@@ -339,6 +388,8 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
     mem, pk, sp_all = _mem(store), picks(job), splits(job)
     out = []
     book_on = _book_on(store)
+    since = ask_since(store)
+    recent = since is None or (job.get("end_ts") or job.get("start_ts") or 0) >= since
     for i, m in enumerate(materials):
         res: dict[str, Any] = {"roll": None, "ask": [], "missing": False, "parts": []}
         out.append(res)
@@ -361,8 +412,10 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
         if not cands:
             res["missing"] = bool(_family(m.get("type") or "")) and ask_when_missing(store, job)
             continue
-        remembered = mem.get(mem_key(job.get("printer") or "", m))
-        hit = next((r for r in cands if r["id"] == remembered), None)
+        rem = remembered_roll(mem, job.get("printer") or "", m, cands)
+        if rem == "none":  # „Keine davon, merken“: fester Preis, keine Frage
+            continue
+        hit = rem
         if hit:
             res["roll"] = hit
             res["parts"] = [{"id": hit["id"], "roll": hit, "frac": 1.0}]
@@ -371,7 +424,7 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
         if len(cands) == 1 or (len(dist) == 1 and not book_on):
             res["roll"] = dist[0] if len(dist) == 1 else cands[0]
             res["parts"] = [{"id": res["roll"]["id"], "roll": res["roll"], "frac": 1.0}]
-        else:
+        elif recent:  # alte Drucke fragen nicht (heute eingelegte Rollen sagen über damals nichts)
             res["ask"] = sorted(cands, key=lambda r: (r["eur_kg"], r["id"]))
     return out
 
@@ -532,7 +585,7 @@ def answer_split(store: Store, job_id: int, idx: int, parts: list[tuple[str, flo
     return True
 
 
-def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
+def answer(store: Store, job_id: int, idx: int, roll_id: str, remember: bool = False) -> bool:
     """Rolle wählen (Glocke oder Druckseite, auch nachträglich): Einkaufspreis und, falls schon notiert oder
     abgebucht, das Abbuchen gelten dann für diese Rolle."""
     from . import fmbook
@@ -542,7 +595,7 @@ def answer(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
         return False
     job = store.get(job_id) or {}
     mats = parse_materials(job.get("materials"))
-    if roll_id != "none" and 0 <= idx < len(mats):
+    if (roll_id != "none" or remember) and 0 <= idx < len(mats):  # „Keine davon“ nur mit „merken“
         mem = _mem(store)
         mem[mem_key(job.get("printer") or "", mats[idx])] = roll_id
         store.set_setting(MEM_KEY, json.dumps(mem))
@@ -689,7 +742,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
             f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpkb{{margin-top:6px}}.bjb>summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}}.bjb>summary::-webkit-details-marker{{display:none}}.bjb[open]>summary{{margin-bottom:6px}}</style>')
 
 
-ALGO = "3"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+ALGO = "4"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
 
 
 def refresh_open(store: Store, days: int = 14) -> int:
@@ -780,7 +833,12 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
         opts += picker_html(act, {"back": back, "i": str(i)})
         opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                  f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
-                 f'<button class="btn sm">{e(t("Keine davon / egal"))}</button></form>')
+                 f'<button class="btn sm">{e(t("Keine davon / egal"))}</button></form>'
+                 f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
+                 f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="none">'
+                 f'<input type="hidden" name="remember" value="1">'
+                 f'<button class="btn sm" title="{e(t("Gilt auch für künftige Drucke in diesem Drucker mit dieser Farbe."))}">'
+                 f'{e(t("Keine davon – merken"))}</button></form>')
         if not cands:
             opts = f'<span class="muted">{e(t("Keine passende Rolle im Drucker gefunden."))}</span> ' + opts
         rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b>'
