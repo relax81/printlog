@@ -1,6 +1,6 @@
 {
- "number": 229,
- "commit": "a093ffe",
- "date": 1798137731,
- "subject": "Add ✕ to detach prints listed under 'More prints'; move 'Remove from order' button into the edit card (#229)"
+ "number": 230,
+ "commit": "e2cd94d",
+ "date": 1798137977,
+ "subject": "Bell: dismiss several questions at once, fix false 'belongs to order' hints (#230)"
 }
