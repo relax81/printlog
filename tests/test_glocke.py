@@ -36,6 +36,7 @@ def test_siblings() -> None:
     assert not mdl.siblings("schluesselanhaenger name", "schluesselanhaenger namen")  # Tippfehler
     assert not mdl.siblings("wolfbox", "wolfbox klein")  # nur ein Zusatz: weiter „ähnlich“
     assert not mdl.siblings("phone stand", "phone stand")
+    assert not mdl.siblings("card 1", "toy set 1 plate 2")  # nur die „1“ gemeinsam
 
 
 def test_teile_einer_figur_werden_eigene_modelle() -> None:

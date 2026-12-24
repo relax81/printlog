@@ -423,7 +423,8 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   wenn nur ein Teil auf der Platte misslungen ist.
 - **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck ohne eindeutigen Auftrag (Auftrag, Kunde, Stückzahl,
   Arbeit und Lagerort vorausgefüllt, ein Tipp übernimmt alles) und den offenen Fragen (Nachdruck? – mit dem
-  ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?).
+  ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?). *Mehrere wegklicken* markiert viele Fragen
+  und blendet sie mit einem Klick aus (Modell-Fragen ausgenommen, damit nichts Falsches gelernt wird).
 
 **Aufträge und Planung**
 
