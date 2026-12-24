@@ -1,6 +1,6 @@
 {
- "number": 233,
- "commit": "d115fb1",
- "date": 1798141481,
- "subject": "Recognise spools without purchase price, discard stale weight from the previous print (#233)"
+ "number": 234,
+ "commit": "b5c926c",
+ "date": 1798142499,
+ "subject": "Match spools by location at print time, keep deleted spools, no question for 0 g, poll at print start (#234)"
 }
