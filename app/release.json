@@ -1,6 +1,6 @@
 {
- "number": 235,
- "commit": "d6b6eaa",
- "date": 1798145476,
- "subject": "Scanner: report a full printer as its own reason (#235)"
+ "number": 236,
+ "commit": "3e20483",
+ "date": 1798145636,
+ "subject": "Scanner: use Filametrics' own full-printer refusal instead of a slot pre-check (#236)"
 }
