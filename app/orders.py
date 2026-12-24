@@ -2360,7 +2360,10 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         extra_lines += (f'<div class="ojl ox"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
                         f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}</small></span>'
                         f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
-                        f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}<span></span></div>')
+                        f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}</span>{stj}'
+                        f'<form method="post" action="{act}"><input type="hidden" name="do" value="unextra">'
+                        f'<input type="hidden" name="job" value="{j["id"]}">'
+                        f'<button class="btn lnk" title="{e(t("Aus dem Auftrag lösen"))}">✕</button></form></div>')
 
     # Positionen
     prs = _calc_printers(store)

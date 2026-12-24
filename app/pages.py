@@ -2256,7 +2256,7 @@ DETAIL_CSS = SHARE_CSS + """
 .up{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .jd .btn{background:var(--bg)}.jd .btn.primary{background:var(--accent)}.jd .btn.danger{background:transparent}
 .btn input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.jdel{display:flex;justify-content:flex-end;margin-top:14px}
+.jdel{display:flex;justify-content:flex-end;margin-top:14px}.junp{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .fdbox{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 6%,var(--card));margin-bottom:16px}
 .fdbox .fdh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 14px}.fdbox .fdh>b{font-size:17px;color:var(--bad)}
 .fdbox .fdh .sp{flex:1}.fdbox .fdh form{margin:0}
@@ -3077,7 +3077,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
         ab_pane = f'<section class="pane{on("ab")}" data-pane="ab">{_orders.order_note(store, job)}</section>'
     banner = (f'<div class="banner warn">{t("Keine Aufteilung möglich: Home Assistant kennt für diesen Druck keine Fach-Zuordnung oder keine Spulen-Restmengen mehr (Verlauf etwa 10 Tage).")}</div>'
               if saved == "nosplit" else f'<div class="banner">{t("Gespeichert.")}</div>' if saved else "")
-    unproject = (f'<form class="jdel" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '
+    unproject = (f'<form class="junp" method="post" action="api/jobs/{job["id"]}/unproject"><button class="btn" '
                  f'title="{e(t("Der Druck wird wieder einzeln abgerechnet."))}">{t("📦 Aus Auftrag lösen")}</button></form>') if parent else ""
     fbanner = _fresh.banner(store, job)
     if fbanner:
@@ -3109,8 +3109,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 <label class="full">{t("Lokaler Ordner oder 3D-Datei (Windows-Pfad)")}<input name="local_path" value="{e(job.get("local_path") or "")}" placeholder="{e(t("z. B. D:\\3D-Druck\\Projekte\\Halter"))}" spellcheck="false"></label>
 {mat_fields}<label class="full">{t("Notiz")}<textarea name="job_note" rows="3">{e(job.get("job_note") or "")}</textarea></label>
 <div class="act"><button class="primary">{t("Speichern")}</button></div>
-</form></div>
-{unproject}</section>
+</form>{unproject}</div></section>
 </div>"""
     sp = _split.dialogs(store, job) if not parent else ""
     return layout(job["task_name"] or t("Druck"), "jobs", f"<style>{MOS_CSS}{DETAIL_CSS}{PROJ_CSS}{ACT_CSS}{KPICK_CSS}{_split.SPLIT_CSS}{_extras.BOX_CSS}{_models.CSS}{_defhints.CSS}{_storage.LOC_CSS}{_partfail_css()}{GIFT_CHIP_CSS}</style>"

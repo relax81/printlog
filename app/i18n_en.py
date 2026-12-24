@@ -847,6 +847,7 @@ EN: dict[str, str] = {
     'Der Druck wird wieder einzeln abgerechnet.': 'The print is billed on its own again.',
     'Anteil am Auftrag': 'Share of order',
     'Aus Auftrag lösen': 'Remove from order',
+    'Aus dem Auftrag lösen': 'Remove from order',
     'Druck hinzufügen': 'Add print',
     'Fehldruck {name}': 'Failed print {name}',
     'PL-Nummer: tippe sie in die Suche, um den Auftrag wiederzufinden. Klick kopiert.': 'PL number: type it into the search to find the order again. Click to copy.',
