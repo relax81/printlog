@@ -3098,7 +3098,7 @@ EN: dict[str, str] = {
     'Suchen: Hersteller, Sorte, Farbe …': 'Search: brand, type, colour …',
     'Druckdatum': 'Print date',
     'Alle auswählen': 'Select all',
-    'A4-Bogen (PDF)': 'A4 sheet (PDF)',
+    'PDF (eine Seite pro Etikett)': 'PDF (one page per label)',
     'PNGs als ZIP': 'PNGs as ZIP',
     'Als gedruckt markieren': 'Mark as printed',
     'gewählt': 'selected',

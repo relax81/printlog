@@ -83,7 +83,7 @@ def test_seite_und_export() -> None:
 
     page, page2, st, png, pdf, zp, codes = asyncio.run(run())
     assert st == 200 and Image.open(io.BytesIO(png)).size == (472, 354)
-    assert pdf.startswith(b"%PDF") and len(zipfile.ZipFile(io.BytesIO(zp)).namelist()) == 2
+    assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") >= 2 and b"113.38" in pdf and len(zipfile.ZipFile(io.BytesIO(zp)).namelist()) == 2
     assert codes == "303404"
     assert "swr hl" in page and MID in page and "Jade White" in page and "kein Bestand" in page
     assert "gedruckt am 24.12.2026" in page2

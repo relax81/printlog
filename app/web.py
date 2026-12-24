@@ -1834,7 +1834,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def export_swatches_pdf(request: web.Request) -> web.Response:
         from . import swatch as _sw
 
-        body = await in_thread(_sw.sheet_pdf, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
+        body = await in_thread(_sw.labels_pdf, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
         return web.Response(body=body, content_type="application/pdf", headers={
             "Content-Disposition": 'inline; filename="swatch_labels.pdf"', "Cache-Control": "no-store"})
 
