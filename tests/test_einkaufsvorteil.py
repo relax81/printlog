@@ -234,3 +234,21 @@ def test_keine_davon_merken() -> None:
     assert j2["cost_buy"] is None and j2["buy_hint"] in (None, "") and buy.count(s) == 0
 
 
+
+
+def test_rolle_ohne_farbwert_ueber_namen_und_marke_egal() -> None:
+    s = _store()
+    r = {**_roll("m", 20, brand="OtherBrand", color=""), "name": "PLA Marble", "color_name": "Marble"}
+    m = {"name": "Bambu PLA Marble", "type": "PLA", "color": "#C8C0B8", "grams": 50}
+    assert [x["id"] for x in buy.loaded_rolls(s, "h2s", m, [r])] == ["m"]
+    m2 = {**m, "name": "Bambu PLA Basic"}
+    assert buy.loaded_rolls(s, "h2s", m2, [r]) == []
+
+
+def test_weiss_silber_lockere_farbprobe() -> None:
+    s = _store()
+    r = _roll("w", 20, color="#FFFFFF")
+    m = {"name": "Bambu PLA Silk", "type": "PLA", "color": "#C0C0C0", "grams": 20}
+    assert [x["id"] for x in buy.loaded_rolls(s, "h2s", m, [r])] == ["w"]
+    red = {**m, "color": "#FF0000"}
+    assert buy.loaded_rolls(s, "h2s", red, [r]) == []
