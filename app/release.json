@@ -1,6 +1,6 @@
 {
- "number": 228,
- "commit": "9dc8794",
- "date": 1798074786,
- "subject": "Bell: stop asking about old prints, match spool colours by hue, remember near shades and 'none of these' (#228)"
+ "number": 229,
+ "commit": "a093ffe",
+ "date": 1798137731,
+ "subject": "Add ✕ to detach prints listed under 'More prints'; move 'Remove from order' button into the edit card (#229)"
 }
