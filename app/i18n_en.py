@@ -3109,4 +3109,11 @@ EN: dict[str, str] = {
     'Link für NFC-Tag kopieren': 'Copy link for NFC tag',
     'Noch keine Materialien. Erst in Einstellungen → Filametrics verbinden und abgleichen.': 'No materials yet. First connect and sync in Settings → Filametrics.',
     'Dieses Material konnte nicht aus Filametrics geladen werden.': 'This material could not be loaded from Filametrics.',
+    'Swatch-Tags abgleichen': 'Sync swatch tags',
+    'Swatch vorhanden': 'Swatch exists',
+    'Swatch da, neues Etikett fehlt': 'Swatch exists, new label missing',
+    'Etikett noch nicht gedruckt': 'Label not printed yet',
+    'ohne Swatch': 'no swatch',
+    'Swatch-Tag gelesen {when}': 'Swatch tag read {when}',
+    'Swatch-Tag noch nicht gelesen': 'Swatch tag not read yet',
 }

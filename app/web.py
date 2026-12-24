@@ -1789,6 +1789,11 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if tab == "labels":
             from . import swatch as _sw
 
+            if not demo and _sw.tags_due(store) and _fmx.get_key(image_dir.parent):  # Swatch-Tag höchstens einmal am Tag lesen
+                try:
+                    await asyncio.wait_for(_sw.sync_tags(store, request.app.get("session"), image_dir.parent), 20)
+                except Exception:  # noqa: BLE001
+                    pass
             hl, note = _sw.mid_from_text(q.get("u") or q.get("m")), ""
             if hl and not any(x["mid"] == hl for x in _sw.materials(store)):
                 m = None
@@ -1845,6 +1850,15 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         body = await in_thread(_sw.zip_bytes, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
         return web.Response(body=body, content_type="application/zip", headers={
             "Content-Disposition": 'attachment; filename="swatch_labels.zip"', "Cache-Control": "no-store"})
+
+    @routes.post("/filament/labels/tags")
+    async def filament_labels_tags(request: web.Request) -> web.Response:
+        """Materialien mit dem Tag „Swatch“ jetzt aus Filametrics lesen (nur lesen)."""
+        from . import swatch as _sw
+
+        if not demo:
+            await _sw.sync_tags(store, request.app.get("session"), image_dir.parent)
+        raise web.HTTPSeeOther("../../filament?tab=labels")  # Route liegt unter /filament/labels/
 
     @routes.post("/filament/labels/done")
     async def filament_labels_done(request: web.Request) -> web.Response:

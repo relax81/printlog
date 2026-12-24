@@ -87,3 +87,38 @@ def test_seite_und_export() -> None:
     assert codes == "303404"
     assert "swr hl" in page and MID in page and "Jade White" in page and "kein Bestand" in page
     assert "gedruckt am 24.12.2026" in page2
+
+
+def test_swatch_tag_lesen_und_filtern() -> None:
+    import asyncio as _a
+
+    store, d = _store()
+    store.set_setting("language", "de")
+    _fill(store)
+    d1, d2 = "11111111-1111-5111-8111-111111111111", MID
+    api = [{"id": d1, "name": "n", "brand": {"name": "NurTag"}, "material_type": {"abbreviation": "PLA"}, "color_name": "Rot",
+            "primary_color": "ff0000ff", "tags": [{"name": "swatch", "display_name": "Swatch"}]},
+           {"id": d2, "name": "n", "tags": [{"name": "swatch"}]},
+           {"id": MID2, "name": "x", "tags": [{"name": "matte"}]}]
+
+    class FakeClient:
+        def __init__(self, *a: object) -> None: ...
+
+        async def pages(self, path: str, params: dict) -> list:
+            assert path == "/api/materials/"
+            return api
+
+    orig = fm.Client
+    fm.Client = FakeClient  # type: ignore[misc]
+    try:
+        (d / "k").mkdir()
+        fm.set_key(d, "ak_test1234567890abcd")
+        assert _a.run(sw.sync_tags(store, None, d)) is True
+    finally:
+        fm.Client = orig  # type: ignore[misc]
+    m = {x["mid"]: x for x in sw.materials(store)}
+    assert m[d1]["swatch"] and m[d1]["rolls"] == 0 and m[d1]["brand"] == "NurTag"  # Tag, aber kein Bestand: erscheint trotzdem
+    assert m[MID]["swatch"] and not m[MID2]["swatch"]
+    assert not sw.tags_due(store)
+    html = sw.page(store, "http://x/")
+    assert 'data-sw="1"' in html and "Swatch da, neues Etikett fehlt" in html and "NurTag" in html
