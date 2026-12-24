@@ -1,6 +1,6 @@
 {
- "number": 227,
- "commit": "e6b150b",
- "date": 1798052195,
- "subject": "Scanner log: show new scans live without reload (#227)"
+ "number": 228,
+ "commit": "9dc8794",
+ "date": 1798074786,
+ "subject": "Bell: stop asking about old prints, match spool colours by hue, remember near shades and 'none of these' (#228)"
 }
