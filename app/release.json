@@ -1,6 +1,6 @@
 {
- "number": 238,
- "commit": "2706754",
- "date": 1798156470,
- "subject": "Swatch labels: PDF with 40x30 mm pages (#238)"
+ "number": 239,
+ "commit": "ed54a87",
+ "date": 1798156647,
+ "subject": "Swatch labels: read Swatch tag, add filters (#239)"
 }
