@@ -288,6 +288,11 @@ Under **Settings**:
   print started (e.g. you weighed), printlog does not deduct again.
   Rolls in the log, the scale comparison, the job page, the bell and *Stock* (click "n rolls") link to the roll in the
   Filametrics app (↗, new tab).
+- **Swatch labels** – *Filament → 🏷 Labels*: pick materials (search, select all), set the print date (today by default,
+  shown small at the bottom to compare batches) and get 40 × 30 mm labels (brand, type, colour left, QR code right) as
+  PNG, ZIP of PNGs or an A4 sheet in original size. The QR code and an NFC tag (button *Link*) contain only the link to the
+  material page in Filametrics, so they work on the go and without printlog. *Mark as printed* shows which swatches are
+  still missing. A bookmarklet on that tab opens the label of the Filametrics material page you are on. Read-only.
 - **Barcode scanner** (optional) – a handheld scanner (e.g. NETUM C750) pairs over Bluetooth with an ESP32 running
   [scanbridge](https://github.com/slastra/scanbridge), which publishes every scan to your MQTT broker (e.g. the Mosquitto
   add-on in Home Assistant). *Settings → Scanner*: broker, port, user, password (or the stack variable
@@ -670,6 +675,12 @@ Unter **Einstellungen**:
   Glocke. Zeigt Filametrics seit Druckstart schon eine Abnahme (z. B. gewogen), bucht printlog nicht noch einmal.
   Rollen im Protokoll, im Waage-Vergleich, auf der Druckseite, in der Glocke und im *Bestand* („n Rollen“ anklicken)
   verlinken auf die Rolle in der Filametrics-App (↗, neuer Tab).
+- **Swatch-Etiketten** – *Filament → 🏷 Etiketten*: Materialien wählen (Suche, alle auswählen), Druckdatum einstellen
+  (Standard heute, steht klein unten, damit man Chargen vergleichen kann) und 40-×-30-mm-Etiketten (links Hersteller,
+  Sorte, Farbe, rechts QR-Code) als PNG, ZIP mit PNGs oder A4-Bogen im Originalmaß ausgeben. Der QR-Code und ein NFC-Tag
+  (Knopf *Link*) enthalten nur den Link zur Materialseite in Filametrics, funktionieren also auch unterwegs und ohne
+  printlog. *Als gedruckt markieren* zeigt, welche Swatches noch fehlen. Ein Lesezeichen auf dem Tab öffnet das Etikett
+  der Filametrics-Materialseite, auf der man gerade ist. Nur lesend.
 - **Barcode-Scanner** (optional) – ein Handscanner (z. B. NETUM C750) koppelt per Bluetooth mit einem ESP32 mit
   [scanbridge](https://github.com/slastra/scanbridge), der jeden Scan an deinen MQTT-Broker schickt (z. B. das
   Mosquitto-Add-on in Home Assistant). *Einstellungen → Scanner*: Broker, Port, Benutzer, Passwort (oder Stack-Variable

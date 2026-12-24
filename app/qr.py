@@ -24,10 +24,10 @@ PAPER = (255, 255, 255)
 BON_MODES = {"intern": "Nur auf dem internen Bon", "beide": "Auf beiden Bons", "aus": "Aus (nur Ziermuster)"}
 
 
-def matrix(text: str) -> list[list[bool]]:
-    """Module des QR-Codes (Fehlerkorrektur M, kleinste passende Version)."""
+def matrix(text: str, level: str = "M") -> list[list[bool]]:
+    """Module des QR-Codes (Fehlerkorrektur M, kleinste passende Version; ``level`` "L" für weniger Module)."""
     for version in range(1, 41):
-        code = _enc.QRCode(version, _enc.QRErrorCorrectLevel.M)
+        code = _enc.QRCode(version, getattr(_enc.QRErrorCorrectLevel, level))
         code.addData(text)
         try:
             code.make()
@@ -37,9 +37,9 @@ def matrix(text: str) -> list[list[bool]]:
     raise ValueError("Text zu lang für einen QR-Code")
 
 
-def image(text: str, module: int = 8, border: int = 4, fg: tuple = INK, bg: tuple = PAPER) -> Image.Image:
+def image(text: str, module: int = 8, border: int = 4, fg: tuple = INK, bg: tuple = PAPER, level: str = "M") -> Image.Image:
     """QR-Code als Bild, ``module`` Pixel pro Modul, ``border`` Module Ruhezone."""
-    m = matrix(text)
+    m = matrix(text, level)
     n = len(m)
     small = Image.new("RGB", (n + 2 * border, n + 2 * border), bg)
     px = small.load()

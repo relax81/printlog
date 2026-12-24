@@ -1,0 +1,317 @@
+"""Swatch-Etiketten: pro Filametrics-Material ein 40 × 30 mm Etikett mit QR-Code auf die Materialseite.
+
+Der QR-Code (und ein NFC-Tag) enthält nur den Link der Materialseite in Filametrics
+(``…/materials/<ID>``). Er funktioniert damit auch unterwegs und ohne printlog; am Handy muss man
+nur bei Filametrics angemeldet sein. Hersteller, Sorte und Farbe kommen aus dem Rollen-Cache (app/filametrics.py).
+Dort wird nichts geschrieben: printlog liest nur.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import time
+import zipfile
+from datetime import datetime
+from html import escape as e
+from typing import Any
+
+from PIL import Image, ImageDraw
+
+from . import filametrics as _fm
+from . import qr as _qr
+from .db import Store
+from .i18n import t
+
+W_MM, H_MM = 40, 30  # Etikettengröße
+DPI = 300
+MID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+EXTRA_KEY, DONE_KEY = "swatch_extra", "swatch_done"
+
+
+def mat_url(mid: str) -> str:
+    """Adresse der Materialseite in der Filametrics-App; leer bei unbrauchbarer ID."""
+    return f"{_fm.APP_URL}/materials/{mid.lower()}" if MID_RE.fullmatch(mid or "") else ""
+
+
+def mid_from_text(text: str | None) -> str:
+    """Material-ID aus einem Link oder Text (z. B. dem Link der Filametrics-Seite)."""
+    m = MID_RE.search(text or "")
+    return m.group(0).lower() if m else ""
+
+
+def info(m: dict[str, Any]) -> dict[str, Any] | None:
+    """Material aus der API auf das Nötige reduziert."""
+    mid = mid_from_text(str(m.get("id") or ""))
+    if not mid:
+        return None
+    brand = (m.get("brand") or {}).get("name") if isinstance(m.get("brand"), dict) else None
+    col = ""
+    for c in (m.get("primary_color"), m.get("color_hex"), m.get("hex")):
+        col = _fm._hex(c)
+        if col:
+            break
+    return {"mid": mid, "brand": str(brand or "").strip(), "type": _fm.mat_type(m), "name": str(m.get("name") or "").strip(),
+            "color_name": str(m.get("color_name") or "").strip(), "color": col or _fm.name_hex(m.get("color_name"), m.get("name"))}
+
+
+def _load(store: Store, key: str) -> dict[str, Any]:
+    try:
+        d = json.loads(store.settings().get(key) or "{}")
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def materials(store: Store) -> list[dict[str, Any]]:
+    """Materialien aus dem Rollen-Cache (mit Gramm und Rollenzahl) plus einzeln nachgeladene, nach Hersteller sortiert."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in _fm.rolls(store):
+        mid = mid_from_text(str(r.get("mid") or ""))
+        if not mid:
+            continue
+        x = out.setdefault(mid, {"mid": mid, "brand": r.get("brand") or "", "type": r.get("type") or "", "name": r.get("name") or "",
+                                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "g": 0.0, "rolls": 0})
+        if (r.get("g") or 0) > 0:
+            x["g"] += r["g"]
+            x["rolls"] += 1
+    for mid, x in _load(store, EXTRA_KEY).items():
+        if mid not in out and isinstance(x, dict):
+            out[mid] = {**x, "mid": mid, "g": 0.0, "rolls": 0}
+    return sorted(out.values(), key=lambda x: (x["brand"].lower(), x["type"], x["color_name"].lower() or x["name"].lower()))
+
+
+def remember(store: Store, m: dict[str, Any]) -> None:
+    """Ein einzeln nachgeladenes Material (ohne Rolle im Bestand) merken."""
+    d = _load(store, EXTRA_KEY)
+    d[m["mid"]] = {k: m[k] for k in ("brand", "type", "name", "color_name", "color")}
+    store.set_setting(EXTRA_KEY, json.dumps(d, ensure_ascii=False))
+
+
+def done(store: Store) -> dict[str, str]:
+    """Material-ID → Datum (YYYY-MM-DD), an dem das Etikett gedruckt wurde."""
+    return {k: str(v) for k, v in _load(store, DONE_KEY).items()}
+
+
+def mark_done(store: Store, mids: list[str], day: str, undo: bool = False) -> None:
+    d = _load(store, DONE_KEY)
+    for mid in mids:
+        if undo:
+            d.pop(mid, None)
+        else:
+            d[mid] = day
+    store.set_setting(DONE_KEY, json.dumps(d))
+
+
+def clean_day(raw: str | None) -> str:
+    """Datum aus ?date=YYYY-MM-DD, sonst heute."""
+    try:
+        return datetime.strptime(str(raw or ""), "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        return datetime.now().strftime("%Y-%m-%d")
+
+
+def _day_text(day: str) -> str:
+    from .ui import fmt_date
+
+    return fmt_date(datetime.strptime(day, "%Y-%m-%d"), "date")
+
+
+# ---- Etikett -------------------------------------------------------------------
+
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[str]:
+    lines: list[str] = []
+    cur = ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and draw.textlength(trial, font=font) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + ([cur] if cur else [])
+
+
+def label_png(m: dict[str, Any], day: str) -> bytes:
+    """40 × 30 mm bei 300 dpi: links Hersteller, Sorte, Farbe und Druckdatum, rechts der QR-Code."""
+    from .export import _font
+
+    W, H = round(W_MM / 25.4 * DPI), round(H_MM / 25.4 * DPI)
+    ink, white = (0, 0, 0), (255, 255, 255)
+    out = Image.new("RGB", (W, H), white)
+    url = mat_url(m["mid"])
+    n = len(_qr.matrix(url, "L"))
+    mod = max(3, 235 // (n + 2))  # QR-Code (Fehlerkorrektur L, wenig Module) etwa 18 mm breit
+    q = _qr.image(url, module=mod, border=1, fg=ink, bg=white, level="L")
+    out.paste(q, (W - q.width - 6, (H - q.height) // 2))
+    d = ImageDraw.Draw(out)
+    pad = 12
+    room = W - q.width - 6 - 2 * pad
+    f_day = _font("sans", 26)
+    day_h = sum(f_day.getmetrics())
+
+    def block(text: str, kinds: str, sizes: tuple[int, ...], max_lines: int, max_h: int) -> tuple[Any, list[str]]:
+        """Größte Schrift, bei der der Text in höchstens ``max_lines`` Zeilen und ``max_h`` Höhe passt."""
+        for size in sizes:
+            f = _font(kinds, size)
+            lines = _wrap(d, text, f, room)
+            if (len(lines) <= max_lines and all(d.textlength(x, font=f) <= room for x in lines)
+                    and len(lines) * (sum(f.getmetrics()) + 2) <= max_h):
+                return f, lines
+        f = _font(kinds, sizes[-1])
+        lines = _wrap(d, text, f, room)[:max_lines]
+        while lines and d.textlength(lines[-1], font=f) > room:  # zu lang: hinten kürzen
+            lines[-1] = lines[-1][:-2].rstrip() + "…" if len(lines[-1]) > 2 else ""
+            if not lines[-1]:
+                lines.pop()
+        return f, lines
+
+    y = pad - 4
+    f_brand, lines = block(m.get("brand") or "", "sans-b", (28, 26, 24, 22), 2, 70)
+    for line in lines:
+        d.text((pad, y), line, font=f_brand, fill=ink)
+        y += sum(f_brand.getmetrics()) + 1
+    f_typ, lines = block(m.get("type") or "", "sans-b", (60, 52, 44, 36), 1, 80)
+    for line in lines:
+        d.text((pad, y), line, font=f_typ, fill=ink)
+        y += sum(f_typ.getmetrics()) + 2
+    avail = H - pad - day_h - 6 - y
+    f_col, lines = block(m.get("color_name") or m.get("name") or "", "sans", (38, 34, 30, 27, 24, 21, 19), 3, avail)
+    for line in lines:
+        d.text((pad, y), line, font=f_col, fill=ink)
+        y += sum(f_col.getmetrics()) + 2
+    d.text((pad, H - pad - day_h), _day_text(day), font=f_day, fill=(50, 50, 50))
+    buf = io.BytesIO()
+    out.save(buf, "PNG", dpi=(DPI, DPI))
+    return buf.getvalue()
+
+
+def file_name(m: dict[str, Any]) -> str:
+    base = " ".join(x for x in (m.get("brand"), m.get("type"), m.get("color_name") or m.get("name")) if x)
+    return "swatch_" + (re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("_") or m["mid"][:8])
+
+
+def zip_bytes(mats: list[dict[str, Any]], day: str) -> bytes:
+    buf = io.BytesIO()
+    seen: dict[str, int] = {}
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for m in mats:
+            n = file_name(m)
+            seen[n] = seen.get(n, 0) + 1
+            z.writestr(f"{n}{'' if seen[n] == 1 else '_' + str(seen[n])}.png", label_png(m, day))
+    return buf.getvalue()
+
+
+def sheet_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
+    """A4-Bogen im Originalmaß (40 × 30 mm) mit Schnittlinien, 4 Spalten × 8 Reihen."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(t("Swatch-Etiketten"))
+    W, H = A4
+    cw, ch, gap, cols = W_MM * mm, H_MM * mm, 4 * mm, 4
+    rows = int((H - 20 * mm + gap) // (ch + gap))
+    x0 = (W - cols * cw - (cols - 1) * gap) / 2
+    for i, m in enumerate(mats):
+        k = i % (cols * rows)
+        if i and k == 0:
+            c.showPage()
+        x, y = x0 + (k % cols) * (cw + gap), H - 10 * mm - (k // cols + 1) * ch - (k // cols) * gap
+        c.setStrokeColorRGB(0.75, 0.75, 0.75)
+        c.setDash(1.5, 1.5)
+        c.rect(x, y, cw, ch)
+        c.drawImage(ImageReader(io.BytesIO(label_png(m, day))), x, y, cw, ch)
+    if not mats:
+        c.drawString(15 * mm, H - 20 * mm, t("Keine Materialien gewählt."))
+    c.save()
+    return buf.getvalue()
+
+
+# ---- Seite ---------------------------------------------------------------------
+
+CSS = """
+.swbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:4px 0 14px}
+.swbar input[type=search],.swbar input[type=date]{height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);padding:0 10px;font:inherit}
+.swbar input[type=search]{flex:1;min-width:160px;max-width:320px}
+.swbar label{font-size:14px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.swgo{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
+.swgo .n{color:var(--muted);font-size:14px;align-self:center}
+.swl{display:flex;flex-direction:column;gap:6px}
+.swr{display:grid;grid-template-columns:24px 28px minmax(120px,1fr) auto auto;gap:6px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.swr.hl{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+.swr[hidden]{display:none}
+.swr .dot{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 22%,transparent)}
+.swr .nm b{display:block;line-height:1.25}.swr .nm small{color:var(--muted)}
+.swr .st{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
+.swr .st.ok{color:var(--ok,#2a9d5c)}
+.swr .ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.swnote{color:var(--muted);font-size:13.5px;margin:14px 2px}
+@media(max-width:640px){.swr{grid-template-columns:24px 28px 1fr}.swr .st,.swr .ac{grid-column:3;justify-content:flex-start;text-align:left}}
+"""
+
+JS = """
+(function(){
+const q=document.getElementById('swq'),rows=[...document.querySelectorAll('.swr')],all=document.getElementById('swall'),cnt=document.getElementById('swn');
+function upd(){const n=rows.filter(r=>r.querySelector('input[name=ids]').checked).length;if(cnt)cnt.textContent=n;}
+if(q)q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();rows.forEach(r=>{r.hidden=!!v&&!r.dataset.q.includes(v);});});
+if(all)all.addEventListener('change',()=>{rows.forEach(r=>{if(!r.hidden)r.querySelector('input[name=ids]').checked=all.checked;});upd();});
+rows.forEach(r=>r.querySelector('input[name=ids]').addEventListener('change',upd));upd();
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
+ const u=b.dataset.copy,ok=()=>{const o=b.textContent;b.textContent='✓';setTimeout(()=>{b.textContent=o;},1200);};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(ok);
+ else{const a=document.createElement('textarea');a.value=u;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(x){}a.remove();}}));
+const h=document.querySelector('.swr.hl');if(h)h.scrollIntoView({block:'center'});
+})();
+"""
+
+
+def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
+    """Tab „Etiketten“ im Filament-Menü."""
+    from .filneed import CSS as FN_CSS
+    from .filneed import head
+    from .ui import layout
+
+    mats = materials(store)
+    printed = done(store)
+    today = datetime.now().strftime("%Y-%m-%d")
+    rows = []
+    for m in mats:
+        mid = m["mid"]
+        url = mat_url(mid)
+        title = " ".join(x for x in (m["type"], m["color_name"] or m["name"]) if x)
+        q = e(" ".join((m["brand"], m["type"], m["name"], m["color_name"])).lower())
+        stock = (f'{m["g"]:.0f} g · ' + t("{n} Rollen", n=m["rolls"])) if m["rolls"] else t("kein Bestand")
+        pd = printed.get(mid)
+        state = (f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}</span>' if pd
+                 else f'<span class="st">{e(stock)}</span>')
+        if pd:
+            state = f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}<br><small style="color:var(--muted)">{e(stock)}</small></span>'
+        dot = f'<span class="dot" style="background:{e(m["color"])}"></span>' if m["color"] else '<span class="dot"></span>'
+        rows.append(
+            f'<div class="swr{" hl" if mid == hl else ""}" data-q="{q}"><input type="checkbox" name="ids" value="{e(mid)}"{" checked" if mid == hl else ""}>{dot}'
+            f'<span class="nm"><b>{e(title or t("Material"))}</b><small>{e(m["brand"])}</small></span>{state}'
+            f'<span class="ac"><a class="btn sm" href="export/swatch/{e(mid)}.png" target="_blank" rel="noopener">🖼 PNG</a>'
+            f'<button type="button" class="btn sm" data-copy="{e(url)}" title="{e(t("Link für NFC-Tag kopieren"))}">🔗 {e(t("Link"))}</button>'
+            f'<a class="btn sm" href="{e(url)}" target="_blank" rel="noopener" title="{e(t("In Filametrics öffnen"))}">↗</a></span></div>')
+    bm = ("javascript:(function(){location.href='" + base.replace("'", "") + "filament?tab=labels&u='+encodeURIComponent(location.href)})()")
+    body = (
+        f'{head(store, "labels")}'
+        f'<form method="get" action="export/swatches.pdf"><div class="swbar">'
+        f'<input type="search" id="swq" placeholder="{e(t("Suchen: Hersteller, Sorte, Farbe …"))}" autocomplete="off">'
+        f'<label>{e(t("Druckdatum"))} <input type="date" name="date" value="{today}"></label>'
+        f'<label><input type="checkbox" id="swall"> {e(t("Alle auswählen"))}</label></div>'
+        f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("A4-Bogen (PDF)"))}</button>'
+        f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
+        f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'
+        f'<span class="n"><b id="swn">0</b> {e(t("gewählt"))}</span></div>'
+        f'{note}'
+        f'<div class="swl">{"".join(rows) or "<p class=muted>" + e(t("Noch keine Materialien. Erst in Einstellungen → Filametrics verbinden und abgleichen.")) + "</p>"}</div></form>'
+        f'<p class="swnote">{e(t("Etikett 40 × 30 mm. Der QR-Code und ein NFC-Tag enthalten nur den Link zur Materialseite in Filametrics, sie funktionieren also auch unterwegs, solange du dort angemeldet bist."))}</p>'
+        f'<p class="swnote">🔖 <a href="{e(bm)}">{e(t("Filametrics → printlog"))}</a> – '
+        f'{e(t("Auf der Materialseite in Filametrics anklicken, dann öffnet sich das Etikett hier. Zum Einrichten in die Lesezeichenleiste ziehen."))}</p>')
+    return layout(t("Filament"), "filament", f"<style>{FN_CSS}{CSS}</style>{body}", JS)

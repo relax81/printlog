@@ -216,7 +216,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "3"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "4"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -300,7 +300,7 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
     w = _num(f.get("weight"))
     start = _num(f.get("starting_weight"))
     return {
-        "id": str(f["id"]), "type": mat_type(m), "brand": str(brand or "").strip(), "name": str(m.get("name") or "").strip(),
+        "id": str(f["id"]), "mid": str(m.get("id") or f.get("material_id") or ""), "type": mat_type(m), "brand": str(brand or "").strip(), "name": str(m.get("name") or "").strip(),
         "color_name": str(m.get("color_name") or "").strip(), "color": col,
         "g": max(0.0, w) if w is not None else None, "start": start, "cost": _num(f.get("cost")),
         "loc": str(loc.get("name") or "").strip(), "printer": str((pr or {}).get("model") or "").strip() if pr else "",
