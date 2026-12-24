@@ -203,31 +203,19 @@ def zip_bytes(mats: list[dict[str, Any]], day: str) -> bytes:
     return buf.getvalue()
 
 
-def sheet_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
-    """A4-Bogen im Originalmaß (40 × 30 mm) mit Schnittlinien, 4 Spalten × 8 Reihen."""
-    from reportlab.lib.pagesizes import A4
+def labels_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
+    """PDF zum Drucken auf dem Etikettendrucker: Seitengröße genau 40 × 30 mm, ein Etikett pro Seite."""
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas
 
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
+    size = (W_MM * mm, H_MM * mm)
+    c = canvas.Canvas(buf, pagesize=size)
     c.setTitle(t("Swatch-Etiketten"))
-    W, H = A4
-    cw, ch, gap, cols = W_MM * mm, H_MM * mm, 4 * mm, 4
-    rows = int((H - 20 * mm + gap) // (ch + gap))
-    x0 = (W - cols * cw - (cols - 1) * gap) / 2
-    for i, m in enumerate(mats):
-        k = i % (cols * rows)
-        if i and k == 0:
-            c.showPage()
-        x, y = x0 + (k % cols) * (cw + gap), H - 10 * mm - (k // cols + 1) * ch - (k // cols) * gap
-        c.setStrokeColorRGB(0.75, 0.75, 0.75)
-        c.setDash(1.5, 1.5)
-        c.rect(x, y, cw, ch)
-        c.drawImage(ImageReader(io.BytesIO(label_png(m, day))), x, y, cw, ch)
-    if not mats:
-        c.drawString(15 * mm, H - 20 * mm, t("Keine Materialien gewählt."))
+    for m in mats or [{"mid": "", "brand": t("Keine Materialien gewählt."), "type": "", "color_name": ""}]:
+        c.drawImage(ImageReader(io.BytesIO(label_png(m, day))), 0, 0, *size)
+        c.showPage()
     c.save()
     return buf.getvalue()
 
@@ -305,7 +293,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<input type="search" id="swq" placeholder="{e(t("Suchen: Hersteller, Sorte, Farbe …"))}" autocomplete="off">'
         f'<label>{e(t("Druckdatum"))} <input type="date" name="date" value="{today}"></label>'
         f'<label><input type="checkbox" id="swall"> {e(t("Alle auswählen"))}</label></div>'
-        f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("A4-Bogen (PDF)"))}</button>'
+        f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("PDF (eine Seite pro Etikett)"))}</button>'
         f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
         f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'
         f'<span class="n"><b id="swn">0</b> {e(t("gewählt"))}</span></div>'

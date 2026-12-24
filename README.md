@@ -290,7 +290,7 @@ Under **Settings**:
   Filametrics app (↗, new tab).
 - **Swatch labels** – *Filament → 🏷 Labels*: pick materials (search, select all), set the print date (today by default,
   shown small at the bottom to compare batches) and get 40 × 30 mm labels (brand, type, colour left, QR code right) as
-  PNG, ZIP of PNGs or an A4 sheet in original size. The QR code and an NFC tag (button *Link*) contain only the link to the
+  PNG, ZIP of PNGs or a PDF with 40 × 30 mm pages (one label per page) to print directly. The QR code and an NFC tag (button *Link*) contain only the link to the
   material page in Filametrics, so they work on the go and without printlog. *Mark as printed* shows which swatches are
   still missing. A bookmarklet on that tab opens the label of the Filametrics material page you are on. Read-only.
 - **Barcode scanner** (optional) – a handheld scanner (e.g. NETUM C750) pairs over Bluetooth with an ESP32 running
@@ -677,7 +677,7 @@ Unter **Einstellungen**:
   verlinken auf die Rolle in der Filametrics-App (↗, neuer Tab).
 - **Swatch-Etiketten** – *Filament → 🏷 Etiketten*: Materialien wählen (Suche, alle auswählen), Druckdatum einstellen
   (Standard heute, steht klein unten, damit man Chargen vergleichen kann) und 40-×-30-mm-Etiketten (links Hersteller,
-  Sorte, Farbe, rechts QR-Code) als PNG, ZIP mit PNGs oder A4-Bogen im Originalmaß ausgeben. Der QR-Code und ein NFC-Tag
+  Sorte, Farbe, rechts QR-Code) als PNG, ZIP mit PNGs oder PDF mit 40-×-30-mm-Seiten (ein Etikett pro Seite) zum direkten Drucken ausgeben. Der QR-Code und ein NFC-Tag
   (Knopf *Link*) enthalten nur den Link zur Materialseite in Filametrics, funktionieren also auch unterwegs und ohne
   printlog. *Als gedruckt markieren* zeigt, welche Swatches noch fehlen. Ein Lesezeichen auf dem Tab öffnet das Etikett
   der Filametrics-Materialseite, auf der man gerade ist. Nur lesend.
