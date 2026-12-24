@@ -117,6 +117,24 @@ def color_match(a: Any, b: Any) -> bool:
     return dh <= HUE_MAX and abs(vx - vy) <= VAL_MAX
 
 
+def color_match_loose(a: Any, b: Any) -> bool:
+    """Großzügigere Farbprobe für den Fall, dass die strenge nichts findet: Weiß, Silber und Grau gehören zusammen
+    (Silk-Silber meldet das AMS oft als helles Grau, die Rolle als Weiß), sonst gleicher Farbton etwas weiter auseinander."""
+    import colorsys
+
+    x, y = _rgb(a), _rgb(b)
+    if not x or not y:
+        return False
+    hx, sx, vx = colorsys.rgb_to_hsv(*(c / 255 for c in x))
+    hy, sy, vy = colorsys.rgb_to_hsv(*(c / 255 for c in y))
+    if sx < 0.25 and sy < 0.25:
+        return abs(vx - vy) <= 0.45 and (vx > 0.55 or vy > 0.55 or abs(vx - vy) <= 0.2)
+    if sx < 0.2 or sy < 0.2:
+        return False
+    dh = min(abs(hx - hy), 1 - abs(hx - hy)) * 360
+    return dh <= 30 and abs(vx - vy) <= 0.3
+
+
 def _family(mtype: str) -> str:
     return re.split(r"[ +]", (mtype or "").strip().upper())[0]
 
@@ -229,11 +247,26 @@ def in_printer(store: Store, key: str, r: dict[str, Any], ctx: dict[str, Any] | 
     return printer_match(ctx[key], [r.get("printer") or "", r.get("loc") or ""])
 
 
+_GENERIC = {"basic", "matte", "matt", "pla", "petg", "abs", "asa", "tpu", "bambu", "lab", "plus", "pro", "color", "colour", "filament"}
+
+
+def _words(s: Any) -> set[str]:
+    return {w for w in re.split(r"[^a-z0-9äöüß]+", str(s or "").lower()) if len(w) >= 3}
+
+
+def name_match(m: dict[str, Any], r: dict[str, Any]) -> bool:
+    """Rolle ohne Farbwert (z. B. „Marble“, „Rainbow“): passt, wenn ihr Farbname oder Produktname im Materialnamen
+    des Druckers vorkommt. Allgemeine Wörter wie „PLA“ oder „Matte“ zählen nicht."""
+    mine = _words(m.get("name")) - _GENERIC
+    theirs = (_words(r.get("color_name")) | _words(r.get("name"))) - _GENERIC
+    return bool(mine & theirs)
+
+
 def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Rollen, die laut Filametrics im Drucker liegen, gleiche Materialfamilie, nach Farbnähe: die beste und alle,
     die kaum weiter weg liegen. Rollen im Regal kommen nie in Frage."""
     fam = _family(m.get("type") or "")
-    if not fam or not _rgb(m.get("color")):
+    if not fam or not (_rgb(m.get("color")) or m.get("name")):
         return []
     scored = []
     ctx: dict[str, Any] = {}
@@ -242,9 +275,23 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
             continue
         if not in_printer(store, printer, r, ctx):
             continue
+        if not _rgb(m.get("color")) and not name_match(m, r):
+            continue
+        if not _rgb(r.get("color")):  # kein Farbwert in Filametrics → über den Namen
+            if name_match(m, r):
+                scored.append((0.0, r))
+            continue
         d = color_dist(m.get("color"), r.get("color"))
         if d is not None and color_match(m.get("color"), r.get("color")):
             scored.append((d, r))
+    if not scored:  # nichts Passendes: großzügiger, aber nur Rollen, die wirklich im Drucker liegen
+        ctx = {}
+        for r in rolls:
+            if r.get("gone") or _family(r.get("type") or "") != fam or (r.get("g") is not None and r["g"] <= 1):
+                continue
+            if _rgb(r.get("color")) and _rgb(m.get("color")) and in_printer(store, printer, r, ctx) \
+                    and color_match_loose(m.get("color"), r.get("color")):
+                scored.append((color_dist(m.get("color"), r.get("color")) or 0.0, r))
     if not scored:
         return []
     best = min(d for d, _ in scored)
@@ -742,7 +789,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
             f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpkb{{margin-top:6px}}.bjb>summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}}.bjb>summary::-webkit-details-marker{{display:none}}.bjb[open]>summary{{margin-bottom:6px}}</style>')
 
 
-ALGO = "4"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+ALGO = "5"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
 
 
 def refresh_open(store: Store, days: int = 14) -> int:
@@ -820,6 +867,13 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
     if not qs:
         return ""
     act = f"api/jobs/{job['id']}/buypick"
+    from datetime import datetime
+    from .ui import printer_names
+
+    pn = printer_names(store).get(job.get("printer") or "", job.get("printer_name") or job.get("printer") or "")
+    ts = job.get("end_ts") or job.get("start_ts")
+    when = " · " + datetime.fromtimestamp(ts).strftime("%d.%m. %H:%M") if ts else ""
+    img = f'<img loading="lazy" src="images/{e(job["image"])}" alt="">' if job.get("image") else ""
     rows = ""
     for i, m, cands in qs:
         opts = ""
@@ -844,9 +898,11 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
         rows += (f'<div class="bq"><div class="bqh">{_swatch(m.get("color"))}<b>{e(m.get("name") or m.get("type") or "?")}</b>'
                  f' <span class="muted">{e(fmt_num(m["grams"], 0, "g"))}</span></div><div class="mhopts">{opts}</div></div>')
     return (f'<div class="mhint ord" id="bh{job["id"]}"><div class="mhq"><div class="mhh"><b>🧵 {e(t("Welche Rolle war im Drucker?"))}</b></div>'
-            f'<p class="muted" style="margin:4px 0 8px">{e(job.get("task_name") or "")} · '
-            f'{e(t("Für den Einkaufspreis. Die Antwort merkt sich printlog für diesen Drucker und diese Farbe."))}</p>'
-            f'{rows}</div></div><style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);'
+            f'<div class="bjob">{img}<div><a href="job?id={job["id"]}"><b>{e(job.get("task_name") or "")}</b></a>'
+            f'<div class="muted">{e(pn)}{e(when)}</div>'
+            f'<div class="muted">{e(t("Für den Einkaufspreis. Die Antwort merkt sich printlog für diesen Drucker und diese Farbe."))}</div></div></div>'
+            f'{rows}</div></div><style>.bjob{{display:flex;gap:12px;align-items:center;margin:4px 0 8px}}.bjob img{{width:64px;height:64px;'
+            f'object-fit:cover;border-radius:10px;border:1px solid var(--line)}}</style><style>.bsw{{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);'
             f'vertical-align:-2px;margin-right:6px}}.bq{{margin:6px 0}}.bq form{{display:inline-flex;align-items:center;gap:2px}}.fmlink{{text-decoration:none;font-weight:600}}</style>')
 
 
