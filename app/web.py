@@ -2260,6 +2260,10 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             if any(j["id"] == job for i in o["items"] for j in i["jobs"]):
                 od.link(store, job, None)
             extra = "#od"
+        elif do == "unextra" and job:  # Druck, der nur im abgerechneten Projekt steckt, wieder lösen
+            if any(j["id"] == job for j in o.get("extra_jobs") or []):
+                store.remove_from_project(job)
+            extra = "#od"
         elif do == "cell" and item:
             it = next(i for i in o["items"] if i["id"] == item)
             m = re.fullmatch(r"(\d+):(\d+)(?::(print|stock|skip))?", str(form.get("cell") or ""))
