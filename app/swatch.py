@@ -27,7 +27,9 @@ from .i18n import t
 W_MM, H_MM = 40, 30  # Etikettengröße
 DPI = 300
 MID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-EXTRA_KEY, DONE_KEY = "swatch_extra", "swatch_done"
+EXTRA_KEY, DONE_KEY, TAG_KEY = "swatch_extra", "swatch_done", "swatch_tagged"
+TAG_NAME = "swatch"  # Tag am Material in Filametrics (Groß-/Kleinschreibung egal)
+TAG_EVERY_S = 24 * 3600
 
 
 def mat_url(mid: str) -> str:
@@ -64,6 +66,41 @@ def _load(store: Store, key: str) -> dict[str, Any]:
     return d if isinstance(d, dict) else {}
 
 
+def has_tag(m: dict[str, Any]) -> bool:
+    for tg in m.get("tags") or []:
+        if isinstance(tg, dict) and TAG_NAME in (str(tg.get("name") or "").lower(), str(tg.get("display_name") or "").lower()):
+            return True
+    return False
+
+
+def tagged(store: Store) -> dict[str, Any]:
+    """Zuletzt gelesene Materialien mit dem Tag „Swatch“: {"ts": …, "items": {mid: Material}}."""
+    d = _load(store, TAG_KEY)
+    return {"ts": float(d.get("ts") or 0), "items": d.get("items") if isinstance(d.get("items"), dict) else {}}
+
+
+def tags_due(store: Store, now: float | None = None) -> bool:
+    return (now or time.time()) - tagged(store)["ts"] > TAG_EVERY_S
+
+
+async def sync_tags(store: Store, session: Any, data_dir: Any) -> bool:
+    """Materialien mit dem Tag „Swatch“ aus Filametrics lesen (nur lesen, wenige Abrufe: Liste in Seiten zu 100)."""
+    key = _fm.get_key(data_dir)
+    if not key:
+        return False
+    try:
+        raw = await _fm.Client(session, key).pages("/api/materials/", {})
+    except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten
+        return False
+    items = {}
+    for m in raw:
+        x = info(m) if has_tag(m) else None
+        if x:
+            items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color")}
+    store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items}, ensure_ascii=False))
+    return True
+
+
 def materials(store: Store) -> list[dict[str, Any]]:
     """Materialien aus dem Rollen-Cache (mit Gramm und Rollenzahl) plus einzeln nachgeladene, nach Hersteller sortiert."""
     out: dict[str, dict[str, Any]] = {}
@@ -76,9 +113,12 @@ def materials(store: Store) -> list[dict[str, Any]]:
         if (r.get("g") or 0) > 0:
             x["g"] += r["g"]
             x["rolls"] += 1
-    for mid, x in _load(store, EXTRA_KEY).items():
+    tg = tagged(store)["items"]
+    for mid, x in {**_load(store, EXTRA_KEY), **tg}.items():
         if mid not in out and isinstance(x, dict):
             out[mid] = {**x, "mid": mid, "g": 0.0, "rolls": 0}
+    for mid, x in out.items():
+        x["swatch"] = mid in tg
     return sorted(out.values(), key=lambda x: (x["brand"].lower(), x["type"], x["color_name"].lower() or x["name"].lower()))
 
 
@@ -238,15 +278,24 @@ CSS = """
 .swr .st{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
 .swr .st.ok{color:var(--ok,#2a9d5c)}
 .swr .ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.swbar .chips{display:flex;gap:6px;flex-wrap:wrap}
+.swbar .chips button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.swbar .chips button.on{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.swbar .chips i{font-style:normal;opacity:.7;font-weight:500}
 .swnote{color:var(--muted);font-size:13.5px;margin:14px 2px}
 @media(max-width:640px){.swr{grid-template-columns:24px 28px 1fr}.swr .st,.swr .ac{grid-column:3;justify-content:flex-start;text-align:left}}
 """
 
 JS = """
 (function(){
+let flt='';const fb=[...document.querySelectorAll('#swf [data-f]')];
+function vis(r){const v=(q&&q.value||'').toLowerCase().trim();if(v&&!r.dataset.q.includes(v))return false;
+ if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;return true;}
+function apply(){rows.forEach(r=>{r.hidden=!vis(r);});}
+fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();}));
 const q=document.getElementById('swq'),rows=[...document.querySelectorAll('.swr')],all=document.getElementById('swall'),cnt=document.getElementById('swn');
 function upd(){const n=rows.filter(r=>r.querySelector('input[name=ids]').checked).length;if(cnt)cnt.textContent=n;}
-if(q)q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();rows.forEach(r=>{r.hidden=!!v&&!r.dataset.q.includes(v);});});
+if(q)q.addEventListener('input',apply);
 if(all)all.addEventListener('change',()=>{rows.forEach(r=>{if(!r.hidden)r.querySelector('input[name=ids]').checked=all.checked;});upd();});
 rows.forEach(r=>r.querySelector('input[name=ids]').addEventListener('change',upd));upd();
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
@@ -262,7 +311,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     """Tab „Etiketten“ im Filament-Menü."""
     from .filneed import CSS as FN_CSS
     from .filneed import head
-    from .ui import layout
+    from .ui import fmt_ts, layout
 
     mats = materials(store)
     printed = done(store)
@@ -281,11 +330,17 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
             state = f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}<br><small style="color:var(--muted)">{e(stock)}</small></span>'
         dot = f'<span class="dot" style="background:{e(m["color"])}"></span>' if m["color"] else '<span class="dot"></span>'
         rows.append(
-            f'<div class="swr{" hl" if mid == hl else ""}" data-q="{q}"><input type="checkbox" name="ids" value="{e(mid)}"{" checked" if mid == hl else ""}>{dot}'
-            f'<span class="nm"><b>{e(title or t("Material"))}</b><small>{e(m["brand"])}</small></span>{state}'
+            f'<div class="swr{" hl" if mid == hl else ""}" data-q="{q}" data-sw="{1 if m.get("swatch") else 0}" data-pr="{1 if pd else 0}"><input type="checkbox" name="ids" value="{e(mid)}"{" checked" if mid == hl else ""}>{dot}'
+            f'<span class="nm"><b>{e(title or t("Material"))}</b><small>{e(m["brand"])}{" · 🏷 " + e(t("Swatch vorhanden")) if m.get("swatch") else ""}</small></span>{state}'
             f'<span class="ac"><a class="btn sm" href="export/swatch/{e(mid)}.png" target="_blank" rel="noopener">🖼 PNG</a>'
             f'<button type="button" class="btn sm" data-copy="{e(url)}" title="{e(t("Link für NFC-Tag kopieren"))}">🔗 {e(t("Link"))}</button>'
             f'<a class="btn sm" href="{e(url)}" target="_blank" rel="noopener" title="{e(t("In Filametrics öffnen"))}">↗</a></span></div>')
+    n_sw = sum(1 for m in mats if m.get("swatch"))
+    n_miss = sum(1 for m in mats if m.get("swatch") and m["mid"] not in printed)
+    n_pr0 = sum(1 for m in mats if m["mid"] not in printed)
+    ts = tagged(store)["ts"]
+    tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
+              f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>')
     bm = ("javascript:(function(){location.href='" + base.replace("'", "") + "filament?tab=labels&u='+encodeURIComponent(location.href)})()")
     body = (
         f'{head(store, "labels")}'
@@ -293,6 +348,11 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<input type="search" id="swq" placeholder="{e(t("Suchen: Hersteller, Sorte, Farbe …"))}" autocomplete="off">'
         f'<label>{e(t("Druckdatum"))} <input type="date" name="date" value="{today}"></label>'
         f'<label><input type="checkbox" id="swall"> {e(t("Alle auswählen"))}</label></div>'
+        f'<div class="swbar" id="swf"><span class="chips"><button type="button" class="on" data-f="">{e(t("Alle"))} <i>{len(mats)}</i></button>'
+        f'<button type="button" data-f="sw1">🏷 {e(t("Swatch vorhanden"))} <i>{n_sw}</i></button>'
+        f'<button type="button" data-f="sw1pr0">{e(t("Swatch da, neues Etikett fehlt"))} <i>{n_miss}</i></button>'
+        f'<button type="button" data-f="pr0">{e(t("Etikett noch nicht gedruckt"))} <i>{n_pr0}</i></button>'
+        f'<button type="button" data-f="sw0">{e(t("ohne Swatch"))} <i>{len(mats) - n_sw}</i></button></span>{tagbar}</div>'
         f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("PDF (eine Seite pro Etikett)"))}</button>'
         f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
         f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'
