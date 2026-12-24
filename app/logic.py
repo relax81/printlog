@@ -45,6 +45,31 @@ SAME_PRINT_S = 2 * 60
 # Ältere Einträge ohne gespeicherte Druckerstartzeit: Abstand zum Start in printlog.
 SAME_PRINT_FALLBACK_S = 15 * 60
 
+# Zustand der Werkzeug-Sensoren eines Druckers (tool_module, laser_cutter_material,
+# total_layer_count, print_weight), None wenn HA nicht antwortet.
+ToolLookup = Callable[[str], Awaitable[dict[str, Any] | None]]
+# Nur so frisch muss ein Stop-Event sein, damit der aktuelle HA-Zustand noch zu ihm passt.
+LIVE_STOP_S = 5 * 60
+CRAFT_TOOLS = ("cutter", "pen", "laser", "blade", "plotter")
+
+
+def is_craft_job(tool: dict[str, Any] | None, weight_g: float | None = None) -> bool:
+    """Stift-/Schneide-/Laserjob (kein 3D-Druck)? Nur mit Beleg, im Zweifel ein Druck.
+
+    Ein 3D-Druck hat Schichten oder Filamentgewicht: das sticht immer, auch wenn ein
+    Werkzeug-Sensor von einem früheren Job noch stehen geblieben ist.
+    """
+    if not tool:
+        return False
+    layers = _num(tool.get("total_layer_count"))
+    weight = _num(tool.get("print_weight"))
+    if (layers or 0) > 0 or (weight or 0) > 0 or (weight_g or 0) > 0:
+        return False
+    module = (_text(tool.get("tool_module")) or "").lower()
+    if any(t in module for t in CRAFT_TOOLS):
+        return True
+    return _text(tool.get("laser_cutter_material")) is not None
+
 
 def _num(value: Any) -> float | None:
     """Zahl aus einem HA-Wert, None bei unknown/unavailable/leer."""
@@ -66,10 +91,12 @@ def _text(value: Any) -> str | None:
 
 class Processor:
     def __init__(self, store: Store, fetch_image: ImageFetcher,
-                 energy_at: EnergyLookup | None = None) -> None:
+                 energy_at: EnergyLookup | None = None,
+                 tool_state: ToolLookup | None = None) -> None:
         self.store = store
         self.fetch_image = fetch_image
         self.energy_at = energy_at
+        self.tool_state = tool_state
 
     async def handle(self, data: dict[str, Any], fired_ts: float | None = None) -> None:
         phase = data.get("phase")
@@ -193,10 +220,27 @@ class Processor:
             self.store.update(job_id, **fields)
         log.info("Stop %s Job %s (%s)", printer, job_id, status)
 
+        if await self._is_craft(data, ts, fields.get("weight_g")):
+            # Stift-/Schneidejob (Pen & Cut): kein 3D-Druck. In den Papierkorb statt löschen,
+            # so ist ein Irrtum 30 Tage lang wiederherstellbar.
+            self.store.trash_job(job_id)
+            log.info("Job %s ist ein Stift-/Schneidejob, in den Papierkorb gelegt", job_id)
+            return
+
         # Bild am Ende nochmal holen: dann gehört es sicher zu diesem Auftrag.
         image_entity = _text(data.get("image_entity"))
         if image_entity:
             await self.fetch_image(job_id, image_entity)
+
+    async def _is_craft(self, data: dict[str, Any], ts: float, weight_g: float | None) -> bool:
+        prefix = _text(data.get("prefix"))
+        if not self.tool_state or not prefix or time.time() - ts > LIVE_STOP_S:
+            return False  # Nachholen aus dem Verlauf: der aktuelle Zustand passt nicht mehr
+        try:
+            return is_craft_job(await self.tool_state(prefix), weight_g)
+        except Exception:  # noqa: BLE001
+            log.exception("Werkzeug-Zustand für %s nicht lesbar", prefix)
+            return False
 
     async def _energy_at(self, printer: str, ts: float | None) -> float | None:
         if not ts or not self.energy_at:
