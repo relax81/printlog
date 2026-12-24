@@ -1,6 +1,6 @@
 {
- "number": 231,
- "commit": "4c693be",
- "date": 1798139037,
- "subject": "Skip pen & cut jobs: move non-3D-print jobs to the trash (#231)"
+ "number": 232,
+ "commit": "98581b3",
+ "date": 1798141109,
+ "subject": "Match spools without a hex colour by name, looser white/silver match, show job image/printer on spool question (#232)"
 }
