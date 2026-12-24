@@ -63,6 +63,18 @@ async def _start_background(app: web.Application) -> None:
         except Exception:  # noqa: BLE001
             return None
 
+    async def tool_state(prefix: str) -> dict | None:
+        if not ha.connected:
+            return None
+        out = {}
+        for key in ("tool_module", "laser_cutter_material", "total_layer_count", "print_weight"):
+            st = await ha.get_state(f"sensor.{prefix}_{key}")
+            if st is None:
+                return None  # nicht sicher lesbar: lieber als Druck behalten
+            out[key] = st.get("state")
+        return out
+
+    processor.tool_state = tool_state
     recovery = Recovery(store, ha, processor, fetch_image, get_price)
     processor.energy_at = recovery.energy_at  # fehlenden Startwert aus dem HA-Verlauf holen
     started = time.time()
