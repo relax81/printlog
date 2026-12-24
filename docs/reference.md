@@ -123,7 +123,9 @@ A plain-text payload counts as the code. A repeated `seq` from the same device i
 
 printlog addresses such as `…/go?q=L-XXXX&s=1` (the label QR codes) work too. Scan the item, then the destination
 within 60 seconds. A Filametrics roll is moved with `PATCH /api/filaments/{id}` (`location_id`) after reading its current
-location for undo; accessories and prints are moved in printlog. Filament never goes to a printlog location and vice versa.
+location for undo; accessories and prints are moved in printlog. If the destination is a printer with a slot count in
+Filametrics and all slots are taken (`GET /api/printers/{id}` → `filaments`), the move is refused with `printer_full`,
+also in dry run; without a slot count nothing is blocked. Filament never goes to a printlog location and vice versa.
 
 **Verdict** (to the device's MQTT 5 response topic with its correlation data, otherwise `<prefix>/<device>/verdict`):
 
@@ -134,7 +136,7 @@ location for undo; accessories and prints are moved in printlog. Filament never 
 
 `result` is `ok`, `wait` (item recognised, waiting for the destination) or `error`; `reason` is one of `moved`, `dry`,
 `same`, `wait`, `unknown`, `not_found`, `no_item`, `timeout`, `fm_target`, `pl_target`, `empty_spool`, `fm_nokey`,
-`fm_net`, `fm_api`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
+`fm_net`, `fm_api`, `printer_full`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
 the next scan); errors also carry `"beep": "error"` for the optional piezo on the scanbridge firmware (good scans stay silent, the scanner beeps itself); other hardware (LED strip, buzzer) can use `result` and `reason`. In *Off* mode printlog does not
 connect; in *Dry run* it answers as if it had moved (`"dry": true`) but changes nothing.
 

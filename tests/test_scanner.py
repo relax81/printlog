@@ -49,6 +49,8 @@ class FakeFm:
         self.names = {SHELF: "Regal", H2S: "H2S"}
         self.calls: list[tuple[str, str, Any]] = []
         self.fail: Exception | None = None
+        self.slots: int | None = None
+        self.extra: list[dict] = []
 
     async def get(self, path: str, params: Any = None) -> Any:
         self.calls.append(("GET", path, None))
@@ -59,7 +61,10 @@ class FakeFm:
             kind, did = QR[parts[2]]
             return {"data_type": kind, "data_id": did}
         if parts[1] == "locations":
-            return {"id": parts[2], "name": self.names[parts[2]], "printer": {"model": "H2S"} if parts[2] == H2S else None}
+            pr = {"model": "H2S", "id": "p-h2s", "slots": self.slots} if parts[2] == H2S else None
+            return {"id": parts[2], "name": self.names[parts[2]], "printer": pr}
+        if parts[1] == "printers":
+            return {"id": parts[2], "filaments": [{"id": r} for r, lid in self.loc.items() if lid == H2S] + self.extra}
         if parts[1] == "spools":
             return {"id": parts[2], "name": "Spule 1", "filament": {"id": ROLL}}
         if parts[1] == "filaments":
@@ -394,3 +399,30 @@ def test_speichern_rechnet_nur_bei_kostenaenderung() -> None:
             assert "Verbindet" in j["state"] and "devices" in j
 
     run(go())
+
+
+def test_drucker_voll_lehnt_ab() -> None:
+    store, _, sc, fake = _setup("dry")
+    fake.slots = 2
+    fake.extra = [{"id": "x1"}, {"id": "x2"}]  # beide Slots belegt
+    run(sc.handle("d", qr(1)))
+    v = run(sc.handle("d", qr(4)))
+    assert v["result"] == "error" and v["reason"] == "printer_full"  # auch im Probelauf
+    assert "2 von 2" in scn.entries(store)[0]["detail"]
+    store.set_setting("sc_mode", "live")
+    run(sc.handle("d", qr(1)))
+    assert run(sc.handle("d", qr(4)))["reason"] == "printer_full"
+    assert fake.loc[ROLL] == SHELF and not [c for c in fake.calls if c[0] == "PATCH"]
+    # ein Slot frei → geht
+    fake.extra = [{"id": "x1"}]
+    run(sc.handle("d", qr(1)))
+    assert run(sc.handle("d", qr(4)))["reason"] == "moved" and fake.loc[ROLL] == H2S
+    # ohne Slot-Zahl: nicht sperren; Regal ohne Drucker: kein Drucker-Abruf
+    fake.slots, fake.extra = None, [{"id": "x1"}, {"id": "x2"}, {"id": "x3"}]
+    fake.loc[ROLL] = SHELF
+    run(sc.handle("d", qr(1)))
+    assert run(sc.handle("d", qr(4)))["reason"] == "moved"
+    n = len([c for c in fake.calls if "/api/printers/" in c[1]])
+    run(sc.handle("d", qr(1)))
+    assert run(sc.handle("d", qr(3)))["reason"] == "moved"
+    assert len([c for c in fake.calls if "/api/printers/" in c[1]]) == n
