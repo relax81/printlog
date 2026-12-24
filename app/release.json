@@ -1,6 +1,6 @@
 {
- "number": 234,
- "commit": "b5c926c",
- "date": 1798142499,
- "subject": "Match spools by location at print time, keep deleted spools, no question for 0 g, poll at print start (#234)"
+ "number": 235,
+ "commit": "d6b6eaa",
+ "date": 1798145476,
+ "subject": "Scanner: report a full printer as its own reason (#235)"
 }
