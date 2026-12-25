@@ -1,6 +1,6 @@
 {
- "number": 252,
- "commit": "a8242dc",
- "date": 1798164583,
- "subject": "Swatch labels: no repeated type/brand in colour name (#252)"
+ "number": 253,
+ "commit": "ccbcab7",
+ "date": 1798164828,
+ "subject": "Swatch labels: modifiers in the type line (#253)"
 }
