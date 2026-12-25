@@ -3125,4 +3125,6 @@ EN: dict[str, str] = {
     'Auf Niimbot B1 drucken': 'Print on Niimbot B1',
     'Dichte': 'Density',
     'Swatch-Tag wird gelesen …': 'Reading swatch tag …',
+    'Sieht alle Materialien durch, auch ohne Bestand. Dauert länger.': 'Goes through all materials, including those without stock. Takes longer.',
+    'Auch ohne Bestand suchen': 'Also search without stock',
 }
