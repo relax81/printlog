@@ -303,7 +303,7 @@ def get(store: Store, book_id: int) -> dict[str, Any] | None:
 
 # ---- Fragen beantworten -------------------------------------------------------
 
-def answer(store: Store, book_id: int, roll_id: str, grams: float | None) -> bool:
+def answer(store: Store, book_id: int, roll_id: str, grams: float | None, empty: bool = False) -> bool:
     """Frage beantworten: Rolle (oder ``none`` = nicht abbuchen) und Gramm. Merkt sich die Rolle für Drucker + Farbe."""
     from . import buy
     from . import filametrics as fm
@@ -320,6 +320,10 @@ def answer(store: Store, book_id: int, roll_id: str, grams: float | None) -> boo
     if not roll:
         return False
     g = grams if grams is not None and grams > 0 else row["grams"]
+    if empty:  # „Rolle ist leer“: nur das buchen, was Filametrics noch auf der Rolle hat
+        if roll.get("g") is None or roll["g"] <= 0:
+            return False
+        g = min(g, roll["g"])
     if not g or g <= 0:
         return False
     state = "log" if row["mode"] == "log" else "pending"
@@ -438,11 +442,9 @@ def retry(store: Store, book_id: int) -> bool:
 
 
 def open_asks(store: Store) -> list[dict[str, Any]]:
-    """Fragen für die Glocke: nur beim echten Abbuchen. Solange die Glocke schon „Welche Rolle?“ (Einkaufspreis)
-    für den Druck stellt, wartet diese Frage (die Antwort dort löst sie meist mit)."""
+    """Fragen für die Glocke: nur beim echten Abbuchen."""
     ensure(store)
-    return [e_ for e_ in entries(store) if e_["state"] == "ask" and e_["mode"] == "book"
-            and not store._conn.execute("SELECT 1 FROM jobs WHERE id = ? AND buy_hint = '1'", (e_["job_id"],)).fetchone()]
+    return [e_ for e_ in entries(store) if e_["state"] == "ask" and e_["mode"] == "book"]
 
 
 def count(store: Store) -> int:
@@ -722,8 +724,14 @@ def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
     g = f'{row["grams"]:g}' if row.get("grams") else ""
     opts = ""
     for r in cands[:8]:
+        if r.get("g") is not None and row.get("grams") and r["g"] < row["grams"]:
+            # Nicht genug auf der Rolle: kein normaler Knopf (der würde dieselbe Frage wieder auslösen), sondern klar sagen
+            opts += (f'<span class="fbopt"><button class="btn" name="empty" value="{e(r["id"])}" title="{e(t("Bucht den Rest der Rolle ab und setzt sie auf 0. Der Rest der Gramm bleibt nur in printlog."))}">'
+                     f'{_sw(r.get("color"))}{e(_label(r))} · {e(t("Rolle ist leer: nur {g} buchen, auf 0 setzen", g=fmt_num(r["g"], 0, "g")))}</button>'
+                     f'{roll_link(r["id"], t("In Filametrics öffnen") + " ↗")}</span>')
+            continue
         opts += (f'<span class="fbopt"><button class="btn" name="roll" value="{e(r["id"])}">{_sw(r.get("color"))}{e(_label(r))}'
-                 f' <span class="muted">{e(fmt_num(r.get("g"), 0, "g") if r.get("g") is not None else "?")}</span></button>{roll_link(r["id"])}</span>')
+                 f' <span class="muted">{e(fmt_num(r.get("g"), 0, "g") if r.get("g") is not None else "?")}</span></button>{roll_link(r["id"], t("In Filametrics öffnen") + " ↗")}</span>')
     if not cands:
         opts = f'<span class="muted">{e(t("Keine passende Rolle in Filametrics."))}</span>'
     return (f'<form method="post" action="{act}" class="fbq"><input type="hidden" name="back" value="{e(back)}">'

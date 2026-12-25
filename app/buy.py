@@ -562,7 +562,9 @@ def apply(store: Store, job: dict[str, Any], materials: list[dict[str, Any]], fa
     return {"cost_buy": round(buy, 4) if n else None,
             "buy_gain": round(sum(d["cust"] - d["buy"] for d in covered), 4) if covered else None,
             "buy_detail": json.dumps(detail, ensure_ascii=False) if detail else None,
-            "buy_hint": "1" if asks else ("" if job.get("buy_hint") is not None else None)}
+            # Keine Glocken-Frage mehr für den Einkaufspreis (Leif, 2026-12-25): eindeutige Rollen werden automatisch
+            # zugeordnet, sonst bleibt der Einkaufspreis leer; die Rolle ist auf der Druckseite wählbar.
+            "buy_hint": "" if job.get("buy_hint") is not None else None}
 
 
 # ---- Glocke: „Welche Rolle?“ --------------------------------------------------
@@ -579,11 +581,9 @@ def questions(store: Store, job: dict[str, Any], rolls: dict[str, dict[str, Any]
 
 
 def open_jobs(store: Store) -> list[dict[str, Any]]:
-    jobs = [dict(r) for r in store._conn.execute(f"SELECT * FROM jobs WHERE {OPEN_SQL} ORDER BY start_ts DESC")]
-    if not jobs:
-        return []
-    rolls = all_rolls(store)  # einmal lesen, nicht pro Druck
-    return [j for j in jobs if questions(store, j, rolls)]
+    """Früher: Drucke, zu denen die Glocke „Welche Rolle war im Drucker?“ (Einkaufspreis) fragte. Das fragt printlog nicht
+    mehr; die Rolle bleibt auf der Druckseite wählbar. Fragen zum Abbuchen kommen aus app/fmbook.py."""
+    return []
 
 
 def count(store: Store) -> int:
@@ -846,7 +846,7 @@ def job_box(store: Store, job: dict[str, Any]) -> str:
             f'margin-right:6px}}.bq{{margin:6px 0}}.bjb{{margin:8px 0}}.rpkb{{margin-top:6px}}.bjb>summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}}.bjb>summary::-webkit-details-marker{{display:none}}.bjb[open]>summary{{margin-bottom:6px}}</style>')
 
 
-ALGO = "6"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
+ALGO = "7"  # erhöhen, wenn sich die Zuordnung ändert → beim nächsten Abgleich werden alle Drucke neu gerechnet
 
 
 def refresh_open(store: Store, days: int = 14) -> int:
@@ -938,7 +938,7 @@ def card(store: Store, job: dict[str, Any], back: str) -> str:
             label = roll_label(r)
             opts += (f'<form method="post" action="{act}"><input type="hidden" name="back" value="{e(back)}">'
                      f'<input type="hidden" name="i" value="{i}"><input type="hidden" name="roll" value="{e(r["id"])}">'
-                     f'<button class="btn">{_swatch(r["color"])}{e(label)}{_kg_html(r)}</button>{roll_link(r["id"])}</form>')
+                     f'<button class="btn">{_swatch(r["color"])}{e(label)}{_kg_html(r)}</button>{roll_link(r["id"], t("In Filametrics öffnen") + " ↗")}</form>')
         total = m["grams"] * job_factor(job)
         opts += split_html(job, i, m, cands, total, back)
         opts += picker_html(act, {"back": back, "i": str(i)})

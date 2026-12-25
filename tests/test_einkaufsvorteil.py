@@ -68,11 +68,11 @@ def test_zwei_preise_fragt_die_glocke_und_merkt_die_antwort() -> None:
     s = _store()
     buy.remember_rolls(s, [_roll("a", 18), _roll("b", 24, brand="BrandB")])
     j = _job(s)
-    assert j["buy_hint"] == "1" and j["cost_buy"] is None
-    assert buy.count(s) == 1 and "BrandB" in buy.card(s, j, "hints")
+    assert j["buy_hint"] in (None, "") and j["cost_buy"] is None
+    assert buy.count(s) == 0 and buy.questions(s, j) and "BrandB" in buy.card(s, j, "hints")  # keine Glocke, Wahl auf der Druckseite
     assert buy.answer(s, j["id"], 0, "b")
     j = s.get(j["id"])
-    assert j["cost_buy"] == 2.4 and j["buy_hint"] == "" and buy.count(s) == 0
+    assert j["cost_buy"] == 2.4 and j["buy_hint"] in (None, "") and buy.count(s) == 0
     j2 = _job(s)  # gleiche Farbe im selben Drucker: Antwort gilt weiter
     assert j2["cost_buy"] == 2.4 and j2["buy_hint"] in (None, "")
 
@@ -174,7 +174,7 @@ def test_nichts_im_drucker_fragt_nur_neue_drucke_und_andere_rolle_gilt() -> None
     from app import filametrics as fm
     fm.save_rolls(s, [_roll("a", 18, color="#00FF00")])
     j = _job(s)
-    assert j["buy_hint"] == "1" and buy.count(s) == 1 and "Andere Rolle" in buy.card(s, j, "hints")
+    assert buy.count(s) == 0 and "Andere Rolle" in buy.card(s, j, "hints")
     assert buy.answer(s, j["id"], 0, "a")  # eine Rolle aus der Datenbank von Hand gewählt
     j = s.get(j["id"])
     assert j["cost_buy"] == 1.8 and buy.count(s) == 0
@@ -213,7 +213,7 @@ def test_alte_drucke_fragen_nicht_und_behalten_den_festen_preis() -> None:
     assert buy.count(s) == 0 and not buy.questions(s, s.get(old["id"]))
     assert buy.count(s) == 0
     new = _job(s)
-    assert buy.count(s) == 1 and new["buy_hint"] == "1"
+    assert buy.count(s) == 0 and buy.questions(s, new)  # fragt nicht mehr per Glocke
 
 
 def test_gemerkte_antwort_gilt_auch_fuer_fast_gleichen_farbton() -> None:
