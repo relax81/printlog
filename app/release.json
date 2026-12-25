@@ -1,6 +1,6 @@
 {
- "number": 247,
- "commit": "28134ca",
- "date": 1798159635,
- "subject": "Ask instead of booking when only the total weight of a multi-colour print is known (#247)"
+ "number": 248,
+ "commit": "589e21a",
+ "date": 1798160215,
+ "subject": "Use Filametrics material tags (Silk, Matte ...) as a hint when ranking spools (#248)"
 }
