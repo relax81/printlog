@@ -1,6 +1,6 @@
 {
- "number": 240,
- "commit": "294d9f8",
- "date": 1798157275,
- "subject": "Swatch labels: print on Niimbot B1 via Web Bluetooth (#240)"
+ "number": 241,
+ "commit": "02777bb",
+ "date": 1798157582,
+ "subject": "Fix Labels tab hanging on first Swatch tag read (#241)"
 }
