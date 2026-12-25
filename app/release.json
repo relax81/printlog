@@ -1,6 +1,6 @@
 {
- "number": 244,
- "commit": "d8d3dac",
- "date": 1798158454,
- "subject": "README: roll check before Niimbot printing (#244)"
+ "number": 245,
+ "commit": "9f680c1",
+ "date": 1798159146,
+ "subject": "No bell questions for purchase price, fix empty-spool booking loop, clearer Filametrics link (#245)"
 }
