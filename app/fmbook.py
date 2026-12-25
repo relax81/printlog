@@ -43,6 +43,7 @@ MODES = {
 }
 OWN_WINDOW_S = 180  # Eintrag im Gewichtsverlauf so nah an einer eigenen Buchung = von printlog
 MAX_TRIES = 3
+SPLIT_WAIT_S = 2 * 3600  # so lange auf die Aufteilung pro Fach warten, dann wie bisher buchen
 
 REASONS = {
     "zero": N_("0 g gemeldet"),
@@ -51,7 +52,7 @@ REASONS = {
     "multi": N_("Mehrere passende Rollen im Drucker"),
     "low": N_("Rolle hat laut Filametrics weniger übrig"),
     "noweight": N_("Rolle hat in Filametrics kein Gewicht"),
-    "already": N_("Filametrics hat seit Druckstart schon eine Abnahme (z. B. gewogen)"),
+    "already": N_("Rolle wurde seit dem Druck in Filametrics gewogen oder geändert (z. B. gewogen)"),
     "user": N_("Von dir: nicht abbuchen"),
     "gone": N_("Rolle gibt es in Filametrics nicht mehr"),
 }
@@ -191,11 +192,27 @@ def plan(store: Store, job: dict[str, Any], rolls: list[dict[str, Any]]) -> list
 def _due_jobs(store: Store, now: float) -> list[dict[str, Any]]:
     from . import filametrics as fm
 
+    from . import spools
+    from .costing import parse_materials
+
     start = since(store)
     checked = fm.last_check(store)  # Rollen müssen nach dem Druckende abgeglichen sein (wer liegt im Drucker)
-    return [dict(r) for r in store._conn.execute(
-        "SELECT * FROM jobs WHERE kind IS NULL AND state = 'done' AND end_ts IS NOT NULL AND end_ts >= ? AND end_ts <= ? "
-        "AND end_ts <= ? AND id NOT IN (SELECT job_id FROM fm_book) ORDER BY end_ts", (start, checked, now))]
+    try:
+        tried = set(json.loads(store.settings().get("split_tried2") or "[]"))
+    except ValueError:
+        tried = set()
+    out = []
+    for r in store._conn.execute(
+            "SELECT * FROM jobs WHERE kind IS NULL AND state = 'done' AND end_ts IS NOT NULL AND end_ts >= ? AND end_ts <= ? "
+            "AND end_ts <= ? AND id NOT IN (SELECT job_id FROM fm_book) ORDER BY end_ts", (start, checked, now)):
+        job = dict(r)
+        # Hatte HA nur die Gesamtmenge (Mehrfarbdruck), schätzt printlog die Gramm pro Fach erst nach der Wartezeit der
+        # Spulen-Restmengen (app/spools.py). Vorher nichts buchen, sonst bekäme eine Rolle das ganze Gewicht.
+        if (job["id"] not in tried and now - job["end_ts"] < SPLIT_WAIT_S
+                and spools.needs_split(parse_materials(job.get("materials")))):
+            continue
+        out.append(job)
+    return out
 
 
 def _refresh_stale(store: Store) -> None:
@@ -480,6 +497,21 @@ def external_drops(hist: Any, after: float, own: list[float]) -> float:
     return total
 
 
+def weighed_after(hist: Any, after: float, own: list[float]) -> bool:
+    """Wurde die Rolle seit ``after`` (Druckende) gewogen oder von Hand geändert (auch nach oben)? Dann zeigt ihr
+    Gewicht schon den Verbrauch dieses Drucks, und eine Buchung würde ihn doppelt abziehen."""
+    from .filametrics import _ts
+
+    for h in hist if isinstance(hist, list) else []:
+        if not isinstance(h, dict):
+            continue
+        ts = _ts(h.get("created_at"))
+        if ts is None or ts < after or any(abs(ts - o) <= OWN_WINDOW_S for o in own):
+            continue
+        return True
+    return False
+
+
 def change_body(new_weight: float) -> dict[str, Any]:
     """Body für ``PATCH /api/filaments/{id}/change-weight`` (Schema FilamentWeightChange: neues Nettogewicht;
     Filametrics trägt die Änderung selbst in den Gewichtsverlauf ein)."""
@@ -495,7 +527,7 @@ async def send(store: Store, client: Any, now: float | None = None) -> dict[str,
     if mode(store) != "book":
         return out
     rows = [dict(r) for r in store._conn.execute(
-        "SELECT b.*, j.start_ts FROM fm_book b JOIN jobs j ON j.id = b.job_id WHERE b.state = 'pending' AND b.mode = 'book' "
+        "SELECT b.*, j.start_ts, j.end_ts FROM fm_book b JOIN jobs j ON j.id = b.job_id WHERE b.state = 'pending' AND b.mode = 'book' "
         "AND b.tries < ? ORDER BY b.created, b.id", (MAX_TRIES,))]
     out["moved"] = await _moves(store, client, now, out)
     for row in rows:
@@ -525,6 +557,11 @@ async def send(store: Store, client: Any, now: float | None = None) -> dict[str,
         drop = external_drops((f or {}).get("weight_history"), float(row["start_ts"] or row["created"]), _own_times(store, rid))
         if drop > 0:
             upd(state="skip", reason="already", error=f"{drop:.1f}")
+            out["skipped"] += 1
+            continue
+        if weighed_after((f or {}).get("weight_history"), float(row["end_ts"] or row["start_ts"] or row["created"]),
+                         _own_times(store, rid)):
+            upd(state="skip", reason="already", error=None)
             out["skipped"] += 1
             continue
         if w is None:

@@ -2883,7 +2883,7 @@ EN: dict[str, str] = {
     'Mehrere passende Rollen im Drucker': 'Several matching spools in the printer',
     'Rolle hat laut Filametrics weniger übrig': 'Filametrics says the spool has less left',
     'Rolle hat in Filametrics kein Gewicht': 'Spool has no weight in Filametrics',
-    'Filametrics hat seit Druckstart schon eine Abnahme (z. B. gewogen)': 'Filametrics already has a decrease since the print started (e.g. weighed)',
+    'Rolle wurde seit dem Druck in Filametrics gewogen oder geändert (z. B. gewogen)': 'The spool was weighed or changed in Filametrics since the print (e.g. weighed)',
     'Von dir: nicht abbuchen': 'By you: do not deduct',
     'Rolle gibt es in Filametrics nicht mehr': 'Spool no longer exists in Filametrics',
     'Probelauf': 'Dry run',
