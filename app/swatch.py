@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 from . import filametrics as _fm
 from . import qr as _qr
 from .db import Store
-from .i18n import t
+from .i18n import t, tn
 
 W_MM, H_MM = 40, 30  # Etikettengröße
 DPI = 300
@@ -80,22 +80,36 @@ def tagged(store: Store) -> dict[str, Any]:
 
 
 def tags_due(store: Store, now: float | None = None) -> bool:
-    return (now or time.time()) - tagged(store)["ts"] > TAG_EVERY_S
+    """Neu lesen, wenn der Stand älter als ein Tag ist oder die Rollen seitdem neu abgeglichen wurden (dann höchstens stündlich)."""
+    now = now or time.time()
+    ts = tagged(store)["ts"]
+    rolls_ts = float(store.settings().get("fm_sync_ts") or 0)
+    return now - ts > TAG_EVERY_S or (rolls_ts > ts and now - ts > 3600)
 
 
-async def sync_tags(store: Store, session: Any, data_dir: Any) -> bool:
-    """Materialien mit dem Tag „Swatch“ aus Filametrics lesen (nur lesen, wenige Abrufe: Liste in Seiten zu 100)."""
+async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = False) -> bool:
+    """Materialien mit dem Tag „Swatch“ aus Filametrics lesen (nur lesen).
+
+    Schnell (Standard): nur Materialien „in use“ (die man hat), das sind wenige Seiten; Materialien ohne Bestand
+    bleiben aus dem letzten Stand erhalten. ``full``: zusätzlich alle Materialien durchsehen (viele Seiten, nur auf Knopfdruck)."""
+    global progress
     key = _fm.get_key(data_dir)
     if not key:
         return False
+    old = tagged(store)
+    client = _fm.Client(session, key)
     try:
-        raw = await _fm.Client(session, key).pages("/api/materials/", {})
+        progress = "…"
+        in_use = await client.pages("/api/materials/in-use", {})
+        raw = await client.pages("/api/materials/", {}) if full else []
     except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten, in einer Stunde noch einmal versuchen
-        old = tagged(store)
         store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"]}, ensure_ascii=False))
         return False
-    items = {}
-    for m in raw:
+    finally:
+        progress = ""
+    seen = {mid_from_text(str(m.get("id") or "")) for m in in_use + raw}
+    items = {} if full else {k: v for k, v in old["items"].items() if k not in seen}
+    for m in in_use + raw:
         x = info(m) if has_tag(m) else None
         if x:
             items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color")}
@@ -103,6 +117,7 @@ async def sync_tags(store: Store, session: Any, data_dir: Any) -> bool:
     return True
 
 
+progress = ""
 _task: Any = None
 
 
@@ -110,13 +125,13 @@ def running() -> bool:
     return _task is not None and not _task.done()
 
 
-def start_sync(store: Store, session: Any, data_dir: Any) -> None:
+def start_sync(store: Store, session: Any, data_dir: Any, full: bool = False) -> None:
     """Swatch-Tags im Hintergrund lesen: die Seite erscheint sofort, die Liste kann viele Seiten haben."""
     import asyncio
 
     global _task
     if not running():
-        _task = asyncio.ensure_future(sync_tags(store, session, data_dir))
+        _task = asyncio.ensure_future(sync_tags(store, session, data_dir, full))
 
 
 def materials(store: Store) -> list[dict[str, Any]]:
@@ -372,7 +387,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         url = mat_url(mid)
         title = " ".join(x for x in (m["type"], m["color_name"] or m["name"]) if x)
         q = e(" ".join((m["brand"], m["type"], m["name"], m["color_name"])).lower())
-        stock = (f'{m["g"]:.0f} g · ' + t("{n} Rollen", n=m["rolls"])) if m["rolls"] else t("kein Bestand")
+        stock = (f'{m["g"]:.0f} g · ' + tn(m["rolls"], "{n} Rolle", "{n} Rollen")) if m["rolls"] else t("kein Bestand")
         pd = printed.get(mid)
         state = (f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}</span>' if pd
                  else f'<span class="st">{e(stock)}</span>')
@@ -391,7 +406,8 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     ts = tagged(store)["ts"]
     busy = running()
     tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag wird gelesen …") if busy else t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
-              f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>')
+              f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>'
+              f'<button type="submit" class="btn sm" formaction="filament/labels/tags?all=1" formmethod="post" title="{e(t("Sieht alle Materialien durch, auch ohne Bestand. Dauert länger."))}">🔎 {e(t("Auch ohne Bestand suchen"))}</button>')
     msg = json.dumps({"na": t("Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant)."),
                       "none": t("Erst Materialien auswählen."), "conn": t("Drucker wählen und verbinden …"),
                       "print": t("Druckt {i} von {n} …"), "done": t("{n} Etiketten gedruckt."), "err": t("Fehler:")}, ensure_ascii=False)

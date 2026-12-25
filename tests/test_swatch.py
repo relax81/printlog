@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 import io
 import tempfile
 import zipfile
@@ -107,7 +109,7 @@ def test_swatch_tag_lesen_und_filtern() -> None:
         def __init__(self, *a: object) -> None: ...
 
         async def pages(self, path: str, params: dict) -> list:
-            assert path == "/api/materials/"
+            assert path == "/api/materials/in-use"
             return api
 
     orig = fm.Client
@@ -166,3 +168,39 @@ def test_seite_wartet_nicht_auf_filametrics() -> None:
         fm.Client = orig  # type: ignore[misc]
     assert took < 1.0 and "wird gelesen" in first and new not in first
     assert new in later and "wird gelesen" not in later
+
+
+def test_tags_schnell_und_vollstaendig() -> None:
+    import asyncio as _a
+
+    store, d = _store()
+    d1, d2 = "11111111-1111-5111-8111-111111111111", "33333333-3333-5333-8333-333333333333"
+    calls: list[str] = []
+    tag = [{"name": "Swatch"}]
+
+    class C:
+        def __init__(self, *a: object) -> None: ...
+
+        async def pages(self, path: str, params: dict) -> list:
+            calls.append(path)
+            if path.endswith("in-use"):
+                return [{"id": d1, "name": "a", "tags": tag}]
+            return [{"id": d1, "name": "a", "tags": tag}, {"id": d2, "name": "b", "tags": tag}, {"id": MID2, "name": "c", "tags": []}]
+
+    orig = fm.Client
+    fm.Client = C  # type: ignore[misc]
+    try:
+        fm.set_key(d, "ak_test1234567890abcd")
+        assert _a.run(sw.sync_tags(store, None, d, full=True))
+        assert set(sw.tagged(store)["items"]) == {d1, d2} and calls == ["/api/materials/in-use", "/api/materials/"]
+        calls.clear()
+        tag.clear()  # d1 verliert den Tag; d2 (ohne Bestand) bleibt aus dem letzten Stand erhalten
+        assert _a.run(sw.sync_tags(store, None, d))
+        assert set(sw.tagged(store)["items"]) == {d2} and calls == ["/api/materials/in-use"]
+    finally:
+        fm.Client = orig  # type: ignore[misc]
+    assert not sw.tags_due(store)
+    store.set_setting("fm_sync_ts", str(time.time() + 10))  # Rollen neu abgeglichen, Tags älter als 1 h → fällig
+    old = sw.tagged(store)
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time() - 4000, "items": old["items"]}))
+    assert sw.tags_due(store)

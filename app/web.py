@@ -1855,7 +1855,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         from . import swatch as _sw
 
         if not demo:
-            _sw.start_sync(store, request.app.get("session"), image_dir.parent)
+            _sw.start_sync(store, request.app.get("session"), image_dir.parent, request.query.get("all") == "1")
         raise web.HTTPSeeOther("../../filament?tab=labels")  # Route liegt unter /filament/labels/
 
     @routes.post("/filament/labels/done")
