@@ -368,6 +368,8 @@ def open_item_models(store: Store) -> set[int]:
 def order_relevant(store: Store, job: dict[str, Any], cands: list[tuple[int, int, list[str]]] | list[list[Any]]) -> bool:
     """Hängt an der Modellfrage ein offener Auftrag? Dann fragt die Glocke, sonst entscheidet printlog still
     (Modelle sind nur noch der interne Fingerabdruck; sichtbar ist die Sammlung)."""
+    if not bell_on(store, "model"):
+        return False  # Glocke fragt nicht nach Modellen: sichere Treffer still übernehmen, sonst eigenes Modell
     if store.settings().get("model_ask") == "always" or job.get("order_item_id"):
         return True
     mids = open_item_models(store)
@@ -691,6 +693,21 @@ _HINT_CACHE: dict[int, tuple[int, float, int]] = {}
 _HINT_TTL_S = 300.0
 
 
+# Glocke: eine Frageart pro Zeile (Schlüssel, Standard an?, Text bei „aus“). Einstellung ``bell_<Schlüssel>`` = 1/0;
+# ausgeschaltete Fragen werden nur ausgeblendet, nicht gelöscht. Einkaufspreis-Fragen (app/buy.py) gibt es nicht mehr.
+BELL_KINDS: list[tuple[str, bool]] = [
+    ("book", True), ("order", True), ("backup", True),
+    ("fresh", False), ("reprint", False), ("parts", False), ("cause", False), ("model", False), ("proj", False),
+]
+
+
+def bell_on(store: Store, kind: str) -> bool:
+    v = store.settings().get(f"bell_{kind}")
+    if v in ("0", "1"):
+        return v == "1"
+    return dict(BELL_KINDS)[kind]
+
+
 def hint_count(store: Store) -> int:
     """Glockenzahl, zwischengespeichert: neu gezählt wird nur, wenn sich in der Datenbank etwas geändert hat
     (``total_changes`` zählt jede geschriebene Zeile dieser Verbindung) oder nach 5 Minuten zur Sicherheit.
@@ -714,18 +731,25 @@ def _hint_count(store: Store) -> int:
     Zubehör zum Nachkaufen zählt nicht mit: es bleibt, bis gekauft ist, und würde die Glocke dauerhaft belegen."""
     from . import defhints, fresh, orders
 
-    n = fresh.count(store)  # setzt beim ersten Mal den Startpunkt, den QUEUED_SQL liest
+    fn = fresh.count(store)  # setzt beim ersten Mal den Startpunkt, den QUEUED_SQL liest
+    on = lambda k: bell_on(store, k)  # noqa: E731
+    n = fn if on("fresh") else 0
     q = fresh.QUEUED_SQL
-    n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1 AND NOT {q}").fetchone()[0])
-    n += int(store._conn.execute(
-        "SELECT COUNT(*) FROM jobs JOIN order_items i ON i.id = jobs.order_item_id "
-        f"WHERE jobs.kind IS NULL AND jobs.parts_ask = 1 AND jobs.parts IS NULL AND NOT {q}").fetchone()[0])
-    from .projhints import OPEN_SQL as PH_SQL
+    if on("model"):
+        n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE kind IS NULL AND model_hint = 1 AND NOT {q}").fetchone()[0])
+    if on("parts"):
+        n += int(store._conn.execute(
+            "SELECT COUNT(*) FROM jobs JOIN order_items i ON i.id = jobs.order_item_id "
+            f"WHERE jobs.kind IS NULL AND jobs.parts_ask = 1 AND jobs.parts IS NULL AND NOT {q}").fetchone()[0])
+    if on("proj"):
+        from .projhints import OPEN_SQL as PH_SQL
 
-    n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
-    from . import buy, fmbook, gdrive
+        n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {PH_SQL} AND NOT {q}").fetchone()[0])
+    from . import fmbook, gdrive
 
-    return n + orders.question_count(store) + defhints.count(store) + buy.count(store) + fmbook.count(store) + gdrive.count(store)
+    n += defhints.count(store, reprint=on("reprint"), cause=on("cause"))
+    return (n + (orders.question_count(store) if on("order") else 0) + (fmbook.count(store) if on("book") else 0)
+            + (gdrive.count(store) if on("backup") else 0))
 
 
 def names(store: Store) -> dict[int, str]:
@@ -904,7 +928,7 @@ def _img(job: dict[str, Any]) -> str:
 def page_hints(store: Store, n: int = 0) -> str:
     """Seite „Zu erledigen“ hinter Glocke und Leiste: oben die Karte „Neu gedruckt“ (alle Fragen zu diesem Druck),
     darunter weitere Fragen zu Drucken, die schon durchgesehen sind oder gerade laufen, und Zubehör zum Nachkaufen."""
-    from . import buy as _buy, bulkdismiss as _bd, defhints, extras, fresh, orders, parts, projhints
+    from . import bulkdismiss as _bd, defhints, extras, fresh, orders, parts, projhints
     from .ui import layout
 
     queued = set(r[0] for r in store._conn.execute(f"SELECT id FROM jobs WHERE {fresh.QUEUED_SQL}")) if fresh.count(store) else set()
@@ -920,15 +944,28 @@ def page_hints(store: Store, n: int = 0) -> str:
     tcards = "".join(parts.card(store, j, "hints") for j in rest(parts.questions(store)))
     pcards = "".join(projhints.card(store, j, "hints") for j in rest(projhints.open_jobs(store)))
     rcards = "".join(defhints.reprint_card(store, j, "hints") for j in rest(defhints.reprint_jobs(store)))
-    bcards = "".join(_buy.card(store, j, "hints") for j in rest(_buy.open_jobs(store)))
     from . import fmbook as _fmbook
 
-    bcards += _fmbook.cards(store, "hints")
+    bcards = _fmbook.cards(store, "hints") if bell_on(store, "book") else ""
     from . import gdrive as _gdrive
 
-    bcards = _gdrive.card(store, "hints") + bcards
+    if bell_on(store, "backup"):
+        bcards = _gdrive.card(store, "hints") + bcards
     fcards = "".join(defhints.cause_card(store, j, "hints") for j in defhints.cause_jobs(store))
-    other_n = hint_count(store) - new_n
+    # ausgeschaltete Fragearten (Einstellungen → Glocke) bleiben gespeichert, stehen hier aber nicht
+    if not bell_on(store, "model"):
+        cards = ""
+    if not bell_on(store, "order"):
+        ocards = ""
+    if not bell_on(store, "parts"):
+        tcards = ""
+    if not bell_on(store, "proj"):
+        pcards = ""
+    if not bell_on(store, "reprint"):
+        rcards = ""
+    if not bell_on(store, "cause"):
+        fcards = ""
+    other_n = hint_count(store) - (new_n if bell_on(store, "fresh") else 0)
     older = defhints.older_without_cause(store)
     more = (f'<p class="muted">{e(tn(older, "Dazu {n} älterer Fehldruck ohne Ursache", "Dazu {n} ältere Fehldrucke ohne Ursache"))}'
             f' – <a href="./?status=fd:none">{e(t("in der Druckliste ansehen"))} →</a></p>') if fcards and older else ""

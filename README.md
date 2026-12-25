@@ -51,7 +51,8 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   only one part of a plate went wrong.
 - **To do** (🔔) – one page with a *Just printed* card per new print that has no clear order (order, customer, quantity, labour and
   location pre-filled, one tap to apply) and the open questions (reprint? – with the original
-  failed print shown as a tile –, which order? cause missing?).
+  failed print shown as a tile –, which order? cause missing?). The bell only counts what would otherwise go wrong
+  (stock booking, order choice, backup); every question type can be switched on or off in Settings → Bell (hidden, never deleted).
 
 **Orders and planning**
 
@@ -433,7 +434,9 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   wenn nur ein Teil auf der Platte misslungen ist.
 - **Zu erledigen** (🔔) – eine Seite mit einer Karte *Neu gedruckt* pro neuem Druck ohne eindeutigen Auftrag (Auftrag, Kunde, Stückzahl,
   Arbeit und Lagerort vorausgefüllt, ein Tipp übernimmt alles) und den offenen Fragen (Nachdruck? – mit dem
-  ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?). *Mehrere wegklicken* markiert viele Fragen
+  ursprünglichen Fehldruck als Kachel –, Welcher Auftrag? Ursache fehlt?). Die Glocke zählt standardmäßig nur, was sonst
+  wirklich falsch wird (Abbuchen, Auftragswahl, Backup); jede Frageart lässt sich unter Einstellungen → Glocke ein- und ausschalten
+  (nur ausgeblendet, nie gelöscht). *Mehrere wegklicken* markiert viele Fragen
   und blendet sie mit einem Klick aus (Modell-Fragen ausgenommen, damit nichts Falsches gelernt wird).
 
 **Aufträge und Planung**

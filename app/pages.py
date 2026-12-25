@@ -3967,6 +3967,39 @@ def page_settings(store: Store, saved: str | None, logo: str | None = None,
 <a class="btn sm" href="hints">{t("Hinweise öffnen")}</a> <a class="btn sm" href="ideas">📚 {t("Sammlung")}</a></span>
 <small class="fhint muted">{t("Fragt printlog bei einem Druck nach dem Modell, kann es dir zusätzlich eine Nachricht schicken: Dienst eintragen, z. B. notify.mobile_app_handy, oder persistent_notification für eine Meldung in Home Assistant. Leer = nur die Glocke oben.")}</small></div>
 </div>"""),
+        pane("bell", "🔔 " + t("Glocke"), f"""<h2 style="margin-top:0">{t("Glocke")}</h2>
+<p class="muted">{t("Was die Glocke dich fragt. Standard ist die schlanke Auswahl: nur, was sonst wirklich falsch wird (Bestand, Aufträge, Backup). Ausgeschaltete Fragen werden nur ausgeblendet, nicht gelöscht – beim Einschalten sind sie wieder da.")}</p>
+<input type="hidden" name="bell_form" value="1">
+<div class="fbox">
+<div class="frow"><span class="flbl">{t("Abbuchen: mehrere oder keine passende Rolle")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_book" value="1"{"" if not _models.bell_on(store, "book") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Wenn printlog beim Abbuchen von Filametrics nicht sicher weiß, welche Rolle es war, oder zu wenig auf der Rolle ist.")} {t("Aus:")} {t("Unklare Drucke werden nicht abgebucht; der Bestand in Filametrics stimmt dann nicht mehr.")}</small></div>
+<div class="frow"><span class="flbl">{t("Für welchen Auftrag?")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_order" value="1"{"" if not _models.bell_on(store, "order") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Wenn ein neuer Druck zu mehreren offenen Aufträgen passt.")} {t("Aus:")} {t("Solche Drucke werden keinem Auftrag zugeordnet.")}</small></div>
+<div class="frow"><span class="flbl">{t("Backup nach Google Drive fehlgeschlagen")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_backup" value="1"{"" if not _models.bell_on(store, "backup") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Meldung, wenn die letzte Sicherung nach Drive nicht geklappt hat.")} {t("Aus:")} {t("Ein fehlgeschlagenes Backup fällt nicht auf.")}</small></div>
+<div class="frow"><span class="flbl">{t("Neue Drucke zählen")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_fresh" value="1"{"" if not _models.bell_on(store, "fresh") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Jeder neue Druck ohne klaren Auftrag zählt als Eintrag in der Glocke.")} {t("Aus:")} {t("Die Liste „Neu gedruckt“ bleibt auf „Zu erledigen“ und in der Leiste, zählt aber nicht an der Glocke.")}</small></div>
+<div class="frow"><span class="flbl">{t("Ist das der Nachdruck?")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_reprint" value="1"{"" if not _models.bell_on(store, "reprint") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Frage, ob ein Druck der Nachdruck eines Fehldrucks ist.")} {t("Aus:")} {t("Die Frage steht nur noch auf der Druckseite.")}</small></div>
+<div class="frow"><span class="flbl">{t("Was ist auf dieser Platte?")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_parts" value="1"{"" if not _models.bell_on(store, "parts") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Frage nach den Teilen auf einer Platte eines Auftrags.")} {t("Aus:")} {t("Die Frage steht nur noch auf der Auftrags- und Druckseite.")}</small></div>
+<div class="frow"><span class="flbl">{t("Fehldruck: Ursache fehlt")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_cause" value="1"{"" if not _models.bell_on(store, "cause") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Frage nach der Ursache eines Fehldrucks.")} {t("Aus:")} {t("Fehldrucke bleiben „ohne Angabe“.")}</small></div>
+<div class="frow"><span class="flbl">{t("Welches Modell?")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_model" value="1"{"" if not _models.bell_on(store, "model") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Rückfrage, wenn die Modell-Erkennung unsicher ist.")} {t("Aus:")} {t("Sichere Treffer übernimmt printlog still, sonst bekommt der Druck ein eigenes Modell.")}</small></div>
+<div class="frow"><span class="flbl">{t("Gehört das zum Projekt?")}</span><span class="fctl"><label class="mwork" style="margin-left:0">
+<input type="checkbox" name="bell_proj" value="1"{"" if not _models.bell_on(store, "proj") else " checked"}> {t("in der Glocke fragen")}</label></span>
+<small class="fhint muted">{t("Vorschlag, einen Druck zu einem bestehenden Projekt zu legen.")} {t("Aus:")} {t("Zuordnen geht weiter von Hand.")}</small></div>
+<div class="frow"><span class="flbl"></span><span class="fctl"><button class="btn sm" name="bell_reset" value="1">{t("Empfohlene Auswahl")}</button></span></div>
+</div>"""),
         pane("filametrics", "Filametrics", _fm_pane(store, fm or {})),
         pane("scanner", t("Scanner"), _sc_pane(store, fm or {})),
         pane("backup", t("Daten &amp; Backup"), _data_pane(store, names, backup_html, safety or [], data_msg or {})),

@@ -330,12 +330,12 @@ def cause_card(store: Store, job: dict[str, Any], back: str) -> str:
             "</div></div>")
 
 
-def count(store: Store) -> int:
+def count(store: Store, reprint: bool = True, cause: bool = True) -> int:
     """Offene Fragen für die Glocke; „Nachdruck?“ zu Drucken in „Neu gedruckt“ steht in deren Karte (app/fresh.py)."""
     from .fresh import QUEUED_SQL
 
-    n = int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {REPRINT_OPEN_SQL} AND NOT {QUEUED_SQL}").fetchone()[0])
-    since = _since(store)
+    n = int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {REPRINT_OPEN_SQL} AND NOT {QUEUED_SQL}").fetchone()[0]) if reprint else 0
+    since = _since(store) if cause else None
     if since is not None:
         sql, args = _cause_open_sql(since)
         n += int(store._conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {sql}", args).fetchone()[0])
