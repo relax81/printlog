@@ -173,33 +173,40 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[s
     return lines + ([cur] if cur else [])
 
 
-def label_png(m: dict[str, Any], day: str) -> bytes:
-    """40 × 30 mm bei 300 dpi: links Hersteller, Sorte, Farbe und Druckdatum, rechts der QR-Code."""
+def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
+    """40 × 30 mm: links Hersteller, Sorte, Farbe und Druckdatum, rechts der QR-Code.
+
+    ``dpi`` 300 für PDF/PNG; 203 für den Niimbot B1 (320 × 240 Pixel, QR-Module auf ganzen Pixeln)."""
     from .export import _font
 
-    W, H = round(W_MM / 25.4 * DPI), round(H_MM / 25.4 * DPI)
+    k = dpi / DPI
+
+    def px(v: float) -> int:
+        return max(1, round(v * k))
+
+    W, H = round(W_MM / 25.4 * dpi), round(H_MM / 25.4 * dpi)
     ink, white = (0, 0, 0), (255, 255, 255)
     out = Image.new("RGB", (W, H), white)
     url = mat_url(m["mid"])
     n = len(_qr.matrix(url, "L"))
-    mod = max(3, 235 // (n + 2))  # QR-Code (Fehlerkorrektur L, wenig Module) etwa 18 mm breit
+    mod = max(2, px(235) // (n + 2))  # QR-Code (Fehlerkorrektur L, wenig Module) etwa 18 mm breit
     q = _qr.image(url, module=mod, border=1, fg=ink, bg=white, level="L")
-    out.paste(q, (W - q.width - 6, (H - q.height) // 2))
+    out.paste(q, (W - q.width - px(6), (H - q.height) // 2))
     d = ImageDraw.Draw(out)
-    pad = 12
-    room = W - q.width - 6 - 2 * pad
-    f_day = _font("sans", 26)
+    pad = px(12)
+    room = W - q.width - px(6) - 2 * pad
+    f_day = _font("sans", px(26))
     day_h = sum(f_day.getmetrics())
 
     def block(text: str, kinds: str, sizes: tuple[int, ...], max_lines: int, max_h: int) -> tuple[Any, list[str]]:
         """Größte Schrift, bei der der Text in höchstens ``max_lines`` Zeilen und ``max_h`` Höhe passt."""
         for size in sizes:
-            f = _font(kinds, size)
+            f = _font(kinds, px(size))
             lines = _wrap(d, text, f, room)
             if (len(lines) <= max_lines and all(d.textlength(x, font=f) <= room for x in lines)
                     and len(lines) * (sum(f.getmetrics()) + 2) <= max_h):
                 return f, lines
-        f = _font(kinds, sizes[-1])
+        f = _font(kinds, px(sizes[-1]))
         lines = _wrap(d, text, f, room)[:max_lines]
         while lines and d.textlength(lines[-1], font=f) > room:  # zu lang: hinten kürzen
             lines[-1] = lines[-1][:-2].rstrip() + "…" if len(lines[-1]) > 2 else ""
@@ -207,23 +214,23 @@ def label_png(m: dict[str, Any], day: str) -> bytes:
                 lines.pop()
         return f, lines
 
-    y = pad - 4
-    f_brand, lines = block(m.get("brand") or "", "sans-b", (28, 26, 24, 22), 2, 70)
+    y = pad - px(4)
+    f_brand, lines = block(m.get("brand") or "", "sans-b", (28, 26, 24, 22), 2, px(70))
     for line in lines:
         d.text((pad, y), line, font=f_brand, fill=ink)
         y += sum(f_brand.getmetrics()) + 1
-    f_typ, lines = block(m.get("type") or "", "sans-b", (60, 52, 44, 36), 1, 80)
+    f_typ, lines = block(m.get("type") or "", "sans-b", (60, 52, 44, 36), 1, px(80))
     for line in lines:
         d.text((pad, y), line, font=f_typ, fill=ink)
         y += sum(f_typ.getmetrics()) + 2
-    avail = H - pad - day_h - 6 - y
+    avail = H - pad - day_h - px(6) - y
     f_col, lines = block(m.get("color_name") or m.get("name") or "", "sans", (38, 34, 30, 27, 24, 21, 19), 3, avail)
     for line in lines:
         d.text((pad, y), line, font=f_col, fill=ink)
         y += sum(f_col.getmetrics()) + 2
     d.text((pad, H - pad - day_h), _day_text(day), font=f_day, fill=(50, 50, 50))
     buf = io.BytesIO()
-    out.save(buf, "PNG", dpi=(DPI, DPI))
+    out.save(buf, "PNG", dpi=(dpi, dpi))
     return buf.getvalue()
 
 
@@ -303,12 +310,37 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',(
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(ok);
  else{const a=document.createElement('textarea');a.value=u;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(x){}a.remove();}}));
 const h=document.querySelector('.swr.hl');if(h)h.scrollIntoView({block:'center'});
+// Niimbot B1: das Bild (203 dpi, 320 × 240 px) holt der Browser vom Server und schickt es per Web Bluetooth an den Drucker
+const bb=document.getElementById('swb1'),bs=document.getElementById('swb1s');
+if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;try{const v=localStorage.getItem('pl_b1dens');if(v)document.getElementById('swdens').value=v;}catch(x){}
+ if(!n||!n.NiimbotBluetoothClient.isAvailable()||!window.isSecureContext||window.top!==window.self){bb.disabled=true;bs.textContent=M.na;}
+ else bb.addEventListener('click',async()=>{
+  const ids=[...document.querySelectorAll('input[name=ids]:checked')].map(i=>i.value),day=document.querySelector('input[name=date]').value;
+  if(!ids.length){bs.textContent=M.none;return;}
+  const dens=document.getElementById('swdens');try{localStorage.setItem('pl_b1dens',dens.value);}catch(x){}
+  bb.disabled=true;let task=null;
+  try{
+   if(!cl||!cl.isConnected()){bs.textContent=M.conn;cl=new (window.__swClient||n.NiimbotBluetoothClient)();cl.on('disconnect',()=>{cl=null;});await cl.connect();}
+   task=cl.protocol.newPrintTask(cl.getPrintTaskType()||'B1',{totalPages:ids.length,statusPollIntervalMs:100,statusTimeoutMs:8000,pageColor:n.PageColorType.SingleColor,density:+dens.value});
+   await task.printInit();
+   for(let i=0;i<ids.length;i++){
+    bs.textContent=M.print.replace('{i}',i+1).replace('{n}',ids.length);
+    const bmp=await createImageBitmap(await (await fetch('export/swatch/'+ids[i]+'.png?dpi=203&date='+day)).blob());
+    const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,320,240);x.drawImage(bmp,0,0,320,240);
+    await task.printPage(n.ImageEncoder.encodeCanvas(c,n.PageColorType.SingleColor,'top'),1);
+    await task.waitForPageFinished();
+   }
+   await task.waitForFinished();bs.textContent=M.done.replace('{n}',ids.length);
+  }catch(x){bs.textContent=M.err+' '+(x&&x.message||x);}
+  finally{try{if(task)await task.printEnd();}catch(x){}bb.disabled=false;}
+ });}
 })();
 """
 
 
 def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     """Tab „Etiketten“ im Filament-Menü."""
+    from . import ideas as _ideas
     from .filneed import CSS as FN_CSS
     from .filneed import head
     from .ui import fmt_ts, layout
@@ -341,6 +373,13 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     ts = tagged(store)["ts"]
     tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
               f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>')
+    msg = json.dumps({"na": t("Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant)."),
+                      "none": t("Erst Materialien auswählen."), "conn": t("Drucker wählen und verbinden …"),
+                      "print": t("Druckt {i} von {n} …"), "done": t("{n} Etiketten gedruckt."), "err": t("Fehler:")}, ensure_ascii=False)
+    dens = "".join(f'<option{" selected" if i == 3 else ""}>{i}</option>' for i in range(1, 6))
+    b1 = (f'<div class="swbar"><button type="button" class="btn" id="swb1" data-msg="{e(msg)}">🖨 {e(t("Auf Niimbot B1 drucken"))}</button>'
+          f'<label>{e(t("Dichte"))} <select id="swdens">{dens}</select></label>'
+          f'<span class="muted" id="swb1s" style="font-size:13.5px"></span></div>')
     bm = ("javascript:(function(){location.href='" + base.replace("'", "") + "filament?tab=labels&u='+encodeURIComponent(location.href)})()")
     body = (
         f'{head(store, "labels")}'
@@ -357,9 +396,10 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
         f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'
         f'<span class="n"><b id="swn">0</b> {e(t("gewählt"))}</span></div>'
-        f'{note}'
+        f'{b1}{note}'
         f'<div class="swl">{"".join(rows) or "<p class=muted>" + e(t("Noch keine Materialien. Erst in Einstellungen → Filametrics verbinden und abgleichen.")) + "</p>"}</div></form>'
         f'<p class="swnote">{e(t("Etikett 40 × 30 mm. Der QR-Code und ein NFC-Tag enthalten nur den Link zur Materialseite in Filametrics, sie funktionieren also auch unterwegs, solange du dort angemeldet bist."))}</p>'
         f'<p class="swnote">🔖 <a href="{e(bm)}">{e(t("Filametrics → printlog"))}</a> – '
         f'{e(t("Auf der Materialseite in Filametrics anklicken, dann öffnet sich das Etikett hier. Zum Einrichten in die Lesezeichenleiste ziehen."))}</p>')
-    return layout(t("Filament"), "filament", f"<style>{FN_CSS}{CSS}</style>{body}", JS)
+    lib = '<script src="static/niimbluelib.min.js"></script>'  # MIT, app/static/niimbluelib.LICENSE.txt
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{FN_CSS}{CSS}</style>{body}{lib}", JS)

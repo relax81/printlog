@@ -3116,4 +3116,12 @@ EN: dict[str, str] = {
     'ohne Swatch': 'no swatch',
     'Swatch-Tag gelesen {when}': 'Swatch tag read {when}',
     'Swatch-Tag noch nicht gelesen': 'Swatch tag not read yet',
+    'Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant).': 'Bluetooth printing only works in Chrome or Edge, over HTTPS and not embedded (e.g. in Home Assistant).',
+    'Erst Materialien auswählen.': 'Select materials first.',
+    'Drucker wählen und verbinden …': 'Choose and connect the printer …',
+    'Druckt {i} von {n} …': 'Printing {i} of {n} …',
+    '{n} Etiketten gedruckt.': '{n} labels printed.',
+    'Fehler:': 'Error:',
+    'Auf Niimbot B1 drucken': 'Print on Niimbot B1',
+    'Dichte': 'Density',
 }
