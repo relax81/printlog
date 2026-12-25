@@ -500,7 +500,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     # Einstellungen ohne Einfluss auf Kosten: Speichern rechnet dann nichts neu
     no_cost = re.compile(r"(sc_|gd_|qr_|backup_|bon_logo|fm_(sync_ts|poll_ts|seen|usage|error|mode|lead_days|min_g|hold|write))"
-                         r"|(language|theme|detail_tab|show_raw|show_tips|trash_days|hint_notify|order_auto|stock_price)$")
+                         r"|(language|theme|detail_tab|show_raw|show_tips|trash_days|hint_notify|bell_\w+|order_auto|stock_price)$")
 
     def _cost_state() -> tuple[Any, ...]:
         c = store._conn
@@ -563,6 +563,13 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
             store.set_setting("hint_notify", hn if re.fullmatch(r"[a-z_]+(\.[a-z0-9_]+)?", hn) else None)
         if form.get("order_auto") in od.AUTO_MODES:
             store.set_setting("order_auto", str(form["order_auto"]))
+        if form.get("bell_reset"):
+            for k, _d in mdl.BELL_KINDS:
+                store.set_setting(f"bell_{k}", None)
+        elif form.get("bell_form"):
+            for k, d in mdl.BELL_KINDS:
+                on = bool(form.get(f"bell_{k}"))
+                store.set_setting(f"bell_{k}", None if on == d else ("1" if on else "0"))
         if form.get("model_ask") in ("orders", "always"):
             store.set_setting("model_ask", str(form["model_ask"]))
         if "qr_base" in form:

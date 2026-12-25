@@ -583,10 +583,10 @@ def strip(store: Store) -> str:
     from . import models as mdl
 
     n = count(store)
-    total = mdl.hint_count(store)
+    other = mdl.hint_count(store) - (n if mdl.bell_on(store, "fresh") else 0)
+    total = other + n  # steht „Neu gedruckt“ nicht in der Glocke, zeigt die Leiste die Drucke trotzdem
     if not total:
         return ""
-    other = total - n
     parts = [tn(n, "{n} neuer Druck", "{n} neue Drucke")] if n else []
     if other:
         parts.append(tn(other, "{n} weitere Frage", "{n} weitere Fragen"))
