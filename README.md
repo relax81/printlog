@@ -293,7 +293,8 @@ Under **Settings**:
   PNG, ZIP of PNGs or a PDF with 40 × 30 mm pages (one label per page) to print directly. The QR code and an NFC tag (button *Link*) contain only the link to the
   material page in Filametrics, so they work on the go and without printlog. *Mark as printed* shows which swatches are
   still missing. With a Niimbot B1, *Print on Niimbot B1* prints the selected labels (203 dpi, 320 × 240 px) straight from the
-  browser over Web Bluetooth (Chrome/Edge over HTTPS, not embedded in Home Assistant; the server needs no Bluetooth; library
+  browser over Web Bluetooth (Chrome/Edge over HTTPS, not embedded in Home Assistant; the server needs no Bluetooth; before printing it reads the loaded roll from the printer
+  (size, labels left) and warns on another size or too few labels; library
   [NiimBlueLib](https://github.com/MultiMote/niimbluelib), MIT, in `app/static`). printlog also reads the Filametrics material tag "Swatch" (read-only, at most once a day) and lists tagged
   materials even without stock; filters: swatch exists, swatch exists but new label missing, not printed yet. A bookmarklet on that tab opens the label of the Filametrics material page you are on. Read-only.
 - **Barcode scanner** (optional) – a handheld scanner (e.g. NETUM C750) pairs over Bluetooth with an ESP32 running
@@ -683,7 +684,8 @@ Unter **Einstellungen**:
   Sorte, Farbe, rechts QR-Code) als PNG, ZIP mit PNGs oder PDF mit 40-×-30-mm-Seiten (ein Etikett pro Seite) zum direkten Drucken ausgeben. Der QR-Code und ein NFC-Tag
   (Knopf *Link*) enthalten nur den Link zur Materialseite in Filametrics, funktionieren also auch unterwegs und ohne
   printlog. *Als gedruckt markieren* zeigt, welche Swatches noch fehlen. Mit einem Niimbot B1 druckt *Auf Niimbot B1 drucken* die gewählten Etiketten (203 dpi,
-  320 × 240 px) direkt aus dem Browser per Web Bluetooth (Chrome/Edge über HTTPS, nicht eingebettet in Home Assistant; der
+  320 × 240 px) direkt aus dem Browser per Web Bluetooth (Chrome/Edge über HTTPS, nicht eingebettet in Home Assistant; vor dem Druck liest es die eingelegte Rolle aus dem Drucker (Größe, Rest) und warnt
+  bei anderer Größe oder zu wenigen Etiketten; der
   Server braucht kein Bluetooth; Bibliothek [NiimBlueLib](https://github.com/MultiMote/niimbluelib), MIT, in `app/static`).
   printlog liest außerdem den Filametrics-Material-Tag „Swatch“ (nur lesend, höchstens
   einmal am Tag) und zeigt Materialien mit Tag auch ohne Bestand; Filter: Swatch vorhanden, Swatch da aber neues Etikett
