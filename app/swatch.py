@@ -56,7 +56,8 @@ def info(m: dict[str, Any]) -> dict[str, Any] | None:
         if col:
             break
     return {"mid": mid, "brand": str(brand or "").strip(), "type": _fm.mat_type(m), "name": str(m.get("name") or "").strip(),
-            "color_name": str(m.get("color_name") or "").strip(), "color": col or _fm.name_hex(m.get("color_name"), m.get("name"))}
+            "color_name": str(m.get("color_name") or "").strip(), "color": col or _fm.name_hex(m.get("color_name"), m.get("name")),
+            "tags": tag_names(m)}
 
 
 def _load(store: Store, key: str) -> dict[str, Any]:
@@ -82,22 +83,32 @@ def mat_tags(store: Store) -> dict[str, list[str]]:
     return {k: v for k, v in d.items() if isinstance(v, list)}
 
 
-def has_tag(m: dict[str, Any]) -> bool:
+def tag_names(m: dict[str, Any]) -> list[str]:
+    """Namen der Tags eines Materials aus der API."""
+    out = []
     for tg in m.get("tags") or []:
-        if isinstance(tg, dict) and TAG_NAME in (str(tg.get("name") or "").lower(), str(tg.get("display_name") or "").lower()):
-            return True
-    return False
+        n = (str(tg.get("display_name") or tg.get("name") or "") if isinstance(tg, dict) else str(tg)).strip()
+        if n:
+            out.append(n)
+    return out
+
+
+def has_tag(m: dict[str, Any]) -> bool:
+    return any(n.lower() == TAG_NAME for n in tag_names(m))
 
 
 def tagged(store: Store) -> dict[str, Any]:
     """Zuletzt gelesene Materialien mit dem Tag „Swatch“: {"ts": …, "items": {mid: Material}}."""
     d = _load(store, TAG_KEY)
-    return {"ts": float(d.get("ts") or 0), "items": d.get("items") if isinstance(d.get("items"), dict) else {}}
+    return {"ts": float(d.get("ts") or 0), "items": d.get("items") if isinstance(d.get("items"), dict) else {},
+            "mtags": d.get("mtags") if isinstance(d.get("mtags"), dict) else {}}
 
 
 def tags_due(store: Store, now: float | None = None) -> bool:
     """Neu lesen, wenn der Stand älter als ein Tag ist oder die Rollen seitdem neu abgeglichen wurden (dann höchstens stündlich)."""
     now = now or time.time()
+    if "mtags" not in _load(store, TAG_KEY):  # Stand von früher ohne Tags der Materialien → einmal neu lesen
+        return True
     ts = tagged(store)["ts"]
     rolls_ts = float(store.settings().get("fm_sync_ts") or 0)
     return now - ts > TAG_EVERY_S or (rolls_ts > ts and now - ts > 3600)
@@ -119,7 +130,7 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
         in_use = await client.pages("/api/materials/in-use", {})
         raw = await client.pages("/api/materials/", {}) if full else []
     except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten, in einer Stunde noch einmal versuchen
-        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"]}, ensure_ascii=False))
+        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"], "mtags": old["mtags"]}, ensure_ascii=False))
         return False
     finally:
         progress = ""
@@ -136,8 +147,10 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
                 mt.pop(mid, None)
         x = info(m) if has_tag(m) else None
         if x:
-            items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color")}
-    store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items}, ensure_ascii=False))
+            items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color", "tags")}
+    # Tags aller gelesenen Materialien merken: das Etikett nimmt daraus Zusätze wie Matte oder Silk
+    mtags = {**old.get("mtags", {}), **{mid_from_text(str(m.get("id") or "")): tag_names(m) for m in in_use + raw if m.get("id")}}
+    store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items, "mtags": mtags}, ensure_ascii=False))
     store.set_setting(MATTAG_KEY, json.dumps(mt, ensure_ascii=False))
     return True
 
@@ -175,8 +188,10 @@ def materials(store: Store) -> list[dict[str, Any]]:
     for mid, x in {**_load(store, EXTRA_KEY), **tg}.items():
         if mid not in out and isinstance(x, dict):
             out[mid] = {**x, "mid": mid, "g": 0.0, "rolls": 0}
+    mtags = tagged(store)["mtags"]
     for mid, x in out.items():
         x["swatch"] = mid in tg
+        x["tags"] = mtags.get(mid) or (tg.get(mid) or {}).get("tags") or x.get("tags") or []
     return sorted(out.values(), key=lambda x: (x["brand"].lower(), x["type"], x["color_name"].lower() or x["name"].lower()))
 
 
@@ -231,17 +246,63 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[s
     return lines + ([cur] if cur else [])
 
 
-def label_color(text: str, brand: str = "", typ: str = "") -> str:
-    """Farbname fürs Etikett ohne Wiederholung von Sorte und Hersteller („PLA Matte Bone White“ → „Matte Bone White“).
+# Zusätze, die aufs Etikett gehören (Schreibweise → Anzeige). Reihenfolge wie im Namen.
+MODIFIERS = {"matte": "Matte", "matt": "Matte", "silk": "Silk", "cf": "CF", "gf": "GF", "hf": "HF", "hs": "HS", "translucent": "Translucent",
+             "marble": "Marble", "glow": "Glow", "wood": "Wood", "metal": "Metal", "lite": "Lite", "galaxy": "Galaxy"}
+# aus Tags (nur wenn der Name keinen Zusatz nennt); alles andere (Bio-based, Abrasive, Swatch …) bleibt weg
+TAG_MODIFIERS = {"matte": "Matte", "silk": "Silk", "translucent": "Translucent", "contains carbon fiber": "CF", "contains glass fiber": "GF",
+                 "imitates marble": "Marble", "glow in the dark": "Glow", "imitates wood": "Wood"}
+DROP_WORDS = {"basic", "panchroma"}  # Produktlinien, die nichts über das Material sagen
 
-    Nur ganze Wörter, ohne Groß-/Kleinschreibung; Zusätze wie Matte oder Silk bleiben, und der Name wird nie leer."""
-    out = text or ""
-    for word in (brand, typ):
-        w = (word or "").strip()
-        if w:
-            out = re.sub(r"(?<![\w+])" + r"\s+".join(re.escape(x) for x in w.split()) + r"(?![\w+])", " ", out, flags=re.I)
-    out = re.sub(r"\s+", " ", out).strip(" -–—:·,/")
-    return out or (text or "").strip()
+
+def _word(w: str) -> str:
+    """Wort als Regex für ganze Wörter (nicht Teil von Wörtern wie PLA+ oder 2.0)."""
+    return r"(?<![\w+.])" + re.escape(w) + r"(?![\w+])"
+
+
+def label_parts(m: dict[str, Any]) -> tuple[str, str]:
+    """Texte fürs Etikett: (Sortenzeile, Farbe).
+
+    Aus dem Materialnamen werden Hersteller und Sorte entfernt (nur ganze Wörter, ohne Groß-/Kleinschreibung, „Bambu Lab“ = „BambuLab“),
+    Zusätze wie Matte, Silk, CF, GF wandern in die Sortenzeile („PLA Matte“), die Farbe steht allein darunter. Nennt der Name keinen
+    Zusatz, kommt er aus den Tags. Alles nur fürs Etikett, in Filametrics ändert sich nichts. Die Farbe wird nie leer."""
+    brand, typ = (m.get("brand") or "").strip(), (m.get("type") or "").strip()
+    raw = (m.get("name") or m.get("color_name") or "").replace("™", " ").replace("®", " ")
+    raw = re.sub(r"\bPLA\s*(\+|plus\b)", "PLA+", raw, flags=re.I)  # „PLA Plus“, „PLA +“ → PLA+
+    text = f" {raw} "
+    if re.search(_word("PLA+"), text, re.I):
+        typ = "PLA+"
+    # Hersteller (auch „BambuLab“ für „Bambu Lab“) und Sorte entfernen
+    if brand:
+        compact = re.sub(r"\s+", "", brand)
+        text = re.sub(r"(?<![\w])" + r"\s*".join(re.escape(c) for c in compact) + r"(?![\w])", " ", text, flags=re.I)
+    for t_ in {typ, typ.rstrip("+"), re.sub(r"\s+", "", typ)} - {""}:
+        text = re.sub(_word(t_), " ", text, flags=re.I)
+    version = re.search(r"(?<![\w.])\d+\.\d+(?![\w.])", text)
+    if version:
+        text = text.replace(version.group(0), " ")
+    words = text.split()
+    mods: list[str] = []
+    rest: list[str] = []
+    for w in words:
+        key = w.lower().strip("+-–:,")
+        if key in MODIFIERS:
+            if MODIFIERS[key] not in mods:
+                mods.append(MODIFIERS[key])
+        elif key in DROP_WORDS:
+            continue
+        else:
+            rest.append(w)
+    if not mods:  # Name nennt keinen Zusatz → aus den Tags
+        for tg in m.get("tags") or []:
+            x = TAG_MODIFIERS.get(str(tg).lower())
+            if x and x not in mods and not re.search(_word(x), " ".join(rest), re.I):
+                mods.append(x)
+    color = " ".join(rest).strip(" -–—:·,/+")
+    if not color:  # nie leer: Zusatz bleibt Farbe („PLA Marble“), sonst der Farbname aus Filametrics
+        color = mods.pop(0) if mods else (m.get("color_name") or m.get("name") or "").strip()
+    line = " ".join([typ] + mods + ([version.group(0)] if version else [])).strip()
+    return line, color
 
 
 def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
@@ -298,12 +359,15 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
     out.paste(q, (qr_x, min(qy, H - q.height - 3 * mod)))
     # links: Sorte (mittel, fett), darunter die Farbe so groß wie möglich (fett), unten das Datum
     room = qr_x - 3 * mod - pad
-    f_typ, lines = block(m.get("type") or "", "sans-b", (40, 36, 32, 28), 1, px(60), room)
+    type_line, color_text = label_parts(m)
+    f_typ, lines = block(type_line, "sans-b", (40, 36, 32, 28), 1, px(60), room)
+    if not lines or " ".join(lines) != type_line:  # passt nicht in eine Zeile → zwei Zeilen, nicht winzig
+        f_typ, lines = block(type_line, "sans-b", (32, 28, 25, 22), 2, px(80), room)
     for line in lines:
         d.text((pad, y), line, font=f_typ, fill=(60, 60, 60))
         y += sum(f_typ.getmetrics()) + 1
     avail = H - pad - day_h - px(4) - y
-    f_col, lines = block(label_color(m.get("color_name") or m.get("name") or "", m.get("brand") or "", m.get("type") or ""), "sans-b", (50, 46, 42, 38, 34, 31, 28, 25, 22, 20), 4, avail, room)
+    f_col, lines = block(color_text, "sans-b", (50, 46, 42, 38, 34, 31, 28, 25, 22, 20), 4, avail, room)
     for line in lines:
         d.text((pad, y), line, font=f_col, fill=ink)
         y += sum(f_col.getmetrics()) + 1

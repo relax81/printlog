@@ -206,12 +206,19 @@ def test_tags_schnell_und_vollstaendig() -> None:
     assert sw.tags_due(store)
 
 
-def test_farbname_ohne_doppelte_sorte_und_hersteller() -> None:
-    f = sw.label_color
-    assert f("PLA Matte Bone White", "Bambu Lab", "PLA") == "Matte Bone White"
-    assert f("Bambu Lab PLA Basic Jade White", "Bambu Lab", "PLA") == "Basic Jade White"
-    assert f("pla silk Gold", "X", "PLA") == "silk Gold"
-    assert f("PLA+ Silk Gold", "X", "PLA") == "PLA+ Silk Gold"  # PLA+ ist ein anderes Wort
-    assert f("Display Black", "X", "PLA") == "Display Black"  # nur ganze Wörter
-    assert f("PLA", "X", "PLA") == "PLA"  # nie leer
-    assert f("Glitter Silver", "3D Jake", "PLA") == "Glitter Silver"
+def test_etikett_texte_zusatz_in_sortenzeile() -> None:
+    def p(brand: str, typ: str, name: str, tags: list[str] | None = None, color: str = "") -> tuple[str, str]:
+        return sw.label_parts({"brand": brand, "type": typ, "name": name, "color_name": color, "tags": tags or []})
+
+    assert p("Acme Lab", "PLA", "AcmeLab PLA Matte Bone White") == ("PLA Matte", "Bone White")  # Hersteller auch ohne Leerzeichen
+    assert p("X", "PLA", "pla silk gold") == ("PLA Silk", "gold")  # ohne Groß-/Kleinschreibung
+    assert p("X", "ABS", "ABS GF Blue", ["Matte"]) == ("ABS GF", "Blue")  # Name geht vor den Tags
+    assert p("X", "PETG", "PETG Black", ["Contains carbon fiber", "Swatch", "Abrasive"]) == ("PETG CF", "Black")  # sonst aus den Tags
+    assert p("X", "PLA", "Silver", ["Imitates metal", "Silk", "Bio-based"]) == ("PLA Silk", "Silver")
+    assert p("X", "PLA", "Black PLA Plus") == ("PLA+", "Black") and p("X", "PLA", "PLA + Silk Green") == ("PLA+ Silk", "Green")
+    assert p("X", "PLA+", "PLA+ 2.0 Red") == ("PLA+ 2.0", "Red")
+    assert p("X", "PLA", "PLA Marble") == ("PLA", "Marble")  # die Farbe wird nie leer
+    assert p("X", "PLA", "PLA", color="Red") == ("PLA", "Red")
+    assert p("X", "PLA", "Display Black") == ("PLA", "Display Black")  # nur ganze Wörter
+    assert p("X", "PLA", "Matt Red") == ("PLA Matte", "Red")  # „Matt“ = „Matte“
+    assert p("X", "PLA", "Basic Cobalt Blue ™") == ("PLA", "Cobalt Blue")
