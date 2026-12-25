@@ -90,7 +90,9 @@ async def sync_tags(store: Store, session: Any, data_dir: Any) -> bool:
         return False
     try:
         raw = await _fm.Client(session, key).pages("/api/materials/", {})
-    except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten
+    except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten, in einer Stunde noch einmal versuchen
+        old = tagged(store)
+        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"]}, ensure_ascii=False))
         return False
     items = {}
     for m in raw:
@@ -99,6 +101,22 @@ async def sync_tags(store: Store, session: Any, data_dir: Any) -> bool:
             items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color")}
     store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items}, ensure_ascii=False))
     return True
+
+
+_task: Any = None
+
+
+def running() -> bool:
+    return _task is not None and not _task.done()
+
+
+def start_sync(store: Store, session: Any, data_dir: Any) -> None:
+    """Swatch-Tags im Hintergrund lesen: die Seite erscheint sofort, die Liste kann viele Seiten haben."""
+    import asyncio
+
+    global _task
+    if not running():
+        _task = asyncio.ensure_future(sync_tags(store, session, data_dir))
 
 
 def materials(store: Store) -> list[dict[str, Any]]:
@@ -371,7 +389,8 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     n_miss = sum(1 for m in mats if m.get("swatch") and m["mid"] not in printed)
     n_pr0 = sum(1 for m in mats if m["mid"] not in printed)
     ts = tagged(store)["ts"]
-    tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
+    busy = running()
+    tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag wird gelesen …") if busy else t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
               f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>')
     msg = json.dumps({"na": t("Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant)."),
                       "none": t("Erst Materialien auswählen."), "conn": t("Drucker wählen und verbinden …"),
@@ -402,4 +421,5 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<p class="swnote">🔖 <a href="{e(bm)}">{e(t("Filametrics → printlog"))}</a> – '
         f'{e(t("Auf der Materialseite in Filametrics anklicken, dann öffnet sich das Etikett hier. Zum Einrichten in die Lesezeichenleiste ziehen."))}</p>')
     lib = '<script src="static/niimbluelib.min.js"></script>'  # MIT, app/static/niimbluelib.LICENSE.txt
-    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{FN_CSS}{CSS}</style>{body}{lib}", JS)
+    reload = "setTimeout(()=>location.reload(),5000);" if busy else ""  # Seite aktualisiert sich, sobald der Abgleich fertig ist
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{FN_CSS}{CSS}</style>{body}{lib}", JS + reload)

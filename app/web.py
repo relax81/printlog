@@ -1789,18 +1789,15 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if tab == "labels":
             from . import swatch as _sw
 
-            if not demo and _sw.tags_due(store) and _fmx.get_key(image_dir.parent):  # Swatch-Tag höchstens einmal am Tag lesen
-                try:
-                    await asyncio.wait_for(_sw.sync_tags(store, request.app.get("session"), image_dir.parent), 20)
-                except Exception:  # noqa: BLE001
-                    pass
+            if not demo and _sw.tags_due(store) and _fmx.get_key(image_dir.parent):  # Swatch-Tag höchstens einmal am Tag, im Hintergrund
+                _sw.start_sync(store, request.app.get("session"), image_dir.parent)
             hl, note = _sw.mid_from_text(q.get("u") or q.get("m")), ""
             if hl and not any(x["mid"] == hl for x in _sw.materials(store)):
                 m = None
                 key = _fmx.get_key(image_dir.parent)
                 if key and not demo:
                     try:
-                        m = _sw.info(await _fmx.Client(request.app.get("session"), key).get(f"/api/materials/{hl}"))
+                        m = _sw.info(await asyncio.wait_for(_fmx.Client(request.app.get("session"), key).get(f"/api/materials/{hl}"), 8))
                     except Exception:  # noqa: BLE001
                         m = None
                 if m:
@@ -1858,7 +1855,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         from . import swatch as _sw
 
         if not demo:
-            await _sw.sync_tags(store, request.app.get("session"), image_dir.parent)
+            _sw.start_sync(store, request.app.get("session"), image_dir.parent)
         raise web.HTTPSeeOther("../../filament?tab=labels")  # Route liegt unter /filament/labels/
 
     @routes.post("/filament/labels/done")

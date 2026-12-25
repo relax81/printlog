@@ -3124,4 +3124,5 @@ EN: dict[str, str] = {
     'Fehler:': 'Error:',
     'Auf Niimbot B1 drucken': 'Print on Niimbot B1',
     'Dichte': 'Density',
+    'Swatch-Tag wird gelesen …': 'Reading swatch tag …',
 }
