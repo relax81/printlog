@@ -1,6 +1,6 @@
 {
- "number": 246,
- "commit": "203d9a2",
- "date": 1798159501,
- "subject": "Do not book multi-colour prints before per-tray grams are known; skip booking for spools weighed after the print (#246)"
+ "number": 247,
+ "commit": "28134ca",
+ "date": 1798159635,
+ "subject": "Ask instead of booking when only the total weight of a multi-colour print is known (#247)"
 }
