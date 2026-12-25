@@ -124,3 +124,45 @@ def test_swatch_tag_lesen_und_filtern() -> None:
     assert not sw.tags_due(store)
     html = sw.page(store, "http://x/")
     assert 'data-sw="1"' in html and "Swatch da, neues Etikett fehlt" in html and "NurTag" in html
+
+
+def test_seite_wartet_nicht_auf_filametrics() -> None:
+    """Der Tab erscheint sofort; die Swatch-Tags werden im Hintergrund gelesen."""
+    import asyncio as _a
+    import time as _t
+
+    from app.web import setup_routes
+
+    store, d = _store()
+    store.set_setting("language", "de")
+    _fill(store)
+    (d / "images").mkdir()
+    fm.set_key(d, "ak_test1234567890abcd")
+    new = "22222222-2222-5222-8222-222222222222"
+
+    class Slow:
+        def __init__(self, *a: object) -> None: ...
+
+        async def pages(self, path: str, params: dict) -> list:
+            await _a.sleep(1.5)
+            return [{"id": new, "name": "n", "tags": [{"name": "Swatch"}]}]
+
+    orig = fm.Client
+    fm.Client = Slow  # type: ignore[misc]
+
+    async def run() -> tuple[float, str, str]:
+        app = web.Application()
+        setup_routes(app, store, d / "images", None)
+        async with TestClient(TestServer(app)) as c:
+            t0 = _t.time()
+            first = await (await c.get("/filament?tab=labels")).text()
+            took = _t.time() - t0
+            await _a.sleep(2.2)
+            return took, first, await (await c.get("/filament?tab=labels")).text()
+
+    try:
+        took, first, later = _a.run(run())
+    finally:
+        fm.Client = orig  # type: ignore[misc]
+    assert took < 1.0 and "wird gelesen" in first and new not in first
+    assert new in later and "wird gelesen" not in later
