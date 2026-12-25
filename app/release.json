@@ -1,6 +1,6 @@
 {
- "number": 241,
- "commit": "02777bb",
- "date": 1798157582,
- "subject": "Fix Labels tab hanging on first Swatch tag read (#241)"
+ "number": 242,
+ "commit": "07394ff",
+ "date": 1798157752,
+ "subject": "Labels tab: fast Swatch tag read, cache, singular roll (#242)"
 }
