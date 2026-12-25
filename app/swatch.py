@@ -247,22 +247,21 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
     out = Image.new("RGB", (W, H), white)
     url = mat_url(m["mid"])
     n = len(_qr.matrix(url, "L"))
-    mod = max(2, px(235) // (n + 2))  # QR-Code (Fehlerkorrektur L, wenig Module) etwa 18 mm breit
-    q = _qr.image(url, module=mod, border=1, fg=ink, bg=white, level="L")
-    out.paste(q, (W - q.width - px(6), (H - q.height) // 2))
+    mod = max(2, int(W * 0.42) // n)  # ganze Pixel pro Modul, QR-Code etwa 42 % der Breite
+    q = _qr.image(url, module=mod, border=0, fg=ink, bg=white, level="L")
+    qr_x = W - q.width - 4 * mod  # rechts mindestens 4 Module Ruhezone
     d = ImageDraw.Draw(out)
-    pad = px(12)
-    room = W - q.width - px(6) - 2 * pad
-    f_day = _font("sans", px(26))
+    pad = px(14)
+    f_day = _font("sans", px(24))
     day_h = sum(f_day.getmetrics())
 
-    def block(text: str, kinds: str, sizes: tuple[int, ...], max_lines: int, max_h: int) -> tuple[Any, list[str]]:
+    def block(text: str, kinds: str, sizes: tuple[int, ...], max_lines: int, max_h: int, room: int) -> tuple[Any, list[str]]:
         """Größte Schrift, bei der der Text in höchstens ``max_lines`` Zeilen und ``max_h`` Höhe passt."""
         for size in sizes:
             f = _font(kinds, px(size))
             lines = _wrap(d, text, f, room)
             if (len(lines) <= max_lines and all(d.textlength(x, font=f) <= room for x in lines)
-                    and len(lines) * (sum(f.getmetrics()) + 2) <= max_h):
+                    and len(lines) * (sum(f.getmetrics()) + 1) <= max_h):
                 return f, lines
         f = _font(kinds, px(sizes[-1]))
         lines = _wrap(d, text, f, room)[:max_lines]
@@ -272,21 +271,30 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
                 lines.pop()
         return f, lines
 
-    y = pad - px(4)
-    f_brand, lines = block(m.get("brand") or "", "sans-b", (28, 26, 24, 22), 2, px(70))
+    # oben über die ganze Breite: Hersteller (fett, groß)
+    y = pad - px(6)
+    f_brand, lines = block(m.get("brand") or "", "sans-b", (46, 42, 38, 34, 30, 26), 1, px(70), W - 2 * pad)
+    if not lines:
+        f_brand, lines = block(m.get("brand") or "", "sans-b", (26, 22), 2, px(70), W - 2 * pad)
     for line in lines:
         d.text((pad, y), line, font=f_brand, fill=ink)
         y += sum(f_brand.getmetrics()) + 1
-    f_typ, lines = block(m.get("type") or "", "sans-b", (60, 52, 44, 36), 1, px(80))
+    top = y + px(2)
+    # QR-Code rechts unter dem Hersteller, mittig im restlichen Platz
+    qy = top + max(0, (H - top - q.height - 2 * mod) // 2)
+    out.paste(q, (qr_x, min(qy, H - q.height - 3 * mod)))
+    # links: Sorte (mittel, fett), darunter die Farbe so groß wie möglich (fett), unten das Datum
+    room = qr_x - 3 * mod - pad
+    f_typ, lines = block(m.get("type") or "", "sans-b", (40, 36, 32, 28), 1, px(60), room)
     for line in lines:
-        d.text((pad, y), line, font=f_typ, fill=ink)
-        y += sum(f_typ.getmetrics()) + 2
-    avail = H - pad - day_h - px(6) - y
-    f_col, lines = block(m.get("color_name") or m.get("name") or "", "sans", (38, 34, 30, 27, 24, 21, 19), 3, avail)
+        d.text((pad, y), line, font=f_typ, fill=(60, 60, 60))
+        y += sum(f_typ.getmetrics()) + 1
+    avail = H - pad - day_h - px(4) - y
+    f_col, lines = block(m.get("color_name") or m.get("name") or "", "sans-b", (50, 46, 42, 38, 34, 31, 28, 25, 22, 20), 4, avail, room)
     for line in lines:
         d.text((pad, y), line, font=f_col, fill=ink)
-        y += sum(f_col.getmetrics()) + 2
-    d.text((pad, H - pad - day_h), _day_text(day), font=f_day, fill=(50, 50, 50))
+        y += sum(f_col.getmetrics()) + 1
+    d.text((pad, H - pad - day_h + px(4)), _day_text(day), font=f_day, fill=(50, 50, 50))
     buf = io.BytesIO()
     out.save(buf, "PNG", dpi=(dpi, dpi))
     return buf.getvalue()
