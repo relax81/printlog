@@ -177,7 +177,9 @@ def plan(store: Store, job: dict[str, Any], rolls: list[dict[str, Any]]) -> list
         roll, why = find_roll(store, job, i, m, rolls)
         if g <= 0:
             why = "zero"
-        elif m.get("est") and not m.get("manual"):
+        elif (m.get("est") and not m.get("manual")) or (len(mats) == 1 and m.get("slot") == "aktiv" and not m.get("manual")):
+            # Gramm nur geschätzt, oder nur das aktive Fach mit der Gesamtmenge (Mehrfarbdruck ohne Aufteilung pro Fach):
+            # nie automatisch buchen, sonst bekäme eine Rolle das ganze Gewicht
             why = "est"
         elif roll and roll.get("g") is None:
             why = "noweight"
