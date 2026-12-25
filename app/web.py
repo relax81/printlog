@@ -1830,7 +1830,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         m = next((x for x in _sw.materials(store) if x["mid"] == mid), None)
         if not m:
             raise web.HTTPNotFound()
-        body = await in_thread(_sw.label_png, m, _sw.clean_day(request.query.get("date")))
+        dpi = 203 if request.query.get("dpi") == "203" else 300  # 203 = Niimbot B1 (320 × 240 px)
+        body = await in_thread(_sw.label_png, m, _sw.clean_day(request.query.get("date")), dpi)
         disp = "attachment" if request.query.get("dl") else "inline"
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="{_sw.file_name(m)}.png"', "Cache-Control": "no-store"})
