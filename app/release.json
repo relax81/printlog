@@ -1,6 +1,6 @@
 {
- "number": 239,
- "commit": "ed54a87",
- "date": 1798156647,
- "subject": "Swatch labels: read Swatch tag, add filters (#239)"
+ "number": 240,
+ "commit": "294d9f8",
+ "date": 1798157275,
+ "subject": "Swatch labels: print on Niimbot B1 via Web Bluetooth (#240)"
 }
