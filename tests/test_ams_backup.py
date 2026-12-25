@@ -52,12 +52,12 @@ def test_vorschlag_kleine_rolle_zuerst() -> None:
 def test_glocke_fragt_und_aufteilung_rechnet_gewichtet_und_bucht_je_rolle() -> None:
     s, jid = _setup()
     j = s.get(jid)
-    assert j["buy_hint"] == "1" and "Aufteilen" in buy.card(s, j, "hints") and "88 g" in buy.card(s, j, "hints")
+    assert buy.questions(s, j) and "Aufteilen" in buy.card(s, j, "hints") and "88 g" in buy.card(s, j, "hints")
     fb.process(s)
     assert fb.entries(s, jid)[0]["reason"] == "multi"
     assert buy.answer_split(s, jid, 0, [("small", 88.0), ("big", 246.4)])
     j = s.get(jid)
-    assert j["buy_hint"] == "" and buy.count(s) == 0
+    assert j["buy_hint"] in (None, "") and buy.count(s) == 0
     assert round(j["cost_buy"], 2) == round(88 * 16 / 1000 + 246.4 * 14 / 1000, 2)
     rows = fb.entries(s, jid)
     assert sorted((r["roll_id"], r["grams"], r["state"]) for r in rows) == [("big", 246.4, "pending"), ("small", 88.0, "pending")]

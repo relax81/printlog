@@ -271,8 +271,7 @@ Under **Settings**:
   **Purchase price:** each roll's price ÷ starting weight (€/kg) is kept next to your fixed customer price per material.
   printlog works out which roll was in the printer: *Settings → Filametrics → Assign printers* links each printlog
   printer to a Filametrics location (automatic by name, names may differ slightly); only rolls in that location count,
-  never shelf rolls. AMS slots are ignored, material + colour decide and shows the purchase cost per print. If several loaded rolls have different prices, the bell asks
-  "Which spool was in the printer?" and remembers the answer per printer and colour. The colour only has to match roughly (same hue, brand does not matter; silver is not pink, brown is not red) and the answer also applies to almost identical shades. "None of these – remember" skips the question for that printer and colour. Prints from before the feature started are never asked. *Statistics → Money → Purchasing
+  never shelf rolls. AMS slots are ignored, material + colour decide and shows the purchase cost per print. The bell no longer asks about the purchase price: a unique spool is assigned automatically (the location at print time counts, also for spools deleted or moved since; brand does not matter, the colour only has to match roughly, spools without a colour match by name, spools without a price are recognised too), otherwise the purchase price stays empty. The spool can be chosen on the print page. *Statistics → Money → Purchasing
   advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls. If no matching spool is
   found (e.g. you forgot to load it in Filametrics), the bell asks too. "Other spool…" searches all spools (text, ID,
   pasted spool address or a 📷 scan of the spool's QR code). On a print's Material section the spool can be changed
@@ -661,8 +660,7 @@ Unter **Einstellungen**:
   **Einkaufspreis:** Rollenpreis ÷ Startgewicht (€/kg) steht neben deinem festen Kundenpreis pro Material. printlog
   ermittelt, welche Rolle im Drucker lag: *Einstellungen → Filametrics → Drucker zuordnen* verknüpft jeden
   printlog-Drucker mit einem Filametrics-Lagerort (automatisch nach dem Namen, er darf leicht abweichen); nur Rollen
-  dieses Lagerorts zählen, nie Regal-Rollen. AMS-Fächer zählen nicht, Material + Farbe entscheiden und zeigt die Einkaufskosten pro Druck. Haben mehrere eingelegte Rollen verschiedene Preise, fragt die
-  Glocke „Welche Rolle war im Drucker?“ und merkt sich die Antwort pro Drucker und Farbe. Die Farbe muss nur grob passen (gleicher Farbton, Marke egal; Silber ist nicht Rosa, Braun nicht Rot), die Antwort gilt auch für fast gleiche Farbtöne. „Keine davon – merken“ überspringt die Frage für diesen Drucker und diese Farbe. Drucke von vor dem Start der Funktion werden nie gefragt. *Statistik → Geld →
+  dieses Lagerorts zählen, nie Regal-Rollen. AMS-Fächer zählen nicht, Material + Farbe entscheiden und zeigt die Einkaufskosten pro Druck. Die Glocke fragt nicht mehr nach dem Einkaufspreis: Eine eindeutige Rolle wird automatisch zugeordnet (es zählt der Lagerort zum Druckzeitpunkt, auch für inzwischen gelöschte oder umgezogene Rollen; die Marke ist egal, die Farbe muss nur grob passen, Rollen ohne Farbwert werden über den Namen erkannt, Rollen ohne Preis ebenfalls), sonst bleibt der Einkaufspreis leer. Die Rolle ist auf der Druckseite wählbar. *Statistik → Geld →
   Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe. Wird keine passende Rolle gefunden (z. B. nicht
   in Filametrics eingelegt), fragt die Glocke ebenfalls. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
   Rollen-Adresse oder 📷 Scan des QR-Codes der Rolle). Im Abschnitt Material eines Drucks lässt sich die Rolle

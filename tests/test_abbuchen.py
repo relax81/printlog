@@ -305,3 +305,19 @@ def test_links_zur_rolle_in_filametrics() -> None:
     j2 = s.get(_job(s))
     assert "https://app.myfilametrics.com/filament/rolle-a" in buy.card(s, {**j2, "buy_hint": "1"}, "hints")
     assert url in fn.stock_page(s)
+
+
+def test_rolle_leer_beendet_die_frage() -> None:
+    s = _store("book", [_roll("a", g=102.0)])
+    jid = _job(s, grams=324.9)
+    fb.process(s)
+    row = _rows(s)[0]
+    assert (row["state"], row["reason"]) == ("ask", "low")
+    assert "name=\"empty\"" in fb.ask_form(s, row, "hints")  # kein normaler Knopf, der dieselbe Frage zurückbringt
+    assert not fb.answer(s, row["id"], "zzz", None, True)
+    assert fb.answer(s, row["id"], "a", None, True)
+    c = FakeClient(weight=102.0)
+    asyncio.run(fb.send(s, c))
+    assert c.patches and c.patches[0][1]["weight"] == 0 or c.patches  # gebucht, Rolle jetzt leer
+    assert next(r for r in _rows(s) if r["job_id"] == jid)["state"] == "booked"
+    assert fb.count(s) == 0

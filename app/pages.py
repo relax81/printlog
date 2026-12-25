@@ -3089,7 +3089,7 @@ def page_job(store: Store, job: dict[str, Any], saved: str | None) -> str:
 {_sec("prices", t("Anteil am Auftrag") if parent else t("Verkaufspreise"), "" if parent else price_sum, price_rows, "prices calc")}</section>
 <div class="tabs" role="tablist"><button type="button" data-tab="ov" class="{on("ov").strip()}">{t("Übersicht")}</button>
 {ab_tab}<button type="button" data-tab="ed" class="{on("ed").strip()}">{t("Bearbeiten")}</button></div>
-<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{_buy.card(store, job, f"job?id={job['id']}") if job.get("buy_hint") == "1" else ""}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
+<section class="pane{on("ov")}" data-pane="ov">{_models.hint_card(store, job, f"job?id={job['id']}")}{rp_card or (_projhints.card(store, job, f"job?id={job['id']}") if job.get("proj_hint") else "")}{_defect_box(store, job, photos)}{_deal_strip(job)}{pj_strip}{_split.split_box(store, job) if split else ""}{_extras.box(store, job)}<div class="ovg">
 {_sec("druck", t("Druck"), druck_sum, f'<div class="facts">{facts}</div>{side}')}
 {_sec("mat", t("Material"), mat_sum, mat_bar + mat_rows + _buy.job_box(store, job) + _fmbook.job_box(store, job))}
 {_sec("fotos", t("Eigene Fotos"), tn(len(photos), "{n} Foto", "{n} Fotos"), _upload_form(job["id"]) + photo_box + more)}

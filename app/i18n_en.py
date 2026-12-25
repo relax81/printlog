@@ -578,6 +578,8 @@ EN: dict[str, str] = {
     'Zählerstand fehlte (Plug offline?)': 'Meter reading missing (plug offline?)',
     'Zähler wurde zurückgesetzt': 'Meter was reset',
     'gelöscht': 'deleted',
+    'Rolle ist leer: nur {g} buchen, auf 0 setzen': 'Spool is empty: book only {g}, set to 0',
+    'Bucht den Rest der Rolle ab und setzt sie auf 0. Der Rest der Gramm bleibt nur in printlog.': 'Books what is left on the spool and sets it to 0. The remaining grams stay in printlog only.',
     'Gewicht vom Vordruck verworfen (unmöglich viel für die Druckdauer)': 'Weight of the previous print discarded (impossibly high for the duration)',
     'Kein Energiezähler und kein fester Wattwert (Einstellungen → Drucker)': 'No energy meter and no fixed wattage (Settings → Printers)',
     'Kosten unbekannt': 'Costs unknown',
