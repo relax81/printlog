@@ -369,13 +369,14 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',(
  else{const a=document.createElement('textarea');a.value=u;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(x){}a.remove();}}));
 const h=document.querySelector('.swr.hl');if(h)h.scrollIntoView({block:'center'});
 // Niimbot B1: das Bild (203 dpi, 320 × 240 px) holt der Browser vom Server und schickt es per Web Bluetooth an den Drucker
-const bb=document.getElementById('swb1'),bs=document.getElementById('swb1s');
-const TOL=2; // mm Toleranz bei der Rollengröße
+const bb=document.getElementById('swb1'),bs=document.getElementById('swb1s'),chk=document.getElementById('swchk'),rd=document.getElementById('swrd'),raw=document.getElementById('swraw');
+if(chk){try{chk.checked=localStorage.getItem('pl_b1chk')==='1';}catch(x){}chk.addEventListener('change',()=>{try{localStorage.setItem('pl_b1chk',chk.checked?'1':'0');}catch(x){}});}
+const TOL=2;
 async function rollInfo(c){try{return await c.fetchRfidInfo();}catch(x){return {};}}
-function rollCheck(r,count,M){
+function rollCheck(r,count,M,noask){
  const out={info:'',warn:[]},li=r&&r.labelRfidInfo,pi=r&&r.paperInfo&&r.paperInfo.valid?r.paperInfo:null;
  let w=pi&&pi.paperWidth,h=pi&&pi.totalHeight,g=(pi&&pi.gapHeight)||0,txt='';
- if(!(w>0&&h>0)&&li&&li.tagPresent&&li.barCode){ // Größe nicht lesbar: nach dem Barcode der Rolle gemerkt?
+ if(!(w>0&&h>0)&&li&&li.tagPresent&&li.barCode&&!noask){ // Größe nicht lesbar: nach dem Barcode der Rolle gemerkt?
   let m={};try{m=JSON.parse(localStorage.getItem('pl_b1rolls')||'{}');}catch(x){}
   const k=m[li.barCode];if(k){w=k[0];h=k[1];g=0;}
   else{const a=prompt(M.size.replace('{c}',li.barCode),'40x30');const q=/^\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*$/i.exec(a||'');
@@ -391,7 +392,9 @@ function rollCheck(r,count,M){
  out.info=txt;return out;}
 if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;try{const v=localStorage.getItem('pl_b1dens');if(v)document.getElementById('swdens').value=v;}catch(x){}
  if(!n||!n.NiimbotBluetoothClient.isAvailable()||!window.isSecureContext||window.top!==window.self){bb.disabled=true;bs.textContent=M.na;}
- else bb.addEventListener('click',async()=>{
+ else{if(rd)rd.addEventListener('click',async()=>{rd.disabled=true;try{bs.textContent=M.conn;if(!cl||!cl.isConnected()){cl=new (window.__swClient||n.NiimbotBluetoothClient)();cl.on('disconnect',()=>{cl=null;});await cl.connect();}const c=cl;const ri=await rollInfo(c);raw.textContent=JSON.stringify(ri,null,1);raw.hidden=false;
+   const rc=rollCheck(ri,1,M,true);bs.textContent=rc.info;}catch(x){bs.textContent=M.err+' '+(x&&x.message||x);}rd.disabled=false;});
+ bb.addEventListener('click',async()=>{
   const ids=[...document.querySelectorAll('input[name=ids]:checked')].map(i=>i.value),day=document.querySelector('input[name=date]').value;
   if(!ids.length){bs.textContent=M.none;return;}
   const dens=document.getElementById('swdens');try{localStorage.setItem('pl_b1dens',dens.value);}catch(x){}
@@ -399,8 +402,8 @@ if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;try{c
   try{
    if(!cl||!cl.isConnected()){bs.textContent=M.conn;cl=new (window.__swClient||n.NiimbotBluetoothClient)();cl.on('disconnect',()=>{cl=null;});await cl.connect();}
    // eingelegte Rolle prüfen (RFID/Kalibrierung des Druckers): Größe und Restmenge; ohne lesbaren Chip wird trotzdem gedruckt
-   const ri=await rollInfo(cl);console.log('B1 roll',JSON.stringify(ri));const rc=rollCheck(ri,ids.length,M);bs.textContent=rc.info||'';
-   if(rc.warn.length&&!confirm(rc.warn.join('\n')+'\n\n'+M.ask)){bs.textContent=rc.warn[0];bb.disabled=false;return;}
+   if(chk.checked){const ri=await rollInfo(cl);console.log('B1 roll',JSON.stringify(ri));const rc=rollCheck(ri,ids.length,M);bs.textContent=rc.info||'';
+    if(rc.warn.length&&!confirm(rc.warn.join('\n')+'\n\n'+M.ask)){bs.textContent=rc.warn[0];bb.disabled=false;return;}}
    task=cl.protocol.newPrintTask(cl.getPrintTaskType()||'B1',{totalPages:ids.length,statusPollIntervalMs:100,statusTimeoutMs:8000,pageColor:n.PageColorType.SingleColor,density:+dens.value});
    await task.printInit();
    for(let i=0;i<ids.length;i++){
@@ -413,7 +416,7 @@ if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;try{c
    await task.waitForFinished();bs.textContent=M.done.replace('{n}',ids.length);
   }catch(x){bs.textContent=M.err+' '+(x&&x.message||x);}
   finally{try{if(task)await task.printEnd();}catch(x){}bb.disabled=false;}
- });}
+ });}}
 })();
 """
 
@@ -466,7 +469,9 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     dens = "".join(f'<option{" selected" if i == 3 else ""}>{i}</option>' for i in range(1, 6))
     b1 = (f'<div class="swbar"><button type="button" class="btn" id="swb1" data-msg="{e(msg)}">🖨 {e(t("Auf Niimbot B1 drucken"))}</button>'
           f'<label>{e(t("Dichte"))} <select id="swdens">{dens}</select></label>'
-          f'<span class="muted" id="swb1s" style="font-size:13.5px"></span></div>')
+          f'<label><input type="checkbox" id="swchk"> {e(t("Rolle vor dem Druck prüfen"))}</label>'
+          f'<button type="button" class="btn sm" id="swrd">{e(t("Rolle auslesen"))}</button>'
+          f'<span class="muted" id="swb1s" style="font-size:13.5px"></span></div><pre id="swraw" hidden class="muted" style="font-size:12px;white-space:pre-wrap"></pre>')
     bm = ("javascript:(function(){location.href='" + base.replace("'", "") + "filament?tab=labels&u='+encodeURIComponent(location.href)})()")
     body = (
         f'{head(store, "labels")}'

@@ -3165,4 +3165,6 @@ EN: dict[str, str] = {
     'Eingelegt sind Etiketten mit {w} × {h} mm, gedruckt wird auf 40 × 30 mm. Das Bild würde abgeschnitten.': 'Labels of {w} × {h} mm are loaded, but the print is made for 40 × 30 mm. The image would be cut off.',
     'Auf der Rolle sind noch {n} Etiketten, du willst {c} drucken.': 'Only {n} labels are left on the roll, you want to print {c}.',
     'Unbekannte Rolle (Barcode {c}). Größe in mm, z. B. 40x30:': 'Unknown roll (barcode {c}). Size in mm, e.g. 40x30:',
+    'Rolle vor dem Druck prüfen': 'Check roll before printing',
+    'Rolle auslesen': 'Read roll',
 }
