@@ -231,6 +231,19 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[s
     return lines + ([cur] if cur else [])
 
 
+def label_color(text: str, brand: str = "", typ: str = "") -> str:
+    """Farbname fürs Etikett ohne Wiederholung von Sorte und Hersteller („PLA Matte Bone White“ → „Matte Bone White“).
+
+    Nur ganze Wörter, ohne Groß-/Kleinschreibung; Zusätze wie Matte oder Silk bleiben, und der Name wird nie leer."""
+    out = text or ""
+    for word in (brand, typ):
+        w = (word or "").strip()
+        if w:
+            out = re.sub(r"(?<![\w+])" + r"\s+".join(re.escape(x) for x in w.split()) + r"(?![\w+])", " ", out, flags=re.I)
+    out = re.sub(r"\s+", " ", out).strip(" -–—:·,/")
+    return out or (text or "").strip()
+
+
 def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
     """40 × 30 mm: links Hersteller, Sorte, Farbe und Druckdatum, rechts der QR-Code.
 
@@ -290,7 +303,7 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
         d.text((pad, y), line, font=f_typ, fill=(60, 60, 60))
         y += sum(f_typ.getmetrics()) + 1
     avail = H - pad - day_h - px(4) - y
-    f_col, lines = block(m.get("color_name") or m.get("name") or "", "sans-b", (50, 46, 42, 38, 34, 31, 28, 25, 22, 20), 4, avail, room)
+    f_col, lines = block(label_color(m.get("color_name") or m.get("name") or "", m.get("brand") or "", m.get("type") or ""), "sans-b", (50, 46, 42, 38, 34, 31, 28, 25, 22, 20), 4, avail, room)
     for line in lines:
         d.text((pad, y), line, font=f_col, fill=ink)
         y += sum(f_col.getmetrics()) + 1

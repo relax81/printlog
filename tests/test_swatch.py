@@ -204,3 +204,14 @@ def test_tags_schnell_und_vollstaendig() -> None:
     old = sw.tagged(store)
     store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time() - 4000, "items": old["items"]}))
     assert sw.tags_due(store)
+
+
+def test_farbname_ohne_doppelte_sorte_und_hersteller() -> None:
+    f = sw.label_color
+    assert f("PLA Matte Bone White", "Bambu Lab", "PLA") == "Matte Bone White"
+    assert f("Bambu Lab PLA Basic Jade White", "Bambu Lab", "PLA") == "Basic Jade White"
+    assert f("pla silk Gold", "X", "PLA") == "silk Gold"
+    assert f("PLA+ Silk Gold", "X", "PLA") == "PLA+ Silk Gold"  # PLA+ ist ein anderes Wort
+    assert f("Display Black", "X", "PLA") == "Display Black"  # nur ganze Wörter
+    assert f("PLA", "X", "PLA") == "PLA"  # nie leer
+    assert f("Glitter Silver", "3D Jake", "PLA") == "Glitter Silver"
