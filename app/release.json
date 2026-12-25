@@ -1,6 +1,6 @@
 {
- "number": 251,
- "commit": "ccf386e",
- "date": 1798162822,
- "subject": "Swatch labels: new layout (#251)"
+ "number": 252,
+ "commit": "a8242dc",
+ "date": 1798164583,
+ "subject": "Swatch labels: no repeated type/brand in colour name (#252)"
 }
