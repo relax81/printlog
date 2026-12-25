@@ -1,6 +1,6 @@
 {
- "number": 248,
- "commit": "589e21a",
- "date": 1798160215,
- "subject": "Use Filametrics material tags (Silk, Matte ...) as a hint when ranking spools (#248)"
+ "number": 249,
+ "commit": "a51a753",
+ "date": 1798160953,
+ "subject": "Bell: per-question switches in Settings → Bell, lean default (#249)"
 }
