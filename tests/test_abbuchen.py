@@ -321,3 +321,22 @@ def test_rolle_leer_beendet_die_frage() -> None:
     assert c.patches and c.patches[0][1]["weight"] == 0 or c.patches  # gebucht, Rolle jetzt leer
     assert next(r for r in _rows(s) if r["job_id"] == jid)["state"] == "booked"
     assert fb.count(s) == 0
+
+
+def test_nach_dem_druck_gewogene_rolle_wird_nicht_nochmal_abgebucht() -> None:
+    s = _store("book", [_roll("a", g=207.0)])
+    _job(s, grams=50.0)
+    fb.process(s)
+    hist = [{"created_at": _iso(NOW - 600), "change": 104.5, "before_weight": 102.5, "after_weight": 207.0}]  # Waage nach dem Druck
+    c = FakeClient(weight=207.0, hist=hist)
+    out = asyncio.run(fb.send(s, c))
+    assert not c.patches and out["skipped"] == 1
+    assert _rows(s)[0]["state"] == "skip" and _rows(s)[0]["reason"] == "already"
+
+
+def test_mehrfarbdruck_wartet_auf_aufteilung_pro_fach() -> None:
+    s = _store("log", [_roll("a")])
+    jid = _job(s, grams=364.2, slot="aktiv")
+    assert fb.process(s) == 0 and not _rows(s)  # Gesamtmenge im aktiven Fach: noch nicht buchen
+    s.set_setting("split_tried2", json.dumps([jid]))
+    assert fb.process(s) == 1
