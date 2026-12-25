@@ -3127,4 +3127,11 @@ EN: dict[str, str] = {
     'Swatch-Tag wird gelesen …': 'Reading swatch tag …',
     'Sieht alle Materialien durch, auch ohne Bestand. Dauert länger.': 'Goes through all materials, including those without stock. Takes longer.',
     'Auch ohne Bestand suchen': 'Also search without stock',
+    'Rolle: {w} × {h} mm': 'Roll: {w} × {h} mm',
+    'Rolle nicht erkannt, es wird ohne Prüfung gedruckt.': 'Roll not recognised, printing without a check.',
+    'noch {n} von {all}': '{n} of {all} left',
+    'Trotzdem drucken?': 'Print anyway?',
+    'Eingelegt sind Etiketten mit {w} × {h} mm, gedruckt wird auf 40 × 30 mm. Das Bild würde abgeschnitten.': 'Labels of {w} × {h} mm are loaded, but the print is made for 40 × 30 mm. The image would be cut off.',
+    'Auf der Rolle sind noch {n} Etiketten, du willst {c} drucken.': 'Only {n} labels are left on the roll, you want to print {c}.',
+    'Unbekannte Rolle (Barcode {c}). Größe in mm, z. B. 40x30:': 'Unknown roll (barcode {c}). Size in mm, e.g. 40x30:',
 }
