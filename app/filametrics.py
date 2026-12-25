@@ -442,6 +442,13 @@ async def sync(store: Store, session: Any, data_dir: Path, force: bool = False, 
                 store.set_setting("fm_seen", _iso(now))
         if full:
             res["rolls"] = await full_sync(store, client, now)
+            try:  # Material-Tags (Silk, Matte …) für die Rollen-Zuordnung, höchstens einmal am Tag, im Hintergrund
+                from . import swatch
+
+                if swatch.tags_due(store, now):
+                    swatch.start_sync(store, session, data_dir)
+            except Exception:  # noqa: BLE001
+                log.exception("Material-Tags nicht gelesen")
             await fetch_usage(store, client)
         store.set_setting("fm_error", None)
         from . import fmbook  # Verbrauch zurückschreiben (Probelauf oder echt)

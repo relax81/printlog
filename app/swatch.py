@@ -28,6 +28,7 @@ W_MM, H_MM = 40, 30  # Etikettengröße
 DPI = 300
 MID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 EXTRA_KEY, DONE_KEY, TAG_KEY = "swatch_extra", "swatch_done", "swatch_tagged"
+MATTAG_KEY = "fm_mat_tags"  # {Material-ID: [Tag, …]} für die Rollen-Zuordnung (Silk, Matte … stehen oft nur als Tag)
 TAG_NAME = "swatch"  # Tag am Material in Filametrics (Groß-/Kleinschreibung egal)
 TAG_EVERY_S = 24 * 3600
 
@@ -64,6 +65,21 @@ def _load(store: Store, key: str) -> dict[str, Any]:
     except ValueError:
         return {}
     return d if isinstance(d, dict) else {}
+
+
+def tag_names(m: dict[str, Any]) -> list[str]:
+    out = []
+    for tg in m.get("tags") or []:
+        if isinstance(tg, dict):
+            n = str(tg.get("display_name") or tg.get("name") or "").strip().lower()
+            if n:
+                out.append(n)
+    return out
+
+
+def mat_tags(store: Store) -> dict[str, list[str]]:
+    d = _load(store, MATTAG_KEY)
+    return {k: v for k, v in d.items() if isinstance(v, list)}
 
 
 def has_tag(m: dict[str, Any]) -> bool:
@@ -109,11 +125,20 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
         progress = ""
     seen = {mid_from_text(str(m.get("id") or "")) for m in in_use + raw}
     items = {} if full else {k: v for k, v in old["items"].items() if k not in seen}
+    mt = mat_tags(store)
     for m in in_use + raw:
+        mid = mid_from_text(str(m.get("id") or ""))
+        if mid:
+            names = tag_names(m)
+            if names:
+                mt[mid] = names
+            else:
+                mt.pop(mid, None)
         x = info(m) if has_tag(m) else None
         if x:
             items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color")}
     store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items}, ensure_ascii=False))
+    store.set_setting(MATTAG_KEY, json.dumps(mt, ensure_ascii=False))
     return True
 
 

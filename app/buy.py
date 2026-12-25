@@ -68,6 +68,7 @@ def remember_rolls(store: Store, rolls: list[dict[str, Any]], now: float | None 
                 hist.append([now] + here)
             d = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
                  "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": eur_per_kg(r),
+                 "mid": r.get("mid") or "",
                  "printer": here[1], "loc": here[0], "g": r.get("g"), "locs": hist[-20:]}
             store._conn.execute(
                 "INSERT INTO fm_buy (id, data, gone, seen) VALUES (?, ?, 0, ?) ON CONFLICT(id) DO UPDATE SET "
@@ -306,6 +307,22 @@ def name_match(m: dict[str, Any], r: dict[str, Any]) -> bool:
     return bool(mine & theirs)
 
 
+FINISH = {"silk", "matte", "matt", "marble", "glow", "sparkle", "galaxy", "rainbow", "wood", "metal", "translucent",
+          "transparent", "carbon", "glitter"}
+
+
+def _finish_bonus(m: dict[str, Any], r: dict[str, Any], tags: dict[str, list[str]]) -> float:
+    """Silk, Matte … steht bei manchen Rollen nur als Tag in Filametrics. Nur ein Hinweis zum Sortieren (nie ein
+    Ausschluss): passt die Oberfläche, zählt die Rolle als etwas näher, passt sie nicht, als etwas weiter weg."""
+    mine = _words(m.get("name")) & FINISH
+    if not mine:
+        return 0.0
+    theirs = (_words(r.get("name")) | _words(r.get("color_name")) | set(tags.get(r.get("mid") or "", []))) & FINISH
+    if not theirs:
+        return 0.0
+    return -20.0 if mine & theirs else 20.0
+
+
 def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]],
                  ts: float | None = None) -> list[dict[str, Any]]:
     """Rollen, die laut Filametrics im Drucker liegen, gleiche Materialfamilie, nach Farbnähe: die beste und alle,
@@ -314,6 +331,12 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
     fam = _family(m.get("type") or "")
     if not fam or not (_rgb(m.get("color")) or m.get("name")):
         return []
+    try:
+        from .swatch import mat_tags
+
+        tags = mat_tags(store)
+    except Exception:  # noqa: BLE001 – Tags sind nur ein Hinweis
+        tags = {}
     scored = []
     ctx: dict[str, Any] = {}
     for r0 in rolls:
@@ -347,8 +370,8 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
                 scored.append((color_dist(m.get("color"), r.get("color")) or 0.0, r0))
     if not scored:
         return []
-    best = min(d for d, _ in scored)
-    return [r for d, r in sorted(scored, key=lambda x: x[0]) if d <= best + NEAR_GAP]
+    best = min(d for d, _ in scored)  # wer dazu gehört, entscheidet nur die Farbe; die Oberfläche sortiert
+    return [r for d, r in sorted(scored, key=lambda x: x[0] + _finish_bonus(m, x[1], tags)) if d <= best + NEAR_GAP]
 
 
 def candidates(store: Store, printer: str, m: dict[str, Any], rolls: dict[str, dict[str, Any]] | None = None,
@@ -732,8 +755,15 @@ def search_rolls(store: Store, q: str, limit: int = 12) -> list[dict[str, Any]]:
     # in Filametrics inzwischen gelöschte Rollen bleiben auswählbar (bei Drucken, die sie noch verbraucht haben)
     pool = list(filametrics.rolls(store)) + [r for r in prices.values() if r["id"] not in seen]
     hits = []
+    try:
+        from .swatch import mat_tags
+
+        tags = mat_tags(store)
+    except Exception:  # noqa: BLE001
+        tags = {}
     for r in pool:
-        hay = " ".join(str(r.get(k) or "") for k in ("id", "brand", "name", "color_name", "type", "loc", "printer")).lower()
+        hay = (" ".join(str(r.get(k) or "") for k in ("id", "brand", "name", "color_name", "type", "loc", "printer"))
+               + " " + " ".join(tags.get(r.get("mid") or "", []))).lower()
         if all(tk in hay for tk in toks):
             hits.append(r)
     hits.sort(key=lambda r: ((r.get("g") or 0) <= 1, (r.get("brand") or "").lower(), (r.get("name") or "").lower()))

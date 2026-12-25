@@ -319,3 +319,18 @@ def test_lagerort_zum_druckzeitpunkt_und_geloeschte_rolle() -> None:
     s._conn.commit()
     roll, why = fmbook.find_roll(s, job, 0, m, filametrics.rolls(s))
     assert roll is None and why == "gone"
+
+
+def test_tags_als_hinweis_silk_nur_als_tag() -> None:
+    from app import swatch
+
+    s = _store()
+    silver = {**_roll("s", 10, color="#C0C0C0"), "name": "PLA Silver", "color_name": "Silver", "mid": "m-silk"}
+    matte = {**_roll("w", 10, color="#C8C8C8"), "name": "PLA Matte Grey", "color_name": "Grey", "mid": "m-matte"}
+    s.set_setting(swatch.MATTAG_KEY, json.dumps({"m-silk": ["silk"], "m-matte": ["matte"]}))
+    m = {"name": "Bambu PLA Silk", "type": "PLA", "color": "#C4C4C4", "grams": 20}
+    got = buy.loaded_rolls(s, "h2s", m, [matte, silver])
+    assert [r["id"] for r in got][0] == "s"  # Silk passt per Tag besser
+    m2 = {**m, "name": "Bambu PLA Matte"}
+    assert [r["id"] for r in buy.loaded_rolls(s, "h2s", m2, [matte, silver])][0] == "w"
+    assert len(got) == 2  # ein Hinweis, kein Ausschluss
