@@ -1,6 +1,6 @@
 {
- "number": 243,
- "commit": "69eb2ed",
- "date": 1798158429,
- "subject": "Check loaded Niimbot roll before printing swatch labels (#243)"
+ "number": 244,
+ "commit": "d8d3dac",
+ "date": 1798158454,
+ "subject": "README: roll check before Niimbot printing (#244)"
 }
