@@ -1,6 +1,6 @@
 {
- "number": 249,
- "commit": "a51a753",
- "date": 1798160953,
- "subject": "Bell: per-question switches in Settings → Bell, lean default (#249)"
+ "number": 250,
+ "commit": "07e3b91",
+ "date": 1798161048,
+ "subject": "Niimbot: roll check optional, add Read roll diagnostics (#250)"
 }
