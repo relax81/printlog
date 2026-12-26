@@ -1,6 +1,6 @@
 {
- "number": 254,
- "commit": "27e9c8f",
- "date": 1798245689,
- "subject": "Scanner: put a refill filament on an empty spool (either scan order) (#254)"
+ "number": 255,
+ "commit": "f488e8c",
+ "date": 1798322665,
+ "subject": "Recognise the spool that was in the printer: soft guessed colours, drop-down, silent chip link (#255)"
 }
