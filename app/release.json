@@ -1,6 +1,6 @@
 {
- "number": 255,
- "commit": "f488e8c",
- "date": 1798322665,
- "subject": "Recognise the spool that was in the printer: soft guessed colours, drop-down, silent chip link (#255)"
+ "number": 256,
+ "commit": "92f0c3f",
+ "date": 1798323686,
+ "subject": "A deleted spool never wins over a matching spool in the printer; re-check silently skipped prints (#256)"
 }
