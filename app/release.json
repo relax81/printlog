@@ -1,6 +1,6 @@
 {
- "number": 253,
- "commit": "ccbcab7",
- "date": 1798164828,
- "subject": "Swatch labels: modifiers in the type line (#253)"
+ "number": 254,
+ "commit": "27e9c8f",
+ "date": 1798245689,
+ "subject": "Scanner: put a refill filament on an empty spool (either scan order) (#254)"
 }
