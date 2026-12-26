@@ -27,6 +27,7 @@ from app.web import setup_routes  # noqa: E402
 
 ROLL = "11111111-1111-4111-8111-111111111111"
 SPOOL = "22222222-2222-4222-8222-222222222222"
+EMPTY = "55555555-5555-4555-8555-555555555555"
 SHELF = "33333333-3333-4333-8333-333333333333"
 H2S = "44444444-4444-4444-8444-444444444444"
 QR = {  # QR-UUID → (Typ, ID)
@@ -34,6 +35,7 @@ QR = {  # QR-UUID → (Typ, ID)
     "aaaaaaaa-0000-4000-8000-000000000002": ("spools", SPOOL),
     "aaaaaaaa-0000-4000-8000-000000000003": ("locations", SHELF),
     "aaaaaaaa-0000-4000-8000-000000000004": ("locations", H2S),
+    "aaaaaaaa-0000-4000-8000-000000000005": ("spools", EMPTY),
 }
 
 
@@ -49,6 +51,7 @@ class FakeFm:
         self.names = {SHELF: "Regal", H2S: "H2S"}
         self.calls: list[tuple[str, str, Any]] = []
         self.fail: Exception | None = None
+        self.on_empty: Any = None
 
     async def get(self, path: str, params: Any = None) -> Any:
         self.calls.append(("GET", path, None))
@@ -61,6 +64,8 @@ class FakeFm:
         if parts[1] == "locations":
             return {"id": parts[2], "name": self.names[parts[2]], "printer": {"model": "H2S"} if parts[2] == H2S else None}
         if parts[1] == "spools":
+            if parts[2] == EMPTY:
+                return {"id": parts[2], "name": "Leer", "filament": self.on_empty}
             return {"id": parts[2], "name": "Spule 1", "filament": {"id": ROLL}}
         if parts[1] == "filaments":
             lid = self.loc.get(parts[2])
@@ -72,6 +77,9 @@ class FakeFm:
         self.calls.append((method, path, json_body))
         if self.fail:
             raise self.fail
+        if path.endswith("/swap-filament"):
+            self.on_empty = {"id": json_body["new_filament_id"]}
+            return {}
         self.loc[path.strip("/").split("/")[2]] = (json_body or {}).get("location_id")
         return {}
 
@@ -358,7 +366,7 @@ def test_einstellungen_und_protokollseite() -> None:
                                   allow_redirects=False)
             assert r.status == 303
             cfg = scn.config(store)
-            assert cfg == {"mode": "live", "host": "broker.lan", "port": 1884, "user": "pl", "prefix": "scan"}
+            assert cfg == {"mode": "live", "host": "broker.lan", "port": 1884, "user": "pl", "prefix": "scan", "refill": True}
             assert scn.get_password(tmp) == "pw1" and "pw1" not in json.dumps(store.settings())
             # Testscan über die Protokollseite
             await client.post("/scanner/test", data={"code": f"A-{acode}"})
@@ -404,3 +412,31 @@ def test_drucker_voll_lehnt_ab() -> None:
     assert v["result"] == "error" and v["reason"] == "printer_full"
     assert scn.verdict(v)["color"] == "#ff0000"
     assert fake.loc[ROLL] == SHELF and "Drucker voll" in scn.reason_text("printer_full")
+
+
+# ---- Leere Spule + Nachfüll-Filament ---------------------------------------------------
+
+def test_leere_spule_bekommt_refill() -> None:
+    for first, second in ((5, 1), (1, 5)):  # beide Reihenfolgen
+        store, _, sc, fake = _setup("live")
+        a = run(sc.handle("d", qr(first)))
+        if first == 5:
+            assert a["reason"] == "wait_refill" and scn.verdict(a)["beep"] == "info"
+        b = run(sc.handle("d", qr(second)))
+        assert b["result"] == "ok" and b["reason"] == "loaded", b
+        assert ("PATCH", f"/api/spools/{EMPTY}/swap-filament", {"new_filament_id": ROLL}) in fake.calls
+        # Die Spule ist jetzt belegt: sie zählt wieder als Rolle, nichts wird überschrieben
+        assert run(sc.handle("d", qr(5)))["reason"] == "wait"
+
+
+def test_leere_spule_probelauf_aus_und_ort() -> None:
+    store, _, sc, fake = _setup("dry")
+    run(sc.handle("d", qr(5)))
+    assert run(sc.handle("d", qr(1)))["reason"] == "dry_load"
+    assert not [c for c in fake.calls if c[0] == "PATCH"]
+    # leere Spule dann Lagerort: abgelehnt
+    run(sc.handle("d", qr(5)))
+    assert run(sc.handle("d", qr(3)))["reason"] == "empty_spool"
+    # Schalter aus: wie bisher abgelehnt
+    store.set_setting("sc_refill", "0")
+    assert run(sc.handle("d", qr(5)))["reason"] == "empty_spool"

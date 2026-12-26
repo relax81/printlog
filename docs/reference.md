@@ -125,7 +125,9 @@ printlog addresses such as `…/go?q=L-XXXX&s=1` (the label QR codes) work too. 
 within 60 seconds. A Filametrics roll is moved with `PATCH /api/filaments/{id}` (`location_id`) after reading its current
 location for undo; accessories and prints are moved in printlog. If the destination is a printer whose slots are all taken, Filametrics
 refuses the move ("Printer has no available slots for filaments"); printlog reports it as `printer_full` (red LED, log).
-A dry run does not ask Filametrics, so it cannot show this. Filament never goes to a printlog location and vice versa.
+A dry run does not ask Filametrics, so it cannot show this.
+
+**Empty spool:** a spool without a roll (`GET /api/spools/{id}`: no `filament`) is a refill target. Scan it and then the refill filament (or the other way round, within 60 s): `PATCH /api/spools/{id}/swap-filament` with `new_filament_id`. A spool that already has a roll is never overwritten (`spool_full`). Switch *Fill empty spools* (*Settings → Scanner*, default on); off = an empty spool is refused (`empty_spool`) as before. Not undoable from the log. Filament never goes to a printlog location and vice versa.
 
 **Verdict** (to the device's MQTT 5 response topic with its correlation data, otherwise `<prefix>/<device>/verdict`):
 
@@ -136,7 +138,7 @@ A dry run does not ask Filametrics, so it cannot show this. Filament never goes 
 
 `result` is `ok`, `wait` (item recognised, waiting for the destination) or `error`; `reason` is one of `moved`, `dry`,
 `same`, `wait`, `unknown`, `not_found`, `no_item`, `timeout`, `fm_target`, `pl_target`, `empty_spool`, `fm_nokey`,
-`fm_net`, `fm_api`, `printer_full`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
+`fm_net`, `fm_api`, `printer_full`, `wait_refill` (empty spool, orange LED + `"beep": "info"`), `loaded`, `dry_load`, `spool_full`. `color`/`blink`/`sustain` drive the scanbridge LED (green 3 s, violet for the 60 s window, red until
 the next scan); errors also carry `"beep": "error"` for the optional piezo on the scanbridge firmware (good scans stay silent, the scanner beeps itself); other hardware (LED strip, buzzer) can use `result` and `reason`. In *Off* mode printlog does not
 connect; in *Dry run* it answers as if it had moved (`"dry": true`) but changes nothing.
 

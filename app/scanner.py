@@ -70,6 +70,10 @@ REASONS = {
     "fm_target": N_("Filament-Rollen nur an Filametrics-Orte (Lagerort oder Drucker in Filametrics)"),
     "pl_target": N_("Zubehör und Drucke nur an printlog-Lagerorte (L-…)"),
     "empty_spool": N_("Auf dieser Spule ist keine Rolle"),
+    "wait_refill": N_("Leere Spule erkannt, wartet auf das Nachfüll-Filament"),
+    "loaded": N_("Auf die Spule gelegt"),
+    "dry_load": N_("Probelauf: würde auf die Spule gelegt"),
+    "spool_full": N_("Auf dieser Spule liegt schon eine Rolle"),
     "printer_full": N_("Drucker voll, kein Slot frei"),
     "fm_nokey": N_("Filametrics ist nicht verbunden"),
     "fm_net": N_("Filametrics nicht erreichbar"),
@@ -84,6 +88,8 @@ LED = {
     "wait": {"color": "#8000ff", "brightness": 40, "blink": 1, "sustain": WINDOW_S * 1000},
     "error": {"color": "#ff0000", "brightness": 60, "blink": 3, "sustain": 0, "beep": "error"},
 }
+# Leere Spule erkannt: eigene Farbe (orange) und ein eigener Ton, damit man es hört
+LED_EMPTY = {"color": "#ff8000", "brightness": 40, "blink": 1, "sustain": WINDOW_S * 1000, "beep": "info"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sc_log (
@@ -126,6 +132,7 @@ def config(store: Store) -> dict[str, Any]:
         "port": int(port) if port.isdigit() else 1883,
         "user": (s.get("sc_user") or "").strip(),
         "prefix": (s.get("sc_prefix") or "scanbridge").strip().strip("/") or "scanbridge",
+        "refill": s.get("sc_refill") != "0",  # leere Spule + Nachfüll-Filament: Standard an
     }
 
 
@@ -168,6 +175,8 @@ def save_form(store: Store, data_dir: Path, form: Any) -> bool:
     port = str(form.get("sc_port") or "").strip()
     store.set_setting("sc_port", port if port.isdigit() and 0 < int(port) < 65536 else None)
     store.set_setting("sc_user", str(form.get("sc_user") or "").strip()[:120] or None)
+    if form.get("sc_refill") in ("0", "1"):
+        store.set_setting("sc_refill", str(form["sc_refill"]))
     prefix = str(form.get("sc_prefix") or "").strip().strip("/")
     store.set_setting("sc_prefix", prefix if prefix and TOPIC_RE.fullmatch(prefix) and "+" not in prefix else None)
     if not env_password():
@@ -286,7 +295,9 @@ class Scanner:
                 sp = await client.get(f"/api/spools/{did}")
                 f = sp.get("filament") if isinstance(sp.get("filament"), dict) else None
                 if not f or not f.get("id"):
-                    raise ScanError("empty_spool", str(sp.get("name") or ""))
+                    if not config(self.store)["refill"]:
+                        raise ScanError("empty_spool", str(sp.get("name") or ""))
+                    return _thing("fm", "spool", did, str(sp.get("name") or "") or t("Leere Spule"))
                 did = str(f["id"])
             if kind in ("spools", "filaments"):
                 r = _cached_roll(self.store, did)
@@ -360,6 +371,22 @@ class Scanner:
             (lg.assign_accessories if table == "accessories" else lg.assign_jobs)(self.store, [item["id"]], target["id"])
         return ("moved" if live else "dry"), prev
 
+    async def load(self, spool: dict[str, Any], roll: dict[str, Any], live: bool) -> str:
+        """Nachfüll-Filament auf eine leere Spule legen (PATCH /api/spools/{id}/swap-filament)."""
+        client = self._fm()
+        try:
+            sp = await client.get(f"/api/spools/{spool['id']}")
+            f = sp.get("filament") if isinstance(sp.get("filament"), dict) else None
+            if f and f.get("id"):  # nicht überschreiben: nur leere Spulen
+                raise ScanError("spool_full", str(sp.get("name") or ""))
+            if live:
+                await client.request("PATCH", f"/api/spools/{spool['id']}/swap-filament", json_body={"new_filament_id": roll["id"]})
+        except ScanError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _fm_err(exc) from exc
+        return "loaded" if live else "dry_load"
+
     def _cache_loc(self, rid: str, label: str) -> None:
         """Gespeicherten Filametrics-Stand gleich mitziehen (Name des neuen Orts), bis zum nächsten Abgleich."""
         rs = fm.rolls(self.store)
@@ -382,10 +409,28 @@ class Scanner:
                 thing = await self.resolve(code)
             except ScanError as exc:
                 return self._log(device, code, "error", exc.reason, mode, detail=exc.detail, now=now)
+            pend = self.pending.get(device)
+            if pend and now - pend["ts"] > WINDOW_S:
+                pend = None
+            ptype = pend["item"]["type"] if pend else ""
+            if (thing["type"], ptype) in (("spool", "roll"), ("roll", "spool")):
+                # Leere Spule + Nachfüll-Filament (egal in welcher Reihenfolge): Filament auf die Spule legen
+                self.pending.pop(device, None)
+                roll, spool = (thing, pend["item"]) if thing["type"] == "roll" else (pend["item"], thing)
+                try:
+                    reason = await self.load(spool, roll, live)
+                except ScanError as exc:
+                    return self._log(device, code, "error", exc.reason, mode, item=roll, target=spool, detail=exc.detail, now=now)
+                return self._log(device, code, "ok", reason, mode, item=roll, target=spool, now=now)
+            if thing["type"] == "spool":
+                self.pending[device] = {"item": thing, "ts": now}
+                return self._log(device, code, "wait", "wait_refill", mode, item=thing, now=now)
             if thing["type"] != "loc":
                 self.pending[device] = {"item": thing, "ts": now}
                 return self._log(device, code, "wait", "wait", mode, item=thing, now=now)
             pend = self.pending.pop(device, None)
+            if pend and pend["item"]["type"] == "spool":
+                return self._log(device, code, "error", "empty_spool", mode, item=pend["item"], target=thing, now=now)
             if not pend:
                 return self._log(device, code, "error", "no_item", mode, target=thing, now=now)
             if now - pend["ts"] > WINDOW_S:
@@ -532,7 +577,7 @@ class Scanner:
 def verdict(v: dict[str, Any], seq: int | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"seq": seq} if seq is not None else {}
     out.update({"result": v["result"], "reason": v["reason"], "dry": bool(v.get("dry"))})
-    out.update(LED.get(v["result"], LED["error"]))
+    out.update(LED_EMPTY if v["reason"] == "wait_refill" else LED.get(v["result"], LED["error"]))
     return out
 
 
@@ -633,6 +678,8 @@ def settings_pane(store: Store, data_dir: Path | None, sc: Scanner | None) -> st
 <div class="frow"><span class="flbl">{e(t("Verbindung"))}</span><span id="scstate">{status_html(sc, store)}</span></div>
 <div class="frow"><label class="flbl" for="s_scmode">{e(t("Modus"))}</label><select id="s_scmode" name="sc_mode">{mode_opts}</select>
 <small class="fhint muted">{e(t("Probelauf: printlog erkennt alles, meldet zurück und schreibt ins Protokoll, verschiebt aber nichts. Scharf: verschiebt wirklich (Filament in Filametrics, Zubehör und Drucke in printlog). Aus: keine Verbindung zum Broker."))}</small></div>
+<div class="frow"><label class="flbl" for="s_screfill">{e(t("Leere Spulen auffüllen"))}</label><span class="fctl"><select id="s_screfill" name="sc_refill"><option value="1"{"" if not cfg["refill"] else " selected"}>{e(t("Ein"))}</option><option value="0"{" selected" if not cfg["refill"] else ""}>{e(t("Aus"))}</option></select></span>
+<small class="fhint muted">{e(t("Eine leere Spule scannen, dann das Nachfüll-Filament (oder umgekehrt): das Filament wird der Spule zugeordnet. Ein eigener Ton und orange LED zeigen die leere Spule. Aus: eine leere Spule wird wie bisher abgelehnt."))}</small></div>
 <div class="frow"><span class="flbl">{e(t("Scanner"))}</span><span id="scdev">{devices_html(sc)}</span></div>
 <div class="frow"><span class="flbl">{e(t("Protokoll"))}</span><span class="fctl"><a class="btn sm" href="scanner">{e(t("Protokoll öffnen"))}</a></span></div>
 <div class="frow"><span class="flbl">{e(t("ESP-Firmware"))}</span><span class="fctl"><a class="btn sm" href="{FLASHER_URL}" target="_blank" rel="noopener">{e(t("ESP flashen und einrichten"))} ↗</a></span>
