@@ -167,19 +167,42 @@ def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], roll
     known = buy.all_rolls(store)
     pool = {rid: {**known.get(rid, {}), **r, "gone": False} for rid, r in by_id.items()}
     pool.update({rid: r for rid, r in known.items() if rid not in pool})
-    cands, loaded = candidates(store, job.get("printer") or "", m, list(pool.values()), buy.job_ts(job))
+    printer = job.get("printer") or ""
+    cands, loaded = candidates(store, printer, m, list(pool.values()), buy.job_ts(job))
+    if tr:  # Die Spule im Fach ist am Chip bekannt: Rollen, die heute im Drucker liegen, kommen mit in Frage. Der Lagerort
+        # in Filametrics wird manchmal erst nach dem Druck eingetragen; der Chip sagt, dass im Fach eine Spule lag.
+        have = {c["id"] for c in cands}
+        for r in buy.loaded_rolls(store, printer, m, [pool[rid] for rid in by_id], None):
+            if r["id"] not in have:
+                cands = [*cands, r]
+                loaded = True
     if not loaded:
         return None, "noroll"
-    hit = buy.remembered_roll(buy._mem(store), job.get("printer") or "", m, cands)
+    live = [c for c in cands if c["id"] in by_id]
+    gone = [c for c in cands if c["id"] not in by_id]
+    if tr:  # eine gelöschte Rolle, die zu einem anderen Chip gehört, war es nicht
+        other = trays.linked_rolls(store, tr["uid"])
+        gone = [g for g in gone if g["id"] not in other]
+    hit = buy.remembered_roll(buy._mem(store), printer, m, cands)
     if isinstance(hit, dict):
-        return (hit, "") if hit["id"] in by_id else (None, "gone")
-    if len(cands) == 1:
-        return (cands[0], "") if cands[0]["id"] in by_id else (None, "gone")
-    if tr:  # mehrere gleich gute Rollen, aber die Spule ist am Chip bekannt: still die wahrscheinlichste nehmen
-        pick = trays.pick_silently(store, tr, [c for c in cands if c["id"] in by_id])
-        if pick:
-            return pick, ""
-    return None, "multi"
+        if hit["id"] in by_id:
+            return hit, ""
+        if not live:
+            return None, "gone"  # gemerkt war eine inzwischen gelöschte Rolle und keine andere liegt im Drucker
+    if live:  # eine passende Rolle liegt im Drucker: eine gelöschte gewinnt nie
+        if len(live) == 1 and not gone:
+            return live[0], ""
+        if tr:
+            pick = trays.pick_silently(store, tr, live)
+            if pick:
+                return pick, ""
+        return None, "multi"
+    if gone and not tr and time.time() - (job.get("end_ts") or 0) < FRESH_S and buy.loaded_rolls(
+            store, printer, m, [pool[rid] for rid in by_id], None):
+        return None, "multi"  # nur eine gelöschte Rolle in der Historie, aber eine passende liegt jetzt im Drucker: lieber fragen
+    if len(gone) == 1:
+        return None, "gone"
+    return None, "multi" if gone else "noroll"
 
 
 def plan(store: Store, job: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -305,6 +328,10 @@ def process(store: Store, now: float | None = None) -> int:
         store._conn.execute("UPDATE fm_book SET state = 'skip' WHERE state = 'ask' AND reason = 'zero'")
     rolls = fm.rolls(store)
     n = 0
+    try:
+        revive(store)
+    except Exception:  # noqa: BLE001
+        log.exception("Übersprungene Zeilen nicht neu bewertet")
     for job in _due_jobs(store, now):
         plans = plan(store, job, rolls)
         _learn(store, job, plans)
@@ -319,6 +346,43 @@ def process(store: Store, now: float | None = None) -> int:
                      json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""}, ensure_ascii=False) if r else None,
                      p["grams"], now))
                 n += cur.rowcount
+    return n
+
+
+def revive(store: Store) -> int:
+    """Zeilen, die still als „Rolle gibt es nicht mehr“ übersprungen wurden, noch einmal bewerten: neue Erkenntnisse (Chip
+    des Fachs, Lagerort in Filametrics, Regeln) können die richtige Rolle jetzt finden. Echt gelöschte Rollen bleiben
+    übersprungen."""
+    from . import filametrics as fm
+
+    ensure(store)
+    n = 0
+    rolls = fm.rolls(store)
+    ids = {r["id"] for r in rolls}
+    rows = [dict(r) for r in store._conn.execute(
+        "SELECT b.* FROM fm_book b JOIN jobs j ON j.id = b.job_id WHERE b.state = 'skip' AND b.reason = 'gone' AND j.end_ts >= ? "
+        "AND b.job_id NOT IN (SELECT job_id FROM fm_book WHERE state IN ('booked', 'sending', 'unsure', 'move'))", (since(store),))]
+    by_job: dict[int, list[dict[str, Any]]] = {}
+    for r in rows:
+        by_job.setdefault(r["job_id"], []).append(r)
+    for jid, rs in by_job.items():
+        job = store.get(jid)
+        if not job:
+            continue
+        plans = plan(store, job, rolls)
+        _learn(store, job, plans)
+        for p in plans:
+            row = next((r for r in rs if r["idx"] == p["idx"] and r["part"] == p.get("part", 0)), None)
+            r = p["roll"]
+            if not row or not r or r["id"] not in ids or p["reason"] not in ("", "low", "noweight", "est"):
+                continue
+            state = "ask" if p["reason"] else ("log" if row["mode"] == "log" else "pending")
+            with store._lock, store._conn:
+                store._conn.execute("UPDATE fm_book SET state = ?, reason = ?, roll_id = ?, roll = ?, grams = ?, tries = 0, error = NULL "
+                                    "WHERE id = ?", (state, p["reason"] or None, r["id"],
+                                                     json.dumps({"label": _label(r), "color": r.get("color") or "", "type": r.get("type") or ""},
+                                                                ensure_ascii=False), p["grams"], row["id"]))
+            n += 1
     return n
 
 
@@ -803,6 +867,7 @@ def reason_text(row: dict[str, Any]) -> str:
     return txt
 
 
+FRESH_S = 3 * 86400  # so lange gilt ein Druck als frisch genug, um bei Unklarheit nachzufragen statt still zu überspringen
 ASK_MORE = 25  # so viele weitere passende Rollen höchstens in der Liste (der Rest über die Suche)
 
 

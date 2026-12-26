@@ -145,3 +145,96 @@ def test_kennung_aus_ha_verlauf_lesen() -> None:
 
     assert asyncio.run(trays.tag_jobs(s, HA())) == 1
     assert trays.tag(s, jid, 0) == {"uid": UID, "remain": 470.0} and trays.done(s, jid)
+
+
+# ---- echte Fälle der letzten Tage als Regression ---------------------------------------------------------------
+
+def _gone_roll(s, rid: str, color: str, printer: str = "h2s", first_seen: float | None = None) -> None:
+    """Eine inzwischen in Filametrics gelöschte Rolle, die printlog zum Druckzeitpunkt im Drucker kannte."""
+    ts = first_seen or NOW - 10 * 86400
+    d = {"type": "PLA", "brand": "BrandA", "name": "Basic", "color_name": "Grey", "color": color, "eur_kg": 18.0,
+         "printer": printer, "loc": "", "g": 0, "locs": [[ts, "", printer]]}
+    s._conn.execute("INSERT INTO fm_buy (id, data, gone, seen) VALUES (?, ?, 1, ?)", (rid, json.dumps(d), NOW))
+    s._conn.commit()
+
+
+def test_blue_grey_geloeschte_rolle_gewinnt_nie_gegen_die_im_drucker() -> None:
+    # Staender_Welle: eine gelöschte graue Rolle stand in der Historie im Drucker, die echte „Blue Grey“ ist erst nach
+    # dem Druck mit Lagerort eingetragen worden. Mit Chip: die Blue Grey, nicht „gibt es nicht mehr“.
+    blue = {**_roll("bg", "#5B6579", g=463.0), "name": "Basic Blue Grey", "color_name": "Blue Grey"}
+    s = _store("book", [blue])
+    _gone_roll(s, "old", "#5B6579")
+    buy.remember_rolls(s, [{**blue, "loc": "Regal"}], NOW - 86400)  # damals im Regal
+    buy.remember_rolls(s, [blue], NOW - 600)  # heute im Drucker
+    jid = _job(s, grams=135.2, color="#5B6579FF")
+    _tag(s, jid, uid="ea684a94318a464f8777b6ceaee1c56c", remain=776)
+    fb.process(s)
+    row = _rows(s)[0]
+    assert row["roll_id"] == "bg" and row["state"] == "pending"
+    assert trays.link(s, "ea684a94318a464f8777b6ceaee1c56c") == "bg"
+
+
+def test_ohne_chip_nur_geloeschte_in_der_historie_fragt_statt_still_zu_ueberspringen() -> None:
+    blue = {**_roll("bg", "#5B6579", g=463.0), "name": "Basic Blue Grey", "color_name": "Blue Grey"}
+    s = _store("book", [blue])
+    _gone_roll(s, "old", "#5B6579")
+    buy.remember_rolls(s, [{**blue, "loc": "Regal"}], NOW - 86400)
+    buy.remember_rolls(s, [blue], NOW - 600)
+    _job(s, grams=135.2, color="#5B6579FF")
+    fb.process(s)
+    assert (_rows(s)[0]["state"], _rows(s)[0]["reason"]) == ("ask", "multi")
+
+
+def test_wirklich_geloeschte_rolle_ohne_ersatz_bleibt_uebersprungen() -> None:
+    s = _store("book", [])
+    _gone_roll(s, "old", "#FF0000")
+    _job(s, grams=10)
+    fb.process(s)
+    assert (_rows(s)[0]["state"], _rows(s)[0]["reason"]) == ("skip", "gone")
+
+
+def test_still_uebersprungene_zeile_wird_nachtraeglich_gefunden() -> None:
+    blue = {**_roll("bg", "#5B6579", g=463.0), "name": "Basic Blue Grey", "color_name": "Blue Grey"}
+    s = _store("book", [blue])
+    _gone_roll(s, "old", "#5B6579")
+    buy.remember_rolls(s, [{**blue, "loc": "Regal"}], NOW - 86400)
+    jid = _job(s, grams=135.2, color="#5B6579FF")
+    s._conn.execute("INSERT INTO fm_book (job_id, idx, part, mode, state, reason, grams, created) "
+                    "VALUES (?, 0, 0, 'book', 'skip', 'gone', 135.2, ?)", (jid, NOW))  # so blieb er still liegen
+    s._conn.commit()
+    buy.remember_rolls(s, [blue], NOW - 600)
+    _tag(s, jid, uid="ea684a94318a464f8777b6ceaee1c56c")  # Chip nachgetragen
+    fb.process(s)
+    row = _rows(s)[0]
+    assert row["roll_id"] == "bg" and row["state"] == "pending"
+
+
+def test_dark_green_und_charcoal_ohne_farbwert() -> None:
+    # Graugrün und Schwarz im H3C: Rollen ohne Hex in Filametrics, Farbe nur aus dem Namen geraten
+    dg = {**_roll("dg", "#1B5E20", g=957.0), "name": "Bambu Lab PLA Matte Dark Green", "color_name": "Dark Green", "cg": True}
+    ch = {**_roll("ch", "#404040", g=1000.0), "name": "Bambu Lab PLA Matte Charcoal", "color_name": "Charcoal", "cg": True}
+    s = _store("book", [dg, ch])
+    _job(s, grams=14.3, color="#68724DFF")
+    _job(s, grams=57.1, color="#000000FF")
+    fb.process(s)
+    rows = {r["grams"]: r for r in _rows(s)}
+    assert rows[14.3]["roll_id"] == "dg" and rows[57.1]["roll_id"] == "ch"
+    assert all(r["state"] == "pending" for r in rows.values())
+
+
+def test_marble_ohne_farbwert_ueber_den_namen() -> None:
+    marble = {**_roll("mb", "", g=510.0), "name": "PLA Marble", "color_name": "Marble", "color": ""}
+    s = _store("book", [marble])
+    _job(s, grams=465.5, color="#D9D7D7FF", name="JAYO PLA Marble")
+    fb.process(s)
+    assert _rows(s)[0]["roll_id"] == "mb"
+
+
+def test_mehrfarbdruck_zwei_rollen_gleicher_farbe_mit_chip() -> None:
+    # zwei gleiche rote Rollen im Drucker; der Chip des Fachs gehört schon zur einen: die andere wird nicht belegt
+    s = _store("book", [_roll("a", g=900), _roll("b", g=300)])
+    trays.set_link(s, "aaaa0000aaaa0000", "a")
+    jid = _job(s, grams=20)
+    _tag(s, jid, uid="bbbb1111bbbb1111", remain=290)
+    fb.process(s)
+    assert _rows(s)[0]["roll_id"] == "b"

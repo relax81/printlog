@@ -554,6 +554,17 @@ def resolve(store: Store, job: dict[str, Any], materials: list[dict[str, Any]],
             res["roll"] = rolls.get(chosen)
             res["parts"] = [{"id": chosen, "roll": res["roll"], "frac": 1.0}]
             continue
+        try:  # Spule am Chip des Fachs schon mit einer Rolle verknüpft: die gilt
+            from . import trays
+
+            t = trays.tag(store, job["id"], i) if job.get("id") else None
+            lid = trays.link(store, t["uid"]) if t else None
+        except Exception:  # noqa: BLE001
+            lid = None
+        if lid and rolls.get(lid):
+            res["roll"] = rolls[lid]
+            res["parts"] = [{"id": lid, "roll": res["roll"], "frac": 1.0}]
+            continue
         cands, in_printer = candidates(store, job.get("printer") or "", m, rolls, job_ts(job))
         if not cands:
             res["missing"] = bool(_family(m.get("type") or "")) and ask_when_missing(store, job)
