@@ -274,7 +274,13 @@ Under **Settings**:
   printer to a Filametrics location (automatic by name, names may differ slightly); only rolls in that location count,
   never shelf rolls. AMS slots are ignored, material + colour decide and shows the purchase cost per print. The bell no longer asks about the purchase price: a unique spool is assigned automatically (the location at print time counts, also for spools deleted or moved since; brand does not matter, the colour only has to match roughly, spools without a colour match by name, spools without a price are recognised too), otherwise the purchase price stays empty. The spool can be chosen on the print page. *Statistics → Money → Purchasing
   advantage* = (customer price − purchase) × grams, by brand and month. No extra API calls. If no matching spool is
-  found (e.g. you forgot to load it in Filametrics), the bell asks too. "Other spool…" searches all spools (text, ID,
+  found (e.g. you forgot to load it in Filametrics), the bell asks too, with a drop-down: the spools that were in the printer
+  at print time come first, then other matching ones (closest colour first), everything else via "Other spool…". A colour
+  that Filametrics only has as a name (no hex) is a hint, never a reason to rule a spool out. **Spool chip:** Bambu spools
+  carry a chip; Home Assistant shows its number at the tray (`tray_uuid`). printlog reads it per print and silently links
+  the number to the Filametrics spool (one matching spool, or the best of several by remaining weight); from then on that
+  number always means that spool, no colour matching and no question. Zeros (empty tray, spool without chip) never link.
+  Changing the spool on a print or answering a question updates the link. "Other spool…" searches all spools (text, ID,
   pasted spool address or a 📷 scan of the spool's QR code). On a print's Material section the spool can be changed
   later; if the usage was already booked, printlog rebooks it (old spool +g, new spool −g). **AMS backup:** if a
   material came from two spools of the same colour, the bell offers a split ("88 g from the small spool + the rest from
@@ -665,7 +671,13 @@ Unter **Einstellungen**:
   printlog-Drucker mit einem Filametrics-Lagerort (automatisch nach dem Namen, er darf leicht abweichen); nur Rollen
   dieses Lagerorts zählen, nie Regal-Rollen. AMS-Fächer zählen nicht, Material + Farbe entscheiden und zeigt die Einkaufskosten pro Druck. Die Glocke fragt nicht mehr nach dem Einkaufspreis: Eine eindeutige Rolle wird automatisch zugeordnet (es zählt der Lagerort zum Druckzeitpunkt, auch für inzwischen gelöschte oder umgezogene Rollen; die Marke ist egal, die Farbe muss nur grob passen, Rollen ohne Farbwert werden über den Namen erkannt, Rollen ohne Preis ebenfalls), sonst bleibt der Einkaufspreis leer. Die Rolle ist auf der Druckseite wählbar. *Statistik → Geld →
   Einkaufsvorteil* = (Kundenpreis − Einkauf) × Gramm, nach Hersteller und Monat. Keine zusätzlichen API-Abrufe. Wird keine passende Rolle gefunden (z. B. nicht
-  in Filametrics eingelegt), fragt die Glocke ebenfalls. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
+  in Filametrics eingelegt), fragt die Glocke ebenfalls, mit einer Auswahlliste: oben die Rollen, die beim Druck im Drucker
+  lagen, darunter weitere passende (Farbnähe zuerst), alles andere über „Andere Rolle…“. Eine Farbe, die Filametrics nur als
+  Namen kennt (ohne Hex), ist nur ein Hinweis und schließt nie eine Rolle aus. **Spulen-Chip:** Bambu-Spulen haben einen
+  Chip, Home Assistant zeigt seine Nummer am Fach (`tray_uuid`). printlog liest sie je Druck und verknüpft die Nummer still
+  mit der Filametrics-Rolle (eine passende Rolle, oder bei mehreren die mit dem besten Restgewicht); ab dann gilt diese
+  Nummer immer für diese Rolle, ohne Farbvergleich und ohne Frage. Nullen (leeres Fach, Spule ohne Chip) verknüpfen nie.
+  Ändern der Rolle am Druck oder eine Antwort aktualisieren die Verknüpfung. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
   Rollen-Adresse oder 📷 Scan des QR-Codes der Rolle). Im Abschnitt Material eines Drucks lässt sich die Rolle
   nachträglich ändern; war der Verbrauch schon abgebucht, bucht printlog um (alte Rolle +g, neue Rolle −g).
   **AMS-Backup:** Kam ein Material aus zwei Rollen derselben Farbe, schlägt die Glocke eine Aufteilung vor („88 g von der

@@ -313,9 +313,10 @@ def test_rolle_leer_beendet_die_frage() -> None:
     fb.process(s)
     row = _rows(s)[0]
     assert (row["state"], row["reason"]) == ("ask", "low")
-    assert "name=\"empty\"" in fb.ask_form(s, row, "hints")  # kein normaler Knopf, der dieselbe Frage zurückbringt
+    assert "auf 0 setzen" in fb.ask_form(s, row, "hints")  # Liste sagt klar: Rolle wird geleert, nur der Rest gebucht
     assert not fb.answer(s, row["id"], "zzz", None, True)
-    assert fb.answer(s, row["id"], "a", None, True)
+    assert fb.answer(s, row["id"], "a", None)  # auch ohne Zusatzknopf: zu wenig drauf → Rest buchen, auf 0 setzen
+    assert next(r for r in _rows(s))["grams"] == 102.0
     c = FakeClient(weight=102.0)
     asyncio.run(fb.send(s, c))
     assert c.patches and c.patches[0][1]["weight"] == 0 or c.patches  # gebucht, Rolle jetzt leer

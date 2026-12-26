@@ -228,6 +228,10 @@ def _find_hex(o: Any, depth: int = 0) -> str:
             if "color" in str(k).lower() or str(k).lower() in ("hex", "rgb"):
                 if isinstance(v, str) and _hex(v):
                     return _hex(v)
+                if isinstance(v, list):  # z. B. all_color_hexes: die erste Farbe zählt
+                    for x in v:
+                        if isinstance(x, str) and _hex(x):
+                            return _hex(x)
         for k, v in o.items():
             if isinstance(v, dict) and str(k) != "weight_history":
                 h = _find_hex(v, depth + 1)
@@ -302,13 +306,15 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
         if col:
             break
     col = col or _find_hex(f)
-    if not col:  # Hex fehlt → aus dem Namen ableiten (Englisch oder Deutsch)
+    guessed = False
+    if not col:  # Hex fehlt → aus dem Namen ableiten (Englisch oder Deutsch), nur als Hinweis (cg)
         col = name_hex(m.get("color_name"), f.get("color_name"), f.get("color"), m.get("name"))
+        guessed = bool(col)
     w = _num(f.get("weight"))
     start = _num(f.get("starting_weight"))
     return {
         "id": str(f["id"]), "mid": str(m.get("id") or f.get("material_id") or ""), "type": mat_type(m), "brand": str(brand or "").strip(), "name": str(m.get("name") or "").strip(),
-        "color_name": str(m.get("color_name") or "").strip(), "color": col,
+        "color_name": str(m.get("color_name") or "").strip(), "color": col, "cg": guessed,
         "g": max(0.0, w) if w is not None else None, "start": start, "cost": _num(f.get("cost")),
         "loc": str(loc.get("name") or "").strip(), "printer": str((pr or {}).get("model") or "").strip() if pr else "",
         "used": used_g(f.get("weight_history"), _ts(f.get("created_at")), now - USE_DAYS * 86400),

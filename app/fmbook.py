@@ -29,6 +29,7 @@ import logging
 import time
 from typing import Any
 
+from . import trays
 from .db import Store
 from .i18n import N_, t, tn
 from .filametrics import roll_link
@@ -104,6 +105,36 @@ def _label(r: dict[str, Any]) -> str:
     return " · ".join(x for x in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if x)
 
 
+def _pool(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Alle Rollen der Materialfamilie mit passender Farbe (auch nur grob), die jetzt im Drucker liegenden zuerst, dann nach
+    Farbnähe, dann nach Gewicht."""
+    from . import buy
+
+    fam = buy._family(m.get("type") or "")
+    if not fam or not buy._rgb(m.get("color")):
+        return []
+    ctx: dict[str, Any] = {}
+
+    def dist(r: dict[str, Any]) -> float | None:
+        if buy.name_match(m, r):
+            return 0.0
+        if not buy._rgb(r.get("color")):
+            return None
+        if r.get("cg"):
+            return buy.GUESS_DIST if buy.guess_match(m.get("color"), r.get("color")) else None
+        d = buy._dist(m.get("color"), r.get("color"))
+        return d if d <= buy.COLOR_DIST else None
+
+    pool = []
+    for r in rolls:
+        if buy._family(r.get("type") or "") != fam or r.get("gone") or (r.get("g") is not None and r["g"] <= 1):
+            continue
+        d = dist(r)
+        if d is not None:
+            pool.append((not buy.in_printer(store, printer, r, ctx), d, -(r.get("g") or 0), r))
+    return [x[3] for x in sorted(pool, key=lambda x: x[:3])]
+
+
 def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]],
                ts: float | None = None) -> tuple[list[dict[str, Any]], bool]:
     """(Rollen, im Drucker?) – zuerst Rollen, die laut Filametrics im Drucker liegen; sonst alle passenden."""
@@ -112,14 +143,7 @@ def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[s
     loaded = buy.loaded_rolls(store, printer, m, rolls, ts)
     if loaded:
         return loaded, True
-    fam = buy._family(m.get("type") or "")
-    if not fam or not buy._rgb(m.get("color")):
-        return [], False
-    pool = [r for r in rolls if buy._family(r.get("type") or "") == fam and (r.get("g") is None or r["g"] > 1)
-            and buy._dist(m.get("color"), r.get("color")) <= buy.COLOR_DIST]
-    ctx: dict[str, Any] = {}  # nichts im Drucker gefunden: Rollen, die jetzt im Drucker liegen, zuerst, dann nach Farbnähe
-    return sorted(pool, key=lambda r: (not buy.in_printer(store, printer, r, ctx), buy._dist(m.get("color"), r.get("color")),
-                                       -(r.get("g") or 0))), False
+    return _pool(store, printer, m, rolls), False
 
 
 def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], rolls: list[dict[str, Any]]
@@ -133,6 +157,11 @@ def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], roll
         return by_id[pk], ""
     if pk:  # in Filametrics gelöscht: nur in printlog verbuchbar
         return None, "gone"
+    tr = trays.tag(store, job["id"], i) if job.get("id") else None
+    if tr:  # Spule am Chip erkannt und schon mit einer Rolle verknüpft: die gilt, ohne Farbvergleich
+        lid = trays.link(store, tr["uid"])
+        if lid:
+            return (by_id[lid], "") if lid in by_id else (None, "gone")
     # Lagerort zum Druckzeitpunkt, auch inzwischen gelöschte oder umgezogene Rollen (sonst bekäme die übrig gebliebene
     # Rolle den ganzen Verbrauch einer zweiten, leer gewordenen)
     known = buy.all_rolls(store)
@@ -146,6 +175,10 @@ def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], roll
         return (hit, "") if hit["id"] in by_id else (None, "gone")
     if len(cands) == 1:
         return (cands[0], "") if cands[0]["id"] in by_id else (None, "gone")
+    if tr:  # mehrere gleich gute Rollen, aber die Spule ist am Chip bekannt: still die wahrscheinlichste nehmen
+        pick = trays.pick_silently(store, tr, [c for c in cands if c["id"] in by_id])
+        if pick:
+            return pick, ""
     return None, "multi"
 
 
@@ -215,6 +248,8 @@ def _due_jobs(store: Store, now: float) -> list[dict[str, Any]]:
         if (job["id"] not in tried and now - job["end_ts"] < SPLIT_WAIT_S
                 and spools.needs_split(parse_materials(job.get("materials")))):
             continue
+        if now - job["end_ts"] < trays.WAIT_S and trays.relevant(job) and not trays.done(store, job["id"]):
+            continue  # erst die Kennung der Spulen aus Home Assistant lesen lassen
         out.append(job)
     return out
 
@@ -246,6 +281,16 @@ def _refresh_stale(store: Store) -> None:
         buy.materials_changed(store, jid)
 
 
+def _learn(store: Store, job: dict[str, Any], plans: list[dict[str, Any]]) -> None:
+    """Gefundene Rolle still mit der Spulen-Kennung des Fachs verknüpfen (nur wenn dort noch nichts verknüpft ist)."""
+    for p in plans:
+        r = p.get("roll")
+        if r and not p.get("part") and p["reason"] in ("", "low", "noweight", "est"):
+            t = trays.tag(store, job["id"], p["idx"])
+            if t and not trays.link(store, t["uid"]):
+                trays.set_link(store, t["uid"], r["id"])
+
+
 def process(store: Store, now: float | None = None) -> int:
     """Neue Drucke ins Protokoll aufnehmen. Gibt die Zahl neuer Zeilen zurück. Ruft keine API auf."""
     from . import filametrics as fm
@@ -261,7 +306,9 @@ def process(store: Store, now: float | None = None) -> int:
     rolls = fm.rolls(store)
     n = 0
     for job in _due_jobs(store, now):
-        for p in plan(store, job, rolls):
+        plans = plan(store, job, rolls)
+        _learn(store, job, plans)
+        for p in plans:
             r = p["roll"]
             state = ("skip" if p["reason"] in ("gone", "zero") else "ask") if p["reason"] else ("log" if m == "log" else "pending")
             with store._lock, store._conn:
@@ -341,6 +388,8 @@ def answer(store: Store, book_id: int, roll_id: str, grams: float | None, empty:
     if not roll:
         return False
     g = grams if grams is not None and grams > 0 else row["grams"]
+    if not empty and roll.get("g") is not None and 0 < roll["g"] < (g or 0):
+        empty = True  # zu wenig drauf: nur den Rest buchen und auf 0 setzen (sonst käme dieselbe Frage zurück)
     if empty:  # „Rolle ist leer“: nur das buchen, was Filametrics noch auf der Rolle hat
         if roll.get("g") is None or roll["g"] <= 0:
             return False
@@ -359,6 +408,7 @@ def answer(store: Store, book_id: int, roll_id: str, grams: float | None, empty:
         mem = buy._mem(store)
         mem[buy.mem_key(job.get("printer") or "", mats[row["idx"]])] = roll["id"]
         store.set_setting(buy.MEM_KEY, json.dumps(mem))
+    trays.learn(store, row["job_id"], row["idx"], roll["id"])  # dieselbe Spule im Fach: nie wieder fragen
     buy.set_pick(store, row["job_id"], row["idx"], roll["id"])  # derselbe Druck, dieselbe Rolle auch beim Einkaufspreis
     with store._lock, store._conn:  # war das Material aufgeteilt, ist es jetzt eine Rolle: andere Teile entfallen
         store._conn.execute("DELETE FROM fm_book WHERE job_id = ? AND idx = ? AND id <> ? AND state IN ('ask', 'log', 'pending', 'error')",
@@ -385,6 +435,7 @@ def change(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
             return False
         with store._lock, store._conn:
             store._conn.execute("UPDATE fm_book SET state = 'move', move_to = ?, tries = 0, error = NULL WHERE id = ?", (roll_id, row["id"]))
+        trays.learn(store, job_id, idx, roll_id)
         return True
     return False
 
@@ -752,41 +803,80 @@ def reason_text(row: dict[str, Any]) -> str:
     return txt
 
 
-ASK_MAX = 14  # so viele Rollen höchstens als Knopf in einer Frage
+ASK_MORE = 25  # so viele weitere passende Rollen höchstens in der Liste (der Rest über die Suche)
+
+
+def ask_options(store: Store, job: dict[str, Any], m: dict[str, Any], row: dict[str, Any]
+                ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(Rollen, die beim Druck im Drucker lagen, weitere passende Rollen) für die Auswahlliste einer Frage."""
+    from . import buy
+    from . import filametrics as fm
+
+    cache = fm.rolls(store)
+    if not m:
+        return [], []
+    known = buy.all_rolls(store)
+    pool = [{**known.get(r["id"], {}), **r, "gone": False} for r in cache]  # Lagerort-Verlauf aus dem Gedächtnis dazu
+    printer = job.get("printer") or ""
+    inp: list[dict[str, Any]] = []
+    # laut Filametrics im Drucker: zum Druckzeitpunkt (Verlauf) und heute; im Zweifel ist beides richtig
+    for ts in (buy.job_ts(job), None):
+        for r in buy.loaded_rolls(store, printer, m, pool, ts):
+            if r.get("id") not in {x["id"] for x in inp} and not r.get("gone"):
+                inp.append(r)
+    if row.get("roll_id") and not any(c["id"] == row["roll_id"] for c in inp):
+        cur = next((r for r in cache if r["id"] == row["roll_id"]), None)
+        if cur:
+            inp.insert(0, cur)
+    have = {x["id"] for x in inp}
+    rest = [r for r in _pool(store, printer, m, pool) if r["id"] not in have]
+    return inp, rest[:ASK_MORE]
+
+
+def _opt(r: dict[str, Any], grams: float) -> str:
+    g = r.get("g")
+    txt = _label(r) + " · " + (fmt_num(g, 0, "g") if g is not None else "?")
+    if g is not None and grams and g < grams:  # nicht genug drauf: wird auf 0 gesetzt, nur der Rest wird gebucht
+        txt += " · " + t("Rolle ist leer: nur {g} buchen, auf 0 setzen", g=fmt_num(g, 0, "g"))
+    from . import filametrics as fm
+
+    return f'<option value="{e(r["id"])}" data-u="{e(fm.roll_url(r["id"]) or "")}">{e(txt)}</option>'
+
+
+FB_JS = ("document.addEventListener('change',function(ev){var s=ev.target;if(!s.matches||!s.matches('select.fbsel'))return;"
+         "var o=s.options[s.selectedIndex],a=s.parentNode.querySelector('a.fmlink');if(a){a.href=o.dataset.u||'#';a.hidden=!o.dataset.u}});")
 
 
 def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
-    """Rolle wählen + Gramm, oder „Nicht abbuchen“."""
-    from . import filametrics as fm
+    """Rolle wählen + Gramm, oder „Nicht abbuchen“. Auswahlliste: oben die Rollen, die beim Druck im Drucker lagen,
+    darunter weitere passende; alles andere über „Andere Rolle…“ (Suche)."""
     from .costing import parse_materials
+    from . import buy
 
     job = store.get(row["job_id"]) or {}
     mats = parse_materials(job.get("materials"))
     m = mats[row["idx"]] if 0 <= row["idx"] < len(mats) else {}
-    from . import buy
-
-    rolls = fm.rolls(store)
-    cands, _ = candidates(store, job.get("printer") or "", m, rolls) if m else ([], False)
-    if row.get("roll_id") and not any(c["id"] == row["roll_id"] for c in cands):
-        cands = [r for r in rolls if r["id"] == row["roll_id"]] + cands
+    inp, rest = ask_options(store, job, m, row)
     act = f"api/fmbook/{row['id']}"
     g = f'{row["grams"]:g}' if row.get("grams") else ""
-    opts = ""
-    for r in cands[:ASK_MAX]:
-        if r.get("g") is not None and row.get("grams") and r["g"] < row["grams"]:
-            # Nicht genug auf der Rolle: kein normaler Knopf (der würde dieselbe Frage wieder auslösen), sondern klar sagen
-            opts += (f'<span class="fbopt"><button class="btn" name="empty" value="{e(r["id"])}" title="{e(t("Bucht den Rest der Rolle ab und setzt sie auf 0. Der Rest der Gramm bleibt nur in printlog."))}">'
-                     f'{_sw(r.get("color"))}{e(_label(r))} · {e(t("Rolle ist leer: nur {g} buchen, auf 0 setzen", g=fmt_num(r["g"], 0, "g")))}</button>'
-                     f'{roll_link(r["id"], t("In Filametrics öffnen") + " ↗")}</span>')
-            continue
-        opts += (f'<span class="fbopt"><button class="btn" name="roll" value="{e(r["id"])}">{_sw(r.get("color"))}{e(_label(r))}'
-                 f' <span class="muted">{e(fmt_num(r.get("g"), 0, "g") if r.get("g") is not None else "?")}</span></button>{roll_link(r["id"], t("In Filametrics öffnen") + " ↗")}</span>')
-    if not cands:
-        opts = f'<span class="muted">{e(t("Keine passende Rolle in Filametrics."))}</span>'
+    grams = float(row.get("grams") or 0)
+    sel = ""
+    first = (inp or rest or [None])[0]
+    if inp or rest:
+        sel = '<select name="sel" class="fbsel" style="max-width:100%">'
+        if inp:
+            sel += f'<optgroup label="{e(t("Im Drucker"))}">' + "".join(_opt(r, grams) for r in inp) + "</optgroup>"
+        if rest:
+            sel += f'<optgroup label="{e(t("Weitere passende Rollen"))}">' + "".join(_opt(r, grams) for r in rest) + "</optgroup>"
+        sel += "</select>"
+        link = roll_link(first["id"], t("In Filametrics öffnen") + " ↗") if first else ""
+        sel = (f'<span class="fbpick">{sel}{link}</span> <button class="btn sm pri">{e(t("Abbuchen"))}</button>')
+    else:
+        sel = f'<span class="muted">{e(t("Keine passende Rolle in Filametrics."))}</span>'
     return (f'<form method="post" action="{act}" class="fbq"><input type="hidden" name="back" value="{e(back)}">'
             f'<div class="frow" style="margin:6px 0"><span class="ig"><input class="num" name="g" inputmode="decimal" value="{e(g)}" style="width:80px"><i>g</i></span></div>'
-            f'<div class="mhopts">{opts}<button class="btn sm" name="roll" value="none">{e(t("Nicht abbuchen"))}</button></div>'
-            f'{buy.picker_html()}</form>')
+            f'<div class="mhopts">{sel}<button class="btn sm" name="none" value="1">{e(t("Nicht abbuchen"))}</button></div>'
+            f'{buy.picker_html()}<script>{FB_JS}</script></form>')
 
 
 def card(store: Store, row: dict[str, Any], back: str) -> str:
