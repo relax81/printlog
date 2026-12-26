@@ -68,7 +68,7 @@ def remember_rolls(store: Store, rolls: list[dict[str, Any]], now: float | None 
                 hist.append([now] + here)
             d = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
                  "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": eur_per_kg(r),
-                 "mid": r.get("mid") or "",
+                 "mid": r.get("mid") or "", "cg": bool(r.get("cg")),
                  "printer": here[1], "loc": here[0], "g": r.get("g"), "locs": hist[-20:]}
             store._conn.execute(
                 "INSERT INTO fm_buy (id, data, gone, seen) VALUES (?, ?, 0, ?) ON CONFLICT(id) DO UPDATE SET "
@@ -112,7 +112,7 @@ def all_rolls(store: Store) -> dict[str, dict[str, Any]]:
         if r.get("id") and r["id"] not in out:
             out[r["id"]] = {"type": r.get("type") or "", "brand": r.get("brand") or "", "name": r.get("name") or "",
                             "color_name": r.get("color_name") or "", "color": r.get("color") or "", "eur_kg": None,
-                            "printer": r.get("printer") or "", "loc": r.get("loc") or "", "g": r.get("g"),
+                            "cg": bool(r.get("cg")), "mid": r.get("mid") or "", "printer": r.get("printer") or "", "loc": r.get("loc") or "", "g": r.get("g"),
                             "id": r["id"], "gone": False}
     return out
 
@@ -173,7 +173,11 @@ def color_match_loose(a: Any, b: Any) -> bool:
 
 
 def _family(mtype: str) -> str:
-    return re.split(r"[ +]", (mtype or "").strip().upper())[0]
+    """Materialfamilie: „PLA“, „PLA+“, „PLA Matte“, „PLA-Matte“ → PLA. Faserverstärkte (CF, GF) bleiben eigene Familie."""
+    toks = [x for x in re.split(r"[\s+_/-]+", (mtype or "").strip().upper()) if x]
+    if not toks:
+        return ""
+    return toks[0] + ("-" + toks[1] if len(toks) > 1 and toks[1] in ("CF", "GF") else "")
 
 
 def _pnorm(s: Any) -> str:
@@ -323,6 +327,22 @@ def _finish_bonus(m: dict[str, Any], r: dict[str, Any], tags: dict[str, list[str
     return -20.0 if mine & theirs else 20.0
 
 
+GUESS_DIST = 30.0  # Abstand, mit dem eine nur aus dem Namen geratene Farbe in die Rangfolge geht (echte Treffer gehen vor)
+_WORD_GROUPS = [{"Schwarz", "Dunkelgrau"}, {"Grau", "Dunkelgrau", "Hellgrau"}, {"Weiß", "Hellgrau"}]
+
+
+def guess_match(a: Any, b: Any) -> bool:
+    """Passt eine aus dem Namen geratene Farbe (z. B. „Dark Green“) zur Farbe des Druckers? Gleiches Farbwort, Schwarz und
+    Dunkelgrau, Weiß und Hellgrau gelten als gleich."""
+    from .filneed import color_word
+
+    x, y = _rgb(a), _rgb(b)
+    if not x or not y:
+        return False
+    wa, wb = color_word("#%02X%02X%02X" % x), color_word("#%02X%02X%02X" % y)
+    return wa == wb or any(wa in g and wb in g for g in _WORD_GROUPS)
+
+
 def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[str, Any]],
                  ts: float | None = None) -> list[dict[str, Any]]:
     """Rollen, die laut Filametrics im Drucker liegen, gleiche Materialfamilie, nach Farbnähe: die beste und alle,
@@ -348,11 +368,14 @@ def loaded_rolls(store: Store, printer: str, m: dict[str, Any], rolls: list[dict
         if not in_printer(store, printer, r, ctx):
             continue
         r = r0
-        if not _rgb(m.get("color")) and not name_match(m, r):
+        if name_match(m, r):  # Produkt- oder Farbname kommt im Namen des Druckers vor (Marble, Rainbow …)
+            scored.append((0.0, r))
             continue
-        if not _rgb(r.get("color")):  # kein Farbwert in Filametrics → über den Namen
-            if name_match(m, r):
-                scored.append((0.0, r))
+        if not _rgb(m.get("color")) or not _rgb(r.get("color")):
+            continue
+        if r.get("cg"):  # Farbe nur aus dem Namen geraten: nur das Farbwort vergleichen, das schließt nie eine echte aus
+            if guess_match(m.get("color"), r.get("color")):
+                scored.append((GUESS_DIST, r))
             continue
         d = color_dist(m.get("color"), r.get("color"))
         if d is not None and color_match(m.get("color"), r.get("color")):
@@ -626,6 +649,13 @@ def set_pick(store: Store, job_id: int, idx: int, roll_id: str) -> bool:
     job = store.get(job_id)
     if not job or (roll_id != "none" and not known_roll(store, roll_id)):
         return False
+    if roll_id != "none":
+        try:
+            from . import trays
+
+            trays.learn(store, job_id, idx, roll_id)  # dieselbe Spule im Fach gilt künftig immer für diese Rolle
+        except Exception:  # noqa: BLE001 – Verknüpfung ist nur eine Hilfe
+            pass
     pk = picks(job)
     pk[idx] = roll_id
     sp = splits(job)

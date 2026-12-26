@@ -2874,6 +2874,8 @@ EN: dict[str, str] = {
     'Keine davon – merken': 'None of these – remember',
     'Gilt auch für künftige Drucke in diesem Drucker mit dieser Farbe.': 'Also applies to future prints on this printer with this colour.',
     'Abbuchen': 'Deduct',
+    'Im Drucker': 'In the printer',
+    'Weitere passende Rollen': 'Other matching spools',
     'Aus': 'Off',
     'Nur protokollieren (Probelauf)': 'Log only (dry run)',
     'Wirklich abbuchen': 'Really deduct',

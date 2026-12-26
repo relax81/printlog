@@ -16,7 +16,7 @@ from .db import Store
 from .demo import create_demo_app
 from .ha import HomeAssistant
 from .logic import Processor
-from . import defhints, filametrics, models, orders, parts, projhints, stale
+from . import defhints, filametrics, models, orders, parts, projhints, stale, trays
 from .recovery import Recovery
 from .web import purge_expired, setup_routes
 
@@ -115,6 +115,10 @@ async def _start_background(app: web.Application) -> None:
                         await recovery.split_materials()
                     except Exception:  # noqa: BLE001
                         log.exception("Filamentaufteilung fehlgeschlagen")
+                    try:
+                        await trays.tag_jobs(store, ha)
+                    except Exception:  # noqa: BLE001
+                        log.exception("Fach-Kennungen nicht gelesen")
                     try:
                         await recovery.fill_beds()
                     except Exception:  # noqa: BLE001

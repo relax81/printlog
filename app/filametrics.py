@@ -216,7 +216,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "4"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "5"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -228,6 +228,10 @@ def _find_hex(o: Any, depth: int = 0) -> str:
             if "color" in str(k).lower() or str(k).lower() in ("hex", "rgb"):
                 if isinstance(v, str) and _hex(v):
                     return _hex(v)
+                if isinstance(v, list):  # z. B. all_color_hexes: die erste Farbe zählt
+                    for x in v:
+                        if isinstance(x, str) and _hex(x):
+                            return _hex(x)
         for k, v in o.items():
             if isinstance(v, dict) and str(k) != "weight_history":
                 h = _find_hex(v, depth + 1)
@@ -253,12 +257,19 @@ def _ts(v: Any) -> float | None:
     return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
 
 
+_TYPE_IN_NAME = re.compile(r"(?<![A-Za-z])(PLA|PETG|PET|ABS|ASA|TPU|PA6|PA12|PA|PC|PVA|HIPS|PP)(?![A-Za-z])", re.I)
+
+
 def mat_type(m: dict[str, Any]) -> str:
-    """Kurzname des Materials, wie printlog ihn von den Druckern kennt (PLA, PETG …)."""
+    """Kurzname des Materials, wie printlog ihn von den Druckern kennt (PLA, PETG …). Fehlt die Angabe an der Materialart
+    (selbst angelegte oder importierte Einträge), wird sie aus dem Materialnamen gelesen („Bambu Lab PLA Matte …“)."""
     mt = m.get("material_type") or {}
     ab = str(mt.get("abbreviation") or "").strip() if isinstance(mt, dict) else ""
     if not ab and isinstance(mt, dict):
         ab = str(mt.get("name") or "").strip()
+    if not ab:
+        hit = _TYPE_IN_NAME.search(str(m.get("name") or ""))
+        ab = hit.group(1) if hit else ""
     return ab.upper()[:20]
 
 
@@ -295,13 +306,15 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
         if col:
             break
     col = col or _find_hex(f)
-    if not col:  # Hex fehlt → aus dem Namen ableiten (Englisch oder Deutsch)
+    guessed = False
+    if not col:  # Hex fehlt → aus dem Namen ableiten (Englisch oder Deutsch), nur als Hinweis (cg)
         col = name_hex(m.get("color_name"), f.get("color_name"), f.get("color"), m.get("name"))
+        guessed = bool(col)
     w = _num(f.get("weight"))
     start = _num(f.get("starting_weight"))
     return {
         "id": str(f["id"]), "mid": str(m.get("id") or f.get("material_id") or ""), "type": mat_type(m), "brand": str(brand or "").strip(), "name": str(m.get("name") or "").strip(),
-        "color_name": str(m.get("color_name") or "").strip(), "color": col,
+        "color_name": str(m.get("color_name") or "").strip(), "color": col, "cg": guessed,
         "g": max(0.0, w) if w is not None else None, "start": start, "cost": _num(f.get("cost")),
         "loc": str(loc.get("name") or "").strip(), "printer": str((pr or {}).get("model") or "").strip() if pr else "",
         "used": used_g(f.get("weight_history"), _ts(f.get("created_at")), now - USE_DAYS * 86400),

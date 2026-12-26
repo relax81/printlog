@@ -1359,7 +1359,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         except ValueError:
             g = None
         empty = str(form.get("empty") or "")
-        if _fb.answer(store, int(request.match_info["bid"]), empty or str(form.get("roll") or "none"), g, bool(empty)):
+        pick = empty or str(form.get("roll") or "") or ("none" if form.get("none") else str(form.get("sel") or "none"))
+        if _fb.answer(store, int(request.match_info["bid"]), pick, g, bool(empty)):
             _fmbook_kick()
         raise web.HTTPSeeOther("../../" + _fmbook_back(form))
 
