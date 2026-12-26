@@ -279,7 +279,7 @@ Under **Settings**:
   that Filametrics only has as a name (no hex) is a hint, never a reason to rule a spool out. **Spool chip:** Bambu spools
   carry a chip; Home Assistant shows its number at the tray (`tray_uuid`). printlog reads it per print and silently links
   the number to the Filametrics spool (one matching spool, or the best of several by remaining weight); from then on that
-  number always means that spool, no colour matching and no question. Zeros (empty tray, spool without chip) never link.
+  number always means that spool, no colour matching and no question. Zeros (empty tray, spool without chip) never link. A deleted spool never wins over a matching spool that is in the printer. If only a deleted spool is known for the print time but a matching one is in the printer now, the chip decides (silently); without a chip printlog asks instead of silently skipping. Prints that were skipped as "spool no longer in Filametrics" are re-checked automatically.
   Changing the spool on a print or answering a question updates the link. "Other spool…" searches all spools (text, ID,
   pasted spool address or a 📷 scan of the spool's QR code). On a print's Material section the spool can be changed
   later; if the usage was already booked, printlog rebooks it (old spool +g, new spool −g). **AMS backup:** if a
@@ -676,7 +676,7 @@ Unter **Einstellungen**:
   Namen kennt (ohne Hex), ist nur ein Hinweis und schließt nie eine Rolle aus. **Spulen-Chip:** Bambu-Spulen haben einen
   Chip, Home Assistant zeigt seine Nummer am Fach (`tray_uuid`). printlog liest sie je Druck und verknüpft die Nummer still
   mit der Filametrics-Rolle (eine passende Rolle, oder bei mehreren die mit dem besten Restgewicht); ab dann gilt diese
-  Nummer immer für diese Rolle, ohne Farbvergleich und ohne Frage. Nullen (leeres Fach, Spule ohne Chip) verknüpfen nie.
+  Nummer immer für diese Rolle, ohne Farbvergleich und ohne Frage. Nullen (leeres Fach, Spule ohne Chip) verknüpfen nie. Eine gelöschte Rolle gewinnt nie gegen eine passende Rolle im Drucker. Kennt printlog zum Druckzeitpunkt nur eine gelöschte Rolle, liegt aber jetzt eine passende im Drucker, entscheidet der Chip (still); ohne Chip fragt printlog, statt still zu überspringen. Als „Rolle gibt es in Filametrics nicht mehr“ übersprungene Drucke werden automatisch neu geprüft.
   Ändern der Rolle am Druck oder eine Antwort aktualisieren die Verknüpfung. „Andere Rolle…“ durchsucht alle Rollen (Text, ID, eingefügte
   Rollen-Adresse oder 📷 Scan des QR-Codes der Rolle). Im Abschnitt Material eines Drucks lässt sich die Rolle
   nachträglich ändern; war der Verbrauch schon abgebucht, bucht printlog um (alte Rolle +g, neue Rolle −g).
