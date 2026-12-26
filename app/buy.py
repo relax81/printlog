@@ -173,7 +173,11 @@ def color_match_loose(a: Any, b: Any) -> bool:
 
 
 def _family(mtype: str) -> str:
-    return re.split(r"[ +]", (mtype or "").strip().upper())[0]
+    """Materialfamilie: „PLA“, „PLA+“, „PLA Matte“, „PLA-Matte“ → PLA. Faserverstärkte (CF, GF) bleiben eigene Familie."""
+    toks = [x for x in re.split(r"[\s+_/-]+", (mtype or "").strip().upper()) if x]
+    if not toks:
+        return ""
+    return toks[0] + ("-" + toks[1] if len(toks) > 1 and toks[1] in ("CF", "GF") else "")
 
 
 def _pnorm(s: Any) -> str:

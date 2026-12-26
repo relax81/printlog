@@ -117,7 +117,9 @@ def candidates(store: Store, printer: str, m: dict[str, Any], rolls: list[dict[s
         return [], False
     pool = [r for r in rolls if buy._family(r.get("type") or "") == fam and (r.get("g") is None or r["g"] > 1)
             and buy._dist(m.get("color"), r.get("color")) <= buy.COLOR_DIST]
-    return sorted(pool, key=lambda r: -(r.get("g") or 0)), False
+    ctx: dict[str, Any] = {}  # nichts im Drucker gefunden: Rollen, die jetzt im Drucker liegen, zuerst, dann nach Farbnähe
+    return sorted(pool, key=lambda r: (not buy.in_printer(store, printer, r, ctx), buy._dist(m.get("color"), r.get("color")),
+                                       -(r.get("g") or 0))), False
 
 
 def find_roll(store: Store, job: dict[str, Any], i: int, m: dict[str, Any], rolls: list[dict[str, Any]]
@@ -654,6 +656,11 @@ async def run(store: Store, client: Any) -> dict[str, int]:
         log.exception("Abbuch-Protokoll nicht angelegt")
         return {"new": 0}
     res: dict[str, int] = {"new": n}
+    try:  # Rollenbestand frisch: offene Fragen „keine passende Rolle“ noch einmal prüfen (Rolle inzwischen zugeordnet?)
+        for r in store._conn.execute("SELECT DISTINCT job_id FROM fm_book WHERE state = 'ask' AND reason IN ('noroll', 'multi')").fetchall():
+            reconsider(store, r["job_id"])
+    except Exception:  # noqa: BLE001
+        log.exception("Offene Fragen nicht neu bewertet")
     from .filametrics import tier
 
     if mode(store) == "book" and tier(store) != "free":
@@ -745,6 +752,9 @@ def reason_text(row: dict[str, Any]) -> str:
     return txt
 
 
+ASK_MAX = 14  # so viele Rollen höchstens als Knopf in einer Frage
+
+
 def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
     """Rolle wählen + Gramm, oder „Nicht abbuchen“."""
     from . import filametrics as fm
@@ -762,7 +772,7 @@ def ask_form(store: Store, row: dict[str, Any], back: str) -> str:
     act = f"api/fmbook/{row['id']}"
     g = f'{row["grams"]:g}' if row.get("grams") else ""
     opts = ""
-    for r in cands[:8]:
+    for r in cands[:ASK_MAX]:
         if r.get("g") is not None and row.get("grams") and r["g"] < row["grams"]:
             # Nicht genug auf der Rolle: kein normaler Knopf (der würde dieselbe Frage wieder auslösen), sondern klar sagen
             opts += (f'<span class="fbopt"><button class="btn" name="empty" value="{e(r["id"])}" title="{e(t("Bucht den Rest der Rolle ab und setzt sie auf 0. Der Rest der Gramm bleibt nur in printlog."))}">'

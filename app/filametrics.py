@@ -216,7 +216,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "4"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "5"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -253,12 +253,19 @@ def _ts(v: Any) -> float | None:
     return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
 
 
+_TYPE_IN_NAME = re.compile(r"(?<![A-Za-z])(PLA|PETG|PET|ABS|ASA|TPU|PA6|PA12|PA|PC|PVA|HIPS|PP)(?![A-Za-z])", re.I)
+
+
 def mat_type(m: dict[str, Any]) -> str:
-    """Kurzname des Materials, wie printlog ihn von den Druckern kennt (PLA, PETG …)."""
+    """Kurzname des Materials, wie printlog ihn von den Druckern kennt (PLA, PETG …). Fehlt die Angabe an der Materialart
+    (selbst angelegte oder importierte Einträge), wird sie aus dem Materialnamen gelesen („Bambu Lab PLA Matte …“)."""
     mt = m.get("material_type") or {}
     ab = str(mt.get("abbreviation") or "").strip() if isinstance(mt, dict) else ""
     if not ab and isinstance(mt, dict):
         ab = str(mt.get("name") or "").strip()
+    if not ab:
+        hit = _TYPE_IN_NAME.search(str(m.get("name") or ""))
+        ab = hit.group(1) if hit else ""
     return ab.upper()[:20]
 
 
