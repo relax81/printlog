@@ -1,6 +1,6 @@
 {
- "number": 256,
- "commit": "92f0c3f",
- "date": 1798323686,
- "subject": "A deleted spool never wins over a matching spool in the printer; re-check silently skipped prints (#256)"
+ "number": 257,
+ "commit": "30cbc16",
+ "date": 1798400001,
+ "subject": "Order positions: PC folder next to the model link, shown in the order and the collection (#257)"
 }
