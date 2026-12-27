@@ -1,6 +1,6 @@
 {
- "number": 257,
- "commit": "30cbc16",
- "date": 1798400001,
- "subject": "Order positions: PC folder next to the model link, shown in the order and the collection (#257)"
+ "number": 258,
+ "commit": "e5438db",
+ "date": 1798401529,
+ "subject": "Order page: visible add-link and add-folder chips (header for one position, per position otherwise) (#258)"
 }
