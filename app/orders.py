@@ -1966,6 +1966,29 @@ document.addEventListener('click',ev=>{document.querySelectorAll('details.oflg[o
 
 # ---- Seite „Auftrag“ ----------------------------------------------------------------
 
+def _src_chips(i: dict[str, Any], act: str) -> str:
+    """„＋ Modell-Link“ und „＋ Ordner“ als Chips (leer gestrichelt, gefüllt mit Domain bzw. Ordnername und ✎ zum Ändern).
+    Antippen öffnet ein kleines Eingabefeld, das nur dieses eine Feld der Position speichert."""
+    from .pages import local_link
+
+    def one(field: str, icon: str, add: str, ph: str, val: str | None, shown: str, href: str, ext: bool) -> str:
+        form = (f'<form method="post" action="{act}" class="mkf"><input type="hidden" name="do" value="item">'
+                f'<input type="hidden" name="item" value="{i["id"]}"><input name="{field}" value="{e(val or "")}" placeholder="{e(ph)}" '
+                f'{"type=url " if field == "url" else ""}spellcheck="false" aria-label="{e(add)}"><button class="btn sm primary">{e(t("Speichern"))}</button></form>')
+        if not val:
+            return f'<details class="mkc"><summary class="mkchip">{icon} {e(add)}</summary>{form}</details>'
+        tgt = ' target="_blank" rel="noopener noreferrer"' if ext else ""
+        cp = f' onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.copy)" data-copy="{e(val)}"' if not ext else ""
+        return (f'<span class="mkc on"><a class="mkchip on" href="{e(href)}"{tgt}{cp} title="{e(val)}">{icon} {e(shown)}{" ↗" if ext else ""}</a>'
+                f'<details class="mked"><summary class="mkchip on" title="{e(t("Ändern"))}">✎</summary>{form}</details></span>')
+
+    url, lp = i.get("url"), i.get("local_path")
+    return (f'<div class="mkrow">'
+            + one("url", "🔗", t("＋ Modell-Link"), "https://makerworld.com/…", url, _host(url) if url else "", url or "", True)
+            + one("local_path", "📂", t("＋ Ordner"), t("z. B. D:\\3D-Druck\\Projekte\\Halter"), lp, _leaf(lp) if lp else "", local_link(lp) if lp else "", False)
+            + '</div>')
+
+
 def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] | None = None, store: Store | None = None) -> str:
     """Zusatzfelder einer Position: Projektlink und, für Freitext, eine Schnellkalkulation (Platten, Stück pro Platte,
     Druckzeit, Gramm, Drucker, Kosten je Platte) mit Screenshot-Einfügen direkt im Formular."""
@@ -2214,6 +2237,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
     # für abgerechnete/erledigte Aufträge (dort gibt es die Chips nicht)
     all_edit = ("" if live else f'<button type="button" class="btn lnk" data-tgl="oedit" title="{e(t("Alle Angaben in einem Formular"))}">'
                 f'✏️ {e(t("Alles bearbeiten"))}</button>')
+    src_row = _src_chips(o["items"][0], act) if len(o["items"]) == 1 else ""  # mehrere Positionen: Chips an jeder Position
     # Kopf wie auf der Druckseite: Zurück links, kleine Knöpfe rechts, darunter Titel
     from . import collection as _coll
 
@@ -2230,7 +2254,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
             f'<form method="post" action="{act}" class="otitf" hidden><input type="hidden" name="do" value="field"><input type="hidden" name="f" value="title">'
             f'<input name="v" maxlength="120" required value="{e(o.get("title") or "")}" aria-label="{e(t("Titel"))}"><button class="btn sm primary">✓</button>'
             f'<button type="button" class="btn sm otx">✕</button></form>'
-            f'<div class="meta">{" · ".join(meta)} {_due_edit(o, act) if live else _due_chip(o)}{" " + _gift_edit(o, act) if live and not (o.get("customer_nobill") and not o.get("gift")) else ""} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div></div></div>'
+            f'<div class="meta">{" · ".join(meta)} {_due_edit(o, act) if live else _due_chip(o)}{" " + _gift_edit(o, act) if live and not (o.get("customer_nobill") and not o.get("gift")) else ""} {_status_chip(st)}{flag_menu(o, f"order?id={oid}") if st in ("open", "running") else ""}</div>{src_row}</div></div>'
             f'{pause_strip(o, f"order?id={oid}")}')
     if saved:
         head += f'<p class="osaved">{e(saved if saved != "1" else t("Gespeichert."))}</p>'
@@ -2410,20 +2434,12 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         model_link = (f'<a href="job?id={i["jobs"][0]["id"]}">{e(i["label"])}</a>' if len(i["jobs"]) == 1 else e(i["label"]))
         if i["model_id"]:  # direkter Weg zum Modell (dort dieselben Fotos, Design, Nochmal drucken)
             sub.append(f'\x00<a class="omdl" href="model?id={i["model_id"]}" title="{e(t("Details: Fotos, Platten, Drucke"))}">🧩 {e(t("Modell"))}</a>')
-        if i.get("url"):
-            host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", i["url"]).split("/")[0])
-            sub.append(f'\x00<a href="{e(i["url"])}" target="_blank" rel="noopener noreferrer">🔗 {e(host)}</a>')
-        if i.get("local_path"):
-            from .pages import local_link
-
-            lp = i["local_path"]
-            sub.append(f'\x00<a href="{e(local_link(lp))}" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.copy)" data-copy="{e(lp)}" title="{e(lp)} · {e(t("Öffnen braucht die einmalige Einrichtung unter Einstellungen; der Pfad wird zusätzlich kopiert"))}">📂 {e(_leaf(lp))}</a>')
         if i.get("slicer_file"):
             sf = e(i["slicer_file"])
             sub.append(f'\x00<a href="slicer/{e(i["slicer_keep"])}" download title="{e(t("Behaltene Slicer-Datei herunterladen"))}">📄 {sf}</a>'
                        if i.get("slicer_keep") else f'\x00<span title="{e(t("Aus dieser Slicer-Datei geschätzt; Drucke dieser Datei werden der Position zugeordnet"))}">📄 {sf}</span>')
         rows += (f'<div class="oprow">{_img(i, "big")}<div class="nm"><b>{model_link}</b><small>{" · ".join(x[1:] if x.startswith(chr(0)) else e(x) for x in sub)}'
-                 f' <button type="button" class="btn lnk oied" data-tgl="oi{i["id"]}" title="{e(t("Position bearbeiten"))}">✏️</button></small></div>'
+                 f' <button type="button" class="btn lnk oied" data-tgl="oi{i["id"]}" title="{e(t("Position bearbeiten"))}">✏️</button></small>{_src_chips(i, act) if len(o["items"]) > 1 else ""}</div>'
                  f'<div class="pg">{_bar(i["pl"]["n_done"] if i.get("pl") else i["done"], (i["pl"]["n_print"] or 1) if i.get("pl") else i["qty"], run)}<small>{state_txt}</small></div>'
                  f'<b class="c">{i["done"]} / {i["qty"]}{"<small> " + e(t("Sätze")) + "</small>" if i.get("pl") else ""}</b>'
                  f'<form method="post" action="{act}" class="oqty"><input type="hidden" name="do" value="qty"><input type="hidden" name="item" value="{i["id"]}">'
@@ -3165,6 +3181,16 @@ AGAIN_JS = r"""
 
 
 CSS = """
+.mkrow{display:flex;gap:8px 10px;flex-wrap:wrap;margin:10px 0 2px;align-items:center}.mkc{position:relative;display:inline-flex;gap:4px;align-items:center}
+.mkchip{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;border:1.5px dashed color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent);
+ border-radius:999px;padding:4px 12px;font-size:13.5px;font-weight:600;background:color-mix(in srgb,var(--accent) 6%,transparent);text-decoration:none;min-height:var(--ctl-sm,30px)}
+.mkchip::-webkit-details-marker{display:none}.mkchip.on{border-style:solid;border-color:var(--line);color:var(--fg);background:var(--card);font-weight:500}
+.mked>summary{padding:4px 9px;color:var(--muted)}.mked>summary:hover,.mkchip:hover{border-color:var(--accent)}
+.mkc details{position:relative}.mkf{position:absolute;z-index:20;left:0;top:calc(100% + 6px);display:flex;gap:6px;width:min(440px,86vw);padding:10px;
+ background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.mkf input:not([type=hidden]){flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+.mkc>.mkf{position:absolute}.mkc:not(.on)>summary~.mkf{position:absolute}
+
 .orep{position:relative;display:inline-block}.orep>summary{list-style:none;cursor:pointer}.orep>summary::-webkit-details-marker{display:none}
 .orepm{position:absolute;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;
   flex-direction:column;gap:2px;z-index:20;min-width:150px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
