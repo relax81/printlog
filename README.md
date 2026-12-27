@@ -40,7 +40,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   *Table*, *Gallery*, *Calendar*, *Open* and *Payments*. In the table, several prints of the same open order collapse
   into one 📋 order row (printers, time, cost, *2 running · 1 done*); click the row to expand the prints, the title opens the order; a single order print
   carries the order as a tag.
-- **Your own details** – photos from the phone camera (or pasted with Ctrl+V on a computer), notes, MakerWorld / Printables links (also as a pill at the top of the print page), a local folder link, a short
+- **Your own details** – photos from the phone camera (or pasted with Ctrl+V on a computer), notes, MakerWorld / Printables links (also as a pill at the top of the print page), a local folder link (also on each order position, shown in the collection), a short
   PL number per print (`PL-7K3Q`). Your own photo becomes the main image instead of the slicer view (for a set of several
   models it stays with the order, the parts keep their slicer view). Wrong filament or 0 g reported? Correct it under *Edit*.
 - **Pen & cut jobs are skipped** – if the printer reports a pen/cutter/laser tool (or a laser material) and the job has no layers and no filament weight, printlog moves it to the trash instead of logging it as a print. Anything with layers or grams is always kept.
@@ -429,7 +429,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
   Ansichten *Tabelle*, *Galerie*, *Kalender*, *Offen* und *Zahlungen*. In der Tabelle werden mehrere Drucke desselben
   offenen Auftrags zu einer 📋 Auftragszeile gebündelt (Drucker, Zeit, Kosten, *2 laufen · 1 fertig*), die sich zu den
   Drucken aufklappen lässt (Klick auf die Zeile, der Titel öffnet den Auftrag); ein einzelner Auftragsdruck trägt den Auftrag als Schild.
-- **Eigene Angaben** – Fotos von der Handykamera (am PC auch per Strg+V eingefügt), Notizen, MakerWorld-/Printables-Links (auch als Pille oben auf der Druckseite), ein lokaler Ordner-Link und eine
+- **Eigene Angaben** – Fotos von der Handykamera (am PC auch per Strg+V eingefügt), Notizen, MakerWorld-/Printables-Links (auch als Pille oben auf der Druckseite), ein lokaler Ordner-Link (auch an jeder Auftragsposition, in der Sammlung sichtbar) und eine
   kurze PL-Nummer pro Druck (`PL-7K3Q`). Ein eigenes Foto wird zum Hauptbild statt der Slicer-Ansicht (bei einem Set aus
   mehreren Modellen am Auftrag, die Teile behalten ihre Slicer-Ansicht). Falsches Filament oder 0 g gemeldet? Unter *Bearbeiten* korrigieren.
 - **Stift- und Schneidejobs werden übersprungen** – meldet der Drucker Stift-/Schneid-/Laser-Werkzeug (oder ein Lasermaterial) und der Job hat weder Schichten noch Filamentgewicht, legt printlog ihn in den Papierkorb statt ihn als Druck zu erfassen. Was Schichten oder Gramm hat, bleibt immer erhalten.

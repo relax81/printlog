@@ -576,6 +576,8 @@ class Store:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN n_plates INTEGER")  # Anzahl Platten (Freitext, sonst gelernt)
         if "url" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN url TEXT")  # Projektlink (MakerWorld, Printables …)
+        if "local_path" not in have:
+            self._conn.execute("ALTER TABLE order_items ADD COLUMN local_path TEXT")  # Ordner/Datei auf dem PC (wie am Druck)
         if "est_cost" not in have:
             self._conn.execute("ALTER TABLE order_items ADD COLUMN est_cost REAL")  # Kosten pro Platte aus der Kalkulation (Freitext)
         if "calc" not in have:

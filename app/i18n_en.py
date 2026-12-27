@@ -244,6 +244,8 @@ EN: dict[str, str] = {
     'eins weniger': 'one less',
     'eins mehr': 'one more',
     'Modell-Link (MakerWorld, Printables …)': 'Model link (MakerWorld, Printables …)',
+    'Ordner oder Datei auf dem PC (Windows-Pfad)': 'Folder or file on your PC (Windows path)',
+    'Öffnen braucht die einmalige Einrichtung unter Einstellungen; der Pfad wird zusätzlich kopiert': 'Opening needs the one-time setup under Settings; the path is also copied',
     'Lokaler Ordner oder 3D-Datei (Windows-Pfad)': 'Local folder or 3D file (Windows path)',
     '🗑 Druck löschen': '🗑 Delete print',
     'Nur mit Offenem': 'Only with open items',
