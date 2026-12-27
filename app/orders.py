@@ -713,7 +713,7 @@ def _add_item(store: Store, oid: int, model_id: int | None, name: str | None, qt
 
 
 def set_item(store: Store, item_id: int, **f: Any) -> None:
-    allowed = {k: v for k, v in f.items() if k in ("qty", "adjust", "name", "model_id", "est_min", "est_g", "est_cost", "per_plate", "by_plate", "n_plates", "url",
+    allowed = {k: v for k, v in f.items() if k in ("qty", "adjust", "name", "model_id", "est_min", "est_g", "est_cost", "per_plate", "by_plate", "n_plates", "url", "local_path",
                                                           "slicer_file", "slicer_keep", "thumb")}
     if "qty" in allowed:
         allowed["qty"] = max(1, min(int(allowed["qty"] or 1), 9999))
@@ -724,7 +724,7 @@ def set_item(store: Store, item_id: int, **f: Any) -> None:
         store._conn.execute(f"UPDATE order_items SET {sets} WHERE id = ?", [*allowed.values(), item_id])
 
 
-ITEM_COPY = ("model_id", "name", "qty", "est_min", "est_g", "per_plate", "by_plate", "n_plates", "url", "est_cost", "calc",
+ITEM_COPY = ("model_id", "name", "qty", "est_min", "est_g", "per_plate", "by_plate", "n_plates", "url", "local_path", "est_cost", "calc",
              "slicer_file", "thumb")
 
 
@@ -810,11 +810,13 @@ def link(store: Store, job_id: int, item_id: int | None, state: str = "confirmed
 
 def _prefill(store: Store, job_id: int, item_id: int) -> None:
     """Stück pro Platte vorbelegen, wenn am Druck noch keine Stückzahl steht; Projektlink der Position übernehmen."""
-    j = store._conn.execute("SELECT quantity, model_id, gcode_plate, project_url FROM jobs WHERE id = ?", (job_id,)).fetchone()
-    it = store._conn.execute("SELECT i.model_id, i.per_plate, i.url, i.name, m.name AS model_name FROM order_items i "
+    j = store._conn.execute("SELECT quantity, model_id, gcode_plate, project_url, local_path FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    it = store._conn.execute("SELECT i.model_id, i.per_plate, i.url, i.local_path, i.name, m.name AS model_name FROM order_items i "
                              "LEFT JOIN models m ON m.id = i.model_id WHERE i.id = ?", (item_id,)).fetchone()
     if j and it and it["url"] and not j["project_url"]:
         store.update(job_id, project_url=it["url"], project_title=it["name"] or it["model_name"])
+    if j and it and it["local_path"] and not j["local_path"]:
+        store.update(job_id, local_path=it["local_path"])
     if not j or j["quantity"] is not None:
         return
     mid = j["model_id"] or (it["model_id"] if it else None)
@@ -1896,13 +1898,20 @@ def _arch_row(o: dict[str, Any], photos: list[dict[str, Any]] | None = None, col
     nph = (f'<span class="oanph" title="{e(tn(len(photos), "{n} Foto", "{n} Fotos"))}">📷\u00a0{len(photos)}</span>' if photos else "")
     links = _arch_links(o)
     find = " ".join([o.get("title") or "", o.get("customer_name") or "", *(i["label"] for i in o["items"]),
-                     *(h for _, h, _ in links)]).casefold()
+                     *(h for _, h, _ in links), *(i.get("local_path") or "" for i in o["items"])]).casefold()
+    folders = "".join(f'<span class="oaurls"><a href="order?id={o["id"]}" title="{e(i["local_path"])}">📂\u00a0{e(_leaf(i["local_path"]))}</a></span>'
+                      for i in o["items"] if i.get("local_path"))
     return (f'<div class="oarow" data-s="{e(find)}"><a class="oalnk" href="order?id={o["id"]}"><span class="oapic n{len(imgs)}">{pics}{nph}</span>'
             f'<span class="oatxt"><b>{e(o.get("title") or "–")}</b>'
             f'<small>{when} · {e(who_label(o))} · {e(its)}</small></span>{_status_chip(o["state"])}</a>'
-            f'{_arch_link_html(o, links)}'
+            f'{_arch_link_html(o, links)}{folders}'
             f'{coll}<a class="btn oaagain" href="order?id={o["id"]}&again=1#oagain" title="{e(t("Neuer Auftrag mit denselben Positionen"))}">↻\u00a0{e(t("Nochmal drucken"))}</a></div>')
 
+
+
+def _leaf(path: str) -> str:
+    """Letzter Ordner-/Dateiname eines Windows- oder Unix-Pfads."""
+    return re.split(r"[\\/]", path.rstrip("\\/"))[-1] or path
 
 
 def _host(url: str) -> str:
@@ -1965,6 +1974,9 @@ def _item_more(i: dict[str, Any] | None = None, printers: list[tuple[str, str]] 
     est_txt = f"{int(est // 60)}:{int(round(est % 60)):02d}" if est else ""
     link = (f'<label class="w">{e(t("Modell-Link (MakerWorld, Printables …)"))}<input name="url" type="url" value="{e(i.get("url") or "")}" '
             f'placeholder="https://makerworld.com/…"><small class="muted">{e(t("Ist die Position leer, wird der Titel der Seite übernommen."))}</small></label>')
+    folder = (f'<label class="w">{e(t("Ordner oder Datei auf dem PC (Windows-Pfad)"))}<input name="local_path" value="{e(i.get("local_path") or "")}" '
+              f'placeholder="{e(t("z. B. D:\\3D-Druck\\Projekte\\Halter"))}" spellcheck="false"></label>')
+    link += folder
     if i.get("model_id"):
         return link
     cost, grams = i.get("est_cost"), i.get("est_g")
@@ -2401,6 +2413,11 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
         if i.get("url"):
             host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", i["url"]).split("/")[0])
             sub.append(f'\x00<a href="{e(i["url"])}" target="_blank" rel="noopener noreferrer">🔗 {e(host)}</a>')
+        if i.get("local_path"):
+            from .pages import local_link
+
+            lp = i["local_path"]
+            sub.append(f'\x00<a href="{e(local_link(lp))}" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.copy)" data-copy="{e(lp)}" title="{e(lp)} · {e(t("Öffnen braucht die einmalige Einrichtung unter Einstellungen; der Pfad wird zusätzlich kopiert"))}">📂 {e(_leaf(lp))}</a>')
         if i.get("slicer_file"):
             sf = e(i["slicer_file"])
             sub.append(f'\x00<a href="slicer/{e(i["slicer_keep"])}" download title="{e(t("Behaltene Slicer-Datei herunterladen"))}">📄 {sf}</a>'

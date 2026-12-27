@@ -1496,6 +1496,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         f: dict[str, Any] = {}
         if "url" in form:
             f["url"] = od.clean_url(form.get("url"))
+        if "local_path" in form:
+            f["local_path"] = clean_local_path(str(form.get("local_path") or ""))
         for k in ("n_plates", "per_plate"):
             if k in form:
                 n = parse_num(form.get(k))
