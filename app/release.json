@@ -1,6 +1,6 @@
 {
- "number": 263,
- "commit": "74faf32",
- "date": 1798489589,
- "subject": "Swatch labels: list rows show modifiers like Translucent, same as the label (#263)"
+ "number": 264,
+ "commit": "d1897a7",
+ "date": 1798489846,
+ "subject": "Swatch labels: drop post-print confirmation, mark as printed without page reload (#264)"
 }
