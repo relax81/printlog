@@ -3185,4 +3185,6 @@ EN: dict[str, str] = {
     '{n} Rollen angebrochen': '{n} rolls opened',
     'ohne Swatch, angebrochen': 'no swatch, roll opened',
     'Kein Swatch, aber eine Rolle ist schon angebrochen': 'No swatch yet, but a roll has already been started',
+    'Versatz X (mm)': 'X offset (mm)',
+    'Verschiebt das ganze Etikett nach rechts (positiv) oder links (negativ), falls der Drucker versetzt druckt.': 'Moves the whole label right (positive) or left (negative) if the printer prints off-centre.',
 }
