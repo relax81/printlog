@@ -1,6 +1,6 @@
 {
- "number": 266,
- "commit": "bb346e8",
- "date": 1798491254,
- "subject": "Swatch labels: prepare all label images before printing to shorten the pause between labels (#266)"
+ "number": 267,
+ "commit": "e0eaf66",
+ "date": 1798491964,
+ "subject": "Fix guessed colour for Blue Grey and read REST secondary_colors / nested hex lists (#267)"
 }
