@@ -1,6 +1,6 @@
 {
- "number": 264,
- "commit": "d1897a7",
- "date": 1798489846,
- "subject": "Swatch labels: drop post-print confirmation, mark as printed without page reload (#264)"
+ "number": 265,
+ "commit": "4632049",
+ "date": 1798490010,
+ "subject": "Search: any word order, tags and DE/EN colour names; add search to the stock tab (#265)"
 }
