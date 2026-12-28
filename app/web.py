@@ -1839,7 +1839,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not m:
             raise web.HTTPNotFound()
         dpi = 203 if request.query.get("dpi") == "203" else 300  # 203 = Niimbot B1 (320 × 240 px)
-        body = await in_thread(_sw.label_png, m, _sw.clean_day(request.query.get("date")), dpi)
+        body = await in_thread(_sw.label_png, m, _sw.clean_day(request.query.get("date")), dpi, _sw.clean_dx(request.query.get("dx")))
         disp = "attachment" if request.query.get("dl") else "inline"
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="{_sw.file_name(m)}.png"', "Cache-Control": "no-store"})
@@ -1848,7 +1848,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def export_swatches_pdf(request: web.Request) -> web.Response:
         from . import swatch as _sw
 
-        body = await in_thread(_sw.labels_pdf, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
+        body = await in_thread(_sw.labels_pdf, _swatch_mats(request), _sw.clean_day(request.query.get("date")), _sw.clean_dx(request.query.get("dx")))
         return web.Response(body=body, content_type="application/pdf", headers={
             "Content-Disposition": 'inline; filename="swatch_labels.pdf"', "Cache-Control": "no-store"})
 
@@ -1856,7 +1856,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
     async def export_swatches_zip(request: web.Request) -> web.Response:
         from . import swatch as _sw
 
-        body = await in_thread(_sw.zip_bytes, _swatch_mats(request), _sw.clean_day(request.query.get("date")))
+        body = await in_thread(_sw.zip_bytes, _swatch_mats(request), _sw.clean_day(request.query.get("date")), _sw.clean_dx(request.query.get("dx")))
         return web.Response(body=body, content_type="application/zip", headers={
             "Content-Disposition": 'attachment; filename="swatch_labels.zip"', "Cache-Control": "no-store"})
 

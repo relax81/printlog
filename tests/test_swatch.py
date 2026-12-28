@@ -231,3 +231,17 @@ def test_opened_roll():
     assert not swatch.opened({"g": 995, "start": 1000})
     assert not swatch.opened({"g": 0, "start": 1000})
     assert not swatch.opened({"g": 500, "start": None})
+
+
+def test_label_offset_and_clean_dx():
+    import io
+
+    from PIL import Image
+
+    from app import swatch
+
+    assert swatch.clean_dx("1,5") == 1.5 and swatch.clean_dx("99") == 4.0 and swatch.clean_dx("x") == 0.0
+    m = {"mid": "2f5be2be-db11-5c98-82ed-e42a581b28c1", "brand": "Brand", "type": "PLA", "color_name": "Red", "color": ""}
+    a = Image.open(io.BytesIO(swatch.label_png(m, "2026-12-28", 203))).convert("L").point(lambda v: 255 - v)
+    b = Image.open(io.BytesIO(swatch.label_png(m, "2026-12-28", 203, 2.0))).convert("L").point(lambda v: 255 - v)
+    assert a.size == b.size and a.getbbox()[0] < b.getbbox()[0]

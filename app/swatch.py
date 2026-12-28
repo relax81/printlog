@@ -233,6 +233,14 @@ def clean_day(raw: str | None) -> str:
         return datetime.now().strftime("%Y-%m-%d")
 
 
+def clean_dx(raw: Any) -> float:
+    """X-Versatz in mm aus ?dx=, begrenzt auf ±4 mm."""
+    try:
+        return max(-4.0, min(4.0, round(float(str(raw or 0).replace(",", ".")), 1)))
+    except ValueError:
+        return 0.0
+
+
 def _day_text(day: str) -> str:
     from .ui import fmt_date
 
@@ -313,10 +321,11 @@ def label_parts(m: dict[str, Any]) -> tuple[str, str]:
     return line, color
 
 
-def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
+def label_png(m: dict[str, Any], day: str, dpi: int = DPI, dx: float = 0.0) -> bytes:
     """40 × 30 mm: links Hersteller, Sorte, Farbe und Druckdatum, rechts der QR-Code.
 
-    ``dpi`` 300 für PDF/PNG; 203 für den Niimbot B1 (320 × 240 Pixel, QR-Module auf ganzen Pixeln)."""
+    ``dpi`` 300 für PDF/PNG; 203 für den Niimbot B1 (320 × 240 Pixel, QR-Module auf ganzen Pixeln).
+    ``dx`` verschiebt das ganze Etikett in mm nach rechts (negativ: nach links), falls der Drucker versetzt druckt."""
     from .export import _font
 
     k = dpi / DPI
@@ -334,7 +343,7 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
     qr_x = W - q.width - 4 * mod  # rechts mindestens 4 Module Ruhezone
     d = ImageDraw.Draw(out)
     pad = px(14)
-    f_day = _font("sans", px(24))
+    f_day = _font("sans-b", px(32))
     day_h = sum(f_day.getmetrics())
 
     def block(text: str, kinds: str, sizes: tuple[int, ...], max_lines: int, max_h: int, room: int) -> tuple[Any, list[str]]:
@@ -380,6 +389,11 @@ def label_png(m: dict[str, Any], day: str, dpi: int = DPI) -> bytes:
         d.text((pad, y), line, font=f_col, fill=ink)
         y += sum(f_col.getmetrics()) + 1
     d.text((pad, H - pad - day_h + px(4)), _day_text(day), font=f_day, fill=(50, 50, 50))
+    shift = round(clean_dx(dx) / 25.4 * dpi)
+    if shift:
+        moved = Image.new("RGB", (W, H), white)
+        moved.paste(out, (shift, 0))
+        out = moved
     buf = io.BytesIO()
     out.save(buf, "PNG", dpi=(dpi, dpi))
     return buf.getvalue()
@@ -390,18 +404,18 @@ def file_name(m: dict[str, Any]) -> str:
     return "swatch_" + (re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("_") or m["mid"][:8])
 
 
-def zip_bytes(mats: list[dict[str, Any]], day: str) -> bytes:
+def zip_bytes(mats: list[dict[str, Any]], day: str, dx: float = 0.0) -> bytes:
     buf = io.BytesIO()
     seen: dict[str, int] = {}
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for m in mats:
             n = file_name(m)
             seen[n] = seen.get(n, 0) + 1
-            z.writestr(f"{n}{'' if seen[n] == 1 else '_' + str(seen[n])}.png", label_png(m, day))
+            z.writestr(f"{n}{'' if seen[n] == 1 else '_' + str(seen[n])}.png", label_png(m, day, DPI, dx))
     return buf.getvalue()
 
 
-def labels_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
+def labels_pdf(mats: list[dict[str, Any]], day: str, dx: float = 0.0) -> bytes:
     """PDF zum Drucken auf dem Etikettendrucker: Seitengröße genau 40 × 30 mm, ein Etikett pro Seite."""
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
@@ -412,7 +426,7 @@ def labels_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
     c = canvas.Canvas(buf, pagesize=size)
     c.setTitle(t("Swatch-Etiketten"))
     for m in mats or [{"mid": "", "brand": t("Keine Materialien gewählt."), "type": "", "color_name": ""}]:
-        c.drawImage(ImageReader(io.BytesIO(label_png(m, day))), 0, 0, *size)
+        c.drawImage(ImageReader(io.BytesIO(label_png(m, day, DPI, dx))), 0, 0, *size)
         c.showPage()
     c.save()
     return buf.getvalue()
@@ -422,7 +436,7 @@ def labels_pdf(mats: list[dict[str, Any]], day: str) -> bytes:
 
 CSS = """
 .swbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:4px 0 14px}
-.swbar input[type=search],.swbar input[type=date]{height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);padding:0 10px;font:inherit}
+.swbar input[type=search],.swbar input[type=date],.swbar input[type=number]{height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);padding:0 10px;font:inherit}
 .swbar input[type=search]{flex:1;min-width:160px;max-width:320px}
 .swbar label{font-size:14px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
 .swgo{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
@@ -464,6 +478,8 @@ const h=document.querySelector('.swr.hl');if(h)h.scrollIntoView({block:'center'}
 // Niimbot B1: das Bild (203 dpi, 320 × 240 px) holt der Browser vom Server und schickt es per Web Bluetooth an den Drucker
 const bb=document.getElementById('swb1'),bs=document.getElementById('swb1s'),chk=document.getElementById('swchk'),rd=document.getElementById('swrd'),raw=document.getElementById('swraw');
 if(chk){try{chk.checked=localStorage.getItem('pl_b1chk')==='1';}catch(x){}chk.addEventListener('change',()=>{try{localStorage.setItem('pl_b1chk',chk.checked?'1':'0');}catch(x){}});}
+const dxi=document.getElementById('swdx');
+if(dxi){try{const v=localStorage.getItem('pl_swdx');if(v!==null)dxi.value=v;}catch(x){}dxi.addEventListener('change',()=>{try{localStorage.setItem('pl_swdx',dxi.value);}catch(x){}});}
 const TOL=2;
 async function rollInfo(c){try{return await c.fetchRfidInfo();}catch(x){return {};}}
 function rollCheck(r,count,M,noask){
@@ -501,7 +517,7 @@ if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;try{c
    await task.printInit();
    for(let i=0;i<ids.length;i++){
     bs.textContent=M.print.replace('{i}',i+1).replace('{n}',ids.length);
-    const bmp=await createImageBitmap(await (await fetch('export/swatch/'+ids[i]+'.png?dpi=203&date='+day)).blob());
+    const bmp=await createImageBitmap(await (await fetch('export/swatch/'+ids[i]+'.png?dpi=203&date='+day+'&dx='+encodeURIComponent((document.getElementById('swdx')||{}).value||0))).blob());
     const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,320,240);x.drawImage(bmp,0,0,320,240);
     await task.printPage(n.ImageEncoder.encodeCanvas(c,n.PageColorType.SingleColor,'top'),1);
     await task.waitForPageFinished();
@@ -572,6 +588,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<form method="get" action="export/swatches.pdf"><div class="swbar">'
         f'<input type="search" id="swq" placeholder="{e(t("Suchen: Hersteller, Sorte, Farbe …"))}" autocomplete="off">'
         f'<label>{e(t("Druckdatum"))} <input type="date" name="date" value="{today}"></label>'
+        f'<label title="{e(t("Verschiebt das ganze Etikett nach rechts (positiv) oder links (negativ), falls der Drucker versetzt druckt."))}">{e(t("Versatz X (mm)"))} <input type="number" name="dx" id="swdx" value="0" min="-4" max="4" step="0.5" style="width:78px"></label>'
         f'<label><input type="checkbox" id="swall"> {e(t("Alle auswählen"))}</label></div>'
         f'<div class="swbar" id="swf"><span class="chips"><button type="button" class="on" data-f="">{e(t("Alle"))} <i>{len(mats)}</i></button>'
         f'<button type="button" data-f="sw1">🏷 {e(t("Swatch vorhanden"))} <i>{n_sw}</i></button>'
