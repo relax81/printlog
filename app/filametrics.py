@@ -184,6 +184,7 @@ def _hex(c: Any) -> str:
 _NAME_HEX: list[tuple[str, str]] = [
     (r"dark ?gr[ea]y|dunkel ?gr[aeu]u|charcoal|graphite|anthracite|anthrazit", "#404040"),
     (r"light ?gr[ea]y|hell ?grau|silver|silber|ash", "#BFBFBF"),
+    (r"blue[ -]?gr[ea]y|gr[ea]y[ -]?blue|blau[ -]?grau|grau[ -]?blau|slate", "#5B6579"),
     (r"dark ?blue|navy|dunkel ?blau|marine", "#0A2989"),
     (r"dark ?green|dunkel ?gr[uü]n|olive|forest|oliv|tannen", "#1B5E20"),
     (r"dark ?red|dunkel ?rot|burgundy|bordeaux|wine|maroon|weinrot", "#8B1A1A"),
@@ -216,7 +217,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "6"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "7"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -237,6 +238,11 @@ def _find_hex(o: Any, depth: int = 0) -> str:
                 h = _find_hex(v, depth + 1)
                 if h:
                     return h
+            elif isinstance(v, list) and str(k) != "weight_history":  # z. B. proposals: Liste von Materialien
+                for x in v:
+                    h = _find_hex(x, depth + 1) if isinstance(x, dict) else ""
+                    if h:
+                        return h
     return ""
 
 
@@ -244,7 +250,11 @@ def multi_hex(*objs: Any) -> str:
     """Erste Farbe eines Mehrfarb-/Verlaufsmaterials (all_color_hexes mit mehr als einer Farbe). Dort ist primary_color oft
     ein Platzhalter (z. B. Schwarz), darum geht diese Farbe vor."""
     for o in objs:
-        lst = o.get("all_color_hexes") if isinstance(o, dict) else None
+        if not isinstance(o, dict):
+            continue
+        lst = o.get("all_color_hexes")
+        if not isinstance(lst, list) and isinstance(o.get("secondary_colors"), list):  # so liefert es die REST-API
+            lst = [o.get("primary_color"), *o["secondary_colors"]]
         if isinstance(lst, list):
             cols = [h for h in (_hex(x) for x in lst) if h]
             if len(cols) > 1:
