@@ -1,6 +1,6 @@
 {
- "number": 258,
- "commit": "e5438db",
- "date": 1798401529,
- "subject": "Order page: visible add-link and add-folder chips (header for one position, per position otherwise) (#258)"
+ "number": 259,
+ "commit": "251d5db",
+ "date": 1798430017,
+ "subject": "Swatch labels: filter for materials without swatch but with an opened roll (#259)"
 }
