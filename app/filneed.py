@@ -19,6 +19,7 @@ import time
 from typing import Any, Callable
 
 from . import calc as _calc
+from . import search as _search
 from .db import Store
 from .i18n import N_, t, tn
 from .ui import e, fmt_num
@@ -854,6 +855,14 @@ def page(store: Store, days: int = DEFAULT_DAYS, parallel: bool = True, with_ide
 
 
 # Filament-Seite: gespeicherten Stand sofort zeigen, im Hintergrund bei Filametrics nachfragen, bei Änderung neu laden
+STOCK_JS = """
+(function(){const q=document.getElementById('fsq');if(!q)return;const rows=[...document.querySelectorAll('.fsr')],secs=[...document.querySelectorAll('.fss')],none=document.getElementById('fsnone');
+function go(){let n=0;rows.forEach(r=>{const ok=plMatch(r.dataset.q||'',q.value);r.hidden=!ok;if(ok)n++;});
+ secs.forEach(s=>{s.hidden=![...s.querySelectorAll('.fsr')].some(r=>!r.hidden);});if(none)none.hidden=n>0||!q.value.trim();}
+q.addEventListener('input',go);})();
+"""
+STOCK_CSS_SEARCH = ".fsfind{margin:14px 0 4px}.fsfind input{width:100%;max-width:380px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);padding:0 12px;font:inherit}.fsr[hidden],.fss[hidden]{display:none}"
+
 FM_JS = """
 (function(){const b=document.querySelector('.fnfm[data-check]');if(!b)return;const s=b.querySelector('.fnlive');
 fetch('filametrics/check',{method:'POST'}).then(r=>r.json()).then(d=>{if(d.changed){location.reload();return}
@@ -957,15 +966,18 @@ def stock_page(store: Store, fm_msg: str | None = None, fm_check: bool = False) 
             w = wmap.get((g["type"], g["word"]))
             if w:
                 lbl.append(f'<span class="fnst" style="--st:{ST_COL[w["state"]]}">{e(st_text(w, DEFAULT_DAYS))}</span>')
-            lines.append(f'<div class="fsr{"" if g["per_month"] > 0 else " idle"}">{sw}<span class="fnn"><b>{e(t(g["word"]) if g["word"] else t("Farbe offen"))}</b>'
+            hay = _search.haystack(g["type"], g["word"], t(g["word"]) if g["word"] else "", *sorted(g.get("q") or ()))
+            lines.append(f'<div class="fsr{"" if g["per_month"] > 0 else " idle"}" data-q="{e(hay)}">{sw}<span class="fnn"><b>{e(t(g["word"]) if g["word"] else t("Farbe offen"))}</b>'
                          f'<small>{e(sub)}</small></span><span class="fsm"><span class="fsbar">{segs}</span>'
                          f'<span class="fnlbl">{" · ".join(f"<span>{x}</span>" for x in lbl)}</span></span>'
                          f'<span class="v"><b>{_gfmt(g["g"])}</b><br>{_roll_list(g)}</span></div>')
-        secs.append(f'<div class="fnsec">{e(mt)} · {_gfmt(sum(g["g"] for g in rows))}</div><div class="fsk">{"".join(lines)}</div>')
+        secs.append(f'<div class="fss"><div class="fnsec">{e(mt)} · {_gfmt(sum(g["g"] for g in rows))}</div><div class="fsk">{"".join(lines)}</div></div>')
     note = e(t("Gleiche Farbe = gleiches Farbwort und Material (PLA+ zählt zu PLA). Verbrauch = Abnahmen im Gewichtsverlauf der letzten 90 Tage."))
+    find = (f'<div class="fsfind"><input type="search" id="fsq" placeholder="{e(t("Suchen: Hersteller, Sorte, Farbe, z. B. silk silber"))}" '
+            f'autocomplete="off"></div>')
     body = (f'{head(store, "stock")}{fm_bar(store, "filament?tab=stock", fm_msg, fm_check)}{hero}{reorder_hint(store, warn)}'
-            f'{"".join(secs)}<p class="fnnote">{note}</p>')
-    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{STOCK_CSS}</style>{body}", FM_JS if fm_check else "")
+            f'{find}{"".join(secs)}<p class="fnnote" id="fsnone" hidden>{e(t("Nichts gefunden."))}</p><p class="fnnote">{note}</p>')
+    return layout(t("Filament"), "filament", f"<style>{_ideas.CSS}{CSS}{STOCK_CSS}{STOCK_CSS_SEARCH}</style>{body}", (FM_JS if fm_check else "") + _search.JS + STOCK_JS)
 
 
 def order_warning(store: Store, oid: int) -> str:

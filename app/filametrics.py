@@ -566,17 +566,22 @@ def groups(store: Store) -> dict[tuple[str, str], dict[str, Any]]:
     """Bestand gruppiert nach (Materialfamilie, Farbwort) – so grob wie „Ähnliche Töne zusammen“."""
     from .filneed import color_word, family
 
+    from .swatch import tagged
+
+    mtags = tagged(store).get("mtags") or {}  # Tags (Silk, Matte …) der Materialien, für die Suche
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rolls(store):
         g = r.get("g") or 0.0
         k = (family(r.get("type") or ""), color_word(r["color"]) if r.get("color") else "")
         x = out.setdefault(k, {"type": k[0], "word": k[1], "g": 0.0, "n": 0, "used": 0.0, "brands": {}, "colors": {},
-                               "names": {}, "in_printer": 0.0, "rolls": [], "items": [], "printers": {}})
+                               "names": {}, "in_printer": 0.0, "rolls": [], "items": [], "printers": {}, "q": set()})
         x["used"] += r.get("used") or 0.0
         if g <= 0:
             continue
         x["g"] += g
         x["n"] += 1
+        x["q"].update(v for v in (r.get("brand"), r.get("type"), r.get("name"), r.get("color_name"), r.get("loc"), r.get("printer"),
+                                  *(mtags.get(str(r.get("mid") or "")) or [])) if v)
         x["rolls"].append(g)
         x["items"].append({"id": r.get("id"), "g": g, "color": r.get("color") or "",
                            "label": " · ".join(v for v in (r.get("brand"), r.get("name") or r.get("color_name"), r.get("loc")) if v)})
