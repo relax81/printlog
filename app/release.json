@@ -1,6 +1,6 @@
 {
- "number": 273,
- "commit": "2172867",
- "date": 1798498384,
- "subject": "Swatch tags: recheck known swatches without stock on every sync; manual sync reads tags too (#273)"
+ "number": 274,
+ "commit": "02dd946",
+ "date": 1798499785,
+ "subject": "Swatch labels: leave out materials that are in the Filametrics trash (unless a roll is in stock) (#274)"
 }
