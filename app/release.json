@@ -1,6 +1,6 @@
 {
- "number": 259,
- "commit": "251d5db",
- "date": 1798430017,
- "subject": "Swatch labels: filter for materials without swatch but with an opened roll (#259)"
+ "number": 260,
+ "commit": "487f656",
+ "date": 1798488421,
+ "subject": "Swatch labels: larger bold date and adjustable X offset (#260)"
 }
