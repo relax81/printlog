@@ -350,3 +350,30 @@ def test_known_swatch_without_stock_is_rechecked() -> None:
     finally:
         fm.Client = orig  # type: ignore[misc]
     assert set(sw.tagged(store)["items"]) == {"c3333333-3333-5333-8333-333333333333", "d4444444-4444-5444-8444-444444444444"}
+
+
+def test_trashed_swatch_material_is_left_out() -> None:
+    import asyncio as _a
+
+    store, d = _store()
+    gone, kept, stocked = ("e5555555-5555-5555-8555-555555555555", "f6666666-6666-5666-8666-666666666666",
+                           "a7777777-7777-5777-8777-777777777777")
+    (d / "k").mkdir(exist_ok=True)
+    fm.set_key(d, "ak_test1234567890abcd")
+    tag = [{"name": "swatch"}]
+
+    class C:
+        def __init__(self, *a: object) -> None: ...
+
+        async def pages(self, path: str, params: dict) -> list:
+            if path == "/api/materials/in-use":  # mit Rolle, aber im Papierkorb: bleibt
+                return [{"id": stocked, "name": "n", "trash": True, "tags": tag}]
+            return [{"id": gone, "name": "n", "trash": True, "tags": tag}, {"id": kept, "name": "n", "deleted_at": None, "tags": tag}]
+
+    orig = fm.Client
+    fm.Client = C  # type: ignore[misc]
+    try:
+        assert _a.run(sw.sync_tags(store, None, d, full=True)) is True
+    finally:
+        fm.Client = orig  # type: ignore[misc]
+    assert set(sw.tagged(store)["items"]) == {kept, stocked}
