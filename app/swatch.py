@@ -282,9 +282,9 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[s
 # Zusätze, die aufs Etikett gehören (Schreibweise → Anzeige). Reihenfolge wie im Namen.
 MODIFIERS = {"matte": "Matte", "matt": "Matte", "silk": "Silk", "cf": "CF", "gf": "GF", "hf": "HF", "hs": "HS", "translucent": "Translucent",
              "marble": "Marble", "glow": "Glow", "wood": "Wood", "metal": "Metal", "lite": "Lite", "galaxy": "Galaxy",
-             "glitter": "Glitter", "sparkle": "Sparkle", "neon": "Neon", "gradient": "Gradient", "transparent": "Transparent"}
+             "glitter": "Glitter", "sparkle": "Sparkle", "neon": "Neon", "gradient": "Gradient", "fast-gradient": "Fast Gradient", "transparent": "Transparent"}
 # Mehrwort-Schreibweisen → Kurzform (vor dem Zerlegen in Wörter)
-PHRASES = [(re.compile(r"\bhigh[\s-]*speed\b", re.I), "HS"), (re.compile(r"\bcarbon[\s-]*fib(?:er|re)s?\b", re.I), "CF"),
+PHRASES = [(re.compile(r"\bfast[\s-]+gradient\b", re.I), "Fast-Gradient"), (re.compile(r"\bhigh[\s-]*speed\b", re.I), "HS"), (re.compile(r"\bcarbon[\s-]*fib(?:er|re)s?\b", re.I), "CF"),
            (re.compile(r"\bglass[\s-]*fib(?:er|re)s?\b", re.I), "GF"), (re.compile(r"\bglow[\s-]*in[\s-]*the[\s-]*dark\b", re.I), "Glow")]
 # aus Tags (nur wenn der Name keinen Zusatz nennt); alles andere (Bio-based, Abrasive, Swatch …) bleibt weg
 TAG_MODIFIERS = {"matte": "Matte", "silk": "Silk", "translucent": "Translucent", "contains carbon fiber": "CF", "contains glass fiber": "GF",
