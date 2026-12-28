@@ -1,6 +1,6 @@
 {
- "number": 267,
- "commit": "e0eaf66",
- "date": 1798491964,
- "subject": "Fix guessed colour for Blue Grey and read REST secondary_colors / nested hex lists (#267)"
+ "number": 268,
+ "commit": "009777a",
+ "date": 1798492521,
+ "subject": "Parse rgba()/short hex colours and re-read rolls right after a format change (#268)"
 }
