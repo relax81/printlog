@@ -313,3 +313,40 @@ def test_label_common_variants() -> None:
 def test_fast_gradient_stays_together() -> None:
     m = {"brand": "ZIRO 3D", "type": "PLA", "name": "Fast Gradient Matte PLA Morandi", "color_name": "", "tags": ["Matte", "Swatch"]}
     assert sw.label_parts(m) == ("PLA Fast Gradient Matte", "Morandi")
+
+
+def test_known_swatch_without_stock_is_rechecked() -> None:
+    import asyncio as _a
+
+    store, d = _store()
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time(), "full_v": sw.FULL_VER, "mtags": {}, "items": {
+        "a1111111-1111-5111-8111-111111111111": {"brand": "A", "type": "PLA", "name": "n", "color_name": "x", "color": "", "tags": ["Swatch"]},
+        "b2222222-2222-5222-8222-222222222222": {"brand": "B", "type": "PLA", "name": "n", "color_name": "y", "color": "", "tags": ["Swatch"]},
+        "c3333333-3333-5333-8333-333333333333": {"brand": "C", "type": "PLA", "name": "n", "color_name": "z", "color": "", "tags": ["Swatch"]},
+        "d4444444-4444-5444-8444-444444444444": {"brand": "D", "type": "PLA", "name": "n", "color_name": "w", "color": "", "tags": ["Swatch"]}}}))
+    (d / "k").mkdir(exist_ok=True)
+    fm.set_key(d, "ak_test1234567890abcd")
+
+    class C:
+        def __init__(self, *a: object) -> None: ...
+
+        async def pages(self, path: str, params: dict) -> list:
+            return []
+
+        async def get(self, path: str, params: dict | None = None):
+            mid = path.rsplit("/", 1)[1]
+            if mid.startswith("a"):
+                return {"id": mid, "name": "n", "tags": []}  # Tag entfernt
+            if mid.startswith("b"):
+                raise fm.ApiError(404, "gone")  # Material gelöscht
+            if mid.startswith("c"):
+                raise fm.ApiError(500, "boom")  # Fehler → alter Stand bleibt
+            return {"id": mid, "name": "n", "tags": [{"name": "swatch"}]}  # weiter Swatch
+
+    orig = fm.Client
+    fm.Client = C  # type: ignore[misc]
+    try:
+        assert _a.run(sw.sync_tags(store, None, d)) is True
+    finally:
+        fm.Client = orig  # type: ignore[misc]
+    assert set(sw.tagged(store)["items"]) == {"c3333333-3333-5333-8333-333333333333", "d4444444-4444-5444-8444-444444444444"}

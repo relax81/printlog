@@ -144,6 +144,20 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
         progress = ""
     seen = {mid_from_text(str(m.get("id") or "")) for m in in_use + raw}
     items = {} if full else {k: v for k, v in old["items"].items() if k not in seen}
+    if not full:  # bekannte Swatches ohne Bestand einzeln nachprüfen (Tag evtl. entfernt); Fehler → alter Stand bleibt
+        for mid in list(items)[:60]:
+            try:
+                m = await client.get(f"/api/materials/{mid}")
+            except _fm.ApiError as ex:
+                if ex.status == 404:
+                    items.pop(mid, None)
+                continue
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(m, dict) and m.get("id"):
+                in_use.append(m)
+                if not has_tag(m):
+                    items.pop(mid, None)
     mt = mat_tags(store)
     for m in in_use + raw:
         mid = mid_from_text(str(m.get("id") or ""))
