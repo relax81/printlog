@@ -100,6 +100,11 @@ def has_tag(m: dict[str, Any]) -> bool:
     return any(n.lower() == TAG_NAME for n in tag_names(m))
 
 
+def is_gone(m: dict[str, Any]) -> bool:
+    """Gelöscht oder im Papierkorb von Filametrics (API: deleted_at / trash). Solche Materialien ohne Rolle gehören nicht in die Liste."""
+    return bool(m.get("trash") or m.get("deleted_at"))
+
+
 def tagged(store: Store) -> dict[str, Any]:
     """Zuletzt gelesene Materialien mit dem Tag „Swatch“: {"ts": …, "items": {mid: Material}}."""
     d = _load(store, TAG_KEY)
@@ -144,6 +149,7 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
         progress = ""
     seen = {mid_from_text(str(m.get("id") or "")) for m in in_use + raw}
     items = {} if full else {k: v for k, v in old["items"].items() if k not in seen}
+    stocked = {mid_from_text(str(m.get("id") or "")) for m in in_use}  # „in use“ = Materialien mit Rolle (vor dem Nachprüfen)
     if not full:  # bekannte Swatches ohne Bestand einzeln nachprüfen (Tag evtl. entfernt); Fehler → alter Stand bleibt
         for mid in list(items)[:60]:
             try:
@@ -156,7 +162,7 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
                 continue
             if isinstance(m, dict) and m.get("id"):
                 in_use.append(m)
-                if not has_tag(m):
+                if not has_tag(m) or is_gone(m):
                     items.pop(mid, None)
     mt = mat_tags(store)
     for m in in_use + raw:
@@ -167,7 +173,7 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
                 mt[mid] = names
             else:
                 mt.pop(mid, None)
-        x = info(m) if has_tag(m) else None
+        x = info(m) if has_tag(m) and (not is_gone(m) or mid in stocked) else None  # Papierkorb: nur mit Rolle im Bestand behalten
         if x:
             items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color", "tags")}
     # Tags aller gelesenen Materialien merken: das Etikett nimmt daraus Zusätze wie Matte oder Silk
