@@ -295,3 +295,16 @@ def test_pages_reads_whole_catalog_in_parallel() -> None:
     c.max_pages, c.parallel = 400, 6
     got = _a.run(c.pages("/x", {}))
     assert len(got) == 120 and {x["id"] for x in got} == {str(i) for i in range(1, 121)}
+
+
+def test_label_common_variants() -> None:
+    def p(name: str, tags: list[str] | None = None, color: str = "") -> tuple[str, str]:
+        return sw.label_parts({"brand": "Brand", "type": "PLA", "name": name, "color_name": color, "tags": tags or []})
+
+    assert p("High Speed Matte PLA White") == ("PLA HS Matte", "White")
+    assert p("PLA Gray", ["High speed", "Swatch"]) == ("PLA HS", "Gray")
+    assert p("PLA Sparkly Blue", ["Glitter", "Swatch"]) == ("PLA Glitter", "Sparkly Blue")
+    assert p("PLA Carbon Fiber Black") == ("PLA CF", "Black")
+    assert p("PLA Neon Orange") == ("PLA Neon", "Orange")
+    assert p("PLA Rainbow", ["Gradual color change"]) == ("PLA", "Rainbow")  # reine Eigenschaft, nicht aufs Etikett
+    assert p("PLA Silver", ["Imitates metal", "Industrially compostable", "Swatch"]) == ("PLA", "Silver")
