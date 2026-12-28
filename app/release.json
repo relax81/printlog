@@ -1,6 +1,6 @@
 {
- "number": 268,
- "commit": "009777a",
- "date": 1798492521,
- "subject": "Parse rgba()/short hex colours and re-read rolls right after a format change (#268)"
+ "number": 269,
+ "commit": "ff51f24",
+ "date": 1798493871,
+ "subject": "Swatch labels: scan all materials automatically (swatch tag without roll), keep search across reloads, progress and active state for the scan (#269)"
 }
