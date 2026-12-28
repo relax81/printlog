@@ -3188,4 +3188,5 @@ EN: dict[str, str] = {
     'Versatz X (mm)': 'X offset (mm)',
     'Verschiebt das ganze Etikett nach rechts (positiv) oder links (negativ), falls der Drucker versetzt druckt.': 'Moves the whole label right (positive) or left (negative) if the printer prints off-centre.',
     'Suchen: Hersteller, Sorte, Farbe, z. B. silk silber': 'Search: brand, type, colour, e.g. silk silver',
+    'Bereite {n} Etiketten vor …': 'Preparing {n} labels …',
 }
