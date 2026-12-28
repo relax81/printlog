@@ -50,9 +50,9 @@ def info(m: dict[str, Any]) -> dict[str, Any] | None:
     if not mid:
         return None
     brand = (m.get("brand") or {}).get("name") if isinstance(m.get("brand"), dict) else None
-    col = ""
+    col = _fm.multi_hex(m)  # Verlauf/Mehrfarbig: erste Farbe statt Platzhalter in primary_color
     for c in (m.get("primary_color"), m.get("color_hex"), m.get("hex")):
-        col = _fm._hex(c)
+        col = col or _fm._hex(c)
         if col:
             break
     return {"mid": mid, "brand": str(brand or "").strip(), "type": _fm.mat_type(m), "name": str(m.get("name") or "").strip(),

@@ -327,3 +327,9 @@ def test_hold_panel_und_karte_zeigt_knoepfe() -> None:
     fn.set_hold(store, "PLA|Blau", "demand")
     assert not [x for x in fn.reorder(store, fn.estimate(store, 7)) if x["word"] == "Blau"]
     assert "Zurücknehmen" in fn.hold_panel(store, "filament?tab=stock")
+
+
+def test_multicolor_uses_first_gradient_color_not_placeholder() -> None:
+    f = _fil(1, "PLA", "000000", 310)
+    f["material"]["all_color_hexes"] = ["#e8b0cdff", "#a6c5bfff", "#bf9c87ff"]
+    assert fm.roll(f)["color"] == "#E8B0CD"
