@@ -1,6 +1,6 @@
 {
- "number": 265,
- "commit": "4632049",
- "date": 1798490010,
- "subject": "Search: any word order, tags and DE/EN colour names; add search to the stock tab (#265)"
+ "number": 266,
+ "commit": "bb346e8",
+ "date": 1798491254,
+ "subject": "Swatch labels: prepare all label images before printing to shorten the pause between labels (#266)"
 }
