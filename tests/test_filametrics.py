@@ -333,3 +333,15 @@ def test_multicolor_uses_first_gradient_color_not_placeholder() -> None:
     f = _fil(1, "PLA", "000000", 310)
     f["material"]["all_color_hexes"] = ["#e8b0cdff", "#a6c5bfff", "#bf9c87ff"]
     assert fm.roll(f)["color"] == "#E8B0CD"
+
+
+def test_blue_grey_name_is_not_guessed_as_blue() -> None:
+    assert fm.name_hex("Blue Grey") == "#5B6579"
+    assert fm.name_hex("Sky Blue") == "#2060E0"
+
+
+def test_multicolor_secondary_colors_from_rest_api() -> None:
+    f = _fil(1, "PLA", "000000", 310)
+    f["material"]["primary_color"] = None
+    f["material"]["secondary_colors"] = ["#a6c5bf", "#bf9c87"]
+    assert fm.roll(f)["color"] == "#A6C5BF"
