@@ -535,12 +535,17 @@ if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;setIn
    if(chk.checked){const ri=await rollInfo(cl);console.log('B1 roll',JSON.stringify(ri));const rc=rollCheck(ri,ids.length,M);bs.textContent=rc.info||'';
     if(rc.warn.length&&!confirm(rc.warn.join('\n')+'\n\n'+M.ask)){bs.textContent=rc.warn[0];bb.disabled=false;return;}}
    task=cl.protocol.newPrintTask(cl.getPrintTaskType()||'B1',{totalPages:ids.length,statusPollIntervalMs:100,statusTimeoutMs:8000,pageColor:n.PageColorType.SingleColor,density:+dens.value});
-   await task.printInit();
-   for(let i=0;i<ids.length;i++){
-    bs.textContent=M.print.replace('{i}',i+1).replace('{n}',ids.length);
-    const bmp=await createImageBitmap(await (await fetch('export/swatch/'+ids[i]+'.png?dpi=203&date='+day+'&dx='+encodeURIComponent((document.getElementById('swdx')||{}).value||0))).blob());
+   // alle Bilder vorab (parallel) holen und umwandeln, damit zwischen den Etiketten keine Wartezeit für den Server entsteht
+   const dxv=encodeURIComponent((document.getElementById('swdx')||{}).value||0);
+   bs.textContent=M.prep.replace('{n}',ids.length);
+   const pages=await Promise.all(ids.map(async id=>{
+    const bmp=await createImageBitmap(await (await fetch('export/swatch/'+id+'.png?dpi=203&date='+day+'&dx='+dxv)).blob());
     const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,320,240);x.drawImage(bmp,0,0,320,240);
-    await task.printPage(n.ImageEncoder.encodeCanvas(c,n.PageColorType.SingleColor,'top'),1);
+    return n.ImageEncoder.encodeCanvas(c,n.PageColorType.SingleColor,'top');}));
+   await task.printInit();
+   for(let i=0;i<pages.length;i++){
+    bs.textContent=M.print.replace('{i}',i+1).replace('{n}',ids.length);
+    await task.printPage(pages[i],1);
     await task.waitForPageFinished();
    }
    await task.waitForFinished();bs.textContent=M.done.replace('{n}',ids.length);
@@ -592,6 +597,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     msg = json.dumps({"na": t("Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant)."),
                       "none": t("Erst Materialien auswählen."), "conn": t("Drucker wählen und verbinden …"),
                       "print": t("Druckt {i} von {n} …"),
+                      "prep": t("Bereite {n} Etiketten vor …"),
                       "roll": t("Rolle: {w} × {h} mm"), "unknown": t("Rolle nicht erkannt, es wird ohne Prüfung gedruckt."),
                       "left": t("noch {n} von {all}"), "ask": t("Trotzdem drucken?"),
                       "wrong": t("Eingelegt sind Etiketten mit {w} × {h} mm, gedruckt wird auf 40 × 30 mm. Das Bild würde abgeschnitten."),
