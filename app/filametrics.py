@@ -216,7 +216,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "5"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "6"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -237,6 +237,18 @@ def _find_hex(o: Any, depth: int = 0) -> str:
                 h = _find_hex(v, depth + 1)
                 if h:
                     return h
+    return ""
+
+
+def multi_hex(*objs: Any) -> str:
+    """Erste Farbe eines Mehrfarb-/Verlaufsmaterials (all_color_hexes mit mehr als einer Farbe). Dort ist primary_color oft
+    ein Platzhalter (z. B. Schwarz), darum geht diese Farbe vor."""
+    for o in objs:
+        lst = o.get("all_color_hexes") if isinstance(o, dict) else None
+        if isinstance(lst, list):
+            cols = [h for h in (_hex(x) for x in lst) if h]
+            if len(cols) > 1:
+                return cols[0]
     return ""
 
 
@@ -300,9 +312,9 @@ def roll(f: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
     loc = f.get("location") if isinstance(f.get("location"), dict) else {}
     pr = loc.get("printer") if isinstance(loc.get("printer"), dict) else None
     now = now or time.time()
-    col = ""
+    col = multi_hex(m, f)
     for c in (m.get("primary_color"), m.get("color_hex"), m.get("hex"), f.get("primary_color"), f.get("color_hex")):
-        col = _hex(c)
+        col = col or _hex(c)
         if col:
             break
     col = col or _find_hex(f)
