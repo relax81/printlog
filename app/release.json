@@ -1,6 +1,6 @@
 {
- "number": 270,
- "commit": "584d31b",
- "date": 1798496395,
- "subject": "Swatch scan: read the whole material catalog (was cut off after 50 of 174 pages), in parallel (#270)"
+ "number": 271,
+ "commit": "8df83cf",
+ "date": 1798496524,
+ "subject": "Swatch labels: more common variants on the label (HS, Glitter, CF, GF, Neon, ...), filter counts update without reload (#271)"
 }
