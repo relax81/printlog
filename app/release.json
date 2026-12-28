@@ -1,6 +1,6 @@
 {
- "number": 269,
- "commit": "ff51f24",
- "date": 1798493871,
- "subject": "Swatch labels: scan all materials automatically (swatch tag without roll), keep search across reloads, progress and active state for the scan (#269)"
+ "number": 270,
+ "commit": "584d31b",
+ "date": 1798496395,
+ "subject": "Swatch scan: read the whole material catalog (was cut off after 50 of 174 pages), in parallel (#270)"
 }
