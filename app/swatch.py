@@ -281,10 +281,15 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[s
 
 # Zusätze, die aufs Etikett gehören (Schreibweise → Anzeige). Reihenfolge wie im Namen.
 MODIFIERS = {"matte": "Matte", "matt": "Matte", "silk": "Silk", "cf": "CF", "gf": "GF", "hf": "HF", "hs": "HS", "translucent": "Translucent",
-             "marble": "Marble", "glow": "Glow", "wood": "Wood", "metal": "Metal", "lite": "Lite", "galaxy": "Galaxy"}
+             "marble": "Marble", "glow": "Glow", "wood": "Wood", "metal": "Metal", "lite": "Lite", "galaxy": "Galaxy",
+             "glitter": "Glitter", "sparkle": "Sparkle", "neon": "Neon", "gradient": "Gradient", "transparent": "Transparent"}
+# Mehrwort-Schreibweisen → Kurzform (vor dem Zerlegen in Wörter)
+PHRASES = [(re.compile(r"\bhigh[\s-]*speed\b", re.I), "HS"), (re.compile(r"\bcarbon[\s-]*fib(?:er|re)s?\b", re.I), "CF"),
+           (re.compile(r"\bglass[\s-]*fib(?:er|re)s?\b", re.I), "GF"), (re.compile(r"\bglow[\s-]*in[\s-]*the[\s-]*dark\b", re.I), "Glow")]
 # aus Tags (nur wenn der Name keinen Zusatz nennt); alles andere (Bio-based, Abrasive, Swatch …) bleibt weg
 TAG_MODIFIERS = {"matte": "Matte", "silk": "Silk", "translucent": "Translucent", "contains carbon fiber": "CF", "contains glass fiber": "GF",
-                 "imitates marble": "Marble", "glow in the dark": "Glow", "imitates wood": "Wood"}
+                 "imitates marble": "Marble", "glow in the dark": "Glow", "imitates wood": "Wood", "high speed": "HS", "glitter": "Glitter", "neon": "Neon",
+                 "transparent": "Transparent", "contains wood": "Wood"}
 DROP_WORDS = {"basic", "panchroma"}  # Produktlinien, die nichts über das Material sagen
 
 
@@ -301,6 +306,8 @@ def label_parts(m: dict[str, Any]) -> tuple[str, str]:
     Zusatz, kommt er aus den Tags. Alles nur fürs Etikett, in Filametrics ändert sich nichts. Die Farbe wird nie leer."""
     brand, typ = (m.get("brand") or "").strip(), (m.get("type") or "").strip()
     raw = (m.get("name") or m.get("color_name") or "").replace("™", " ").replace("®", " ")
+    for pat, short in PHRASES:
+        raw = pat.sub(short, raw)
     raw = re.sub(r"\bPLA\s*(\+|plus\b)", "PLA+", raw, flags=re.I)  # „PLA Plus“, „PLA +“ → PLA+
     text = f" {raw} "
     if re.search(_word("PLA+"), text, re.I):
@@ -478,8 +485,9 @@ CSS = """
 JS = _search.JS + r"""
 (function(){
 let flt='';const fb=[...document.querySelectorAll('#swf [data-f]')];
-function vis(r){const v=(q&&q.value||'');if(!plMatch(r.dataset.q,v))return false;
- if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;if(flt.includes('op1')&&r.dataset.op!=='1')return false;return true;}
+function fok(r,f){if(f.includes('sw1')&&r.dataset.sw!=='1')return false;if(f.includes('sw0')&&r.dataset.sw!=='0')return false;if(f.includes('pr0')&&r.dataset.pr!=='0')return false;if(f.includes('op1')&&r.dataset.op!=='1')return false;return true;}
+function vis(r){return plMatch(r.dataset.q,(q&&q.value||''))&&fok(r,flt);}
+function recount(){fb.forEach(b=>{const i=b.querySelector('i');if(i)i.textContent=rows.filter(r=>fok(r,b.dataset.f)).length;});}
 function apply(){rows.forEach(r=>{r.hidden=!vis(r);});}
 fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();try{sessionStorage.setItem('pl_swf',flt);}catch(x){}}));
 const q=document.getElementById('swq'),rows=[...document.querySelectorAll('.swr')],all=document.getElementById('swall'),cnt=document.getElementById('swn');
@@ -502,7 +510,7 @@ if(mk)mk.addEventListener('click',async ev=>{ev.preventDefault();
  const lbl=mk.dataset.pd||'',d=new Date(day+'T12:00:00').toLocaleDateString(undefined,{day:'2-digit',month:'2-digit',year:'numeric'});
  rows.forEach(r=>{const c=r.querySelector('input[name=ids]');if(!c.checked)return;r.dataset.pr='1';c.checked=false;
   const st=r.querySelector('.st');if(st&&!st.querySelector('small')){st.className='st ok';st.innerHTML='✓ '+lbl.replace('{d}',d)+'<br><small style="color:var(--muted)">'+st.textContent+'</small>';}});
- upd();apply();});
+ upd();recount();apply();});
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
  const u=b.dataset.copy,ok=()=>{const o=b.textContent;b.textContent='✓';setTimeout(()=>{b.textContent=o;},1200);};
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(ok);
