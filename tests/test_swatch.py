@@ -98,7 +98,7 @@ def test_swatch_tag_lesen_und_filtern() -> None:
 
     store, d = _store()
     store.set_setting("language", "de")
-    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time()}))  # Vollabgleich war gerade erst
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time(), "full_v": sw.FULL_VER}))  # Vollabgleich war gerade erst
     _fill(store)
     d1, d2 = "11111111-1111-5111-8111-111111111111", MID
     api = [{"id": d1, "name": "n", "brand": {"name": "NurTag"}, "material_type": {"abbreviation": "PLA"}, "color_name": "Rot",
@@ -139,7 +139,7 @@ def test_seite_wartet_nicht_auf_filametrics() -> None:
     store, d = _store()
     store.set_setting("language", "de")
     _fill(store)
-    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time()}))
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time(), "full_v": sw.FULL_VER}))
     (d / "images").mkdir()
     fm.set_key(d, "ak_test1234567890abcd")
     new = "22222222-2222-5222-8222-222222222222"
@@ -270,4 +270,28 @@ def test_full_scan_due_without_full_ts() -> None:
     store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time(), "items": {}, "mtags": {}}))
     assert sw.tags_due(store)  # noch nie alle Materialien durchgesehen (Materialien ohne Rolle fehlen sonst)
     store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time(), "items": {}, "mtags": {}, "full_ts": time.time()}))
+    assert sw.tags_due(store)  # Vollabgleich noch mit alter Version (nur 50 Seiten) → neu
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time(), "items": {}, "mtags": {}, "full_ts": time.time(), "full_v": sw.FULL_VER}))
     assert not sw.tags_due(store)
+
+
+def test_pages_reads_whole_catalog_in_parallel() -> None:
+    import asyncio as _a
+
+    from app import filametrics as fm
+
+    seen: list[int] = []
+
+    class C(fm.Client):
+        async def get(self, path: str, params: dict | None = None):  # type: ignore[override]
+            p = int((params or {})["page"])
+            seen.append(p)
+            await _a.sleep(0.01)
+            return {"data": [{"id": str(p)}], "pagination": {"total_pages": 120}}
+
+    c = C(None, "k")
+    assert len(_a.run(c.pages("/x", {}))) == 50  # Standard: höchstens 50 Seiten
+    c = C(None, "k")
+    c.max_pages, c.parallel = 400, 6
+    got = _a.run(c.pages("/x", {}))
+    assert len(got) == 120 and {x["id"] for x in got} == {str(i) for i in range(1, 121)}

@@ -33,6 +33,7 @@ MATTAG_KEY = "fm_mat_tags"  # {Material-ID: [Tag, …]} für die Rollen-Zuordnun
 TAG_NAME = "swatch"  # Tag am Material in Filametrics (Groß-/Kleinschreibung egal)
 TAG_EVERY_S = 24 * 3600
 FULL_EVERY_S = 7 * 24 * 3600
+FULL_VER = 2  # erhöhen, wenn der große Durchlauf sich ändert → einmal neu (2: ganzer Katalog statt der ersten 50 Seiten)
 
 
 def mat_url(mid: str) -> str:
@@ -109,7 +110,7 @@ def tagged(store: Store) -> dict[str, Any]:
 def tags_due(store: Store, now: float | None = None) -> bool:
     """Neu lesen, wenn der Stand älter als ein Tag ist oder die Rollen seitdem neu abgeglichen wurden (dann höchstens stündlich)."""
     now = now or time.time()
-    if "mtags" not in _load(store, TAG_KEY) or not _load(store, TAG_KEY).get("full_ts"):  # Stand von früher ohne Tags der Materialien → einmal neu lesen
+    if "mtags" not in _load(store, TAG_KEY) or not _load(store, TAG_KEY).get("full_ts") or _load(store, TAG_KEY).get("full_v") != FULL_VER:  # Stand von früher ohne Tags der Materialien → einmal neu lesen
         return True
     ts = tagged(store)["ts"]
     rolls_ts = float(store.settings().get("fm_sync_ts") or 0)
@@ -128,15 +129,16 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
         return False
     old = tagged(store)
     full_ts = float(_load(store, TAG_KEY).get("full_ts") or 0)
-    full = full or time.time() - full_ts > FULL_EVERY_S  # Materialien ohne Rolle (Swatch-Tag, Bestand 0) nur beim ersten Mal und dann wöchentlich
+    full = full or time.time() - full_ts > FULL_EVERY_S or _load(store, TAG_KEY).get("full_v") != FULL_VER  # Materialien ohne Rolle (Swatch-Tag, Bestand 0) nur beim ersten Mal und dann wöchentlich
     client = _fm.Client(session, key)
     client.on_page = lambda p, n: _set_progress(f"{p}/{n}")
+    client.max_pages, client.parallel = 400, 6  # ganzer Katalog (rund 175 Seiten), mehrere Seiten gleichzeitig
     try:
         progress = "…"
         in_use = await client.pages("/api/materials/in-use", {})
         raw = await client.pages("/api/materials/", {}) if full else []
     except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten, in einer Stunde noch einmal versuchen
-        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"], "mtags": old["mtags"], "full_ts": full_ts}, ensure_ascii=False))
+        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"], "mtags": old["mtags"], "full_ts": full_ts, "full_v": _load(store, TAG_KEY).get("full_v")}, ensure_ascii=False))
         return False
     finally:
         progress = ""
@@ -157,7 +159,8 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
     # Tags aller gelesenen Materialien merken: das Etikett nimmt daraus Zusätze wie Matte oder Silk
     mtags = {**old.get("mtags", {}), **{mid_from_text(str(m.get("id") or "")): tag_names(m) for m in in_use + raw if m.get("id")}}
     store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items, "mtags": mtags,
-                                                   "full_ts": time.time() if full else full_ts}, ensure_ascii=False))
+                                                   "full_ts": time.time() if full else full_ts,
+                                                   "full_v": FULL_VER if full else _load(store, TAG_KEY).get("full_v")}, ensure_ascii=False))
     store.set_setting(MATTAG_KEY, json.dumps(mt, ensure_ascii=False))
     return True
 
