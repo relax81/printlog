@@ -98,6 +98,7 @@ def test_swatch_tag_lesen_und_filtern() -> None:
 
     store, d = _store()
     store.set_setting("language", "de")
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time()}))  # Vollabgleich war gerade erst
     _fill(store)
     d1, d2 = "11111111-1111-5111-8111-111111111111", MID
     api = [{"id": d1, "name": "n", "brand": {"name": "NurTag"}, "material_type": {"abbreviation": "PLA"}, "color_name": "Rot",
@@ -138,6 +139,7 @@ def test_seite_wartet_nicht_auf_filametrics() -> None:
     store, d = _store()
     store.set_setting("language", "de")
     _fill(store)
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": 0, "full_ts": time.time()}))
     (d / "images").mkdir()
     fm.set_key(d, "ak_test1234567890abcd")
     new = "22222222-2222-5222-8222-222222222222"
@@ -261,3 +263,11 @@ def test_shared_search():
     for q in ("silk silber", "silver silk", "brand pla"):
         assert all(w in hay for w in q.split()), q
     assert "gruen" in search.haystack("Green") and "tuerkis" in search.haystack("Cyan")
+
+
+def test_full_scan_due_without_full_ts() -> None:
+    store, _d = _store()
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time(), "items": {}, "mtags": {}}))
+    assert sw.tags_due(store)  # noch nie alle Materialien durchgesehen (Materialien ohne Rolle fehlen sonst)
+    store.set_setting(sw.TAG_KEY, json.dumps({"ts": time.time(), "items": {}, "mtags": {}, "full_ts": time.time()}))
+    assert not sw.tags_due(store)

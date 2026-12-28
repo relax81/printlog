@@ -32,6 +32,7 @@ EXTRA_KEY, DONE_KEY, TAG_KEY = "swatch_extra", "swatch_done", "swatch_tagged"
 MATTAG_KEY = "fm_mat_tags"  # {Material-ID: [Tag, …]} für die Rollen-Zuordnung (Silk, Matte … stehen oft nur als Tag)
 TAG_NAME = "swatch"  # Tag am Material in Filametrics (Groß-/Kleinschreibung egal)
 TAG_EVERY_S = 24 * 3600
+FULL_EVERY_S = 7 * 24 * 3600
 
 
 def mat_url(mid: str) -> str:
@@ -108,7 +109,7 @@ def tagged(store: Store) -> dict[str, Any]:
 def tags_due(store: Store, now: float | None = None) -> bool:
     """Neu lesen, wenn der Stand älter als ein Tag ist oder die Rollen seitdem neu abgeglichen wurden (dann höchstens stündlich)."""
     now = now or time.time()
-    if "mtags" not in _load(store, TAG_KEY):  # Stand von früher ohne Tags der Materialien → einmal neu lesen
+    if "mtags" not in _load(store, TAG_KEY) or not _load(store, TAG_KEY).get("full_ts"):  # Stand von früher ohne Tags der Materialien → einmal neu lesen
         return True
     ts = tagged(store)["ts"]
     rolls_ts = float(store.settings().get("fm_sync_ts") or 0)
@@ -119,19 +120,23 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
     """Materialien mit dem Tag „Swatch“ aus Filametrics lesen (nur lesen).
 
     Schnell (Standard): nur Materialien „in use“ (die man hat), das sind wenige Seiten; Materialien ohne Bestand
-    bleiben aus dem letzten Stand erhalten. ``full``: zusätzlich alle Materialien durchsehen (viele Seiten, nur auf Knopfdruck)."""
+    bleiben aus dem letzten Stand erhalten. ``full``: zusätzlich alle Materialien durchsehen (viele Seiten); passiert auf Knopfdruck,
+    beim ersten Abgleich und danach höchstens wöchentlich, damit auch Materialien mit Swatch-Tag, aber ohne Rolle in der Liste stehen."""
     global progress
     key = _fm.get_key(data_dir)
     if not key:
         return False
     old = tagged(store)
+    full_ts = float(_load(store, TAG_KEY).get("full_ts") or 0)
+    full = full or time.time() - full_ts > FULL_EVERY_S  # Materialien ohne Rolle (Swatch-Tag, Bestand 0) nur beim ersten Mal und dann wöchentlich
     client = _fm.Client(session, key)
+    client.on_page = lambda p, n: _set_progress(f"{p}/{n}")
     try:
         progress = "…"
         in_use = await client.pages("/api/materials/in-use", {})
         raw = await client.pages("/api/materials/", {}) if full else []
     except Exception:  # noqa: BLE001 – Netz, Limit …: alten Stand behalten, in einer Stunde noch einmal versuchen
-        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"], "mtags": old["mtags"]}, ensure_ascii=False))
+        store.set_setting(TAG_KEY, json.dumps({"ts": time.time() - TAG_EVERY_S + 3600, "items": old["items"], "mtags": old["mtags"], "full_ts": full_ts}, ensure_ascii=False))
         return False
     finally:
         progress = ""
@@ -151,13 +156,20 @@ async def sync_tags(store: Store, session: Any, data_dir: Any, full: bool = Fals
             items[x["mid"]] = {k: x[k] for k in ("brand", "type", "name", "color_name", "color", "tags")}
     # Tags aller gelesenen Materialien merken: das Etikett nimmt daraus Zusätze wie Matte oder Silk
     mtags = {**old.get("mtags", {}), **{mid_from_text(str(m.get("id") or "")): tag_names(m) for m in in_use + raw if m.get("id")}}
-    store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items, "mtags": mtags}, ensure_ascii=False))
+    store.set_setting(TAG_KEY, json.dumps({"ts": time.time(), "items": items, "mtags": mtags,
+                                                   "full_ts": time.time() if full else full_ts}, ensure_ascii=False))
     store.set_setting(MATTAG_KEY, json.dumps(mt, ensure_ascii=False))
     return True
 
 
 progress = ""
 _task: Any = None
+_full_run = False  # der laufende Abgleich ist der große („Auch ohne Bestand suchen“)
+
+
+def _set_progress(text: str) -> None:
+    global progress
+    progress = text
 
 
 def running() -> bool:
@@ -168,8 +180,9 @@ def start_sync(store: Store, session: Any, data_dir: Any, full: bool = False) ->
     """Swatch-Tags im Hintergrund lesen: die Seite erscheint sofort, die Liste kann viele Seiten haben."""
     import asyncio
 
-    global _task
+    global _task, _full_run
     if not running():
+        _full_run = full
         _task = asyncio.ensure_future(sync_tags(store, session, data_dir, full))
 
 
@@ -465,10 +478,16 @@ let flt='';const fb=[...document.querySelectorAll('#swf [data-f]')];
 function vis(r){const v=(q&&q.value||'');if(!plMatch(r.dataset.q,v))return false;
  if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;if(flt.includes('op1')&&r.dataset.op!=='1')return false;return true;}
 function apply(){rows.forEach(r=>{r.hidden=!vis(r);});}
-fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();}));
+fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();try{sessionStorage.setItem('pl_swf',flt);}catch(x){}}));
 const q=document.getElementById('swq'),rows=[...document.querySelectorAll('.swr')],all=document.getElementById('swall'),cnt=document.getElementById('swn');
 function upd(){const n=rows.filter(r=>r.querySelector('input[name=ids]').checked).length;if(cnt)cnt.textContent=n;}
-if(q)q.addEventListener('input',apply);
+if(q)q.addEventListener('input',()=>{apply();try{sessionStorage.setItem('pl_swq',q.value);}catch(x){}});
+try{ // Suche und Filter bleiben beim Neuladen (z. B. während des Abgleichs) erhalten
+ const sq=sessionStorage.getItem('pl_swq'),sf=sessionStorage.getItem('pl_swf');
+ if(q&&sq)q.value=sq;if(sf){const b=fb.find(x=>x.dataset.f===sf);if(b){flt=sf;fb.forEach(x=>x.classList.toggle('on',x===b));}}apply();}catch(x){}
+// Abgleich-Knöpfe ohne Seitenwechsel auslösen, dann neu laden (Suche bleibt, siehe oben)
+document.querySelectorAll('button[formaction^="filament/labels/tags"]').forEach(b=>b.addEventListener('click',async ev=>{ev.preventDefault();b.disabled=true;
+ try{await fetch(b.getAttribute('formaction'),{method:'POST'});}catch(x){}location.reload();}));
 if(all)all.addEventListener('change',()=>{rows.forEach(r=>{if(!r.hidden)r.querySelector('input[name=ids]').checked=all.checked;});upd();});
 rows.forEach(r=>r.querySelector('input[name=ids]').addEventListener('change',upd));upd();
 // „Als gedruckt markieren“ ohne Neuladen der Seite: so bleibt die Bluetooth-Verbindung zum Drucker bestehen
@@ -591,9 +610,13 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     n_pr0 = sum(1 for m in mats if m["mid"] not in printed)
     ts = tagged(store)["ts"]
     busy = running()
-    tagbar = (f'<span class="muted" style="font-size:13px">{e(t("Swatch-Tag wird gelesen …") if busy else t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
-              f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post">↻ {e(t("Swatch-Tags abgleichen"))}</button>'
-              f'<button type="submit" class="btn sm" formaction="filament/labels/tags?all=1" formmethod="post" title="{e(t("Sieht alle Materialien durch, auch ohne Bestand. Dauert länger."))}">🔎 {e(t("Auch ohne Bestand suchen"))}</button>')
+    hi = ' style="border-color:var(--accent);color:var(--accent)"' if busy and _full_run else ""
+    dis = f' disabled title="{e(t("Läuft gerade, die Seite aktualisiert sich von selbst."))}"' if busy else ""
+    full_ts = float(_load(store, TAG_KEY).get("full_ts") or 0)
+    tagbar = (f'<span class="muted" style="font-size:13px">{e((t("Swatch-Tag wird gelesen …") + (f" ({progress})" if progress and progress != "…" else "")) if busy else t("Swatch-Tag gelesen {when}", when=fmt_ts(ts)) if ts else t("Swatch-Tag noch nicht gelesen"))}</span>'
+              f'<button type="submit" class="btn sm" formaction="filament/labels/tags" formmethod="post"{dis}>↻ {e(t("Swatch-Tags abgleichen"))}</button>'
+              f'<button type="submit" class="btn sm" formaction="filament/labels/tags?all=1" formmethod="post"{dis}{hi} title="{e(t("Sieht alle Materialien durch, auch ohne Bestand. Dauert länger."))}">🔎 {e(t("Auch ohne Bestand suchen"))}</button>'
+              + (f'<span class="muted" style="font-size:13px">{e(t("Alle Materialien zuletzt durchgesehen {when}", when=fmt_ts(full_ts)))}</span>' if full_ts and not busy else ""))
     msg = json.dumps({"na": t("Bluetooth-Druck geht nur in Chrome oder Edge, über HTTPS und nicht eingebettet (z. B. in Home Assistant)."),
                       "none": t("Erst Materialien auswählen."), "conn": t("Drucker wählen und verbinden …"),
                       "print": t("Druckt {i} von {n} …"),

@@ -302,7 +302,7 @@ Under **Settings**:
   browser over Web Bluetooth (Chrome/Edge over HTTPS, not embedded in Home Assistant; the server needs no Bluetooth; before printing it reads the loaded roll from the printer
   (size, labels left) and warns on another size or too few labels; library
   [NiimBlueLib](https://github.com/MultiMote/niimbluelib), MIT, in `app/static`). printlog also reads the Filametrics material tag "Swatch" (read-only, at most once a day) and lists tagged
-  materials even without stock; filters: swatch exists, swatch exists but new label missing, not printed yet. *No swatch, roll opened* shows materials without a swatch of which a roll is already started (current weight clearly below starting weight). A bookmarklet on that tab opens the label of the Filametrics material page you are on. Read-only.
+  materials even without stock (all materials are scanned once and then weekly in the background, not on every page view); filters: swatch exists, swatch exists but new label missing, not printed yet. *No swatch, roll opened* shows materials without a swatch of which a roll is already started (current weight clearly below starting weight). A bookmarklet on that tab opens the label of the Filametrics material page you are on. Read-only.
 - **Barcode scanner** (optional) – a handheld scanner (e.g. NETUM C750) pairs over Bluetooth with an ESP32 running
   [scanbridge](https://github.com/slastra/scanbridge), which publishes every scan to your MQTT broker (e.g. the Mosquitto
   add-on in Home Assistant). *Settings → Scanner*: broker, port, user, password (or the stack variable
@@ -701,7 +701,7 @@ Unter **Einstellungen**:
   bei anderer Größe oder zu wenigen Etiketten; der
   Server braucht kein Bluetooth; Bibliothek [NiimBlueLib](https://github.com/MultiMote/niimbluelib), MIT, in `app/static`).
   printlog liest außerdem den Filametrics-Material-Tag „Swatch“ (nur lesend, höchstens
-  einmal am Tag) und zeigt Materialien mit Tag auch ohne Bestand; Filter: Swatch vorhanden, Swatch da aber neues Etikett
+  einmal am Tag) und zeigt Materialien mit Tag auch ohne Bestand (alle Materialien werden einmal und dann wöchentlich im Hintergrund durchgesehen, nicht bei jedem Aufruf); Filter: Swatch vorhanden, Swatch da aber neues Etikett
   fehlt, noch nicht gedruckt, ohne Swatch aber angebrochene Rolle (Restgewicht deutlich unter Startgewicht). Ein Lesezeichen auf dem Tab öffnet das Etikett
   der Filametrics-Materialseite, auf der man gerade ist. Nur lesend.
 - **Barcode-Scanner** (optional) – ein Handscanner (z. B. NETUM C750) koppelt per Bluetooth mit einem ESP32 mit

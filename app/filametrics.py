@@ -135,6 +135,7 @@ class Client:
         self.calls = 0
         self.writes = 0
         self.rate: dict[str, str] = {}
+        self.on_page: Any = None  # optional: (Seite, Seiten insgesamt) nach jeder gelesenen Seite
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return await self.request("GET", path, params)
@@ -167,6 +168,8 @@ class Client:
             data = d.get("data") or []
             out += [x for x in data if isinstance(x, dict)]
             total = (d.get("pagination") or {}).get("total_pages") or 1
+            if self.on_page:
+                self.on_page(page, total)
             if page >= total or not data or page >= 50:
                 return out
             page += 1
