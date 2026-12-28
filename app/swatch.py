@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw
 
 from . import filametrics as _fm
 from . import qr as _qr
+from . import search as _search
 from .db import Store
 from .i18n import t, tn
 
@@ -458,10 +459,10 @@ CSS = """
 @media(max-width:640px){.swr{grid-template-columns:24px 28px 1fr}.swr .st,.swr .ac{grid-column:3;justify-content:flex-start;text-align:left}}
 """
 
-JS = r"""
+JS = _search.JS + r"""
 (function(){
 let flt='';const fb=[...document.querySelectorAll('#swf [data-f]')];
-function vis(r){const v=(q&&q.value||'').toLowerCase().trim();if(v&&!r.dataset.q.includes(v))return false;
+function vis(r){const v=(q&&q.value||'');if(!plMatch(r.dataset.q,v))return false;
  if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;if(flt.includes('op1')&&r.dataset.op!=='1')return false;return true;}
 function apply(){rows.forEach(r=>{r.hidden=!vis(r);});}
 fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();}));
@@ -565,7 +566,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         mid = m["mid"]
         url = mat_url(mid)
         title = " ".join(x for x in label_parts(m) if x)  # wie aufs Etikett: Sorte + Zusätze (Matte, Translucent …), dann Farbe
-        q = e(" ".join((m["brand"], m["type"], m["name"], m["color_name"])).lower())
+        q = e(_search.haystack(m["brand"], m["type"], m["name"], m["color_name"], title, " ".join(m.get("tags") or [])))
         stock = (f'{m["g"]:.0f} g · ' + tn(m["rolls"], "{n} Rolle", "{n} Rollen")) if m["rolls"] else t("kein Bestand")
         pd = printed.get(mid)
         state = (f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}</span>' if pd

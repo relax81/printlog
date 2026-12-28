@@ -252,3 +252,12 @@ def test_list_title_shows_modifier(tmp_path):
 
     m = {"brand": "Brand", "type": "PLA", "name": "PLA Translucent Mellow Yellow", "color_name": "Mellow Yellow"}
     assert " ".join(swatch.label_parts(m)) == "PLA Translucent Mellow Yellow"
+
+
+def test_shared_search():
+    from app import search
+
+    hay = search.haystack("Brand", "PLA-SILK", "PLA Silver", ["Silk", "Imitates metal"])
+    for q in ("silk silber", "silver silk", "brand pla"):
+        assert all(w in hay for w in q.split()), q
+    assert "gruen" in search.haystack("Green") and "tuerkis" in search.haystack("Cyan")
