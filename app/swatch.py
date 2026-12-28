@@ -172,6 +172,12 @@ def start_sync(store: Store, session: Any, data_dir: Any, full: bool = False) ->
         _task = asyncio.ensure_future(sync_tags(store, session, data_dir, full))
 
 
+def opened(r: dict[str, Any]) -> bool:
+    """Rolle angebrochen: Restgewicht deutlich unter dem Startgewicht (Toleranz 3 %, mind. 10 g)."""
+    g, start = r.get("g") or 0, r.get("start") or 0
+    return g > 0 and start > 0 and g < start - max(10.0, start * 0.03)
+
+
 def materials(store: Store) -> list[dict[str, Any]]:
     """Materialien aus dem Rollen-Cache (mit Gramm und Rollenzahl) plus einzeln nachgeladene, nach Hersteller sortiert."""
     out: dict[str, dict[str, Any]] = {}
@@ -180,14 +186,16 @@ def materials(store: Store) -> list[dict[str, Any]]:
         if not mid:
             continue
         x = out.setdefault(mid, {"mid": mid, "brand": r.get("brand") or "", "type": r.get("type") or "", "name": r.get("name") or "",
-                                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "g": 0.0, "rolls": 0})
+                                 "color_name": r.get("color_name") or "", "color": r.get("color") or "", "g": 0.0, "rolls": 0, "open": 0})
         if (r.get("g") or 0) > 0:
             x["g"] += r["g"]
             x["rolls"] += 1
+            if opened(r):
+                x["open"] += 1
     tg = tagged(store)["items"]
     for mid, x in {**_load(store, EXTRA_KEY), **tg}.items():
         if mid not in out and isinstance(x, dict):
-            out[mid] = {**x, "mid": mid, "g": 0.0, "rolls": 0}
+            out[mid] = {**x, "mid": mid, "g": 0.0, "rolls": 0, "open": 0}
     mtags = tagged(store)["mtags"]
     for mid, x in out.items():
         x["swatch"] = mid in tg
@@ -440,7 +448,7 @@ JS = r"""
 (function(){
 let flt='';const fb=[...document.querySelectorAll('#swf [data-f]')];
 function vis(r){const v=(q&&q.value||'').toLowerCase().trim();if(v&&!r.dataset.q.includes(v))return false;
- if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;return true;}
+ if(flt.includes('sw1')&&r.dataset.sw!=='1')return false;if(flt.includes('sw0')&&r.dataset.sw!=='0')return false;if(flt.includes('pr0')&&r.dataset.pr!=='0')return false;if(flt.includes('op1')&&r.dataset.op!=='1')return false;return true;}
 function apply(){rows.forEach(r=>{r.hidden=!vis(r);});}
 fb.forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;fb.forEach(x=>x.classList.toggle('on',x===b));apply();}));
 const q=document.getElementById('swq'),rows=[...document.querySelectorAll('.swr')],all=document.getElementById('swall'),cnt=document.getElementById('swn');
@@ -530,13 +538,14 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
             state = f'<span class="st ok">✓ {e(t("gedruckt am {d}", d=_day_text(pd)))}<br><small style="color:var(--muted)">{e(stock)}</small></span>'
         dot = f'<span class="dot" style="background:{e(m["color"])}"></span>' if m["color"] else '<span class="dot"></span>'
         rows.append(
-            f'<div class="swr{" hl" if mid == hl else ""}" data-q="{q}" data-sw="{1 if m.get("swatch") else 0}" data-pr="{1 if pd else 0}"><input type="checkbox" name="ids" value="{e(mid)}"{" checked" if mid == hl else ""}>{dot}'
-            f'<span class="nm"><b>{e(title or t("Material"))}</b><small>{e(m["brand"])}{" · 🏷 " + e(t("Swatch vorhanden")) if m.get("swatch") else ""}</small></span>{state}'
+            f'<div class="swr{" hl" if mid == hl else ""}" data-q="{q}" data-sw="{1 if m.get("swatch") else 0}" data-pr="{1 if pd else 0}" data-op="{1 if m.get("open") else 0}"><input type="checkbox" name="ids" value="{e(mid)}"{" checked" if mid == hl else ""}>{dot}'
+            f'<span class="nm"><b>{e(title or t("Material"))}</b><small>{e(m["brand"])}{" · 🏷 " + e(t("Swatch vorhanden")) if m.get("swatch") else ""}{" · 📂 " + e(tn(m["open"], "{n} Rolle angebrochen", "{n} Rollen angebrochen")) if m.get("open") else ""}</small></span>{state}'
             f'<span class="ac"><a class="btn sm" href="export/swatch/{e(mid)}.png" target="_blank" rel="noopener">🖼 PNG</a>'
             f'<button type="button" class="btn sm" data-copy="{e(url)}" title="{e(t("Link für NFC-Tag kopieren"))}">🔗 {e(t("Link"))}</button>'
             f'<a class="btn sm" href="{e(url)}" target="_blank" rel="noopener" title="{e(t("In Filametrics öffnen"))}">↗</a></span></div>')
     n_sw = sum(1 for m in mats if m.get("swatch"))
     n_miss = sum(1 for m in mats if m.get("swatch") and m["mid"] not in printed)
+    n_op = sum(1 for m in mats if not m.get("swatch") and m.get("open"))
     n_pr0 = sum(1 for m in mats if m["mid"] not in printed)
     ts = tagged(store)["ts"]
     busy = running()
@@ -568,7 +577,8 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<button type="button" data-f="sw1">🏷 {e(t("Swatch vorhanden"))} <i>{n_sw}</i></button>'
         f'<button type="button" data-f="sw1pr0">{e(t("Swatch da, neues Etikett fehlt"))} <i>{n_miss}</i></button>'
         f'<button type="button" data-f="pr0">{e(t("Etikett noch nicht gedruckt"))} <i>{n_pr0}</i></button>'
-        f'<button type="button" data-f="sw0">{e(t("ohne Swatch"))} <i>{len(mats) - n_sw}</i></button></span>{tagbar}</div>'
+        f'<button type="button" data-f="sw0">{e(t("ohne Swatch"))} <i>{len(mats) - n_sw}</i></button>'
+        f'<button type="button" data-f="sw0op1" title="{e(t("Kein Swatch, aber eine Rolle ist schon angebrochen"))}">📂 {e(t("ohne Swatch, angebrochen"))} <i>{n_op}</i></button></span>{tagbar}</div>'
         f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("PDF (eine Seite pro Etikett)"))}</button>'
         f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
         f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'

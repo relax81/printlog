@@ -222,3 +222,12 @@ def test_etikett_texte_zusatz_in_sortenzeile() -> None:
     assert p("X", "PLA", "Display Black") == ("PLA", "Display Black")  # nur ganze Wörter
     assert p("X", "PLA", "Matt Red") == ("PLA Matte", "Red")  # „Matt“ = „Matte“
     assert p("X", "PLA", "Basic Cobalt Blue ™") == ("PLA", "Cobalt Blue")
+
+
+def test_opened_roll():
+    from app import swatch
+
+    assert swatch.opened({"g": 446, "start": 1000})
+    assert not swatch.opened({"g": 995, "start": 1000})
+    assert not swatch.opened({"g": 0, "start": 1000})
+    assert not swatch.opened({"g": 500, "start": None})

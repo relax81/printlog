@@ -3181,4 +3181,8 @@ EN: dict[str, str] = {
     'Unbekannte Rolle (Barcode {c}). Größe in mm, z. B. 40x30:': 'Unknown roll (barcode {c}). Size in mm, e.g. 40x30:',
     'Rolle vor dem Druck prüfen': 'Check roll before printing',
     'Rolle auslesen': 'Read roll',
+    '{n} Rolle angebrochen': '{n} roll opened',
+    '{n} Rollen angebrochen': '{n} rolls opened',
+    'ohne Swatch, angebrochen': 'no swatch, roll opened',
+    'Kein Swatch, aber eine Rolle ist schon angebrochen': 'No swatch yet, but a roll has already been started',
 }
