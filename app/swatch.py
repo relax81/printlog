@@ -470,6 +470,16 @@ function upd(){const n=rows.filter(r=>r.querySelector('input[name=ids]').checked
 if(q)q.addEventListener('input',apply);
 if(all)all.addEventListener('change',()=>{rows.forEach(r=>{if(!r.hidden)r.querySelector('input[name=ids]').checked=all.checked;});upd();});
 rows.forEach(r=>r.querySelector('input[name=ids]').addEventListener('change',upd));upd();
+// „Als gedruckt markieren“ ohne Neuladen der Seite: so bleibt die Bluetooth-Verbindung zum Drucker bestehen
+const mk=document.querySelector('button[formaction="filament/labels/done"]');
+if(mk)mk.addEventListener('click',async ev=>{ev.preventDefault();
+ const f=new FormData(mk.form),day=String(f.get('date')||''),ids=f.getAll('ids');if(!ids.length)return;
+ let ok=false;try{ok=(await fetch('filament/labels/done',{method:'POST',body:f})).ok;}catch(x){}
+ if(!ok){mk.form.submit();return;}
+ const lbl=mk.dataset.pd||'',d=new Date(day+'T12:00:00').toLocaleDateString(undefined,{day:'2-digit',month:'2-digit',year:'numeric'});
+ rows.forEach(r=>{const c=r.querySelector('input[name=ids]');if(!c.checked)return;r.dataset.pr='1';c.checked=false;
+  const st=r.querySelector('.st');if(st&&!st.querySelector('small')){st.className='st ok';st.innerHTML='✓ '+lbl.replace('{d}',d)+'<br><small style="color:var(--muted)">'+st.textContent+'</small>';}});
+ upd();apply();});
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
  const u=b.dataset.copy,ok=()=>{const o=b.textContent;b.textContent='✓';setTimeout(()=>{b.textContent=o;},1200);};
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(ok);
@@ -480,15 +490,6 @@ const bb=document.getElementById('swb1'),bs=document.getElementById('swb1s'),chk
 if(chk){try{chk.checked=localStorage.getItem('pl_b1chk')==='1';}catch(x){}chk.addEventListener('change',()=>{try{localStorage.setItem('pl_b1chk',chk.checked?'1':'0');}catch(x){}});}
 const dxi=document.getElementById('swdx');
 if(dxi){try{const v=localStorage.getItem('pl_swdx');if(v!==null)dxi.value=v;}catch(x){}dxi.addEventListener('change',()=>{try{localStorage.setItem('pl_swdx',dxi.value);}catch(x){}});}
-const okb=document.getElementById('swok');
-function askDone(ids,day){ // nach dem Druck: gedruckt + aufgeklebt bestätigen (nicht automatisch, falls ein Druck schiefging)
- if(!okb)return;const t=okb.querySelector('.q');t.textContent=okb.dataset.q.replace('{n}',ids.length);okb.hidden=false;
- okb.querySelector('.y').onclick=async()=>{const f=new FormData();ids.forEach(i=>f.append('ids',i));f.append('date',day);
-  let ok=false;try{ok=(await fetch('filament/labels/done',{method:'POST',body:f})).ok;}catch(x){}
-  if(!ok){location.reload();return;}
-  ids.forEach(i=>{const r=[...document.querySelectorAll('.swr')].find(x=>x.querySelector('input[name=ids]').value===i);if(r){r.dataset.pr='1';const st=r.querySelector('.st');if(st)st.insertAdjacentText('afterbegin','✓ ');r.querySelector('input[name=ids]').checked=false;}});
-  upd();apply();okb.hidden=true;};
- okb.querySelector('.n').onclick=()=>{okb.hidden=true;};}
 const TOL=2;
 async function rollInfo(c){try{return await c.fetchRfidInfo();}catch(x){return {};}}
 function rollCheck(r,count,M,noask){
@@ -541,7 +542,7 @@ if(bb){const M=JSON.parse(bb.dataset.msg),n=window.niimbluelib;let cl=null;setIn
     await task.printPage(n.ImageEncoder.encodeCanvas(c,n.PageColorType.SingleColor,'top'),1);
     await task.waitForPageFinished();
    }
-   await task.waitForFinished();bs.textContent=M.done.replace('{n}',ids.length);askDone(ids,day);
+   await task.waitForFinished();bs.textContent=M.done.replace('{n}',ids.length);
   }catch(x){bs.textContent=M.err+' '+(x&&x.message||x);}
   finally{try{if(task)await task.printEnd();}catch(x){}bb.disabled=false;}
  });}}
@@ -601,10 +602,6 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
           f'<label><input type="checkbox" id="swchk"> {e(t("Rolle vor dem Druck prüfen"))}</label>'
           f'<button type="button" class="btn sm" id="swrd">{e(t("Rolle auslesen"))}</button>'
           f'<span class="muted" id="swb1s" style="font-size:13.5px"></span></div><pre id="swraw" hidden class="muted" style="font-size:12px;white-space:pre-wrap"></pre>')
-    ok = (f'<div class="swbar" id="swok" hidden data-q="{e(t("{n} Etiketten gedruckt. Sind sie alle gut gedruckt und aufgeklebt?"))}"'
-          f' style="border:1px solid var(--accent);border-radius:12px;padding:10px 14px"><b class="q"></b>'
-          f'<button type="button" class="btn y">✓ {e(t("Ja, als gedruckt markieren"))}</button>'
-          f'<button type="button" class="btn n">{e(t("Nein, noch nicht"))}</button></div>')
     bm = ("javascript:(function(){location.href='" + base.replace("'", "") + "filament?tab=labels&u='+encodeURIComponent(location.href)})()")
     body = (
         f'{head(store, "labels")}'
@@ -621,9 +618,9 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
         f'<button type="button" data-f="sw0op1" title="{e(t("Kein Swatch, aber eine Rolle ist schon angebrochen"))}">📂 {e(t("ohne Swatch, angebrochen"))} <i>{n_op}</i></button></span>{tagbar}</div>'
         f'<div class="swgo"><button class="btn" type="submit" formtarget="_blank">📄 {e(t("PDF (eine Seite pro Etikett)"))}</button>'
         f'<button class="btn" type="submit" formaction="export/swatches.zip">📦 {e(t("PNGs als ZIP"))}</button>'
-        f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post">✓ {e(t("Als gedruckt markieren"))}</button>'
+        f'<button class="btn" type="submit" formaction="filament/labels/done" formmethod="post" data-pd="{e(t("gedruckt am {d}", d="{d}"))}">✓ {e(t("Als gedruckt markieren"))}</button>'
         f'<span class="n"><b id="swn">0</b> {e(t("gewählt"))}</span></div>'
-        f'{b1}{ok}{note}'
+        f'{b1}{note}'
         f'<div class="swl">{"".join(rows) or "<p class=muted>" + e(t("Noch keine Materialien. Erst in Einstellungen → Filametrics verbinden und abgleichen.")) + "</p>"}</div></form>'
         f'<p class="swnote">{e(t("Etikett 40 × 30 mm. Der QR-Code und ein NFC-Tag enthalten nur den Link zur Materialseite in Filametrics, sie funktionieren also auch unterwegs, solange du dort angemeldet bist."))}</p>'
         f'<p class="swnote">🔖 <a href="{e(bm)}">{e(t("Filametrics → printlog"))}</a> – '

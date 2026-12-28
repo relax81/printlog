@@ -297,7 +297,7 @@ Under **Settings**:
 - **Swatch labels** – *Filament → 🏷 Labels*: pick materials (search, select all), set the print date (today by default,
   shown small at the bottom to compare batches) and get 40 × 30 mm labels (brand, type, colour left, QR code right) as
   PNG, ZIP of PNGs or a PDF with 40 × 30 mm pages (one label per page) to print directly. The QR code and an NFC tag (button *Link*) contain only the link to the
-  material page in Filametrics, so they work on the go and without printlog. The printer is remembered (Chrome's saved Bluetooth permission), so after a reload or going back the page reconnects without a new pairing dialog. After a Niimbot print, a confirmation (printed and stuck on?) marks the labels as printed in one click – never automatically, in case a print went wrong. An *X offset* (±4 mm) shifts the label if the printer prints off-centre. *Mark as printed* shows which swatches are
+  material page in Filametrics, so they work on the go and without printlog. The printer is remembered (Chrome's saved Bluetooth permission), so after a reload or going back the page reconnects without a new pairing dialog. *Mark as printed* works without reloading the page (the printer connection stays). *Mark as printed* shows which swatches are
   still missing. With a Niimbot B1, *Print on Niimbot B1* prints the selected labels (203 dpi, 320 × 240 px) straight from the
   browser over Web Bluetooth (Chrome/Edge over HTTPS, not embedded in Home Assistant; the server needs no Bluetooth; before printing it reads the loaded roll from the printer
   (size, labels left) and warns on another size or too few labels; library
@@ -696,7 +696,7 @@ Unter **Einstellungen**:
   (Standard heute, steht klein unten, damit man Chargen vergleichen kann) und 40-×-30-mm-Etiketten (links Hersteller,
   Sorte, Farbe, rechts QR-Code) als PNG, ZIP mit PNGs oder PDF mit 40-×-30-mm-Seiten (ein Etikett pro Seite) zum direkten Drucken ausgeben. Der QR-Code und ein NFC-Tag
   (Knopf *Link*) enthalten nur den Link zur Materialseite in Filametrics, funktionieren also auch unterwegs und ohne
-  printlog. Der Drucker wird gemerkt (gespeicherte Bluetooth-Erlaubnis von Chrome): nach Neuladen oder Zurück verbindet die Seite ohne neues Pairing-Fenster. Nach dem Niimbot-Druck fragt eine Bestätigung (gedruckt und aufgeklebt?) und markiert die Etiketten mit einem Klick als gedruckt – nie automatisch, falls ein Druck schiefging. Ein *Versatz X* (±4 mm) verschiebt das Etikett, falls der Drucker versetzt druckt. *Als gedruckt markieren* zeigt, welche Swatches noch fehlen. Mit einem Niimbot B1 druckt *Auf Niimbot B1 drucken* die gewählten Etiketten (203 dpi,
+  printlog. Der Drucker wird gemerkt (gespeicherte Bluetooth-Erlaubnis von Chrome): nach Neuladen oder Zurück verbindet die Seite ohne neues Pairing-Fenster. *Als gedruckt markieren* lädt die Seite nicht neu (die Druckerverbindung bleibt). *Als gedruckt markieren* zeigt, welche Swatches noch fehlen. Mit einem Niimbot B1 druckt *Auf Niimbot B1 drucken* die gewählten Etiketten (203 dpi,
   320 × 240 px) direkt aus dem Browser per Web Bluetooth (Chrome/Edge über HTTPS, nicht eingebettet in Home Assistant; vor dem Druck liest es die eingelegte Rolle aus dem Drucker (Größe, Rest) und warnt
   bei anderer Größe oder zu wenigen Etiketten; der
   Server braucht kein Bluetooth; Bibliothek [NiimBlueLib](https://github.com/MultiMote/niimbluelib), MIT, in `app/static`).
