@@ -1,6 +1,6 @@
 {
- "number": 272,
- "commit": "97c1e65",
- "date": 1798496572,
- "subject": "Swatch labels: keep Fast Gradient together in the type line (#272)"
+ "number": 273,
+ "commit": "2172867",
+ "date": 1798498384,
+ "subject": "Swatch tags: recheck known swatches without stock on every sync; manual sync reads tags too (#273)"
 }
