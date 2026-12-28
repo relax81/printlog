@@ -308,3 +308,8 @@ def test_label_common_variants() -> None:
     assert p("PLA Neon Orange") == ("PLA Neon", "Orange")
     assert p("PLA Rainbow", ["Gradual color change"]) == ("PLA", "Rainbow")  # reine Eigenschaft, nicht aufs Etikett
     assert p("PLA Silver", ["Imitates metal", "Industrially compostable", "Swatch"]) == ("PLA", "Silver")
+
+
+def test_fast_gradient_stays_together() -> None:
+    m = {"brand": "ZIRO 3D", "type": "PLA", "name": "Fast Gradient Matte PLA Morandi", "color_name": "", "tags": ["Matte", "Swatch"]}
+    assert sw.label_parts(m) == ("PLA Fast Gradient Matte", "Morandi")
