@@ -3189,4 +3189,6 @@ EN: dict[str, str] = {
     'Verschiebt das ganze Etikett nach rechts (positiv) oder links (negativ), falls der Drucker versetzt druckt.': 'Moves the whole label right (positive) or left (negative) if the printer prints off-centre.',
     'Suchen: Hersteller, Sorte, Farbe, z. B. silk silber': 'Search: brand, type, colour, e.g. silk silver',
     'Bereite {n} Etiketten vor …': 'Preparing {n} labels …',
+    'Läuft gerade, die Seite aktualisiert sich von selbst.': 'Running, the page refreshes by itself.',
+    'Alle Materialien zuletzt durchgesehen {when}': 'All materials last scanned {when}',
 }
