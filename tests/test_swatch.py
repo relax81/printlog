@@ -245,3 +245,10 @@ def test_label_offset_and_clean_dx():
     a = Image.open(io.BytesIO(swatch.label_png(m, "2026-12-28", 203))).convert("L").point(lambda v: 255 - v)
     b = Image.open(io.BytesIO(swatch.label_png(m, "2026-12-28", 203, 2.0))).convert("L").point(lambda v: 255 - v)
     assert a.size == b.size and a.getbbox()[0] < b.getbbox()[0]
+
+
+def test_list_title_shows_modifier(tmp_path):
+    from app import swatch
+
+    m = {"brand": "Brand", "type": "PLA", "name": "PLA Translucent Mellow Yellow", "color_name": "Mellow Yellow"}
+    assert " ".join(swatch.label_parts(m)) == "PLA Translucent Mellow Yellow"

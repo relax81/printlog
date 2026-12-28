@@ -563,7 +563,7 @@ def page(store: Store, base: str, hl: str = "", note: str = "") -> str:
     for m in mats:
         mid = m["mid"]
         url = mat_url(mid)
-        title = " ".join(x for x in (m["type"], m["color_name"] or m["name"]) if x)
+        title = " ".join(x for x in label_parts(m) if x)  # wie aufs Etikett: Sorte + Zusätze (Matte, Translucent …), dann Farbe
         q = e(" ".join((m["brand"], m["type"], m["name"], m["color_name"])).lower())
         stock = (f'{m["g"]:.0f} g · ' + tn(m["rolls"], "{n} Rolle", "{n} Rollen")) if m["rolls"] else t("kein Bestand")
         pd = printed.get(mid)
