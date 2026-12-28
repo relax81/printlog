@@ -345,3 +345,10 @@ def test_multicolor_secondary_colors_from_rest_api() -> None:
     f["material"]["primary_color"] = None
     f["material"]["secondary_colors"] = ["#a6c5bf", "#bf9c87"]
     assert fm.roll(f)["color"] == "#A6C5BF"
+
+
+def test_hex_formats() -> None:
+    assert fm._hex("rgba(184, 241, 237, 1)") == "#B8F1ED"
+    assert fm._hex("#b8f1edff") == "#B8F1ED"
+    assert fm._hex("#fa0") == "#FFAA00"
+    assert fm._hex("Ocean Blue") == ""

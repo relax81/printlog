@@ -174,8 +174,20 @@ class Client:
 
 # ---- Rollen in printlog-Form --------------------------------------------------
 
+_RGB_RE = re.compile(r"rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})", re.I)
+
+
 def _hex(c: Any) -> str:
-    s = str(c or "").strip().lstrip("#").upper()[:6]
+    """#RRGGBB aus „#rrggbb“, „#rrggbbaa“, „rrggbb“, „#rgb“ oder „rgba(r, g, b, a)“; sonst leer."""
+    raw = str(c or "").strip()
+    m = _RGB_RE.match(raw)
+    if m:
+        v = [int(x) for x in m.groups()]
+        return "#%02X%02X%02X" % tuple(v) if max(v) <= 255 else ""
+    s = raw.lstrip("#").upper()
+    if re.fullmatch(r"[0-9A-F]{3}", s):
+        s = "".join(ch * 2 for ch in s)
+    s = s[:6]
     return f"#{s}" if re.fullmatch(r"[0-9A-F]{6}", s) else ""
 
 
@@ -217,7 +229,7 @@ def name_hex(*names: Any) -> str:
     return ""
 
 
-ROLL_FMT = "7"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
+ROLL_FMT = "8"  # erhöhen, wenn sich ändert, wie Rollen aus der API gelesen werden → einmal alles neu holen
 
 
 def _find_hex(o: Any, depth: int = 0) -> str:
@@ -522,6 +534,9 @@ def due(store: Store, now: float | None = None) -> str | None:
     if m == "manual":
         return None
     last = last_check(store)
+    fmt = store.settings().get("fm_fmt")
+    if fmt and fmt != ROLL_FMT:  # nach einem Update, das die Rollen anders liest: gleich neu holen
+        return "format"
     if not last or now - float(store.settings().get("fm_sync_ts") or 0) >= FULL_EVERY_S:
         return "daily"
     if m == "interval":
