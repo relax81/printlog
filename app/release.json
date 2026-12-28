@@ -1,6 +1,6 @@
 {
- "number": 262,
- "commit": "d9c33b9",
- "date": 1798489271,
- "subject": "Use first gradient color for multicolor Filametrics materials (#262)"
+ "number": 263,
+ "commit": "74faf32",
+ "date": 1798489589,
+ "subject": "Swatch labels: list rows show modifiers like Translucent, same as the label (#263)"
 }
