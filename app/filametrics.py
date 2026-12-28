@@ -136,6 +136,8 @@ class Client:
         self.writes = 0
         self.rate: dict[str, str] = {}
         self.on_page: Any = None  # optional: (Seite, Seiten insgesamt) nach jeder gelesenen Seite
+        self.max_pages = 50  # Obergrenze je Liste (ganzer Katalog: 174 Seiten, siehe Swatch-Abgleich)
+        self.parallel = 1  # gleichzeitige Abrufe beim Blättern
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return await self.request("GET", path, params)
@@ -160,19 +162,39 @@ class Client:
 
     async def pages(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            d = await self.get(path, {**params, "page": page, "page_size": PAGE})
-            if not isinstance(d, dict):
-                return out
-            data = d.get("data") or []
-            out += [x for x in data if isinstance(x, dict)]
-            total = (d.get("pagination") or {}).get("total_pages") or 1
-            if self.on_page:
-                self.on_page(page, total)
-            if page >= total or not data or page >= 50:
-                return out
-            page += 1
+        d = await self.get(path, {**params, "page": 1, "page_size": PAGE})
+        if not isinstance(d, dict):
+            return out
+        data = d.get("data") or []
+        out += [x for x in data if isinstance(x, dict)]
+        total = min((d.get("pagination") or {}).get("total_pages") or 1, self.max_pages)
+        if self.on_page:
+            self.on_page(1, total)
+        if not data:
+            return out
+        todo = list(range(2, total + 1))
+        done = 1
+        while todo:
+            batch, todo = todo[:self.parallel], todo[self.parallel:]
+            for res in await asyncio.gather(*(self._page(path, params, p) for p in batch)):
+                out += res
+                done += 1
+                if self.on_page:
+                    self.on_page(done, total)
+        return out
+
+    async def _page(self, path: str, params: dict[str, Any], page: int) -> list[dict[str, Any]]:
+        """Eine Seite; bei Limit (429) kurz warten und wiederholen."""
+        for attempt in range(4):
+            try:
+                d = await self.get(path, {**params, "page": page, "page_size": PAGE})
+            except ApiError as ex:
+                if ex.status != 429 or attempt == 3:
+                    raise
+                await asyncio.sleep(min(20.0, float(self.rate.get("retry-after") or self.rate.get("Retry-After") or 3) + attempt))
+                continue
+            return [x for x in ((d.get("data") if isinstance(d, dict) else None) or []) if isinstance(x, dict)]
+        return []
 
 
 # ---- Rollen in printlog-Form --------------------------------------------------
