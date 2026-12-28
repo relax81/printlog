@@ -517,7 +517,7 @@ async def sync(store: Store, session: Any, data_dir: Path, force: bool = False, 
             try:  # Material-Tags (Silk, Matte …) für die Rollen-Zuordnung, höchstens einmal am Tag, im Hintergrund
                 from . import swatch
 
-                if swatch.tags_due(store, now):
+                if force or swatch.tags_due(store, now):  # „Jetzt abgleichen“ liest die Tags gleich mit
                     swatch.start_sync(store, session, data_dir)
             except Exception:  # noqa: BLE001
                 log.exception("Material-Tags nicht gelesen")
