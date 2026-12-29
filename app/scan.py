@@ -534,8 +534,12 @@ def scan_link(base: str, code: str) -> str:
     return qr.link(base, f"{LOC_PREFIX}{code}") + "&s=1"
 
 
-def loc_label_png(loc: dict[str, Any], url: str, size: str = "l") -> bytes:
-    """Etikett für einen Lagerort: QR-Code, Name, Kennung (groß zusätzlich die Notiz)."""
+def loc_label_png(loc: dict[str, Any], url: str, size: str = "l", dpi: int = 300) -> bytes:
+    """Etikett für einen Lagerort: QR-Code, Name, Kennung (groß zusätzlich die Notiz). ``size`` "t": 40 × 30 mm."""
+    if size == "t":
+        from .storage import LOC_PREFIX as _P
+        from .tag import tag_png
+        return tag_png("loc", loc.get("name") or "", f"{_P}{loc['code']}", loc.get("note"), url, dpi)
     from .export import label_png
     from .storage import LOC_PREFIX
     small = size == "s"
@@ -550,8 +554,12 @@ def item_scan_link(base: str, code: str) -> str:
     return qr.link(base, f"{ACC_PREFIX}{code}") + "&s=1"
 
 
-def item_label_png(a: dict[str, Any], url: str, size: str = "l") -> bytes:
-    """Etikett für Zubehör: QR-Code, Name, Kennung A-XXXX (groß zusätzlich die Notiz)."""
+def item_label_png(a: dict[str, Any], url: str, size: str = "l", dpi: int = 300) -> bytes:
+    """Etikett für Zubehör: QR-Code, Name, Kennung A-XXXX (groß zusätzlich die Notiz). ``size`` "t": 40 × 30 mm."""
+    if size == "t":
+        from .storage import ACC_PREFIX as _P
+        from .tag import tag_png
+        return tag_png("acc", a.get("name") or "", f"{_P}{a['code']}", a.get("note"), url, dpi)
     from .export import label_png
     from .storage import ACC_PREFIX
     small = size == "s"

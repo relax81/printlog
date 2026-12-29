@@ -38,7 +38,9 @@ def test_notiz_foto_knopf_entnehmen_etikett() -> None:
     async def fn(store, c):
         aid = zk.save_accessory(store, None, name="Ring", stock=10, note="25 mm")
         a = zk.accessory(store, aid)
-        lst = lg.page_storage(store, None, None)
+        gal = lg.page_storage(store, None, None)
+        assert "accg" in gal and "b1btn" in gal and "size=t&amp;dpi=203" in gal.replace("&dpi", "&amp;dpi")
+        lst = lg.page_storage(store, None, None, "tabelle")
         assert 'name="acc_note__%d"' % aid in lst and "athumb add" in lst and "Alle Etiketten" in lst
         # Notiz per Listen-Speichern ändern
         form = {f"acc_name__{aid}": "Ring", f"acc_note__{aid}": "30 mm x 2"}
@@ -55,6 +57,18 @@ def test_notiz_foto_knopf_entnehmen_etikett() -> None:
         png = await (await c.get(f"/export/item/{a['code']}.png")).read()
         pdf = await (await c.get("/export/zubehoer.pdf")).read()
         assert png[:4] == b"\x89PNG" and pdf[:4] == b"%PDF"
+        # 40 × 30 mm für den Niimbot B1 (203 dpi = 320 × 240 px)
+        from io import BytesIO
+
+        from PIL import Image
+        tag = await (await c.get(f"/export/item/{a['code']}.png?size=t&dpi=203")).read()
+        assert Image.open(BytesIO(tag)).size == (320, 240)
+        lid = lg.create_location(store, "Kiste 3", "oben")
+        code = lg.location(store, lid)["code"]
+        tag = await (await c.get(f"/export/loc/{code}.png?size=t&dpi=203")).read()
+        assert Image.open(BytesIO(tag)).size == (320, 240)
+        page = await (await c.get(f"/loc?c={code}")).text()
+        assert "b1btn" in page
     _run(fn)
 
 

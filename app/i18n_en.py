@@ -3191,4 +3191,10 @@ EN: dict[str, str] = {
     'Bereite {n} Etiketten vor …': 'Preparing {n} labels …',
     'Läuft gerade, die Seite aktualisiert sich von selbst.': 'Running, the page refreshes by itself.',
     'Alle Materialien zuletzt durchgesehen {when}': 'All materials last scanned {when}',
+    'Alle auf Niimbot B1 drucken': 'Print all on Niimbot B1',
+    'LAGERORT': 'STORAGE',
+    'ZUBEHÖR': 'ACCESSORY',
+    'Öffnen': 'Open',
+    'Zugang und Preise bearbeitest du in der Tabelle oder auf der Seite des Artikels.': 'Edit stock and prices in the table or on the item page.',
+    '40 × 30 mm (PNG)': '40 × 30 mm (PNG)',
 }

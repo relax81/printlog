@@ -15,6 +15,9 @@ from typing import Any
 
 from .db import CODE_ALPHABET, CODE_LEN, Store, code_label
 from .i18n import t, tn
+from .tag import ASSETS as B1_LIB
+from .tag import JS as B1_JS
+from .tag import b1_button
 from .ui import e, fmt_date, fmt_input, fmt_num
 
 LOC_PREFIX = "L-"
@@ -291,6 +294,21 @@ STORAGE_CSS = """
 .lglab{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .lglab img{max-width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .lglab img.sm{max-height:70px}
+.accg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:6px 0 14px}
+.accg .gc{display:flex;flex-direction:column;background:var(--card,var(--bg2,#1c1c1c));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.accg .gc[hidden]{display:none}
+.accg .gp{position:relative;display:block;aspect-ratio:4/3;background:color-mix(in srgb,var(--line) 35%,transparent);text-decoration:none}
+.accg .gp img{width:100%;height:100%;object-fit:cover;display:block}
+.accg .gp .big{display:flex;align-items:center;justify-content:center;height:100%;font-size:64px}
+.accg .gp .pill{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.72);color:#fff;border-radius:999px;padding:3px 11px;font-weight:800;font-size:13.5px}
+.accg .gp .pill.low{background:#b8860b}.accg .gp .pill.out{background:#c0392b}
+.accg .gb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.accg .gb b{font-size:15.5px;line-height:1.25}.accg .gb b a{color:inherit;text-decoration:none}
+.accg .gb small{color:var(--muted)}
+.accg .ga{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px;align-items:center}
+.lgbar .vsw{display:flex;gap:6px}.lgbar .vsw .btn{min-height:0}
+.lglab img.tg{width:300px;max-width:100%;image-rendering:auto}
+.b1wrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lglab .row{display:flex;gap:8px;flex-wrap:wrap}
 .lghead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}.lghead h1{margin:0;font-size:24px}
 .lgtabs{display:inline-flex;gap:4px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--card);margin:0 0 14px}
@@ -366,7 +384,7 @@ table.acc a.acode:hover{color:var(--accent)}
 """
 
 TABS_JS = """
-document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new),.lgp .r,.lgx.la .r')],none=document.querySelector('.lgnone');
+document.querySelectorAll('.lgbar').forEach(bar=>{const s=bar.querySelector('input[type=search]'),rows=[...document.querySelectorAll('table.acc tbody tr:not(.new),.accg .gc,.lgp .r,.lgx.la .r')],none=document.querySelector('.lgnone');
   const open=bar.querySelector('.lgopen');let g=null,l=null;
   function apply(){const q=(s.value||'').trim().toLowerCase();rows.forEach(r=>{r.hidden=!!((q&&!r.dataset.n.includes(q))||(g!==null&&r.dataset.g!==g)||(l!==null&&r.dataset.l!==l))});
     if(none)none.hidden=rows.some(r=>!r.hidden);
@@ -490,7 +508,32 @@ def _prints_tab(store: Store, locs: list[dict[str, Any]]) -> str:
 <div class="lgx lgp">{rows}</div><p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>"""
 
 
-def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
+def _acc_gallery(accs: list[dict[str, Any]]) -> str:
+    """Zubehör als Galerie: großes Foto, Bestand als Pille, Knöpfe für Seite und Etikett (B1)."""
+    cards = ""
+    for a in accs:
+        stock = a.get("stock") or 0
+        free = stock - (a.get("reserved") or 0)
+        cls = "out" if stock <= 0 else "low" if a.get("warn_at") is not None and free <= a["warn_at"] else ""
+        href = f'item?c={e(a.get("code") or "")}'
+        pic = (f'<img src="images/{e(a["image"])}" alt="" loading="lazy">' if a.get("image")
+               else f'<span class="big">{e(a.get("icon") or "🔹")}</span>')
+        sub = " · ".join(x for x in (a.get("grp") or "", f'📦 {a["loc_name"]}' if a.get("loc_name") else "") if x)
+        res = f' · {t("{n} reserviert", n=fmt_input(round(a["reserved"], 2)))}' if a.get("reserved") else ""
+        lab = (b1_button([f"export/item/{a['code']}.png?size=t&dpi=203"], t("Etikett"), "btn sm") if a.get("code") else "")
+        cards += (f'<div class="gc" data-n="{e((a.get("name") or "").casefold() + " " + (a.get("grp") or "").casefold())}" '
+                  f'data-g="{e(a.get("grp") or "")}" data-l="{a.get("location_id") or ""}">'
+                  f'<a class="gp" href="{href}">{pic}<span class="pill {cls}">{e(fmt_input(round(stock, 2)))}</span></a>'
+                  f'<div class="gb"><b><a href="{href}">{e(a["name"])}</a></b><small>{e(sub)}</small>'
+                  f'<small>{t("{n} auf Lager", n=fmt_input(round(stock, 2)))}{res}</small>'
+                  f'<div class="ga">{lab}<a class="btn sm" href="{href}">{t("Öffnen")}</a></div></div></div>')
+    new = f'<p class="muted"><a href="storage?view=tabelle#neu">＋ {t("Neues Zubehör")}</a> · {t("Zugang und Preise bearbeitest du in der Tabelle oder auf der Seite des Artikels.")}</p>'
+    return (f'<div class="accbar" style="margin-bottom:6px"><a class="btn" href="export/zubehoer.pdf" target="_blank" rel="noopener">🏷 {t("Alle Etiketten (PDF)")}</a>'
+            + b1_button([f"export/item/{a['code']}.png?size=t&dpi=203" for a in accs if a.get("code")], t("Alle auf Niimbot B1 drucken"))
+            + f'</div><div class="accg">{cards}</div><p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>{new}')
+
+
+def page_storage(store: Store, tab: str | None, saved: str | None, view: str | None = None) -> str:
     from .extras import SETTINGS_CSS, accessories, inventory_rows
     from .pages import ACT_CSS, ACT_JS, BDG_CSS, KPICK_CSS, KPICK_JS, MOS_CSS, customer_picker
     from .split import SPLIT_CSS, SPLIT_JS, projects_data, stock_kpis
@@ -527,11 +570,14 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
         lch = (f'<span class="chs" data-k="l"><button type="button" class="on">{t("Alle Orte")}</button>'
                + "".join(f'<button type="button" data-v="{r["id"]}">📦 {e(r["name"])}</button>' for r in used)
                + f'<button type="button" data-v="">{t("ohne Ort")}</button></span>') if used else ""
+        gallery = view != "tabelle"
+        vsw = (f'<span class="chs vsw"><a class="btn sm{" primary" if gallery else ""}" href="storage">▦ {t("Galerie")}</a>'
+               f'<a class="btn sm{"" if gallery else " primary"}" href="storage?view=tabelle">☰ {t("Tabelle")}</a></span>')
         content = f"""<form method="post" action="storage" class="settings">
-<div class="lgbar"><input type="search" placeholder="{e(t("Zubehör suchen …"))}" autocomplete="off">{gch}{lch}
+<div class="lgbar"><input type="search" placeholder="{e(t("Zubehör suchen …"))}" autocomplete="off">{vsw}{gch}{lch}
 <a class="lgopen" hidden href="#">{t("Alles an diesem Ort ansehen →")}</a></div>
 <p class="muted">{t("Preis pro Stück = Packungspreis ÷ Menge. Zugeordnetes Zubehör ist reserviert, vom Bestand abgebucht wird es beim Montieren (oder bei der Übergabe). Zugang = neue Packung gekauft: Menge und Preis eintragen, der Stückpreis wird gemittelt. Ein Foto bekommt ein Artikel auf seiner eigenen Seite (Kennung A-… antippen).")}</p>
-{inventory_rows(store)}
+{_acc_gallery(accs) if gallery else inventory_rows(store)}
 <p class="muted">{t("Geänderte Preise gelten gleich für alle Drucke (werden neu berechnet).")}</p></form>"""
     elif tab == "drucke":
         kpis = stock_kpis(store)
@@ -556,6 +602,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
                   f'<input name="note" maxlength="200" placeholder="{e(t("Notiz (optional)"))}">'
                   f'<button class="btn primary">{t("Anlegen")}</button></form>')
         labels = (f'<p class="lgact"><a class="btn" href="export/lagerorte.pdf" target="_blank" rel="noopener">🏷 {t("Alle Etiketten (PDF)")}</a>'
+                  f'{b1_button([f"export/loc/{r["code"]}.png?size=t&dpi=203" for r in locs], t("Alle auf Niimbot B1 drucken"))} '
                   f'<span class="muted">{t("QR-Code am Lagerort scannen öffnet „Was nimmst du raus?“.")}</span></p>') if locs else ""
         content = (f'<p class="muted">{t("Lagerorte gelten für Zubehör und für fertige Drucke (z. B. Vorrat). Antippen zeigt alles, was dort liegt. Zuweisen geht über den Chip „📦 Lagerort“ im Inventar, auf der Detailseite eines Drucks, im Tab „Drucke & Vorrat“ oder für mehrere Drucke über „Auswählen“. Jeder Lagerort hat eine feste Kennung (L-…) und eine eigene Seite.")}</p>'
                    f'{labels}<div class="locs">{cards}</div>')
@@ -563,7 +610,7 @@ def page_storage(store: Store, tab: str | None, saved: str | None) -> str:
             f'{page_head(t("Lager"))}{kpis}{tabs}{content}{picker_data(store)}'
             + (customer_picker(store.customers()) if tab == "drucke" else ""))
     js = KPICK_JS + LPICK_JS + (LPICK_RELOAD_JS + SPLIT_JS + ACT_JS + "bindAct(()=>location.reload());" if tab == "drucke" else "") + TABS_JS
-    return layout(t("Lager"), "storage", body, js)
+    return layout(t("Lager"), "storage", body + B1_LIB, js + B1_JS)
 
 
 def _id_box(prefix: str, code: str, kind: str) -> str:
@@ -605,7 +652,7 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 <div class="lghead"><h1>📦 {e(loc["name"])}</h1><span class="muted">{e(summary)}</span></div>
 {f'<p class="muted lgnote">{e(loc["note"])}</p>' if loc.get("note") else ""}
 <p class="lgact"><a class="btn primary" href="loc?c={e(loc["code"])}&amp;scan=1">▣ {t("Entnehmen")}</a>
-<a class="btn" href="#etikett" onclick="document.getElementById('etikett').open=true">🏷 {t("Etikett")}</a></p>
+<a class="btn" href="#etikett" onclick="document.getElementById('etikett').open=true">🏷 {t("Etikett")}</a>{b1_button([f"export/loc/{loc['code']}.png?size=t&dpi=203"])}</p>
 {search}
 <div class="lgcard"><h2>🧩 {t("Drucke hier")} <small class="muted">({len(prints)})</small></h2>
 {f'<div class="lgx lgp in">{jrows}</div>' if jrows else f'<p class="muted">{t("Keine Drucke an diesem Ort. Zuweisen über den Chip „📦 Lagerort“ auf der Detailseite oder im Lager unter „Drucke & Vorrat“.")}</p>'}</div>
@@ -614,8 +661,8 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 <p class="muted lgnone" hidden>{t("Nichts gefunden.")}</p>
 <details class="lgcard lgedit" id="etikett"><summary>🏷 {t("Etikett mit QR-Code")}</summary>
 <p class="muted">{t("Zum Aufkleben an den Lagerort. Der QR-Code öffnet „Was nimmst du raus?“ (Adresse unter Einstellungen → Bon & PDF → „Adresse für QR-Codes“).")}</p>
-<div class="lglab"><img src="export/loc/{e(loc["code"])}.png" alt="" loading="lazy"><img class="sm" src="export/loc/{e(loc["code"])}.png?size=s" alt="" loading="lazy">
-<div class="row"><a class="btn" href="export/loc/{e(loc["code"])}.png?dl=1">⬇ {t("Groß (PNG)")}</a><a class="btn" href="export/loc/{e(loc["code"])}.png?size=s&amp;dl=1">⬇ {t("Schmal (PNG)")}</a>
+<div class="lglab"><img class="tg" src="export/loc/{e(loc["code"])}.png?size=t" alt="" loading="lazy"><img src="export/loc/{e(loc["code"])}.png" alt="" loading="lazy"><img class="sm" src="export/loc/{e(loc["code"])}.png?size=s" alt="" loading="lazy">
+<div class="row">{b1_button([f"export/loc/{loc['code']}.png?size=t&dpi=203"], cls="btn primary")}<a class="btn" href="export/loc/{e(loc["code"])}.png?size=t&amp;dl=1">⬇ 40 × 30 mm (PNG)</a><a class="btn" href="export/loc/{e(loc["code"])}.png?dl=1">⬇ {t("Groß (PNG)")}</a><a class="btn" href="export/loc/{e(loc["code"])}.png?size=s&amp;dl=1">⬇ {t("Schmal (PNG)")}</a>
 <a class="btn" href="export/lagerorte.pdf?ids={lid}" target="_blank" rel="noopener">⬇ PDF (A4)</a></div></div></details>
 <details class="lgcard lgedit"><summary>{t("Lagerort bearbeiten")} · <code>{LOC_PREFIX}{e(loc["code"])}</code></summary>
 {_id_box(LOC_PREFIX, loc["code"], "loc")}
@@ -625,7 +672,7 @@ def page_location(store: Store, loc: dict[str, Any], saved: str | None) -> str:
 <div class="row"><button class="btn primary">{t("Speichern")}</button><span class="sp" style="flex:1"></span>
 <button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm({e(json.dumps(t("Lagerort löschen? Zubehör und Drucke darin sind danach ohne Lagerort.")))})">🗑 {t("Löschen")}</button></div></form></details>
 {picker_data(store)}{projects_data(store)}{customer_picker(store.customers())}"""
-    return layout(loc["name"], "storage", body, KPICK_JS + LPICK_JS + LPICK_RELOAD_JS + MOVE_JS + SPLIT_JS + TABS_JS)
+    return layout(loc["name"], "storage", body + B1_LIB, KPICK_JS + LPICK_JS + LPICK_RELOAD_JS + MOVE_JS + SPLIT_JS + TABS_JS + B1_JS)
 
 
 def _acc_move(a: dict[str, Any], here: bool = False) -> str:
@@ -709,8 +756,8 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = F
              f'<label class="btn">📷 {t("Foto ändern") if a.get("image") else t("Foto hinzufügen")}'
              f'<input type="file" name="photo" accept="image/*" onchange="this.form.submit()"></label>{drop}</form></div>')
     labels = (f'<div class="lgcard"><h2>🏷 {t("Etikett mit QR-Code")}</h2><div class="lglab">'
-              f'<img src="export/item/{e(a["code"])}.png" alt="" loading="lazy">'
-              f'<div class="row"><a class="btn" href="export/item/{e(a["code"])}.png?dl=1">⬇ {t("Etikett (PNG)")}</a>'
+              f'<img class="tg" src="export/item/{e(a["code"])}.png?size=t" alt="" loading="lazy"><img src="export/item/{e(a["code"])}.png" alt="" loading="lazy">'
+              f'<div class="row">{b1_button([f"export/item/{a["code"]}.png?size=t&dpi=203"], cls="btn primary")}<a class="btn" href="export/item/{e(a["code"])}.png?size=t&amp;dl=1">⬇ 40 × 30 mm (PNG)</a><a class="btn" href="export/item/{e(a["code"])}.png?dl=1">⬇ {t("Etikett (PNG)")}</a>'
               f'<a class="btn" href="export/zubehoer.pdf?ids={aid}" target="_blank" rel="noopener">⬇ PDF (A4)</a>'
               f'<a class="btn" href="export/zubehoer.pdf" target="_blank" rel="noopener">{t("Alle Etiketten (PDF)")}</a></div></div></div>')
     if scan:
@@ -742,7 +789,7 @@ def page_item(store: Store, a: dict[str, Any], saved: str | None, scan: bool = F
 {labels}
 <div class="dcard" id="uses" style="--c:var(--s1);margin-bottom:16px"><h4>🧩 {t("Verwendet in")}</h4>{explain}{f'<div class="lgx">{uses}</div>' if uses else f'<p class="muted">{t("Noch an keinem Druck.")}</p>'}</div>
 {picker_data(store)}"""
-    return layout(a["name"], "storage", body, KPICK_JS + LPICK_JS + MOVE_JS + TABS_JS)
+    return layout(a["name"], "storage", body + B1_LIB, KPICK_JS + LPICK_JS + MOVE_JS + TABS_JS + B1_JS)
 
 
 def item_booking(store: Store, aid: int, aq: float | None, ap: float | None, take: float | None) -> None:
