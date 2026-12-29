@@ -628,6 +628,7 @@ def settings_section(store: Store) -> str:
 def inventory_rows(store: Store) -> str:
     """Zeilen des Inventars (Seite „Lager“, Tab „Zubehör“) samt Zeile für neues Zubehör."""
     from .storage import loc_cell
+    from .tag import b1_button
 
     def thumb(a: dict[str, Any]) -> str:
         """Foto als kleines Vorschaubild über dem Symbol (Foto ändern auf der Seite des Artikels)."""
@@ -654,7 +655,7 @@ def inventory_rows(store: Store) -> str:
                     f'{" " + t("für Reserviertes") if a.get("reserved") else ""}</small>')
         buy = (f'<a class="buy" href="{e(a["url"])}" target="_blank" rel="noopener" title="{e(t("Kauflink öffnen"))}">🛒</a>'
                if a.get("url") and str(a["url"]).startswith(("http://", "https://")) else "")
-        code = f'<a class="acode" href="item?c={e(a.get("code") or "")}" title="{e(t("Eigene Seite des Artikels"))}">A-{e(a.get("code") or "")}</a>' if a.get("code") else ""
+        code = f'<a class="acode" href="item?c={e(a.get("code") or "")}" title="{e(t("Eigene Seite des Artikels"))}">A-{e(a.get("code") or "")}</a>' + b1_button([f"export/item/{a['code']}.png?size=t&dpi=203"], t("Etikett"), "btn sm") if a.get("code") else ""
         rows += (f'<tr id="a{aid}" data-g="{e(a.get("grp") or "")}" data-l="{a.get("location_id") or ""}" data-n="{e((a.get("name") or "").casefold())}">'
                  f'<td data-l="{e(t("Symbol"))}">{thumb(a)}<input class="ico" name="acc_icon__{aid}" value="{e(a.get("icon") or "")}" maxlength="4" list="zk_icons"></td>'
                  f'<td class="nm" data-l="{e(t("Name"))}"><input name="acc_name__{aid}" value="{e(a["name"])}" maxlength="80">'
@@ -688,7 +689,8 @@ def inventory_rows(store: Store) -> str:
     bar = (f'<div class="accbar"><button type="button" class="btn accadd">＋ {t("Neues Zubehör")}</button>'
            f'<span class="muted">{t("Änderungen werden sofort gespeichert. Zugang: Menge und Preis eintragen, dann das Feld verlassen.")}</span>'
            f'<a class="btn" href="export/zubehoer.pdf" target="_blank" rel="noopener">🏷 {t("Alle Etiketten (PDF)")}</a>'
-           f'<span class="accst" aria-live="polite"></span></div>') if rows else ""
+           + b1_button([f"export/item/{a['code']}.png?size=t&dpi=203" for a in accessories(store) if a.get("code")], t("Alle auf Niimbot B1 drucken"))
+           + f'<span class="accst" aria-live="polite"></span></div>') if rows else ""
     return (f'{bar}<div class="wrap"><table class="stack acc{ro}"><thead><tr><th></th><th>{t("Name")} · {t("Kauflink")}</th><th>{t("Gruppe")}</th>'
             f'<th>{t("Lagerort")}</th><th>{t("Packung")}</th><th class="n">{t("Bestand")}</th><th class="n">{t("Warnen ab")}</th><th>{t("Zugang")}</th><th></th></tr></thead>'
             f'<tbody>{rows}{new}</tbody></table></div>{lists}<script>{js(ACC_JS)}</script>')

@@ -2513,6 +2513,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         job_id = store.delete_payment(int(request.match_info["pid"]))
         raise web.HTTPSeeOther(_back(request, 3, f"../../../job?id={job_id}#ab" if job_id else "../../../"))
 
+    def _dpi(request: web.Request) -> int:
+        try:
+            return int(request.query.get("dpi") or 300)
+        except ValueError:
+            return 300
+
     def _id_list(raw: Any) -> list[int]:
         return [int(x) for x in str(raw or "").split(",") if x.strip().isdigit()]
 
@@ -2747,7 +2753,7 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
     @routes.get("/storage")
     async def storage_page(request: web.Request) -> web.Response:
-        return _html(lg.page_storage(store, request.query.get("tab"), request.query.get("saved")))
+        return _html(lg.page_storage(store, request.query.get("tab"), request.query.get("saved"), request.query.get("view")))
 
     @routes.post("/storage")
     async def storage_save(request: web.Request) -> web.Response:
@@ -2893,8 +2899,9 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not loc:
             raise web.HTTPNotFound()
         url = sc.scan_link(_qr.base_url(store.settings(), request), loc["code"])
-        size = "s" if request.query.get("size") == "s" else "l"
-        body = await in_thread(sc.loc_label_png, loc, url, size)
+        size = request.query.get("size")
+        size = size if size in ("s", "t") else "l"
+        body = await in_thread(sc.loc_label_png, loc, url, size, _dpi(request))
         disp = "attachment" if request.query.get("dl") else "inline"
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("etikett")}_L-{loc["code"]}.png"', "Cache-Control": "no-store"})
@@ -2918,7 +2925,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         if not a:
             raise web.HTTPNotFound(text=t("Artikel nicht gefunden"))
         url = sc.item_scan_link(_qr.base_url(store.settings(), request), a["code"])
-        body = await in_thread(sc.item_label_png, a, url, request.query.get("size") or "l")
+        size = request.query.get("size")
+        body = await in_thread(sc.item_label_png, a, url, size if size in ("s", "t") else "l", _dpi(request))
         disp = "attachment" if request.query.get("dl") else "inline"
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("etikett")}_A-{a["code"]}.png"', "Cache-Control": "no-store"})
