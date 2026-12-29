@@ -124,6 +124,7 @@ the Bambu cloud. The interface is in **English and German**, **light and dark**,
   customer pick-up (paid, open or gift) or take accessories.
   Accessories have labels too (A-…, on the item page or as an A4 PDF): scanning opens the item with *Take*; the print
   label (Share) of a stored print leads to taking it out at its location.
+  Locations and accessories also get a 40 × 30 mm label (black header with type and code, name large, QR code right) that prints straight on a Niimbot B1 via *Print on Niimbot B1* (single item, or all at once); the accessory list is a gallery with large photos (switch to *Table* to edit).
 - **Photo and note on accessories** – add a photo (📷) and a note (e.g. dimensions) right in the list to tell similar parts apart.
 - **Barcode scanner (MQTT)** – scan a Filametrics roll or spool, an accessory (A-…) or a print (PL-…), then the
   destination (Filametrics location or printer, or a printlog location L-…); printlog moves it and answers with a
@@ -516,6 +517,7 @@ und spricht nie mit der Bambu-Cloud. Die Oberfläche gibt es auf **Deutsch und E
 - **Foto und Notiz am Zubehör** – direkt in der Liste ein Foto hinzufügen (📷) und eine Notiz eintragen (z. B. Abmessungen), damit man ähnliche Teile unterscheidet.
 - **QR-Etiketten** – pro Lagerort ein Etikett drucken; der Scan öffnet *Was nimmst du raus?*, um Vorrat abzugeben, eine
   Abholung zu verbuchen (bezahlt, offen oder Geschenk) oder Zubehör zu entnehmen. Auch Zubehör hat ein Etikett (A-…, Seite des Artikels oder A4-PDF): der Scan öffnet den Artikel mit *Entnehmen*; das Druck-Etikett (Teilen) eines eingelagerten Drucks führt zur Entnahme an seinem Lagerort.
+  Lagerorte und Zubehör haben außerdem ein 40-×-30-mm-Etikett (schwarze Kopfzeile mit Art und Kennung, Name groß, QR rechts), das *Auf Niimbot B1 drucken* direkt druckt (einzeln oder alle auf einmal); die Zubehörliste ist eine Galerie mit großen Fotos (*Tabelle* zum Bearbeiten).
 - **Barcode-Scanner (MQTT)** – eine Filametrics-Rolle oder -Spule, Zubehör (A-…) oder einen Druck (PL-…) scannen, dann
   das Ziel (Filametrics-Lagerort oder -Drucker bzw. printlog-Lagerort L-…); printlog verschiebt und antwortet mit grüner,
   violetter oder roter LED. Standard Probelauf, Protokoll mit Rückgängig.
