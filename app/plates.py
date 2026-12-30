@@ -198,13 +198,18 @@ def name_plate(plates: list[dict[str, Any]], job: dict[str, Any]) -> int | None:
     text = " ".join(mdl.normalize(job.get(k)) for k in ("task_name", "gcode_file") if job.get(k))
     if not text:
         return None
+    tokens = set(text.split())
     best, score = None, (0, 0.0)
     for p in plates:
         if not p.get("named"):
             continue
-        words = [w for w in re.split(r"[^\wäöüß]+", mdl.normalize(p["name"])) if len(w) >= 3]
+        allw = [w for w in re.split(r"[^\wäöüß]+", mdl.normalize(p["name"])) if w]
+        words = [w for w in allw if len(w) >= 3]
         hit = sum(1 for w in words if w in text)
-        sc = (hit, hit / len(words) if words else 0.0)
+        # kurze Wörter („1“, „2“, „A1“) zählen nur als ganzes Wort und nur, wenn schon ein langes Wort passt:
+        # sie trennen „Runde 1 - A1 mini“ von „Runde 2 - A1 mini“
+        short = sum(1 for w in allw if len(w) < 3 and w in tokens) if hit else 0
+        sc = (hit + short, (hit + short) / len(allw) if allw else 0.0)
         if hit and sc > score:
             best, score = p["plate"], sc
     return best

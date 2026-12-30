@@ -2747,7 +2747,12 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                 j = c["job"]
                 lab = (f'✓ {e(t("fertig"))}' if st == "done" else
                        f'⏳ {e(t("läuft"))} <small>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</small>')
-                tds += f'<td class="c"><a class="pc {st}" href="job?id={j["id"]}" title="{e(fmt_date(j.get("start_ts"), "dm_hm"))}">{lab}</a></td>'
+                mv = "".join(f'<button name="move" value="{j["id"]}:{q["plate"]}">→ {e(t("Platte {n}: {name}", n=q["plate"], name=q["name"]))}</button>'
+                             for q in plates if q["plate"] != p["plate"])
+                menu = (f'<a class="pmlink0" href="job?id={j["id"]}">🔍 {e(t("Druck ansehen"))}</a>'
+                        + (f'<b class="pmh">{e(t("Dieser Druck gehört zu einer anderen Platte:"))}</b>{mv}' if mv else ""))
+                tds += (f'<td class="c"><details class="pcm"><summary class="pc {st}" title="{e(fmt_date(j.get("start_ts"), "dm_hm"))} · {e(t("Zu anderer Platte umhängen"))}">{lab} <i>▾</i></summary>'
+                        f'<div class="pmenu">{menu}</div></details></td>')
             else:
                 lab = {"open": f'○ {e(t("offen"))}', "stock": f'📦 {e(t("aus Vorrat"))}',
                        "skip": f'— {e(t("nicht gewählt") if p["grp"] else t("nicht nötig"))}'}[st]
@@ -3444,6 +3449,7 @@ s.tfx{color:var(--bad);text-decoration-color:var(--bad)}a.ost{text-decoration:no
 .pmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
 .pmenu button{border:0;background:none;color:var(--fg);font:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;cursor:pointer;text-align:left;white-space:nowrap}
 .pmenu button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}.pmenu .pmlink{font-size:12.5px;padding:6px 9px;border-radius:7px;white-space:nowrap;border-top:1px solid var(--line);margin-top:2px;color:var(--accent);text-decoration:none}
+.pmenu .pmlink0{font-size:12.5px;padding:6px 9px;border-radius:7px;white-space:nowrap;color:var(--accent);text-decoration:none}.pmenu .pmh{font-size:11px;color:var(--muted);padding:6px 9px 2px;border-top:1px solid var(--line);margin-top:2px}
 .pmenu .pmjob{font-size:12.5px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .pmenu .pmjob small{color:var(--muted);font-size:11px;margin-left:4px}
 .pmenu .pmlink:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
