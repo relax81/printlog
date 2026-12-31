@@ -1,10 +1,9 @@
-// Adds two print buttons to PartsBox's "ID Anything" window (next to "Print label").
+// Adds print buttons (2 × 2 grid) to PartsBox's "ID Anything" window (next to "Print label").
 (() => {
   const ID = /^[0-9a-z]{26}$/;
   // [size key used by printlog, button text, tooltip]
-  const SIZES = [["l", "B1 40 × 30", ""], ["s", "B1 30 × 20", ""], ["m", "57 × 32", ""],
-    ["q", "QR 24 × 24", "QR code only (or with a short text), 24 × 24 mm"]
-  ];
+  const SIZES = [["s", "B1 30 × 20", ""], ["l", "B1 40 × 30", ""],
+    ["q", "QR 24 × 24", "QR code only (or with a short text), 24 × 24 mm"], ["m", "57 × 32", ""]];
 
   // PartsBox shows the ID in several pieces (the short ID is bold) next to other text such as the "Copy ID" buttons,
   // so join consecutive lowercase/digit text nodes until they make 26 characters
@@ -43,13 +42,13 @@
       if (win.querySelector("[data-printlog]")) continue;
       const bar = document.createElement("div");
       bar.dataset.printlog = "1";
-      bar.style.cssText = "display:flex;gap:8px;justify-content:center;margin:8px 0;flex-wrap:wrap";
+      bar.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0";
       for (const [size, label, tip] of SIZES) {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = "🖨 " + label;
         b.title = tip || "printlog";
-        b.style.cssText = "padding:6px 12px;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer;font:inherit";
+        b.style.cssText = "white-space:nowrap;padding:6px 12px;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer;font:inherit";
         b.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
