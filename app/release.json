@@ -1,6 +1,6 @@
 {
- "number": 281,
- "commit": "6e5b3aa",
- "date": 1798685705,
- "subject": "Extension: read the ID Anything id across split text nodes (copy buttons share its container), v1.0.2 (#281)"
+ "number": 282,
+ "commit": "12bb97d",
+ "date": 1798685863,
+ "subject": "PartsBox label page: serve at top level so relative image/script/menu links resolve; keep /partsbox/label as redirect (#282)"
 }
