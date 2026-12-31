@@ -2931,6 +2931,12 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
 
         return web.Response(text=_pl.page(dict(request.query)), content_type="text/html")
 
+    @routes.get("/partsbox-print")
+    async def partsbox_print_page(request: web.Request) -> web.Response:
+        from . import partslabel as _pl
+
+        return web.Response(text=_pl.print_page(dict(request.query)), content_type="text/html")
+
     @routes.get("/partsbox/label")
     async def partsbox_label_redirect(request: web.Request) -> web.Response:
         """Adresse der Erweiterung bis v1.0.2. Die Seite liegt auf oberster Ebene, damit die relativen Links (Bilder, Skripte, Menü) stimmen."""

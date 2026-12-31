@@ -1,7 +1,7 @@
 // Adds two print buttons to PartsBox's "ID Anything" window (next to "Print label").
 (() => {
   const ID = /^[0-9a-z]{26}$/;
-  const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"]];
+  const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"], ["m", "57 × 32"]];
 
   // PartsBox shows the ID in several pieces (the short ID is bold) next to other text such as the "Copy ID" buttons,
   // so join consecutive lowercase/digit text nodes until they make 26 characters
