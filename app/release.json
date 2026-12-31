@@ -1,6 +1,6 @@
 {
- "number": 280,
- "commit": "6b9ae7d",
- "date": 1798685632,
- "subject": "Extension: find the Print label control of any element type, match subdomains, log when active (#280)"
+ "number": 281,
+ "commit": "6e5b3aa",
+ "date": 1798685705,
+ "subject": "Extension: read the ID Anything id across split text nodes (copy buttons share its container), v1.0.2 (#281)"
 }
