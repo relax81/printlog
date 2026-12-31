@@ -1,6 +1,6 @@
 {
- "number": 288,
- "commit": "86d5691",
- "date": 1798739639,
- "subject": "PartsBox labels: QR-only / QR with short text label (24x24 mm), module size hint; extension v1.0.4 (#288)"
+ "number": 289,
+ "commit": "8b11e14",
+ "date": 1798740003,
+ "subject": "Extension: 2x2 button grid (B1 30x20, B1 40x30, QR 24x24, 57x32), v1.0.5 (#289)"
 }
