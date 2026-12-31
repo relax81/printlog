@@ -1,0 +1,56 @@
+// Adds two print buttons to PartsBox's "ID Anything" window (next to "Print label").
+(() => {
+  const ID = /^[0-9a-z]{26}$/;
+  const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"]];
+
+  function findId(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const s = n.nodeValue.trim();
+      if (ID.test(s)) return s;
+    }
+    return "";
+  }
+
+  // the smallest element that holds the "ID Anything" title, the ID and the "Print label" button
+  function windows() {
+    const out = [];
+    for (const el of document.querySelectorAll("button, a")) {
+      if (!/^\s*print label\s*$/i.test(el.textContent || "")) continue;
+      let p = el;
+      for (let i = 0; i < 8 && p.parentElement; i++) {
+        p = p.parentElement;
+        if (/ID Anything/i.test(p.textContent || "") && findId(p)) { out.push([el, p]); break; }
+      }
+    }
+    return out;
+  }
+
+  function inject() {
+    for (const [btn, win] of windows()) {
+      if (win.querySelector("[data-printlog]")) continue;
+      const bar = document.createElement("div");
+      bar.dataset.printlog = "1";
+      bar.style.cssText = "display:flex;gap:8px;justify-content:center;margin:8px 0;flex-wrap:wrap";
+      for (const [size, label] of SIZES) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "🖨 " + label;
+        b.title = "printlog";
+        b.style.cssText = "padding:6px 12px;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer;font:inherit";
+        b.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          chrome.runtime.sendMessage({ type: "label", id: findId(win), size });
+        });
+        bar.appendChild(b);
+      }
+      btn.parentElement.insertAdjacentElement("afterend", bar);
+    }
+  }
+
+  let t = 0;
+  new MutationObserver(() => { clearTimeout(t); t = setTimeout(inject, 150); })
+    .observe(document.body, { childList: true, subtree: true });
+  inject();
+})();
