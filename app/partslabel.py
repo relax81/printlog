@@ -259,9 +259,24 @@ def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: st
     return urlencode({a: b for a, b in q.items() if b not in ("", None)})
 
 
+def resolve_size(args: Any) -> dict[str, str]:
+    """Aktuelle Größe `cs` (verstecktes Feld) und gedrückter Größenknopf `s`: bei einem Wechsel
+    gelten Etikettenart und Druckrand der neuen Größe (Standardwerte), nicht die der alten."""
+    a = dict(args.items()) if hasattr(args, "items") else dict(args)
+    cs, s = a.pop("cs", None), a.get("s")
+    if not s:
+        a["s"] = cs or ""
+    elif cs and s != cs:
+        for k in ("k", "pm", "px", "py"):
+            a.pop(k, None)
+    return a
+
+
 def page(args: dict[str, str]) -> str:
     """Seite „Etikett drucken“: Felder bearbeiten, Größe wählen, Vorschau, Druck auf den B1."""
     from .ui import layout
+
+    args = resolve_size(args)
 
     pid = clean_id(args.get("id"))
     name, desc = clean_text(args.get("n")), clean_text(args.get("d"), 160)
@@ -294,7 +309,7 @@ def page(args: dict[str, str]) -> str:
     note = "" if pid else f'<p class="muted">{e(t("Ohne PartsBox-ID kommt kein QR-Code aufs Etikett."))}</p>'
     body = (
         f'<h1>{e(t("PartsBox-Etikett"))}</h1>'
-        f'<form method="get" class="pbl"><input type="hidden" name="id" value="{e(pid)}"><input type="hidden" name="s" value="{e(size)}">'
+        f'<form method="get" class="pbl"><input type="hidden" name="id" value="{e(pid)}"><input type="hidden" name="cs" value="{e(size)}">'
         f'<div class="pblf">{fld(t("Name"), "n", name)}{fld(t("Beschreibung"), "d", desc)}{fld(t("Bauform"), "f", foot)}{fld(t("Lagerort"), "l", loc)}</div>'
         f'<div class="pbrow"><label><input type="checkbox" name="em" value="d"{" checked" if em == "d" else ""}> {e(t("Beschreibung groß (z. B. Schrauben)"))}</label>'
         f'<label>{e(t("Anzahl"))} <input type="number" name="c" value="{copies}" min="1" max="30" style="width:70px"></label></div>'

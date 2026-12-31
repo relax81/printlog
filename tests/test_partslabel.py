@@ -108,3 +108,13 @@ def test_bandgroesse_brother():
     assert pl.dims("b") == (18.0, 30.0)
     assert pl.PAGE_MM["b"] == (24.0, 30.0)
     assert pl.clean_kind(None, "b") == "t"
+
+
+def test_groessenwechsel():
+    a = pl.resolve_size({"cs": "q", "s": "l", "k": "t", "pm": "0.3"})
+    assert a["s"] == "l" and "k" not in a and "pm" not in a
+    a = pl.resolve_size({"cs": "q", "k": "o"})  # „Vorschau aktualisieren“: Größe und Art bleiben
+    assert a["s"] == "q" and a["k"] == "o"
+    assert pl.resolve_size({"s": "m"})["s"] == "m"  # alte Adressen / Erweiterung
+    html = pl.page({"id": "a" * 26, "cs": "q", "s": "b"})
+    assert 'name="cs" value="b"' in html and 'type="hidden" name="s"' not in html
