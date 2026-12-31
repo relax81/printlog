@@ -1,6 +1,6 @@
 {
- "number": 277,
- "commit": "1eb9336",
- "date": 1798678426,
- "subject": "Add optional PartsBox label page (40x30 / 30x20 mm, Niimbot B1) and browser extension (#277)"
+ "number": 278,
+ "commit": "75c9648",
+ "date": 1798685260,
+ "subject": "Order page: show each print under its plate instead of a second list; plate parts on hover/in the assign picker; running prints first when assigning (#278)"
 }
