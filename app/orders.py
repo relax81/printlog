@@ -914,7 +914,7 @@ def candidates(store: Store, o: dict[str, Any], limit: int = 12, q: str | None =
         f"SELECT jobs.id, jobs.code, jobs.task_name, jobs.gcode_file, jobs.gcode_plate, jobs.parts, jobs.start_ts, jobs.state, jobs.quantity, "
         f"jobs.printer, jobs.printer_name, jobs.model_id, jobs.image, jobs.customer_id, {Store.SCRAP_SQL} AS is_scrap FROM jobs "
         f"WHERE jobs.kind IS NULL AND jobs.order_item_id IS NULL AND {where} "
-        f"ORDER BY (jobs.model_id IN ({marks})) DESC, (jobs.customer_id IS NOT NULL AND jobs.customer_id = ?) DESC, jobs.start_ts DESC LIMIT ?",
+        f"ORDER BY (jobs.state != 'done') DESC, (jobs.model_id IN ({marks})) DESC, (jobs.customer_id IS NOT NULL AND jobs.customer_id = ?) DESC, jobs.start_ts DESC LIMIT ?",
         [*args, *mids, o.get("customer_id") or -1, limit]).fetchall()
     return [dict(r) for r in rows]
 
@@ -960,7 +960,7 @@ def target_select(store: Store, items: list[dict[str, Any]], job: dict[str, Any]
         opt = lambda v, txt: f'<option value="{v}"{" selected" if v == pre else ""}>{e(txt)}</option>'  # noqa: E731
         if i.get("pl"):
             out += f'<optgroup label="{e(lab)}">' + opt(str(i["id"]), t("Platte automatisch"))
-            out += "".join(opt(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"])) for p in i["pl"]["plates"])
+            out += "".join(opt(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"]) + _parts_hint(p)) for p in i["pl"]["plates"])
             out += "</optgroup>"
         else:
             out += opt(str(i["id"]), lab)
@@ -984,12 +984,12 @@ def _pick_cards(store: Store, job: dict[str, Any], orders_: list[dict[str, Any]]
             hit = i["id"] in good_ids
             prog = f'<small>{i["done"]}/{i["qty"]}</small>'
 
-            def chip(v: str, txt: str, cls: str = "") -> str:
-                return (f'<label class="ji{cls}{" same" if hit else ""}"><input type="radio" name="target" value="{v}"'
+            def chip(v: str, txt: str, cls: str = "", tip: str = "") -> str:
+                return (f'<label class="ji{cls}{" same" if hit else ""}"{f" title={chr(34)}{e(tip)}{chr(34)}" if tip else ""}><input type="radio" name="target" value="{v}"'
                         f'{" checked" if v == pre else ""}><span>{e(txt)}</span>{prog if not cls else ""}</label>')
             if i.get("pl"):
                 chips += (f'<div class="jpl"><span class="jpln">{e(i["label"])} {prog}</span>' + chip(str(i["id"]), t("Platte automatisch"), " pl")
-                          + "".join(chip(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"]), " pl")
+                          + "".join(chip(f'{i["id"]}:{p["plate"]}', t("Platte {n}: {name}", n=p["plate"], name=p["name"]), " pl", _parts_tip(p))
                                     for p in i["pl"]["plates"]) + '</div>')
             else:
                 chips += chip(str(i["id"]), i["label"])
@@ -2350,10 +2350,12 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                                      f"LEFT JOIN models m ON m.id = i.model_id WHERE i.id IN ({','.join(str(int(x)) for x in ids if x) or '0'})"):
             dlabels[r["id"]] = (r["title"] or t("Auftrag")) + " · " + (r["label"] or "")
     job_lines: dict[int, str] = {}
+    plate_lines: dict[int, str] = {}  # Druckzeilen, die unter ihrer Platte in der Tabelle stehen
     for i in o["items"]:
         pctx = _parts.context(store, i.get("model_id")) if i.get("pl") else None
         pnames = {p["plate"]: p["name"] for p in i["pl"]["plates"]} if i.get("pl") else {}
         jl = ""
+        by_plate, covered = _plate_jobs(i)  # Drucke, die schon in der Platten-Tabelle stehen, nicht doppelt auflisten
         for j in i["jobs"]:
             pchip = ""
             if pctx is not None and (j.get("gcode_plate") or j.get("parts")):
@@ -2380,13 +2382,17 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                    f'<span class="ost bad">{e(t("Fehldruck"))}</span>' if j["is_scrap"] else
                    f'<a class="ost bad" href="job?id={j["id"]}#fd" title="{e(t("Teil-Fehldruck: einzelne Teile misslungen"))}">⚠ {e(t("teilweise"))}</a>' if partial(j) else
                    f'<span class="ost done">{e(t("fertig"))}</span>')
-            jl += (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
+            line = (f'<div class="ojl"><span class="d">{fmt_date(j.get("start_ts"), "dm_hm")}</span>'
                    f'<span><a href="job?id={j["id"]}">{e(j.get("task_name") or t("Druck"))}</a> <small class="muted">{e(code_label(j.get("code")))}{dnote}</small>{pchip}</span>'
                    f'<span>{e(names.get(j["printer"], j.get("printer_name") or j["printer"]))}</span>'
                    f'<span class="n">{e(t("{n} Stk.", n=j.get("quantity") or 1))}{_dist_ctl(store, j, i, act, dlabels, dopts)}</span>{stj}'
                    f'<form method="post" action="{act}"><input type="hidden" name="do" value="{"unalloc" if j.get("alloc_item") else "unlink"}">'
                    f'<input type="hidden" name="job" value="{j["id"]}"><input type="hidden" name="item" value="{i["id"]}">'
                    f'<button class="btn lnk" title="{e(t("Zuordnung lösen"))}">✕</button></form></div>')
+            if j["id"] in covered:
+                plate_lines[j["id"]] = line
+            else:
+                jl += line
         job_lines[i["id"]] = jl
     extra_lines = ""
     for j in o["extra_jobs"]:  # nur im abgerechneten Projekt, keiner Position zugeordnet
@@ -2454,7 +2460,7 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                  f'<input type="hidden" name="item" value="{i["id"]}">'
                  + (f'<label class="w">{e(t("Name"))}<input name="name" maxlength="120" value="{e(i.get("name") or "")}"></label>' if not i["model_id"] else "")
                  + f'{_item_more(i, prs, store)}<div class="w obtns"><button class="btn primary">{e(t("Speichern"))}</button></div></form>')
-        rows += _plate_box(store, o, i, act)
+        rows += _plate_box(store, o, i, act, plate_lines)
     if not rows:
         rows = f'<p class="muted">{e(t("Noch keine Positionen. Füge ein Modell oder Freitext hinzu."))}</p>'
     add = (f'<form method="post" action="{act}" class="oaddf"><input type="hidden" name="do" value="add">'
@@ -2482,9 +2488,9 @@ def page_order(store: Store, o: dict[str, Any], saved: str | None = None, show_l
                   f'<button class="btn">{e(t("Suchen"))}</button></form>')
         hint = (f'<p class="muted ohint">{e(t("Bei Positionen pro Platte wählst du rechts die Platte. Steht ihr Name im Druck, ist sie schon gewählt."))}</p>'
                 if any(i.get("pl") for i in o["items"]) else "")
-        cand = (f'<div class="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{search}{hint}{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
+        cand = (f'<div class="ocands" id="ocands"><h4>{e(t("Drucke zum Zuordnen"))}</h4>{search}{hint}{cand or "<p class=muted>" + e(t("Keine passenden Drucke gefunden.")) + "</p>"}'
                 f'<a href="order?id={oid}">{e(t("Fertig"))}</a></div>')
-    link_btn = (f'<a class="btn sm" href="order?id={oid}&link=1#od">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
+    link_btn = (f'<a class="btn sm" href="order?id={oid}&link=1#ocands">＋ {e(t("Druck zuordnen"))}</a>' if o["items"] and not show_link else "")
     # Eine Liste: Positionen mit ihren Drucken darunter (früher eigener Kasten „Zugeordnete Drucke“)
     items = f'<div class="obox" id="od"><h3>{e(t("Positionen"))}<span class="sp"></span>{link_btn}</h3>{rows}{add}{cand}</div>'
     jobs_box = dist_picker(dopts) if dopts else ""
@@ -2620,9 +2626,48 @@ def _swatches(colors: list[str], want: bool = False) -> str:
     return "".join(f'<i class="{cls}" style="background:{e(c)}" title="{e(tip + c)}"></i>' for c in colors[:4])
 
 
+def _parts_tip(p: dict[str, Any]) -> str:
+    """Hover-Text einer Platte beim Zuordnen: welche Teile darauf sind (steht sonst nur in der Platten-Tabelle)."""
+    parts = p.get("parts")
+    return t("Teile:") + " " + parts if parts and parts != p.get("name") else ""
+
+
+def _parts_hint(p: dict[str, Any]) -> str:
+    """Kurzfassung der Teile hinter dem Plattennamen in Auswahllisten."""
+    tip = _parts_tip(p)
+    return " – " + (tip if len(tip) <= 70 else tip[:68] + "…") if tip else ""
+
+
 def _job_title(j: dict[str, Any]) -> str:
     n = j.get("task_name") or str(j.get("gcode_file") or "").rsplit("/", 1)[-1] or "?"
     return n if len(n) <= 48 else n[:46] + "…"
+
+
+def _plate_jobs(i: dict[str, Any]) -> tuple[dict[int, list[dict[str, Any]]], set[int]]:
+    """Pro Platte die Drucke dieser Position, die in ihren Feldern stehen (gedruckt, laufend, Fehldruck, Extra).
+    Zweiter Wert: Ids aller so verteilten Drucke. Ohne „pro Platte“ leer."""
+    out: dict[int, list[dict[str, Any]]] = {}
+    sm = i.get("pl")
+    if not sm:
+        return out, set()
+    seen: set[int] = set()
+    cells = sm["grid"]["cells"]
+    qty = int(i["qty"])
+    for p in sm["plates"]:
+        n = p["plate"]
+        found = []
+        for s in range(1, qty + 1):
+            c = cells[(s, n)]
+            found += [x for x in (c.get("job"), c.get("miss")) if x]
+        found += (sm["grid"].get("extra_jobs", {}).get(n) or [])
+        for j in found:
+            if j["id"] not in seen:
+                seen.add(j["id"])
+                out.setdefault(n, []).append(j)
+    ids = {j["id"] for j in i["jobs"]}
+    for n in out:
+        out[n] = [j for j in out[n] if j["id"] in ids]
+    return out, {k for k in seen if k in ids}
 
 
 def _plate_picks(store: Store, o: dict[str, Any], i: dict[str, Any], per: int = 3) -> dict[int, list[dict[str, Any]]]:
@@ -2638,7 +2683,7 @@ def _plate_picks(store: Store, o: dict[str, Any], i: dict[str, Any], per: int = 
     return out
 
 
-def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> str:
+def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str, jlines: dict[int, str] | None = None) -> str:
     """Unter einer Position: Tabelle Platte × Satz, oder der Knopf zum Einschalten."""
     hid = f'<input type="hidden" name="item" value="{i["id"]}">'
     sm = i.get("pl")
@@ -2669,6 +2714,7 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
         if p["grp"]:
             groups.setdefault(p["grp"], []).append(p)
     body = ""
+    pjobs, _cov = _plate_jobs(i)
     picks = _plate_picks(store, o, i) if any(c["state"] == "open" for c in g.values()) else {}
 
     # Wie viele Platten deckt ein gedruckter Druck ab? (ein Druck für mehrere Platten: Werte anteilig)
@@ -2785,9 +2831,9 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
                     for j in picks.get(p["plate"], []):
                         when = fmt_date(j.get("start_ts"), "dm_hm")
                         menu += (f'<button class="pmjob" name="pick" value="{j["id"]}:{p["plate"]}" '
-                                 f'title="{e(t("Diesen Druck für Platte {n} zuordnen", n=p["plate"]))}">📋 {e(_job_title(j))}'
+                                 f'title="{e(t("Diesen Druck für Platte {n} zuordnen", n=p["plate"]))}">{"⏳" if j["state"] != "done" else "📋"} {e(_job_title(j))}'
                                  f' <small>{e(when)}{" · " + e(t("passt zur Platte")) if j.get("guess") == p["plate"] else ""}</small></button>')
-                    menu += (f'<a class="pmlink" href="order?id={o["id"]}&link=1&plate={i["id"]}:{p["plate"]}#od">'
+                    menu += (f'<a class="pmlink" href="order?id={o["id"]}&link=1&plate={i["id"]}:{p["plate"]}#ocands">'
                              f'🔗 {e(t("Vorhandenen Druck zuordnen …"))}</a>')
                 tip = (t("Misslungen in {ref} ({d}), noch einmal drucken", ref=code_label(miss.get("code")) or "", d=fmt_date(miss.get("start_ts"), "dm"))
                        if miss else t("Ändern"))
@@ -2846,8 +2892,14 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             pill = (f' <span class="ppr" style="--pc:{pcols.get(pr, "var(--muted)")}" title="{e(tip)}"><i></i>'
                     f'{e(names.get(pr, pr))}</span>')
             attr = f' data-pr="{e(pr)}" class="hpr" style="--pc:{pcols.get(pr, "var(--muted)")}"'
-        return (f'<tr{attr}><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{pill}{part}{parts}'
-                f'<small>{lead}{" · " if lead and meta else ""}{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
+        tr = (f'<tr{attr}><td><div class="pl"><span class="pnr">{p["plate"]}</span>{img}<div><b>{e(p["name"])}</b>{pill}{part}{parts}'
+              f'<small>{lead}{" · " if lead and meta else ""}{e(" · ".join(meta))} {_swatches(p["want"], True) if p["want"] else _swatches(p["colors"])}</small></div></div></td>{tds}<td class="pr">{right}</td></tr>')
+        tr = tr.replace("<button ", f'<button form="cf{i["id"]}" ')  # Tabelle steht nicht im Formular: darunter eigene Formulare (✕, ✂ …)
+        ls = "".join((jlines or {}).get(j["id"], "") for j in pjobs.get(p["plate"], []))
+        if ls:
+            attr2 = f' data-pr="{e(pr)}" class="pjr"' if pr else ' class="pjr"'
+            tr += f'<tr{attr2}><td colspan="{qty + 2 + has_x}" class="pjs">{ls}</td></tr>'
+        return tr
 
     for p in order:
         body += row(p)
@@ -2869,8 +2921,8 @@ def _plate_box(store: Store, o: dict[str, Any], i: dict[str, Any], act: str) -> 
             for k, (n, m) in sorted(by_pr.items(), key=lambda kv: list(names).index(kv[0]) if kv[0] in names else 99))
         pfil = (f'<div class="pfil" data-pfil="pb{i["id"]}"><span class="muted">{e(t("Drucker:"))}</span>'
                 f'<button type="button" class="pfc on" data-pf="">{e(t("Alle"))}</button>{chips}</div>')
-    table = (f'<form method="post" action="{act}" class="ptab"><input type="hidden" name="do" value="cell">{hid}'
-             f'<table class="pm"><tr><th>{e(t("Teil"))}</th>{head}<th>{e(t("je Teil"))}</th></tr>{body}</table></form>')
+    table = (f'<form method="post" action="{act}" id="cf{i["id"]}"><input type="hidden" name="do" value="cell">{hid}</form>'
+             f'<table class="pm"><tr><th>{e(t("Teil"))}</th>{head}<th>{e(t("je Teil"))}</th></tr>{body}</table>')
     # Platten bearbeiten
     grps = sorted({p["grp"] for p in plates if p["grp"]})
     clist = (f'<datalist id="pcl{i["id"]}">' + "".join(f'<option value="{e(c)}">{e(n)}</option>' for c, n in _plates.known_colors(store))
@@ -3357,6 +3409,7 @@ CSS = """
 .ojl{display:grid;grid-template-columns:92px minmax(0,1fr) 110px 110px 80px 34px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
 .ojl:first-of-type{border-top:0}.ojl .n{text-align:right;font-variant-numeric:tabular-nums}.ojl .d{color:var(--muted)}.ojl form{margin:0}
 .ojl .ost{justify-self:end}.btn.lnk{border:0;background:none;color:var(--muted);min-height:0;padding:4px 6px}
+.pm td.pjs{background:none;padding:0 6px 2px 34px}.pm td.pjs .ojl{font-size:13px;padding:4px 0}.pm tr.pjr{transition:opacity .15s}
 .ocands{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}.ocands h4{margin:0 0 6px;font-size:14px}
 .ocand{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,200px) auto;gap:10px;align-items:center;padding:5px 0;margin:0}
 .ocand img,.ocand .oph{width:38px;height:38px;border-radius:8px;object-fit:cover}.ocand small{display:block;color:var(--muted);font-size:12.5px}
