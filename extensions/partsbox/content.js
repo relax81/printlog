@@ -3,12 +3,18 @@
   const ID = /^[0-9a-z]{26}$/;
   const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"]];
 
-  // PartsBox shows the ID in several pieces (the short ID is bold), so match on an element's whole text, not on one text node
+  // PartsBox shows the ID in several pieces (the short ID is bold) next to other text such as the "Copy ID" buttons,
+  // so join consecutive lowercase/digit text nodes until they make 26 characters
   function findId(root) {
-    for (const el of root.querySelectorAll("*")) {
-      if (el.children.length > 4) continue;
-      const s = (el.textContent || "").replace(/\s+/g, "");
-      if (ID.test(s)) return s;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let buf = "";
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const s = n.nodeValue.trim();
+      if (!s) continue;
+      if (!/^[0-9a-z]+$/.test(s)) { buf = ""; continue; }
+      buf += s;
+      if (buf.length === 26) return buf;
+      if (buf.length > 26) buf = s;
     }
     return "";
   }
