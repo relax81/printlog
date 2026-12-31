@@ -1,6 +1,6 @@
 {
- "number": 286,
- "commit": "f98933a",
- "date": 1798687908,
- "subject": "PartsBox print dialog: white margin (default 2 mm), shift X/Y, no frame, remembered per size (#286)"
+ "number": 287,
+ "commit": "e0bdc6b",
+ "date": 1798687966,
+ "subject": "PartsBox label page: print via hidden iframe instead of opening a new window (#287)"
 }
