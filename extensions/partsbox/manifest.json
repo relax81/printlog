@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "printlog label button for PartsBox",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Adds \"B1 40x30\", \"B1 30x20\" and \"57x32\" and QR-only buttons to the ID Anything window of PartsBox. They open the label in printlog, which prints it on a Niimbot B1.",
   "permissions": ["storage"],
   "host_permissions": ["https://partsbox.com/*", "https://*.partsbox.com/*", "https://api.partsbox.com/*"],
