@@ -20,9 +20,9 @@ from .tag import ASSETS, JS, b1_button
 
 SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0), "m": (57.0, 32.0),
                                          "q": (24.0, 24.0),  # quadratisch für QR-Etiketten, z. B. Dymo 25 × 25 mm
-                                         "b": (18.0, 30.0)}  # Brother PT-P700 auf 24-mm-Band: bedruckbar sind 18,1 mm Breite, Mindestlänge 30 mm
+                                         "b": (18.0, 20.0)}  # Brother PT-P700 auf 24-mm-Band: bedruckbar 18,1 mm Breite; Länge ca. 20 mm (Seite 24 mm, abzüglich Bandvorschub)
 QR_SIZES = ("q", "b")  # bei diesen Größen ist „QR-Code mit Text“ voreingestellt
-PAGE_MM = {"b": (24.0, 30.0)}  # Seite im Druckdialog = Bandbreite × Länge; das Etikett (18 mm) sitzt mittig auf dem Band
+PAGE_MM = {"b": (24.0, 24.0)}  # Seite im Druckdialog = Bandbreite × Länge; das Etikett (18 mm) sitzt mittig auf dem Band
 PM_DEFAULT = {"q": 0.3, "b": 0.3}  # Druckrand (mm) für den Druckdialog, sonst 2
 SIZE_LABELS = {"b": N_("24-mm-Band (Brother)")}
 B1_MAX_MM = 48.0  # der B1 druckt höchstens 48 mm breit, größere Etiketten gehen über den Druckdialog (z. B. Vevor per USB)
