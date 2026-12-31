@@ -3209,4 +3209,5 @@ EN: dict[str, str] = {
     'Etikettenrolle im B1 muss zur gewählten Größe passen.': 'The label roll in the B1 must match the selected size.',
     'Drucken (Druckdialog)': 'Print (print dialog)',
     'Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.': 'The print dialog opens in {w} × {h} mm without margins; set the same paper size in the printer driver.',
+    'Eigene Größe': 'Custom size',
 }

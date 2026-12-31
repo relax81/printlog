@@ -68,3 +68,14 @@ def test_druckseite() -> None:
     html = pl.print_page({"id": PID, "n": "x", "s": "m", "c": "3"})
     assert "size:57mm 32mm" in html and html.count('class="p"') == 3 and "window.print" in html
     assert "data-urls" in pl.page({"s": "l"}) and "data-urls" not in pl.page({"s": "m"})
+
+
+def test_eigene_groesse() -> None:
+    assert pl.dims("c", "89", "36") == (89.0, 36.0)
+    assert pl.dims("c", "x", "1") == (50.0, 10.0)  # ungültig/zu klein: Standard bzw. Grenzwert
+    assert pl.dims("m") == (57.0, 32.0)
+    im = Image.open(io.BytesIO(pl.label_png(PID, "BAT54S", "Diode", "SOT23", "box13-12", "c", 203, "n", (89.0, 36.0))))
+    assert im.size == (711, 288)
+    html = pl.print_page({"id": PID, "s": "c", "w": "54", "h": "25"})
+    assert "size:54mm 25mm" in html and "w=54" in html
+    assert 'value="54"' in pl.page({"s": "c", "w": "54", "h": "25"})
