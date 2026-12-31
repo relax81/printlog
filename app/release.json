@@ -1,6 +1,6 @@
 {
- "number": 289,
- "commit": "8b11e14",
- "date": 1798740003,
- "subject": "Extension: 2x2 button grid (B1 30x20, B1 40x30, QR 24x24, 57x32), v1.0.5 (#289)"
+ "number": 290,
+ "commit": "ba54693",
+ "date": 1798741192,
+ "subject": "Add 24 mm tape size for Brother PT-P700 (18x30 mm label on 24x30 page) (#290)"
 }
