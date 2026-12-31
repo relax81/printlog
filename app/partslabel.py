@@ -37,15 +37,31 @@ def url_for(pid: str) -> str:
 
 
 def clean_size(raw: str | None) -> str:
-    return raw if raw in SIZES else "l"
+    return raw if raw in SIZES or raw == "c" else "l"  # "c" = eigene Größe (w × h in mm)
+
+
+def clean_mm(raw: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        v = float(str(raw).replace(",", "."))
+    except (TypeError, ValueError):
+        return default
+    return round(min(hi, max(lo, v)), 1)
+
+
+def dims(size: str, w: Any = None, h: Any = None) -> tuple[float, float]:
+    """Etikettengröße in mm; bei „c“ (eigene Größe) aus ``w`` und ``h``."""
+    size = clean_size(size)
+    if size == "c":
+        return clean_mm(w, 15, 120, 50.0), clean_mm(h, 10, 100, 30.0)
+    return SIZES[size]
 
 
 def clean_text(raw: str | None, n: int = 120) -> str:
     return " ".join((raw or "").split())[:n]
 
 
-def size_px(size: str, dpi: int = 203) -> tuple[int, int]:
-    w, h = SIZES[clean_size(size)]
+def size_px(size: str, dpi: int = 203, wh: tuple[float, float] | None = None) -> tuple[int, int]:
+    w, h = wh or dims(size)
     return round(w / 25.4 * dpi), round(h / 25.4 * dpi)
 
 
@@ -89,25 +105,26 @@ def _fit(d: ImageDraw.ImageDraw, text: str, kind: str, sizes: tuple[int, ...], r
     return f, lines
 
 
-def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "l", dpi: int = 203, em: str = "n") -> bytes:
+def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "l", dpi: int = 203, em: str = "n",
+              wh: tuple[float, float] | None = None) -> bytes:
     """Etikett. ``em`` = "d": Beschreibung groß (z. B. „M3 × 8 Senkkopf“), sonst der Name."""
     from .export import _font
 
     size = clean_size(size)
     dpi = 203 if dpi <= 203 else min(dpi, 600)
-    W, H = size_px(size, dpi)
+    W, H = size_px(size, dpi, wh)
     k = H / 240  # Schriftmaß relativ zur Höhe des großen Etiketts (320 × 240 px bei 203 dpi)
     s = lambda v: max(1, round(v * k))  # noqa: E731
     ink, white = (0, 0, 0), (255, 255, 255)
     out = Image.new("RGB", (W, H), white)
     d = ImageDraw.Draw(out)
-    pad = s(9 if size == "l" else 7)
+    pad = s(9 if H >= 230 else 7)
     url = url_for(pid) if pid else ""
     name, desc, foot, loc = clean_text(name), clean_text(desc, 160), clean_text(foot, 40), clean_text(loc, 40)
     big_desc = em == "d" and bool(desc)
 
     # unten: Bauform links, Lagerort rechts, darüber eine Linie
-    f_bot = _font("sans-b", s(24 if size == "l" else 21))
+    f_bot = _font("sans-b", s(24 if H >= 230 else 21))
     bot_h = sum(f_bot.getmetrics())
     by = H - pad - bot_h
     d.line((pad, by - s(5), W - pad, by - s(5)), fill=ink, width=max(1, s(3)))
@@ -123,7 +140,7 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
     # oben: Name (oder bei „Beschreibung groß“ klein), Linie darunter
     y = pad - s(4)
     name_sizes = tuple(s(v) for v in ((30, 26, 23, 20, 18, 16) if big_desc else (46, 40, 35, 31, 27, 24, 21, 19, 17)))
-    name_h = s(36 if big_desc else 100 if size == "l" else 84)
+    name_h = s(36 if big_desc else 100 if H >= 230 else 84)
     f_name, nl = _fit(d, name or "–", "sans-b", name_sizes[:7] if not big_desc else name_sizes, W - 2 * pad, 1, name_h)
     if not big_desc and (len(nl) != 1 or nl[0].endswith("…") or nl[0].endswith("-")):  # lieber zwei Zeilen als winzig oder abgeschnitten
         f_name, nl = _fit(d, name or "–", "sans-b", name_sizes, W - 2 * pad, 2, name_h)
@@ -146,7 +163,7 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
     room = max(20, room_r - pad)
     if desc:
         sizes = tuple(s(v) for v in ((50, 44, 38, 33, 29, 26, 23, 20, 18) if big_desc else (26, 23, 21, 19, 17, 15)))
-        f_d, dl = _fit(d, desc, "sans-b" if big_desc else "sans", sizes, room, 3 if size == "s" else 4, bottom - top)
+        f_d, dl = _fit(d, desc, "sans-b" if big_desc else "sans", sizes, room, 3 if H < 200 else 4, bottom - top)
         lh = sum(f_d.getmetrics()) + 1
         y = top + max(0, (bottom - top - len(dl) * lh) // 2)
         for ln in dl:
@@ -158,8 +175,10 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
     return buf.getvalue()
 
 
-def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: str, **extra: Any) -> str:
+def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: str, wh: tuple[float, float] | None = None, **extra: Any) -> str:
     q = {"id": pid, "n": name, "d": desc, "f": foot, "l": loc, "s": size, "em": em, **extra}
+    if size == "c" and wh:
+        q.update(w=f"{wh[0]:g}", h=f"{wh[1]:g}")
     return urlencode({a: b for a, b in q.items() if b not in ("", None)})
 
 
@@ -176,35 +195,42 @@ def page(args: dict[str, str]) -> str:
         copies = max(1, min(30, int(args.get("c") or 1)))
     except ValueError:
         copies = 1
-    img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em)
-    b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, dpi=203)
+    wh = dims(size, args.get("w"), args.get("h"))
+    img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh)
+    b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, dpi=203)
     sz = "".join(
         f'<button type="submit" name="s" value="{k}" class="btn{" primary" if k == size else ""}">{w:g} × {h:g} mm</button>'
         for k, (w, h) in SIZES.items())
+    custom = (f'<span class="pbcust">{e(t("Eigene Größe"))} <input type="number" name="w" id="pbw" value="{wh[0]:g}" min="15" max="120" step="0.5" style="width:74px"> × '
+              f'<input type="number" name="h" id="pbh" value="{wh[1]:g}" min="10" max="100" step="0.5" style="width:74px"> mm '
+              f'<button type="submit" name="s" value="c" class="btn{" primary" if size == "c" else ""}">{e(t("Übernehmen"))}</button></span>')
     fld = lambda lab, nm, val, ph="": (  # noqa: E731
         f'<label class="fld"><span>{e(lab)}</span><input name="{nm}" value="{e(val)}" placeholder="{e(ph)}" maxlength="160" autocomplete="off"></label>')
-    b1_ok = SIZES[size][0] <= B1_MAX_MM
+    b1_ok = wh[0] <= B1_MAX_MM
     b1_btn = b1_button([b1] * copies, t("Auf Niimbot B1 drucken"), "btn primary") if b1_ok else ""
     note = "" if pid else f'<p class="muted">{e(t("Ohne PartsBox-ID kommt kein QR-Code aufs Etikett."))}</p>'
     body = (
         f'<h1>{e(t("PartsBox-Etikett"))}</h1>'
-        f'<form method="get" class="pbl"><input type="hidden" name="id" value="{e(pid)}">'
+        f'<form method="get" class="pbl"><input type="hidden" name="id" value="{e(pid)}"><input type="hidden" name="s" value="{e(size)}">'
         f'<div class="pblf">{fld(t("Name"), "n", name)}{fld(t("Beschreibung"), "d", desc)}{fld(t("Bauform"), "f", foot)}{fld(t("Lagerort"), "l", loc)}</div>'
         f'<div class="pbrow"><label><input type="checkbox" name="em" value="d"{" checked" if em == "d" else ""}> {e(t("Beschreibung groß (z. B. Schrauben)"))}</label>'
         f'<label>{e(t("Anzahl"))} <input type="number" name="c" value="{copies}" min="1" max="30" style="width:70px"></label></div>'
-        f'<div class="pbrow">{sz}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
+        f'<div class="pbrow">{sz}{custom}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
         f'{note}<div class="pbp"><img src="{e(img)}" alt="" style="image-rendering:pixelated"></div>'
         f'<div class="pbrow">{b1_btn}'
-        f'<a class="btn{"" if b1_ok else " primary"}" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
+        f'<a class="btn{"" if b1_ok else " primary"}" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, wh, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
         f'<a class="btn" href="{e(img + "&dl=1")}">⬇ PNG</a></div>'
         f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))} '
-        f'{e(t("Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.", w=f"{SIZES[size][0]:g}", h=f"{SIZES[size][1]:g}"))}</p>'
+        f'{e(t("Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.", w=f"{wh[0]:g}", h=f"{wh[1]:g}"))}</p>'
         '<style>.pblf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0}'
         '.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.fld input{font-size:15px}'
         '.pbrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}'
         '.pbp{margin:14px 0;padding:14px;background:#fff;border:1px solid var(--border,#ccc);border-radius:10px;display:inline-block}'
-        '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size)[0] * 1.6) + 'px}</style>')
-    return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS)
+        '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size, 203, wh)[0] * 1.6) + 'px}</style>')
+    mem = ("<script>(function(){const w=document.getElementById('pbw'),h=document.getElementById('pbh');if(!w)return;"
+           "try{if(!/[?&]w=/.test(location.search)){const a=localStorage.getItem('pl_pbw'),b=localStorage.getItem('pl_pbh');if(a)w.value=a;if(b)h.value=b;}"
+           "w.form.addEventListener('submit',()=>{localStorage.setItem('pl_pbw',w.value);localStorage.setItem('pl_pbh',h.value);});}catch(x){}})();</script>")
+    return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS + mem.replace("<script>", "").replace("</script>", ""))
 
 
 def print_page(args: dict[str, str]) -> str:
@@ -216,9 +242,9 @@ def print_page(args: dict[str, str]) -> str:
         copies = max(1, min(30, int(args.get("c") or 1)))
     except ValueError:
         copies = 1
-    w, h = SIZES[size]
+    w, h = wh = dims(size, args.get("w"), args.get("h"))
     src = "export/partsbox.png?" + query(pid, clean_text(args.get("n")), clean_text(args.get("d"), 160), clean_text(args.get("f"), 40),
-                                         clean_text(args.get("l"), 40), size, em, dpi=300)
+                                         clean_text(args.get("l"), 40), size, em, wh, dpi=300)
     imgs = "".join(f'<div class="p"><img src="{e(src)}" alt=""></div>' for _ in range(copies))
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{e(t("PartsBox-Etikett"))}</title><style>'
             f'@page{{size:{w:g}mm {h:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
