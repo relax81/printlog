@@ -249,5 +249,5 @@ def print_page(args: dict[str, str]) -> str:
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{e(t("PartsBox-Etikett"))}</title><style>'
             f'@page{{size:{w:g}mm {h:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
             f'.p{{width:{w:g}mm;height:{h:g}mm;overflow:hidden;page-break-after:always;break-after:page}}'
-            f'.p:last-child{{page-break-after:auto;break-after:auto}}img{{display:block;width:{w:g}mm;height:{h:g}mm}}'
+            f'.p:last-of-type{{page-break-after:auto;break-after:auto}}img{{display:block;width:{w:g}mm;height:{h:g}mm}}'
             f'</style></head><body>{imgs}<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script></body></html>')

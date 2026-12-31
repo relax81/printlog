@@ -66,7 +66,7 @@ def test_routen() -> None:
 
 def test_druckseite() -> None:
     html = pl.print_page({"id": PID, "n": "x", "s": "m", "c": "3"})
-    assert "size:57mm 32mm" in html and html.count('class="p"') == 3 and "window.print" in html
+    assert "size:57mm 32mm" in html and ".p:last-of-type" in html and html.count('class="p"') == 3 and "window.print" in html
     assert "data-urls" in pl.page({"s": "l"}) and "data-urls" not in pl.page({"s": "m"})
 
 
