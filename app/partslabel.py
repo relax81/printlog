@@ -18,7 +18,8 @@ from . import qr as _qr
 from .i18n import t
 from .tag import ASSETS, JS, b1_button
 
-SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0)}  # mm
+SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0), "m": (57.0, 32.0)}  # mm; weitere Größen hier ergänzen
+B1_MAX_MM = 48.0  # der B1 druckt höchstens 48 mm breit, größere Etiketten gehen über den Druckdialog (z. B. Vevor per USB)
 ID_RE = re.compile(r"[0-9a-z]{26}")
 
 
@@ -145,7 +146,7 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
     room = max(20, room_r - pad)
     if desc:
         sizes = tuple(s(v) for v in ((50, 44, 38, 33, 29, 26, 23, 20, 18) if big_desc else (26, 23, 21, 19, 17, 15)))
-        f_d, dl = _fit(d, desc, "sans-b" if big_desc else "sans", sizes, room, 4 if size == "l" else 3, bottom - top)
+        f_d, dl = _fit(d, desc, "sans-b" if big_desc else "sans", sizes, room, 3 if size == "s" else 4, bottom - top)
         lh = sum(f_d.getmetrics()) + 1
         y = top + max(0, (bottom - top - len(dl) * lh) // 2)
         for ln in dl:
@@ -182,6 +183,8 @@ def page(args: dict[str, str]) -> str:
         for k, (w, h) in SIZES.items())
     fld = lambda lab, nm, val, ph="": (  # noqa: E731
         f'<label class="fld"><span>{e(lab)}</span><input name="{nm}" value="{e(val)}" placeholder="{e(ph)}" maxlength="160" autocomplete="off"></label>')
+    b1_ok = SIZES[size][0] <= B1_MAX_MM
+    b1_btn = b1_button([b1] * copies, t("Auf Niimbot B1 drucken"), "btn primary") if b1_ok else ""
     note = "" if pid else f'<p class="muted">{e(t("Ohne PartsBox-ID kommt kein QR-Code aufs Etikett."))}</p>'
     body = (
         f'<h1>{e(t("PartsBox-Etikett"))}</h1>'
@@ -191,12 +194,34 @@ def page(args: dict[str, str]) -> str:
         f'<label>{e(t("Anzahl"))} <input type="number" name="c" value="{copies}" min="1" max="30" style="width:70px"></label></div>'
         f'<div class="pbrow">{sz}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
         f'{note}<div class="pbp"><img src="{e(img)}" alt="" style="image-rendering:pixelated"></div>'
-        f'<div class="pbrow">{b1_button([b1] * copies, t("Auf Niimbot B1 drucken"), "btn primary")}'
+        f'<div class="pbrow">{b1_btn}'
+        f'<a class="btn{"" if b1_ok else " primary"}" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
         f'<a class="btn" href="{e(img + "&dl=1")}">⬇ PNG</a></div>'
-        f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))}</p>'
+        f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))} '
+        f'{e(t("Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.", w=f"{SIZES[size][0]:g}", h=f"{SIZES[size][1]:g}"))}</p>'
         '<style>.pblf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0}'
         '.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.fld input{font-size:15px}'
         '.pbrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}'
         '.pbp{margin:14px 0;padding:14px;background:#fff;border:1px solid var(--border,#ccc);border-radius:10px;display:inline-block}'
         '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size)[0] * 1.6) + 'px}</style>')
     return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS)
+
+
+def print_page(args: dict[str, str]) -> str:
+    """Nur die Etiketten in Originalgröße (mm), öffnet gleich den Druckdialog des Browsers (für Drucker, die Windows/macOS kennt)."""
+    pid = clean_id(args.get("id"))
+    size = clean_size(args.get("s"))
+    em = "d" if args.get("em") == "d" else "n"
+    try:
+        copies = max(1, min(30, int(args.get("c") or 1)))
+    except ValueError:
+        copies = 1
+    w, h = SIZES[size]
+    src = "export/partsbox.png?" + query(pid, clean_text(args.get("n")), clean_text(args.get("d"), 160), clean_text(args.get("f"), 40),
+                                         clean_text(args.get("l"), 40), size, em, dpi=300)
+    imgs = "".join(f'<div class="p"><img src="{e(src)}" alt=""></div>' for _ in range(copies))
+    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{e(t("PartsBox-Etikett"))}</title><style>'
+            f'@page{{size:{w:g}mm {h:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
+            f'.p{{width:{w:g}mm;height:{h:g}mm;overflow:hidden;page-break-after:always;break-after:page}}'
+            f'.p:last-child{{page-break-after:auto;break-after:auto}}img{{display:block;width:{w:g}mm;height:{h:g}mm}}'
+            f'</style></head><body>{imgs}<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script></body></html>')

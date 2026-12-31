@@ -19,7 +19,7 @@ def test_id_und_url() -> None:
 
 
 def test_groessen() -> None:
-    for size, px in (("l", (320, 240)), ("s", (240, 160))):
+    for size, px in (("l", (320, 240)), ("s", (240, 160)), ("m", (456, 256))):
         im = Image.open(io.BytesIO(pl.label_png(PID, "MF1/4DCT52R1004F", "1M OHM 1% 100PPM 1/4W", "AXIAL", "Inbox – 27", size, 203)))
         assert im.size == px
     assert pl.clean_size("x") == "l"
@@ -62,3 +62,9 @@ def test_routen() -> None:
             assert Image.open(io.BytesIO(await r.read())).size == (240, 160)
 
     asyncio.run(run())
+
+
+def test_druckseite() -> None:
+    html = pl.print_page({"id": PID, "n": "x", "s": "m", "c": "3"})
+    assert "size:57mm 32mm" in html and html.count('class="p"') == 3 and "window.print" in html
+    assert "data-urls" in pl.page({"s": "l"}) and "data-urls" not in pl.page({"s": "m"})
