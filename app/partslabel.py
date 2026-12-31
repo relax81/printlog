@@ -106,7 +106,7 @@ def _fit(d: ImageDraw.ImageDraw, text: str, kind: str, sizes: tuple[int, ...], r
 
 
 def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "l", dpi: int = 203, em: str = "n",
-              wh: tuple[float, float] | None = None) -> bytes:
+              wh: tuple[float, float] | None = None, frame: bool = True) -> bytes:
     """Etikett. ``em`` = "d": Beschreibung groß (z. B. „M3 × 8 Senkkopf“), sonst der Name."""
     from .export import _font
 
@@ -169,10 +169,16 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
         for ln in dl:
             d.text((pad, y), ln, font=f_d, fill=ink if big_desc else (50, 50, 50))
             y += lh
-    d.rectangle((0, 0, W - 1, H - 1), outline=ink, width=max(1, s(2)))  # dünner Rahmen: zeigt die Schnittkante
+    if frame:
+        d.rectangle((0, 0, W - 1, H - 1), outline=ink, width=max(1, s(2)))  # dünner Rahmen: zeigt die Schnittkante
     buf = io.BytesIO()
     out.save(buf, "PNG", dpi=(dpi, dpi))
     return buf.getvalue()
+
+
+def adjust(args: dict[str, str]) -> tuple[float, float, float]:
+    """Rand rundum und Versatz (mm) für den Druck über den Druckdialog: Rand 0–8 (Standard 2), Versatz -6…6."""
+    return (clean_mm(args.get("pm"), 0, 8, 2.0), clean_mm(args.get("px"), -6, 6, 0.0), clean_mm(args.get("py"), -6, 6, 0.0))
 
 
 def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: str, wh: tuple[float, float] | None = None, **extra: Any) -> str:
@@ -196,6 +202,7 @@ def page(args: dict[str, str]) -> str:
     except ValueError:
         copies = 1
     wh = dims(size, args.get("w"), args.get("h"))
+    pm, px, py = adjust(args)
     img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh)
     b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, dpi=203)
     sz = "".join(
@@ -218,7 +225,7 @@ def page(args: dict[str, str]) -> str:
         f'<div class="pbrow">{sz}{custom}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
         f'{note}<div class="pbp"><img src="{e(img)}" alt="" style="image-rendering:pixelated"></div>'
         f'<div class="pbrow">{b1_btn}'
-        f'<a class="btn{"" if b1_ok else " primary"}" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, wh, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
+        f'<a class="btn{"" if b1_ok else " primary"}" id="pbprint" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, wh, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
         f'<a class="btn" href="{e(img + "&dl=1")}">⬇ PNG</a></div>'
         f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))} '
         f'{e(t("Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.", w=f"{wh[0]:g}", h=f"{wh[1]:g}"))}</p>'
@@ -227,10 +234,20 @@ def page(args: dict[str, str]) -> str:
         '.pbrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}'
         '.pbp{margin:14px 0;padding:14px;background:#fff;border:1px solid var(--border,#ccc);border-radius:10px;display:inline-block}'
         '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size, 203, wh)[0] * 1.6) + 'px}</style>')
+    adj = (f'<div class="pbrow pbadj"><span class="muted">{e(t("Beim Druck über den Druckdialog:"))}</span>'
+           f'<label>{e(t("Rand"))} <input type="number" id="pbm" value="{pm:g}" min="0" max="8" step="0.5" style="width:70px"> mm</label>'
+           f'<label>{e(t("Versatz rechts"))} <input type="number" id="pbx" value="{px:g}" min="-6" max="6" step="0.5" style="width:70px"> mm</label>'
+           f'<label>{e(t("Versatz unten"))} <input type="number" id="pby" value="{py:g}" min="-6" max="6" step="0.5" style="width:70px"> mm</label></div>')
+    body = body.replace('<div class="pbp">', adj + '<div class="pbp">', 1)
     mem = ("<script>(function(){const w=document.getElementById('pbw'),h=document.getElementById('pbh');if(!w)return;"
            "try{if(!/[?&]w=/.test(location.search)){const a=localStorage.getItem('pl_pbw'),b=localStorage.getItem('pl_pbh');if(a)w.value=a;if(b)h.value=b;}"
            "w.form.addEventListener('submit',()=>{localStorage.setItem('pl_pbw',w.value);localStorage.setItem('pl_pbh',h.value);});}catch(x){}})();</script>")
-    return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS + mem.replace("<script>", "").replace("</script>", ""))
+    mem2 = ("(function(){const a=document.getElementById('pbprint'),m=document.getElementById('pbm'),x=document.getElementById('pbx'),y=document.getElementById('pby');if(!a||!m)return;"
+            "const K='pl_pbadj_'+" + json.dumps(size) + "+(" + json.dumps(size) + "==='c'?'_'+" + json.dumps(f"{wh[0]:g}x{wh[1]:g}") + ":'');"
+            "try{const v=JSON.parse(localStorage.getItem(K)||'null');if(v){m.value=v[0];x.value=v[1];y.value=v[2];}}catch(e){}"
+            "a.addEventListener('click',()=>{try{localStorage.setItem(K,JSON.stringify([m.value,x.value,y.value]));}catch(e){}"
+            "const u=new URL(a.getAttribute('href'),location.href);u.searchParams.set('pm',m.value);u.searchParams.set('px',x.value);u.searchParams.set('py',y.value);a.href=u.pathname.split('/').pop()+u.search;});})();")
+    return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS + mem.replace("<script>", "").replace("</script>", "") + mem2)
 
 
 def print_page(args: dict[str, str]) -> str:
@@ -243,11 +260,15 @@ def print_page(args: dict[str, str]) -> str:
     except ValueError:
         copies = 1
     w, h = wh = dims(size, args.get("w"), args.get("h"))
+    m, dx, dy = adjust(args)
     src = "export/partsbox.png?" + query(pid, clean_text(args.get("n")), clean_text(args.get("d"), 160), clean_text(args.get("f"), 40),
-                                         clean_text(args.get("l"), 40), size, em, wh, dpi=300)
+                                         clean_text(args.get("l"), 40), size, em, wh, dpi=300, nf=1)
+    k = max(0.2, min((w - 2 * m) / w, (h - 2 * m) / h))  # gleichmäßig verkleinern, damit rundum weißer Rand bleibt
+    iw, ih = w * k, h * k
+    il, it = (w - iw) / 2 + dx, (h - ih) / 2 + dy
     imgs = "".join(f'<div class="p"><img src="{e(src)}" alt=""></div>' for _ in range(copies))
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{e(t("PartsBox-Etikett"))}</title><style>'
             f'@page{{size:{w:g}mm {h:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
-            f'.p{{width:{w:g}mm;height:{h:g}mm;overflow:hidden;page-break-after:always;break-after:page}}'
-            f'.p:last-of-type{{page-break-after:auto;break-after:auto}}img{{display:block;width:{w:g}mm;height:{h:g}mm}}'
+            f'.p{{width:{w:g}mm;height:{h:g}mm;overflow:hidden;position:relative;page-break-after:always;break-after:page}}'
+            f'.p:last-of-type{{page-break-after:auto;break-after:auto}}img{{position:relative;display:block;left:{il:.2f}mm;top:{it:.2f}mm;width:{iw:.2f}mm;height:{ih:.2f}mm}}'
             f'</style></head><body>{imgs}<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script></body></html>')
