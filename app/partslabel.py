@@ -245,8 +245,10 @@ def page(args: dict[str, str]) -> str:
     mem2 = ("(function(){const a=document.getElementById('pbprint'),m=document.getElementById('pbm'),x=document.getElementById('pbx'),y=document.getElementById('pby');if(!a||!m)return;"
             "const K='pl_pbadj_'+" + json.dumps(size) + "+(" + json.dumps(size) + "==='c'?'_'+" + json.dumps(f"{wh[0]:g}x{wh[1]:g}") + ":'');"
             "try{const v=JSON.parse(localStorage.getItem(K)||'null');if(v){m.value=v[0];x.value=v[1];y.value=v[2];}}catch(e){}"
-            "a.addEventListener('click',()=>{try{localStorage.setItem(K,JSON.stringify([m.value,x.value,y.value]));}catch(e){}"
-            "const u=new URL(a.getAttribute('href'),location.href);u.searchParams.set('pm',m.value);u.searchParams.set('px',x.value);u.searchParams.set('py',y.value);a.href=u.pathname.split('/').pop()+u.search;});})();")
+            "a.addEventListener('click',ev=>{try{localStorage.setItem(K,JSON.stringify([m.value,x.value,y.value]));}catch(e){}"
+            "const u=new URL(a.getAttribute('href'),location.href);u.searchParams.set('pm',m.value);u.searchParams.set('px',x.value);u.searchParams.set('py',y.value);"
+            "ev.preventDefault();const o=document.getElementById('pbfr');if(o)o.remove();"  # Druckseite in unsichtbarem Rahmen: kein neues Fenster, sie öffnet den Druckdialog selbst
+            "const f=document.createElement('iframe');f.id='pbfr';f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;left:-9999px;top:0;width:300px;height:200px;border:0';f.src=u.pathname.split('/').pop()+u.search;document.body.appendChild(f);});})();")
     return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS + mem.replace("<script>", "").replace("</script>", "") + mem2)
 
 
