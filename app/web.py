@@ -2924,12 +2924,17 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return web.Response(body=body, content_type="application/pdf", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("etiketten")}_{t("lagerorte")}.pdf"', "Cache-Control": "no-store"})
 
-    @routes.get("/partsbox/label")
+    @routes.get("/partsbox-label")
     async def partsbox_label_page(request: web.Request) -> web.Response:
         """Optional: Etikett für ein PartsBox-Teil oder einen Lagerort (kommt aus der Browser-Erweiterung extensions/partsbox)."""
         from . import partslabel as _pl
 
         return web.Response(text=_pl.page(dict(request.query)), content_type="text/html")
+
+    @routes.get("/partsbox/label")
+    async def partsbox_label_redirect(request: web.Request) -> web.Response:
+        """Adresse der Erweiterung bis v1.0.2. Die Seite liegt auf oberster Ebene, damit die relativen Links (Bilder, Skripte, Menü) stimmen."""
+        raise web.HTTPFound("../partsbox-label" + (f"?{request.query_string}" if request.query_string else ""))
 
     @routes.get("/export/partsbox.png")
     async def export_partsbox_png(request: web.Request) -> web.Response:
