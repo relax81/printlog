@@ -14,12 +14,14 @@
   }
 
   // the smallest element that holds the "ID Anything" title, the ID and the "Print label" button
+  // (any element type: PartsBox may render the button as a div or span)
   function windows() {
     const out = [];
-    for (const el of document.querySelectorAll("button, a")) {
-      if (!/^\s*print label\s*$/i.test(el.textContent || "")) continue;
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.children.length > 3 || !/^\s*print\s+label\s*$/i.test(el.textContent || "")) continue;
+      if ([...el.children].some((c) => /^\s*print\s+label\s*$/i.test(c.textContent || "") && c.tagName !== "SVG" && c.tagName !== "I")) continue; // innermost only
       let p = el;
-      for (let i = 0; i < 8 && p.parentElement; i++) {
+      for (let i = 0; i < 10 && p.parentElement; i++) {
         p = p.parentElement;
         if (/ID Anything/i.test(p.textContent || "") && findId(p)) { out.push([el, p]); break; }
       }
@@ -46,7 +48,8 @@
         });
         bar.appendChild(b);
       }
-      btn.parentElement.insertAdjacentElement("afterend", bar);
+      const host = btn.closest("button, a, [role=button]") || btn;
+      host.parentElement.insertAdjacentElement("afterend", bar);
     }
   }
 
@@ -54,4 +57,5 @@
   new MutationObserver(() => { clearTimeout(t); t = setTimeout(inject, 150); })
     .observe(document.body, { childList: true, subtree: true });
   inject();
+  console.log("[printlog] PartsBox label buttons active");
 })();
