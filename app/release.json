@@ -1,6 +1,6 @@
 {
- "number": 283,
- "commit": "85c3d73",
- "date": 1798687123,
- "subject": "PartsBox labels: 57x32 mm size with browser print dialog (USB label printers); extension v1.0.3 (#283)"
+ "number": 284,
+ "commit": "6f4fa20",
+ "date": 1798687182,
+ "subject": "PartsBox labels: free custom label size (mm), remembered in the browser (#284)"
 }
