@@ -1,6 +1,6 @@
 {
- "number": 278,
- "commit": "75c9648",
- "date": 1798685260,
- "subject": "Order page: show each print under its plate instead of a second list; plate parts on hover/in the assign picker; running prints first when assigning (#278)"
+ "number": 279,
+ "commit": "045c4e5",
+ "date": 1798685337,
+ "subject": "Extension: find the ID Anything id when PartsBox splits it into several elements (#279)"
 }
