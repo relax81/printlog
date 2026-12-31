@@ -1,6 +1,6 @@
 {
- "number": 292,
- "commit": "48b6a61",
- "date": 1798743582,
- "subject": "Shorten Brother 24 mm tape size to 18x20 mm label on a 24x24 mm page (#292)"
+ "number": 293,
+ "commit": "21cb1ba",
+ "date": 1798744028,
+ "subject": "Remove Brother tape size; old size b maps to 24x24 (#293)"
 }
