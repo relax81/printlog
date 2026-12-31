@@ -1,6 +1,6 @@
 {
- "number": 282,
- "commit": "12bb97d",
- "date": 1798685863,
- "subject": "PartsBox label page: serve at top level so relative image/script/menu links resolve; keep /partsbox/label as redirect (#282)"
+ "number": 283,
+ "commit": "85c3d73",
+ "date": 1798687123,
+ "subject": "PartsBox labels: 57x32 mm size with browser print dialog (USB label printers); extension v1.0.3 (#283)"
 }
