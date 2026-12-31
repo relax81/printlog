@@ -3200,4 +3200,11 @@ EN: dict[str, str] = {
     'Öffnen': 'Open',
     'Zugang und Preise bearbeitest du in der Tabelle oder auf der Seite des Artikels.': 'Edit stock and prices in the table or on the item page.',
     '40 × 30 mm (PNG)': '40 × 30 mm (PNG)',
+    'PartsBox-Etikett': 'PartsBox label',
+    'Beschreibung': 'Description',
+    'Bauform': 'Package',
+    'Beschreibung groß (z. B. Schrauben)': 'Large description (e.g. screws)',
+    'Vorschau aktualisieren': 'Update preview',
+    'Ohne PartsBox-ID kommt kein QR-Code aufs Etikett.': 'Without a PartsBox ID there is no QR code on the label.',
+    'Etikettenrolle im B1 muss zur gewählten Größe passen.': 'The label roll in the B1 must match the selected size.',
 }

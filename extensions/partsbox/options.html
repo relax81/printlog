@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>printlog label button for PartsBox</title>
+<style>body{font:15px system-ui;max-width:640px;margin:30px auto;padding:0 16px}label{display:block;margin:16px 0 4px;font-weight:600}input{width:100%;padding:8px;font:inherit;box-sizing:border-box}small{color:#666}button{margin-top:18px;padding:8px 16px;font:inherit}</style>
+<h1>printlog label button</h1>
+<label for="u">printlog address</label>
+<input id="u" placeholder="https://printlog.example.com/" autocomplete="off">
+<small>Must be https (or localhost) so the browser allows Bluetooth printing there.</small>
+<label for="k">PartsBox API key (optional)</label>
+<input id="k" type="password" placeholder="partsboxapi_…" autocomplete="off">
+<small>Used only by this extension, in this browser, to read the part name, description, package and storage location. Without it you type those into the label page yourself.</small>
+<br><button id="s">Save</button> <span id="m"></span>
+<script src="options.js"></script>

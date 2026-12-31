@@ -2924,6 +2924,29 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         return web.Response(body=body, content_type="application/pdf", headers={
             "Content-Disposition": f'{disp}; filename="printlog_{t("etiketten")}_{t("lagerorte")}.pdf"', "Cache-Control": "no-store"})
 
+    @routes.get("/partsbox/label")
+    async def partsbox_label_page(request: web.Request) -> web.Response:
+        """Optional: Etikett für ein PartsBox-Teil oder einen Lagerort (kommt aus der Browser-Erweiterung extensions/partsbox)."""
+        from . import partslabel as _pl
+
+        return web.Response(text=_pl.page(dict(request.query)), content_type="text/html")
+
+    @routes.get("/export/partsbox.png")
+    async def export_partsbox_png(request: web.Request) -> web.Response:
+        from . import partslabel as _pl
+
+        q = request.query
+        size = _pl.clean_size(q.get("s"))
+        try:
+            dpi = int(q.get("dpi") or 203)
+        except ValueError:
+            dpi = 203
+        body = await in_thread(_pl.label_png, _pl.clean_id(q.get("id")), q.get("n", ""), q.get("d", ""), q.get("f", ""), q.get("l", ""),
+                               size, dpi, "d" if q.get("em") == "d" else "n")
+        disp = "attachment" if q.get("dl") else "inline"
+        return web.Response(body=body, content_type="image/png", headers={
+            "Content-Disposition": f'{disp}; filename="partsbox_label_{size}.png"', "Cache-Control": "no-store"})
+
     @routes.get("/export/item/{code}.png")
     async def export_item_label(request: web.Request) -> web.Response:
         """Etikett eines Zubehör-Artikels: QR-Code (öffnet die Entnehmen-Karte), Name, A-Kennung, Notiz."""

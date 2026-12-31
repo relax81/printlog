@@ -1,0 +1,202 @@
+"""Etiketten für PartsBox-Teile und -Lagerorte (optional, kommt aus der Browser-Erweiterung in ``extensions/partsbox``).
+
+Stateless: alles steht in der Adresse (Name, Beschreibung, Bauform, Lagerort, ID). Der QR-Code zeigt auf die
+ID-Anything-Adresse von PartsBox (``https://partsbox.com/I<26 Zeichen>``). Zwei Größen für den Niimbot B1:
+groß 40 × 30 mm (320 × 240 px) und klein 30 × 20 mm (240 × 160 px), jeweils bei 203 dpi."""
+from __future__ import annotations
+
+import io
+import json
+import re
+from html import escape as e
+from typing import Any
+from urllib.parse import urlencode
+
+from PIL import Image, ImageDraw
+
+from . import qr as _qr
+from .i18n import t
+from .tag import ASSETS, JS, b1_button
+
+SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0)}  # mm
+ID_RE = re.compile(r"[0-9a-z]{26}")
+
+
+def clean_id(raw: str | None) -> str:
+    """26-stellige PartsBox-ID (auch aus einer ID-Anything-Adresse), sonst leer."""
+    s = (raw or "").strip().lower()
+    if s.startswith("http"):
+        s = s.rsplit("/", 1)[-1]
+        s = s[1:] if s.startswith("i") and len(s) == 27 else s
+    return s if ID_RE.fullmatch(s) else ""
+
+
+def url_for(pid: str) -> str:
+    return f"https://partsbox.com/I{pid}"
+
+
+def clean_size(raw: str | None) -> str:
+    return raw if raw in SIZES else "l"
+
+
+def clean_text(raw: str | None, n: int = 120) -> str:
+    return " ".join((raw or "").split())[:n]
+
+
+def size_px(size: str, dpi: int = 203) -> tuple[int, int]:
+    w, h = SIZES[clean_size(size)]
+    return round(w / 25.4 * dpi), round(h / 25.4 * dpi)
+
+
+def _wrap(d: ImageDraw.ImageDraw, text: str, font: Any, width: int) -> list[str]:
+    lines: list[str] = []
+    cur = ""
+    for w in text.split():
+        trial = f"{cur} {w}".strip()
+        if d.textlength(trial, font=font) <= width:
+            cur = trial
+            continue
+        if cur:
+            lines.append(cur)
+        cur = w
+        while d.textlength(cur, font=font) > width and len(cur) > 1:  # Wort länger als die Zeile: trennen
+            k = len(cur)
+            while k > 1 and d.textlength(cur[:k] + "-", font=font) > width:
+                k -= 1
+            lines.append(cur[:k] + "-")
+            cur = cur[k:]
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _fit(d: ImageDraw.ImageDraw, text: str, kind: str, sizes: tuple[int, ...], room: int, max_lines: int, max_h: int) -> tuple[Any, list[str]]:
+    """Größte Schrift, bei der der Text in ``max_lines`` Zeilen und ``max_h`` Höhe passt (sonst kleinste, hinten gekürzt)."""
+    from .export import _font
+
+    f = _font(kind, sizes[-1])
+    for s in sizes:
+        f = _font(kind, s)
+        lines = _wrap(d, text, f, room)
+        if len(lines) <= max_lines and len(lines) * (sum(f.getmetrics()) + 1) <= max_h:
+            return f, lines
+    lines = _wrap(d, text, f, room)[:max_lines]
+    if lines and len(_wrap(d, text, f, room)) > max_lines:
+        while len(lines[-1]) > 1 and d.textlength(lines[-1] + " …", font=f) > room:
+            lines[-1] = lines[-1][:-1]
+        lines[-1] = lines[-1].rstrip(" .,-") + " …"
+    return f, lines
+
+
+def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "l", dpi: int = 203, em: str = "n") -> bytes:
+    """Etikett. ``em`` = "d": Beschreibung groß (z. B. „M3 × 8 Senkkopf“), sonst der Name."""
+    from .export import _font
+
+    size = clean_size(size)
+    dpi = 203 if dpi <= 203 else min(dpi, 600)
+    W, H = size_px(size, dpi)
+    k = H / 240  # Schriftmaß relativ zur Höhe des großen Etiketts (320 × 240 px bei 203 dpi)
+    s = lambda v: max(1, round(v * k))  # noqa: E731
+    ink, white = (0, 0, 0), (255, 255, 255)
+    out = Image.new("RGB", (W, H), white)
+    d = ImageDraw.Draw(out)
+    pad = s(9 if size == "l" else 7)
+    url = url_for(pid) if pid else ""
+    name, desc, foot, loc = clean_text(name), clean_text(desc, 160), clean_text(foot, 40), clean_text(loc, 40)
+    big_desc = em == "d" and bool(desc)
+
+    # unten: Bauform links, Lagerort rechts, darüber eine Linie
+    f_bot = _font("sans-b", s(24 if size == "l" else 21))
+    bot_h = sum(f_bot.getmetrics())
+    by = H - pad - bot_h
+    d.line((pad, by - s(5), W - pad, by - s(5)), fill=ink, width=max(1, s(3)))
+    lw = int(d.textlength(loc, font=f_bot)) if loc else 0
+    fw_room = W - 2 * pad - lw - (s(10) if loc else 0)
+    f_txt, fl = _fit(d, foot, "sans-b", tuple(range(f_bot.size, 13, -2)), max(10, fw_room), 1, bot_h + s(4))
+    if fl:
+        d.text((pad, by), fl[0], font=f_txt, fill=ink)
+    if loc:
+        d.text((W - pad - lw, by), loc, font=f_bot, fill=ink)
+    bottom = by - s(10)
+
+    # oben: Name (oder bei „Beschreibung groß“ klein), Linie darunter
+    y = pad - s(4)
+    name_sizes = tuple(s(v) for v in ((30, 26, 23, 20, 18, 16) if big_desc else (46, 40, 35, 31, 27, 24, 21, 19, 17)))
+    name_h = s(36 if big_desc else 100 if size == "l" else 84)
+    f_name, nl = _fit(d, name or "–", "sans-b", name_sizes[:7] if not big_desc else name_sizes, W - 2 * pad, 1, name_h)
+    if not big_desc and (len(nl) != 1 or nl[0].endswith("…") or nl[0].endswith("-")):  # lieber zwei Zeilen als winzig oder abgeschnitten
+        f_name, nl = _fit(d, name or "–", "sans-b", name_sizes, W - 2 * pad, 2, name_h)
+    for ln in nl:
+        d.text((pad, y), ln, font=f_name, fill=ink)
+        y += sum(f_name.getmetrics()) + 1
+    top = y + s(4)
+    d.line((pad, top, W - pad, top), fill=ink, width=max(1, s(3)))
+    top += s(8)
+
+    # Mitte: QR rechts, Beschreibung links
+    room_r = W - pad
+    if url:
+        n = len(_qr.matrix(url, "L"))
+        mod = max(2, min((bottom - top) // (n + 2), int(W * 0.34) // n))
+        q = _qr.image(url, module=mod, border=0, fg=ink, bg=white, level="L")
+        qy = top + max(0, (bottom - top - q.height) // 2)
+        out.paste(q, (W - pad - q.width, qy))
+        room_r = W - pad - q.width - s(12)
+    room = max(20, room_r - pad)
+    if desc:
+        sizes = tuple(s(v) for v in ((50, 44, 38, 33, 29, 26, 23, 20, 18) if big_desc else (26, 23, 21, 19, 17, 15)))
+        f_d, dl = _fit(d, desc, "sans-b" if big_desc else "sans", sizes, room, 4 if size == "l" else 3, bottom - top)
+        lh = sum(f_d.getmetrics()) + 1
+        y = top + max(0, (bottom - top - len(dl) * lh) // 2)
+        for ln in dl:
+            d.text((pad, y), ln, font=f_d, fill=ink if big_desc else (50, 50, 50))
+            y += lh
+    d.rectangle((0, 0, W - 1, H - 1), outline=ink, width=max(1, s(2)))  # dünner Rahmen: zeigt die Schnittkante
+    buf = io.BytesIO()
+    out.save(buf, "PNG", dpi=(dpi, dpi))
+    return buf.getvalue()
+
+
+def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: str, **extra: Any) -> str:
+    q = {"id": pid, "n": name, "d": desc, "f": foot, "l": loc, "s": size, "em": em, **extra}
+    return urlencode({a: b for a, b in q.items() if b not in ("", None)})
+
+
+def page(args: dict[str, str]) -> str:
+    """Seite „Etikett drucken“: Felder bearbeiten, Größe wählen, Vorschau, Druck auf den B1."""
+    from .ui import layout
+
+    pid = clean_id(args.get("id"))
+    name, desc = clean_text(args.get("n")), clean_text(args.get("d"), 160)
+    foot, loc = clean_text(args.get("f"), 40), clean_text(args.get("l"), 40)
+    size = clean_size(args.get("s"))
+    em = "d" if args.get("em") == "d" else "n"
+    try:
+        copies = max(1, min(30, int(args.get("c") or 1)))
+    except ValueError:
+        copies = 1
+    img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em)
+    b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, dpi=203)
+    sz = "".join(
+        f'<button type="submit" name="s" value="{k}" class="btn{" primary" if k == size else ""}">{w:g} × {h:g} mm</button>'
+        for k, (w, h) in SIZES.items())
+    fld = lambda lab, nm, val, ph="": (  # noqa: E731
+        f'<label class="fld"><span>{e(lab)}</span><input name="{nm}" value="{e(val)}" placeholder="{e(ph)}" maxlength="160" autocomplete="off"></label>')
+    note = "" if pid else f'<p class="muted">{e(t("Ohne PartsBox-ID kommt kein QR-Code aufs Etikett."))}</p>'
+    body = (
+        f'<h1>{e(t("PartsBox-Etikett"))}</h1>'
+        f'<form method="get" class="pbl"><input type="hidden" name="id" value="{e(pid)}">'
+        f'<div class="pblf">{fld(t("Name"), "n", name)}{fld(t("Beschreibung"), "d", desc)}{fld(t("Bauform"), "f", foot)}{fld(t("Lagerort"), "l", loc)}</div>'
+        f'<div class="pbrow"><label><input type="checkbox" name="em" value="d"{" checked" if em == "d" else ""}> {e(t("Beschreibung groß (z. B. Schrauben)"))}</label>'
+        f'<label>{e(t("Anzahl"))} <input type="number" name="c" value="{copies}" min="1" max="30" style="width:70px"></label></div>'
+        f'<div class="pbrow">{sz}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
+        f'{note}<div class="pbp"><img src="{e(img)}" alt="" style="image-rendering:pixelated"></div>'
+        f'<div class="pbrow">{b1_button([b1] * copies, t("Auf Niimbot B1 drucken"), "btn primary")}'
+        f'<a class="btn" href="{e(img + "&dl=1")}">⬇ PNG</a></div>'
+        f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))}</p>'
+        '<style>.pblf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0}'
+        '.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.fld input{font-size:15px}'
+        '.pbrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}'
+        '.pbp{margin:14px 0;padding:14px;background:#fff;border:1px solid var(--border,#ccc);border-radius:10px;display:inline-block}'
+        '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size)[0] * 1.6) + 'px}</style>')
+    return layout(t("PartsBox-Etikett"), "storage", body + ASSETS, JS)

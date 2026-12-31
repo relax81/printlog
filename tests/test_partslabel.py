@@ -1,0 +1,62 @@
+"""PartsBox-Etiketten: IDs, Größen, Bild, Seite."""
+from __future__ import annotations
+
+import io
+
+from PIL import Image
+
+from app import partslabel as pl
+
+PID = "6c0qy8zmaaj8w92zseg5zanng4"
+
+
+def test_id_und_url() -> None:
+    assert pl.clean_id(PID) == PID
+    assert pl.clean_id(PID.upper()) == PID
+    assert pl.clean_id(f"https://partsbox.com/I{PID}") == PID
+    assert pl.clean_id("zu kurz") == "" and pl.clean_id("x" * 40) == ""
+    assert pl.url_for(PID) == f"https://partsbox.com/I{PID}"
+
+
+def test_groessen() -> None:
+    for size, px in (("l", (320, 240)), ("s", (240, 160))):
+        im = Image.open(io.BytesIO(pl.label_png(PID, "MF1/4DCT52R1004F", "1M OHM 1% 100PPM 1/4W", "AXIAL", "Inbox – 27", size, 203)))
+        assert im.size == px
+    assert pl.clean_size("x") == "l"
+    # ohne ID, ohne Text und mit sehr langem Text geht es auch
+    pl.label_png("", "", "", "", "", "s")
+    pl.label_png(PID, "x" * 300, "y " * 200, "z" * 90, "w" * 90, "l", 203, "d")
+
+
+def test_seite() -> None:
+    html = pl.page({"id": PID, "n": "M3 × 8", "d": "Senkkopf", "s": "s", "c": "3", "em": "d"})
+    assert "30 × 20 mm" in html and "40 × 30 mm" in html and "export/partsbox.png" in html
+    assert html.count("&amp;dpi=203") >= 1 and "niimbluelib" in html
+    assert pl.page({"s": "kaputt", "c": "abc"})
+
+
+def test_routen() -> None:
+    import asyncio
+    import tempfile
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.db import Store
+    from app.web import setup_routes
+
+    async def run() -> None:
+        d = Path(tempfile.mkdtemp())
+        store = Store(d / "t.db")
+        app = web.Application()
+        (d / "images").mkdir(exist_ok=True)
+        setup_routes(app, store, d / "images", None)
+        async with TestClient(TestServer(app)) as c:
+            r = await c.get(f"/partsbox/label?id={PID}&n=Test&s=s")
+            assert r.status == 200 and "export/partsbox.png" in await r.text()
+            r = await c.get(f"/export/partsbox.png?id={PID}&n=Test&s=s&dpi=203")
+            assert r.status == 200 and r.content_type == "image/png"
+            assert Image.open(io.BytesIO(await r.read())).size == (240, 160)
+
+    asyncio.run(run())

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "printlog label button for PartsBox",
+  "version": "1.0.0",
+  "description": "Adds \"B1 40x30\" and \"B1 30x20\" buttons to the ID Anything window of PartsBox. They open the label in printlog, which prints it on a Niimbot B1.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://partsbox.com/*", "https://api.partsbox.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["https://partsbox.com/*"], "js": ["content.js"], "run_at": "document_idle"}],
+  "options_ui": {"page": "options.html", "open_in_tab": true}
+}

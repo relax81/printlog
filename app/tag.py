@@ -158,7 +158,7 @@ bs.forEach(b=>{
    st.textContent=M.prep.replace('{n}',urls.length);
    const pages=await Promise.all(urls.map(async u=>{
     const bmp=await createImageBitmap(await (await fetch(u)).blob());
-    const cv=document.createElement('canvas');cv.width=320;cv.height=240;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,320,240);x.drawImage(bmp,0,0,320,240);
+    const cv=document.createElement('canvas');cv.width=bmp.width;cv.height=bmp.height;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,bmp.width,bmp.height);x.drawImage(bmp,0,0);
     return n.ImageEncoder.encodeCanvas(cv,n.PageColorType.SingleColor,'top');}));
    await task.printInit();
    for(let i=0;i<pages.length;i++){st.textContent=M.print.replace('{i}',i+1).replace('{n}',urls.length);await task.printPage(pages[i],1);await task.waitForPageFinished();}
