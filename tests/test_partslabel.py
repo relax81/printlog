@@ -53,7 +53,9 @@ def test_routen() -> None:
         (d / "images").mkdir(exist_ok=True)
         setup_routes(app, store, d / "images", None)
         async with TestClient(TestServer(app)) as c:
-            r = await c.get(f"/partsbox/label?id={PID}&n=Test&s=s")
+            r = await c.get(f"/partsbox/label?id={PID}&n=Test&s=s", allow_redirects=False)
+            assert r.status == 302 and r.headers["Location"] == f"../partsbox-label?id={PID}&n=Test&s=s"
+            r = await c.get(f"/partsbox-label?id={PID}&n=Test&s=s")
             assert r.status == 200 and "export/partsbox.png" in await r.text()
             r = await c.get(f"/export/partsbox.png?id={PID}&n=Test&s=s&dpi=203")
             assert r.status == 200 and r.content_type == "image/png"
