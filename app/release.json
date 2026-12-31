@@ -1,6 +1,6 @@
 {
- "number": 285,
- "commit": "816a9c5",
- "date": 1798687352,
- "subject": "PartsBox print page: no blank trailing page (last label kept its page break because the script followed it) (#285)"
+ "number": 286,
+ "commit": "f98933a",
+ "date": 1798687908,
+ "subject": "PartsBox print dialog: white margin (default 2 mm), shift X/Y, no frame, remembered per size (#286)"
 }
