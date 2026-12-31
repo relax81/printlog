@@ -3219,4 +3219,5 @@ EN: dict[str, str] = {
     'Nur QR-Code': 'QR code only',
     'Text unter dem QR-Code': 'Text below the QR code',
     'Ein QR-Modul (Punkt) ist gedruckt {mm} mm groß. Ab etwa 0,3 mm wird es bei Thermodruckern knapp, ab 0,5 mm lesen es die meisten Handys problemlos.': 'A QR module (dot) is printed {mm} mm wide. Below about 0.3 mm it gets tight on thermal printers; from 0.5 mm most phones read it without trouble.',
+    '24-mm-Band (Brother)': '24 mm tape (Brother)',
 }

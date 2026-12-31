@@ -15,13 +15,16 @@ from urllib.parse import urlencode
 from PIL import Image, ImageDraw
 
 from . import qr as _qr
-from .i18n import t
+from .i18n import N_, t
 from .tag import ASSETS, JS, b1_button
 
 SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0), "m": (57.0, 32.0),
-                                         "q": (24.0, 24.0)}  # quadratisch für QR-Etiketten: Dymo 25 × 25 mm und 24-mm-Band
-QR_SIZES = ("q",)  # bei diesen Größen ist „QR-Code mit Text“ voreingestellt
-PM_DEFAULT = {"q": 0.0}  # Druckrand (mm) für den Druckdialog, sonst 2
+                                         "q": (24.0, 24.0),  # quadratisch für QR-Etiketten, z. B. Dymo 25 × 25 mm
+                                         "b": (18.0, 30.0)}  # Brother PT-P700 auf 24-mm-Band: bedruckbar sind 18,1 mm Breite, Mindestlänge 30 mm
+QR_SIZES = ("q", "b")  # bei diesen Größen ist „QR-Code mit Text“ voreingestellt
+PAGE_MM = {"b": (24.0, 30.0)}  # Seite im Druckdialog = Bandbreite × Länge; das Etikett (18 mm) sitzt mittig auf dem Band
+PM_DEFAULT = {"q": 0.3, "b": 0.3}  # Druckrand (mm) für den Druckdialog, sonst 2
+SIZE_LABELS = {"b": N_("24-mm-Band (Brother)")}
 B1_MAX_MM = 48.0  # der B1 druckt höchstens 48 mm breit, größere Etiketten gehen über den Druckdialog (z. B. Vevor per USB)
 ID_RE = re.compile(r"[0-9a-z]{26}")
 
@@ -222,16 +225,17 @@ def qr_png(pid: str, text: str, kind: str, W: int, H: int, dpi: int, frame: bool
         q = _qr.image(url, module=mod, border=0, fg=ink, bg=white, level="L")
         out.paste(q, ((W - q.width) // 2, top + max(0, (H - th - 2 * pad - q.height) // 2)))
     text = clean_text(text, 40)
+    tpad = max(pad, round(1.2 / 25.4 * dpi))  # Text nie ganz bis an den Rand
     if kind == "t" and text:
         floor = max(6, round(1.5 / 25.4 * dpi))  # kleiner als etwa 1,5 mm Schrifthöhe wird unleserlich
         sizes = tuple(range(th, floor - 1, -1)) or (floor,)
         f = _font("sans-b", sizes[-1])
         for sz in sizes:
             f = _font("sans-b", sz)
-            if d.textlength(text, font=f) <= W - 2 * pad:
+            if d.textlength(text, font=f) <= W - 2 * tpad:
                 break
         else:
-            while len(text) > 1 and d.textlength(text + "…", font=f) > W - 2 * pad:
+            while len(text) > 1 and d.textlength(text + "…", font=f) > W - 2 * tpad:
                 text = text[:-1]
             text = text.rstrip() + "…"
         tw = int(d.textlength(text, font=f))
@@ -276,7 +280,9 @@ def page(args: dict[str, str]) -> str:
     img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, **qx, **({"dpi": 600} if kind else {}))
     b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, dpi=203, **qx)
     sz = "".join(
-        f'<button type="submit" name="s" value="{k}" class="btn{" primary" if k == size else ""}">{w:g} × {h:g} mm</button>'
+        f'<button type="submit" name="s" value="{k}" class="btn{" primary" if k == size else ""}"'
+        f'{" title=" + chr(34) + e(f"{w:g} × {h:g} mm") + chr(34) if k in SIZE_LABELS else ""}>'
+        f'{e(t(SIZE_LABELS[k])) if k in SIZE_LABELS else f"{w:g} × {h:g} mm"}</button>'
         for k, (w, h) in SIZES.items())
     custom = (f'<span class="pbcust">{e(t("Eigene Größe"))} <input type="number" name="w" id="pbw" value="{wh[0]:g}" min="15" max="120" step="0.5" style="width:74px"> × '
               f'<input type="number" name="h" id="pbh" value="{wh[1]:g}" min="10" max="100" step="0.5" style="width:74px"> mm '
@@ -346,12 +352,13 @@ def print_page(args: dict[str, str]) -> str:
     src = "export/partsbox.png?" + query(pid, clean_text(args.get("n")), clean_text(args.get("d"), 160), clean_text(args.get("f"), 40),
                                          clean_text(args.get("l"), 40), size, em, wh, dpi=600 if kind else 300, nf=1, k=kind,
                                          tx=clean_text(args.get("tx"), 40))
+    pw, ph = PAGE_MM.get(size, (w, h))  # Seite im Druckdialog (bei Bandgeräten breiter als das Etikett)
     k = max(0.2, min((w - 2 * m) / w, (h - 2 * m) / h))  # gleichmäßig verkleinern, damit rundum weißer Rand bleibt
     iw, ih = w * k, h * k
-    il, it = (w - iw) / 2 + dx, (h - ih) / 2 + dy
+    il, it = (pw - iw) / 2 + dx, (ph - ih) / 2 + dy
     imgs = "".join(f'<div class="p"><img src="{e(src)}" alt=""></div>' for _ in range(copies))
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{e(t("PartsBox-Etikett"))}</title><style>'
-            f'@page{{size:{w:g}mm {h:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
-            f'.p{{width:{w:g}mm;height:{h:g}mm;overflow:hidden;position:relative;page-break-after:always;break-after:page}}'
+            f'@page{{size:{pw:g}mm {ph:g}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}'
+            f'.p{{width:{pw:g}mm;height:{ph:g}mm;overflow:hidden;position:relative;page-break-after:always;break-after:page}}'
             f'.p:last-of-type{{page-break-after:auto;break-after:auto}}img{{position:relative;display:block;left:{il:.2f}mm;top:{it:.2f}mm;width:{iw:.2f}mm;height:{ih:.2f}mm}}'
             f'</style></head><body>{imgs}<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script></body></html>')

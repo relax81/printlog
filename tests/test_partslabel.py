@@ -92,7 +92,7 @@ def test_druckrand() -> None:
 def test_qr_etikett() -> None:
     assert pl.dims("q") == (24.0, 24.0) and "r" not in pl.SIZES
     assert pl.clean_kind(None, "q") == "t" and pl.clean_kind(None, "l") == "" and pl.clean_kind("o", "l") == "o" and pl.clean_kind("x", "l") == ""
-    assert pl.adjust({"s": "q"})[0] == 0.0 and pl.adjust({"s": "m"})[0] == 2.0
+    assert pl.adjust({"s": "q"})[0] == 0.3 and pl.adjust({"s": "b"})[0] == 0.3 and pl.adjust({"s": "m"})[0] == 2.0
     for kind in ("t", "o"):
         im = Image.open(io.BytesIO(pl.label_png(PID, "M3 x 8", "", "", "", "q", 600, "n", None, True, kind, "M3 × 8")))
         assert im.size == (567, 567)
@@ -102,3 +102,9 @@ def test_qr_etikett() -> None:
     assert 'name="k"' in html and "checked" in html and "QR-Modul" in html and "k=t" in html
     assert "dpi=600" in pl.print_page({"id": PID, "s": "q"})
     assert html.index('name="k"') < html.index("</form>")  # die Auswahl gehört ins Formular
+
+
+def test_bandgroesse_brother():
+    assert pl.dims("b") == (18.0, 30.0)
+    assert pl.PAGE_MM["b"] == (24.0, 30.0)
+    assert pl.clean_kind(None, "b") == "t"
