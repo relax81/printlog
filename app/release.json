@@ -1,6 +1,6 @@
 {
- "number": 290,
- "commit": "ba54693",
- "date": 1798741192,
- "subject": "Add 24 mm tape size for Brother PT-P700 (18x30 mm label on 24x30 page) (#290)"
+ "number": 291,
+ "commit": "51ecbcc",
+ "date": 1798743025,
+ "subject": "Fix size buttons on PartsBox label page (duplicate s parameter) (#291)"
 }
