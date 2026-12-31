@@ -87,3 +87,18 @@ def test_druckrand() -> None:
     assert "nf=1" in html and "pm" not in pl.print_page({"id": PID, "s": "m"}).split("<style>")[0]
     assert pl.adjust({"pm": "99", "px": "x"}) == (8.0, 0.0, 0.0)
     assert 'id="pbm"' in pl.page({"s": "m"}) and 'id="pbprint"' in pl.page({"s": "m"})
+
+
+def test_qr_etikett() -> None:
+    assert pl.dims("q") == (24.0, 24.0) and "r" not in pl.SIZES
+    assert pl.clean_kind(None, "q") == "t" and pl.clean_kind(None, "l") == "" and pl.clean_kind("o", "l") == "o" and pl.clean_kind("x", "l") == ""
+    assert pl.adjust({"s": "q"})[0] == 0.0 and pl.adjust({"s": "m"})[0] == 2.0
+    for kind in ("t", "o"):
+        im = Image.open(io.BytesIO(pl.label_png(PID, "M3 x 8", "", "", "", "q", 600, "n", None, True, kind, "M3 × 8")))
+        assert im.size == (567, 567)
+    pl.label_png("", "x" * 300, "", "", "", "q", 203, "n", None, False, "t", "y" * 300)  # ohne ID, sehr langer Text
+    assert pl.module_mm(pl.dims("q"), "o") > pl.module_mm(pl.dims("q"), "t") > 0.3
+    html = pl.page({"id": PID, "s": "q", "n": "M3 x 8"})
+    assert 'name="k"' in html and "checked" in html and "QR-Modul" in html and "k=t" in html
+    assert "dpi=600" in pl.print_page({"id": PID, "s": "q"})
+    assert html.index('name="k"') < html.index("</form>")  # die Auswahl gehört ins Formular

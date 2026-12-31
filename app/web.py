@@ -2953,7 +2953,8 @@ def setup_routes(app: web.Application, store: Store, image_dir: Path, ha_state: 
         except ValueError:
             dpi = 203
         body = await in_thread(_pl.label_png, _pl.clean_id(q.get("id")), q.get("n", ""), q.get("d", ""), q.get("f", ""), q.get("l", ""),
-                               size, dpi, "d" if q.get("em") == "d" else "n", _pl.dims(size, q.get("w"), q.get("h")), not q.get("nf"))
+                               size, dpi, "d" if q.get("em") == "d" else "n", _pl.dims(size, q.get("w"), q.get("h")), not q.get("nf"),
+                               _pl.clean_kind(q.get("k"), size), _pl.clean_text(q.get("tx"), 40))
         disp = "attachment" if q.get("dl") else "inline"
         return web.Response(body=body, content_type="image/png", headers={
             "Content-Disposition": f'{disp}; filename="partsbox_label_{size}.png"', "Cache-Control": "no-store"})
