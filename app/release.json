@@ -1,6 +1,6 @@
 {
- "number": 276,
- "commit": "e5a611e",
- "date": 1798600750,
- "subject": "Move a finished/running print to another plate from the plate table; match short plate-name words (Round 1 vs 2) (#276)"
+ "number": 277,
+ "commit": "1eb9336",
+ "date": 1798678426,
+ "subject": "Add optional PartsBox label page (40x30 / 30x20 mm, Niimbot B1) and browser extension (#277)"
 }
