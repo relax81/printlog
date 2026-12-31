@@ -18,7 +18,10 @@ from . import qr as _qr
 from .i18n import t
 from .tag import ASSETS, JS, b1_button
 
-SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0), "m": (57.0, 32.0)}  # mm; weitere Größen hier ergänzen
+SIZES: dict[str, tuple[float, float]] = {"l": (40.0, 30.0), "s": (30.0, 20.0), "m": (57.0, 32.0),
+                                         "q": (24.0, 24.0)}  # quadratisch für QR-Etiketten: Dymo 25 × 25 mm und 24-mm-Band
+QR_SIZES = ("q",)  # bei diesen Größen ist „QR-Code mit Text“ voreingestellt
+PM_DEFAULT = {"q": 0.0}  # Druckrand (mm) für den Druckdialog, sonst 2
 B1_MAX_MM = 48.0  # der B1 druckt höchstens 48 mm breit, größere Etiketten gehen über den Druckdialog (z. B. Vevor per USB)
 ID_RE = re.compile(r"[0-9a-z]{26}")
 
@@ -38,6 +41,13 @@ def url_for(pid: str) -> str:
 
 def clean_size(raw: str | None) -> str:
     return raw if raw in SIZES or raw == "c" else "l"  # "c" = eigene Größe (w × h in mm)
+
+
+def clean_kind(raw: str | None, size: str) -> str:
+    """"" = ganzes Teile-Etikett, "t" = nur QR-Code mit kurzem Text, "o" = nur QR-Code."""
+    if raw in ("", "t", "o"):
+        return raw or ""
+    return "t" if size in QR_SIZES else ""
 
 
 def clean_mm(raw: Any, lo: float, hi: float, default: float) -> float:
@@ -106,13 +116,15 @@ def _fit(d: ImageDraw.ImageDraw, text: str, kind: str, sizes: tuple[int, ...], r
 
 
 def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "l", dpi: int = 203, em: str = "n",
-              wh: tuple[float, float] | None = None, frame: bool = True) -> bytes:
+              wh: tuple[float, float] | None = None, frame: bool = True, kind: str = "", text: str = "") -> bytes:
     """Etikett. ``em`` = "d": Beschreibung groß (z. B. „M3 × 8 Senkkopf“), sonst der Name."""
     from .export import _font
 
     size = clean_size(size)
     dpi = 203 if dpi <= 203 else min(dpi, 600)
     W, H = size_px(size, dpi, wh)
+    if kind in ("t", "o"):
+        return qr_png(pid, text or name, kind, W, H, dpi, frame)
     k = H / 240  # Schriftmaß relativ zur Höhe des großen Etiketts (320 × 240 px bei 203 dpi)
     s = lambda v: max(1, round(v * k))  # noqa: E731
     ink, white = (0, 0, 0), (255, 255, 255)
@@ -176,9 +188,64 @@ def label_png(pid: str, name: str, desc: str, foot: str, loc: str, size: str = "
     return buf.getvalue()
 
 
+QUIET = 2  # Module weißer Rand um den QR-Code (die Spezifikation verlangt 4, Handy-Scanner kommen mit 2 gut zurecht; der Druckrand kommt dazu)
+
+
+def qr_geometry(W: int, H: int, kind: str, dpi: int, url: str) -> tuple[int, int, int]:
+    """(Modulgröße in Pixeln, Textzeilenhöhe in Pixeln, Anzahl Module) für ein reines QR-Etikett."""
+    n = len(_qr.matrix(url, "L")) if url else 21
+    pad = max(1, round(0.5 / 25.4 * dpi))
+    th = round(H * 0.2) if kind == "t" else 0
+    mod = max(1, min((W - 2 * pad) // (n + 2 * QUIET), (H - th - 2 * pad) // (n + 2 * QUIET)))
+    return mod, th, n
+
+
+def module_mm(wh: tuple[float, float], kind: str, dpi: int = 600) -> float:
+    """Kantenlänge eines QR-Moduls in mm, so wie es gedruckt wird (zum Beurteilen, ob der Code noch lesbar ist)."""
+    W, H = size_px("c", dpi, wh)
+    mod, _, _ = qr_geometry(W, H, kind, dpi, url_for("0" * 26))
+    return mod / dpi * 25.4
+
+
+def qr_png(pid: str, text: str, kind: str, W: int, H: int, dpi: int, frame: bool = True) -> bytes:
+    """Nur der QR-Code (``kind`` "o") oder QR-Code mit einer kurzen Textzeile darunter ("t"), die Module auf ganzen Pixeln."""
+    from .export import _font
+
+    ink, white = (0, 0, 0), (255, 255, 255)
+    out = Image.new("RGB", (W, H), white)
+    d = ImageDraw.Draw(out)
+    url = url_for(pid) if pid else ""
+    mod, th, n = qr_geometry(W, H, kind, dpi, url)
+    pad = max(1, round(0.5 / 25.4 * dpi))
+    top = pad
+    if url:
+        q = _qr.image(url, module=mod, border=0, fg=ink, bg=white, level="L")
+        out.paste(q, ((W - q.width) // 2, top + max(0, (H - th - 2 * pad - q.height) // 2)))
+    text = clean_text(text, 40)
+    if kind == "t" and text:
+        floor = max(6, round(1.5 / 25.4 * dpi))  # kleiner als etwa 1,5 mm Schrifthöhe wird unleserlich
+        sizes = tuple(range(th, floor - 1, -1)) or (floor,)
+        f = _font("sans-b", sizes[-1])
+        for sz in sizes:
+            f = _font("sans-b", sz)
+            if d.textlength(text, font=f) <= W - 2 * pad:
+                break
+        else:
+            while len(text) > 1 and d.textlength(text + "…", font=f) > W - 2 * pad:
+                text = text[:-1]
+            text = text.rstrip() + "…"
+        tw = int(d.textlength(text, font=f))
+        d.text(((W - tw) // 2, H - pad - th + max(0, (th - sum(f.getmetrics())) // 2)), text, font=f, fill=ink)
+    if frame:
+        d.rectangle((0, 0, W - 1, H - 1), outline=ink, width=max(1, round(dpi / 100)))
+    buf = io.BytesIO()
+    out.save(buf, "PNG", dpi=(dpi, dpi))
+    return buf.getvalue()
+
+
 def adjust(args: dict[str, str]) -> tuple[float, float, float]:
     """Rand rundum und Versatz (mm) für den Druck über den Druckdialog: Rand 0–8 (Standard 2), Versatz -6…6."""
-    return (clean_mm(args.get("pm"), 0, 8, 2.0), clean_mm(args.get("px"), -6, 6, 0.0), clean_mm(args.get("py"), -6, 6, 0.0))
+    return (clean_mm(args.get("pm"), 0, 8, PM_DEFAULT.get(clean_size(args.get("s")), 2.0)), clean_mm(args.get("px"), -6, 6, 0.0), clean_mm(args.get("py"), -6, 6, 0.0))
 
 
 def query(pid: str, name: str, desc: str, foot: str, loc: str, size: str, em: str, wh: tuple[float, float] | None = None, **extra: Any) -> str:
@@ -203,8 +270,11 @@ def page(args: dict[str, str]) -> str:
         copies = 1
     wh = dims(size, args.get("w"), args.get("h"))
     pm, px, py = adjust(args)
-    img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh)
-    b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, dpi=203)
+    kind = clean_kind(args.get("k"), size)
+    tx = clean_text(args.get("tx"), 40)
+    qx = {"k": kind, "tx": tx}
+    img = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, **qx, **({"dpi": 600} if kind else {}))
+    b1 = "export/partsbox.png?" + query(pid, name, desc, foot, loc, size, em, wh, dpi=203, **qx)
     sz = "".join(
         f'<button type="submit" name="s" value="{k}" class="btn{" primary" if k == size else ""}">{w:g} × {h:g} mm</button>'
         for k, (w, h) in SIZES.items())
@@ -225,7 +295,7 @@ def page(args: dict[str, str]) -> str:
         f'<div class="pbrow">{sz}{custom}<button type="submit" class="btn">↻ {e(t("Vorschau aktualisieren"))}</button></div></form>'
         f'{note}<div class="pbp"><img src="{e(img)}" alt="" style="image-rendering:pixelated"></div>'
         f'<div class="pbrow">{b1_btn}'
-        f'<a class="btn{"" if b1_ok else " primary"}" id="pbprint" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, wh, c=copies))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
+        f'<a class="btn{"" if b1_ok else " primary"}" id="pbprint" href="{e("partsbox-print?" + query(pid, name, desc, foot, loc, size, em, wh, c=copies, **qx))}" target="_blank" rel="noopener">🖨 {e(t("Drucken (Druckdialog)"))}</a>'
         f'<a class="btn" href="{e(img + "&dl=1")}">⬇ PNG</a></div>'
         f'<p class="muted" style="font-size:13px">{e(t("Etikettenrolle im B1 muss zur gewählten Größe passen."))} '
         f'{e(t("Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.", w=f"{wh[0]:g}", h=f"{wh[1]:g}"))}</p>'
@@ -234,11 +304,20 @@ def page(args: dict[str, str]) -> str:
         '.pbrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}'
         '.pbp{margin:14px 0;padding:14px;background:#fff;border:1px solid var(--border,#ccc);border-radius:10px;display:inline-block}'
         '.pbp img{display:block;height:auto;max-width:100%;width:' + str(size_px(size, 203, wh)[0] * 1.6) + 'px}</style>')
+    kinds = "".join(f'<label><input type="radio" name="k" value="{v}"{" checked" if kind == v else ""}> {e(lab)}</label>'
+                    for v, lab in (("", t("Teile-Etikett")), ("t", t("Nur QR-Code mit kurzem Text")), ("o", t("Nur QR-Code"))))
+    kindrow = (f'<div class="pbrow">{kinds}<label>{e(t("Text unter dem QR-Code"))} <input name="tx" value="{e(tx)}" placeholder="{e(name)}" maxlength="40" style="width:200px"></label></div>')
+    modnote = ""
+    if kind:
+        mm = module_mm(wh, kind)
+        modnote = (f'<p class="muted" style="font-size:13px">{e(t("Ein QR-Modul (Punkt) ist gedruckt {mm} mm groß. Ab etwa 0,3 mm wird es bei Thermodruckern knapp, ab 0,5 mm lesen es die meisten Handys problemlos.", mm=f"{mm:.2f}"))}</p>')
     adj = (f'<div class="pbrow pbadj"><span class="muted">{e(t("Beim Druck über den Druckdialog:"))}</span>'
            f'<label>{e(t("Rand"))} <input type="number" id="pbm" value="{pm:g}" min="0" max="8" step="0.5" style="width:70px"> mm</label>'
            f'<label>{e(t("Versatz rechts"))} <input type="number" id="pbx" value="{px:g}" min="-6" max="6" step="0.5" style="width:70px"> mm</label>'
            f'<label>{e(t("Versatz unten"))} <input type="number" id="pby" value="{py:g}" min="-6" max="6" step="0.5" style="width:70px"> mm</label></div>')
-    body = body.replace('<div class="pbp">', adj + '<div class="pbp">', 1)
+    body = body.replace('<div class="pbrow"><button type="submit" name="s"', kindrow + '<div class="pbrow"><button type="submit" name="s"', 1)  # in das Formular
+    body = body.replace('<div class="pbp">', adj + '<div class="pbp">', 1).replace(
+        '<p class="muted" style="font-size:13px">', modnote + '<p class="muted" style="font-size:13px">', 1)
     mem = ("<script>(function(){const w=document.getElementById('pbw'),h=document.getElementById('pbh');if(!w)return;"
            "try{if(!/[?&]w=/.test(location.search)){const a=localStorage.getItem('pl_pbw'),b=localStorage.getItem('pl_pbh');if(a)w.value=a;if(b)h.value=b;}"
            "w.form.addEventListener('submit',()=>{localStorage.setItem('pl_pbw',w.value);localStorage.setItem('pl_pbh',h.value);});}catch(x){}})();</script>")
@@ -263,8 +342,10 @@ def print_page(args: dict[str, str]) -> str:
         copies = 1
     w, h = wh = dims(size, args.get("w"), args.get("h"))
     m, dx, dy = adjust(args)
+    kind = clean_kind(args.get("k"), size)
     src = "export/partsbox.png?" + query(pid, clean_text(args.get("n")), clean_text(args.get("d"), 160), clean_text(args.get("f"), 40),
-                                         clean_text(args.get("l"), 40), size, em, wh, dpi=300, nf=1)
+                                         clean_text(args.get("l"), 40), size, em, wh, dpi=600 if kind else 300, nf=1, k=kind,
+                                         tx=clean_text(args.get("tx"), 40))
     k = max(0.2, min((w - 2 * m) / w, (h - 2 * m) / h))  # gleichmäßig verkleinern, damit rundum weißer Rand bleibt
     iw, ih = w * k, h * k
     il, it = (w - iw) / 2 + dx, (h - ih) / 2 + dy

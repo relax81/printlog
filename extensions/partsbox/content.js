@@ -1,7 +1,10 @@
 // Adds two print buttons to PartsBox's "ID Anything" window (next to "Print label").
 (() => {
   const ID = /^[0-9a-z]{26}$/;
-  const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"], ["m", "57 × 32"]];
+  // [size key used by printlog, button text, tooltip]
+  const SIZES = [["l", "B1 40 × 30", ""], ["s", "B1 30 × 20", ""], ["m", "57 × 32", ""],
+    ["q", "QR 24 × 24", "QR code only (or with a short text), 24 × 24 mm"]
+  ];
 
   // PartsBox shows the ID in several pieces (the short ID is bold) next to other text such as the "Copy ID" buttons,
   // so join consecutive lowercase/digit text nodes until they make 26 characters
@@ -41,11 +44,11 @@
       const bar = document.createElement("div");
       bar.dataset.printlog = "1";
       bar.style.cssText = "display:flex;gap:8px;justify-content:center;margin:8px 0;flex-wrap:wrap";
-      for (const [size, label] of SIZES) {
+      for (const [size, label, tip] of SIZES) {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = "🖨 " + label;
-        b.title = "printlog";
+        b.title = tip || "printlog";
         b.style.cssText = "padding:6px 12px;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer;font:inherit";
         b.addEventListener("click", (ev) => {
           ev.preventDefault();
