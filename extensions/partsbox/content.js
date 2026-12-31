@@ -3,10 +3,11 @@
   const ID = /^[0-9a-z]{26}$/;
   const SIZES = [["l", "B1 40 × 30"], ["s", "B1 30 × 20"]];
 
+  // PartsBox shows the ID in several pieces (the short ID is bold), so match on an element's whole text, not on one text node
   function findId(root) {
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const s = n.nodeValue.trim();
+    for (const el of root.querySelectorAll("*")) {
+      if (el.children.length > 4) continue;
+      const s = (el.textContent || "").replace(/\s+/g, "");
       if (ID.test(s)) return s;
     }
     return "";
