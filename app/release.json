@@ -1,6 +1,6 @@
 {
- "number": 279,
- "commit": "045c4e5",
- "date": 1798685337,
- "subject": "Extension: find the ID Anything id when PartsBox splits it into several elements (#279)"
+ "number": 280,
+ "commit": "6b9ae7d",
+ "date": 1798685632,
+ "subject": "Extension: find the Print label control of any element type, match subdomains, log when active (#280)"
 }
