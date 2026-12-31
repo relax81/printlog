@@ -1,6 +1,6 @@
 {
- "number": 287,
- "commit": "e0bdc6b",
- "date": 1798687966,
- "subject": "PartsBox label page: print via hidden iframe instead of opening a new window (#287)"
+ "number": 288,
+ "commit": "86d5691",
+ "date": 1798739639,
+ "subject": "PartsBox labels: QR-only / QR with short text label (24x24 mm), module size hint; extension v1.0.4 (#288)"
 }
