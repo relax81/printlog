@@ -79,3 +79,11 @@ def test_eigene_groesse() -> None:
     html = pl.print_page({"id": PID, "s": "c", "w": "54", "h": "25"})
     assert "size:54mm 25mm" in html and "w=54" in html
     assert 'value="54"' in pl.page({"s": "c", "w": "54", "h": "25"})
+
+
+def test_druckrand() -> None:
+    html = pl.print_page({"id": PID, "s": "m", "pm": "3", "px": "-1", "py": "0.5"})
+    assert "width:46.31mm" in html and "left:4.34mm" in html  # 3 mm Rand: kleiner (Faktor 26/32), mittig, 1 mm nach links
+    assert "nf=1" in html and "pm" not in pl.print_page({"id": PID, "s": "m"}).split("<style>")[0]
+    assert pl.adjust({"pm": "99", "px": "x"}) == (8.0, 0.0, 0.0)
+    assert 'id="pbm"' in pl.page({"s": "m"}) and 'id="pbprint"' in pl.page({"s": "m"})

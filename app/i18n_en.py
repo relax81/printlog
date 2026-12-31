@@ -3210,4 +3210,8 @@ EN: dict[str, str] = {
     'Drucken (Druckdialog)': 'Print (print dialog)',
     'Der Druckdialog öffnet sich im Format {w} × {h} mm ohne Rand; im Druckertreiber dieselbe Papiergröße einstellen.': 'The print dialog opens in {w} × {h} mm without margins; set the same paper size in the printer driver.',
     'Eigene Größe': 'Custom size',
+    'Beim Druck über den Druckdialog:': 'When printing via the print dialog:',
+    'Rand': 'Margin',
+    'Versatz rechts': 'Shift right',
+    'Versatz unten': 'Shift down',
 }
