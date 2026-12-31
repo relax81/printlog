@@ -1,6 +1,6 @@
 {
- "number": 291,
- "commit": "51ecbcc",
- "date": 1798743025,
- "subject": "Fix size buttons on PartsBox label page (duplicate s parameter) (#291)"
+ "number": 292,
+ "commit": "48b6a61",
+ "date": 1798743582,
+ "subject": "Shorten Brother 24 mm tape size to 18x20 mm label on a 24x24 mm page (#292)"
 }
